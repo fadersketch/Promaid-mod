@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 【R1109】被玩家叫醒后 60 秒内断掉 TLM 自带的找床链路（女仆床）。本模组的原版床行为
+ * 【R1109】被玩家叫醒后 60 秒内断掉 女仆框架 自带的找床链路（女仆床）。本模组的原版床行为
  * （{@code MaidBedInteropBehavior}）查同一份 {@link MaidWakeHandler} 表，两条睡觉入口一起管住。
  * 只拦"开始找床"这一步，已有的睡眠/起床流程一个字都不动。
  */

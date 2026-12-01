@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 /**
- * v1.5.129：TLM 原生任务通用呆滞修复③——MoveToTargetSink 的 150~250 tick"刹车"。
+ * 早期内部：女仆框架 原生任务通用呆滞修复③——MoveToTargetSink 的 150~250 tick"刹车"。
  *
  * 根因：原版 MoveToTargetSink() 默认构造 = (minDuration 150, maxDuration 250)——
  * 走路满 7.5~12.5 秒就强制 doStop（清 WALK_TARGET + 停导航），原生任务重新寻路

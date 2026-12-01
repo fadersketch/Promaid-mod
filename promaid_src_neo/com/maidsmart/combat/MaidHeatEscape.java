@@ -69,11 +69,11 @@ public final class MaidHeatEscape {
             if (maid.isRemoved() || !maid.isAlive()) {
                 return false; // 已移除 / 死亡
             }
-            // 【实测七百二十四】悬空鞍位（龙）那条：她挂在鞍位上、由我们每拍定位，烫伤撤离的
+            // 【早期内部七百二十四】悬空鞍位（龙）那条：她挂在鞍位上、由我们每拍定位，烫伤撤离的
             // teleport 会把她拽离龙背（然后链路判定"断开"）。龙背上不该有烫伤区；真遇到就交给
             // 链路自己那套（她不是乘客、isPassenger 认不出她，所以这里单独判一次）。
-            // 【实测七百二十六·点1】判据放宽到 isSpecialMountRider（龙 + 卓越前线载具）：
-            //  卓越前线载具那条她是**乘客**，而本方法**没有** isPassenger 那道闸（它本来只服务
+            // 【早期内部七百二十六·点1】判据放宽到 isSpecialMountRider（龙 + 载具外模载具）：
+            //  载具外模载具那条她是**乘客**，而本方法**没有** isPassenger 那道闸（它本来只服务
             //  扫帚/滑翔），旧版于是会把乘客位的她从载具上 teleport 下来。特殊载具上一律不搬。
             if (com.maidsmart.combat.RideBindManager.isSpecialMountRider(maid)) {
                 return false;
@@ -151,7 +151,7 @@ public final class MaidHeatEscape {
             maid.setDeltaMovement(Vec3.ZERO);
             level.playSound(null, cell, net.minecraft.sounds.SoundEvents.ENDERMAN_TELEPORT,
                     net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.0f);
-            // 实测七百一十七【issue #27】：跨维传送后补属性表包（客户端血上限只来自那一包）
+            // 早期内部七百一十七【issue #27】：跨维传送后补属性表包（客户端血上限只来自那一包）
             com.maidsmart.command.MaidResyncCommand.scheduleAttributeResend(maid);
             return true;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidHeatEscape", ignored);

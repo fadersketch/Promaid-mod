@@ -11,7 +11,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.function.Supplier;
 
 /**
- * v1.5.394 实测八百零五：「大运」BGM 的网络层（S2C 单包）。
+ * 早期内部八百零五：「大运」BGM 的网络层（S2C 单包）。
  *
  * <p>照搬 hatmod 的 {@code HatNetwork.MusicMessage}：服务端把
  * {@code (佩戴者实体 id, 曲目序号, 开始/停止)} 发给听得见的玩家，

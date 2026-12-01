@@ -17,7 +17,7 @@ public final class ApiQuotaManager {
     private static int count = 0;
     private static long lastDay = -1;
 
-    /** v1.5.88：读配置面板（dialogue.apiDailyLimit）；v1.5.191：0 = 不限 */
+    /** 早期内部：读配置面板（dialogue.apiDailyLimit）；早期内部：0 = 不限 */
     public static int dailyApiLimit() {
         return com.maidsmart.config.MaidSmartConfig.DIALOGUE_API_DAILY_LIMIT.get();
     }
@@ -49,7 +49,7 @@ public final class ApiQuotaManager {
             }
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("ApiQuotaManager", ignored);
         }
-        // v1.5.191：0 = 不限（配额改革——原"count>=0 恒 false"把填 0 变成永远禁言）
+        // 早期内部：0 = 不限（配额改革——原"count>=0 恒 false"把填 0 变成永远禁言）
         int limit = dailyApiLimit();
         if (limit <= 0) {
             return true;

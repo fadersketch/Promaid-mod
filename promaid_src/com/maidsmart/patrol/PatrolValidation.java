@@ -8,10 +8,10 @@ import java.util.List;
 
 /**
  * <p>几何不需要世界，净空需要——所以"只做几何"这条入口（编辑器打开时、纯客户端）也留在这里。
- * <p>【v1.3.9.2：净空不再是门槛】玩家实测反馈「判定过严、一直在说有方块阻挡」，于是净空不通过
+ * <p>【早期内部.2：净空不再是门槛】玩家实测反馈「判定过严、一直在说有方块阻挡」，于是净空不通过
  * 只作为一句**提示**放进 {@code notes}（见 {@link #validate}）。能不能飞过去交给运行时：
  * {@link PatrolAdapt} 抬一抬，{@code MaidBroomDrive.steerTo} 的卡墙脱困与危险绕行再兜一道。
- * <p>【v1.3.9.3：连接 / 绑定也不再有门槛】
+ * <p>【早期内部.3：连接 / 绑定也不再有门槛】
  * **一律照做**（{@code PatrolNetworking} 里不再有 return 型拒绝），
  * {@link PatrolGeometry.Report#problems()} 里的每一项（标记不够 / 陡坡 / 自交 / 未闭环）都由
  * {@link #warnings} 渲染成一句 ⚠ 提醒；半径超限在调用方单独提醒。{@link #lines} 仍是给
@@ -50,7 +50,7 @@ public final class PatrolValidation {
                 PatrolClearance.Result cres = PatrolClearance.check(level, poly, route.clearance());
                 clearanceOk = cres.ok();
                 if (!cres.ok()) {
-                    // 【v1.3.9.2】挡路方块**不再是门槛**（
+                    // 【早期内部.2】挡路方块**不再是门槛**（
                     //
                     // 航线抬一抬、steerTo 的脱困与危险绕行再兜一道。
                     PatrolClearance.Hit h = cres.hits().get(0);
@@ -73,7 +73,7 @@ public final class PatrolValidation {
     }
 
     /**
-     * 【v1.3.9.3】把原来的"门禁问题"渲染成**提醒**：连接 / 绑定不再被这些拦住，只是照实说一声
+     * 【早期内部.3】把原来的"门禁问题"渲染成**提醒**：连接 / 绑定不再被这些拦住，只是照实说一声
      * （）。空列表 = 没有要提醒的。
      *
      * <p>半径超限不在 {@code problems} 里（它来自 {@link PatrolCommand#radiusAllowed}），
@@ -93,12 +93,12 @@ public final class PatrolValidation {
     /** 把所有条目拼成若干行（编辑器/聊天栏逐行显示） */
     public static List<String> lines(PatrolGeometry.Report rep) {
         List<String> out = new ArrayList<>();
-        // 【v1.3.9.2】"通过"只看几何——净空已降级为提示（见 validate 里的说明）
+        // 【早期内部.2】"通过"只看几何——净空已降级为提示（见 validate 里的说明）
         if (rep.problems().isEmpty() && rep.geometryOk()) {
             out.add("§a✔ 校验通过");
         }
         for (String p : rep.problems()) {
-            // 【v1.3.9.3】这些项已不再拦任何动作，报告里也就用 ⚠ 而不是 ✘
+            // 【早期内部.3】这些项已不再拦任何动作，报告里也就用 ⚠ 而不是 ✘
             out.add("§e⚠ " + p);
         }
         for (String n : rep.notes()) {

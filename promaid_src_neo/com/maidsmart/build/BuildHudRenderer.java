@@ -1,7 +1,7 @@
 package com.maidsmart.build;
 
 /**
- * v1.5.252j：建造 HUD（客户端）——左上角实时显示进行中区块：
+ * 早期内部j：建造 HUD（客户端）——左上角实时显示进行中区块：
  *
  * 建造进度
  *   olymp-final 12,345 / 493,527 (2%) [暂停]
@@ -23,10 +23,10 @@ public final class BuildHudRenderer {
     private static int hiddenCount = 0;
     private static final int MAX_REGIONS = 3;
     private static final int LINE_H = 10;
-    /** v1.1.0 实测四百二十一：最近一次渲染的底部 Y（空/未渲染 = 4）——冷却 HUD 在下方避让 */
+    /** 早期内部四百二十一：最近一次渲染的底部 Y（空/未渲染 = 4）——冷却 HUD 在下方避让 */
     private static int lastBottomY = 4;
     /**
-     * v1.2.0 实测五百五十七【建造完成后 HUD 不消失】的第二道保险：
+     * 早期内部五百五十七【建造完成后 HUD 不消失】的第二道保险：
      * 服务端每秒推一次快照；超过 5 秒一个都没来（计划结束但空快照丢包、服务端广播异常、
      * 切世界/重连）就本地清屏——HUD 绝不允许永久挂在左上角。
      */
@@ -36,7 +36,7 @@ public final class BuildHudRenderer {
     private BuildHudRenderer() {
     }
 
-    /** v1.1.0 实测四百二十一：建造 HUD 当前占用的底部 Y（继续画应从这行开始） */
+    /** 早期内部四百二十一：建造 HUD 当前占用的底部 Y（继续画应从这行开始） */
     public static int bottomY() {
         return lastBottomY;
     }
@@ -70,7 +70,7 @@ public final class BuildHudRenderer {
     @net.neoforged.bus.api.SubscribeEvent
     public static void onGui(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {
         lastBottomY = 4; // 本帧未画建造 HUD 时（下方提前 return）冷却 HUD 从顶部起画
-        // v1.2.0 实测五百五十七：快照超时（5 秒无推送）→ 本地清屏，防 HUD 永久挂在左上角
+        // 早期内部五百五十七：快照超时（5 秒无推送）→ 本地清屏，防 HUD 永久挂在左上角
         if (!SNAPSHOT.isEmpty() && System.nanoTime() - lastSnapshotNanos > SNAPSHOT_TIMEOUT_NANOS) {
             SNAPSHOT.clear();
             hiddenCount = 0;
@@ -79,7 +79,7 @@ public final class BuildHudRenderer {
             return;
         }
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        // 实测四百二十九附：F3 判定修正——旧版误用 options.useNativeTransport
+        // 早期内部四百二十九附：F3 判定修正——旧版误用 options.useNativeTransport
         // （默认 true → 恒真 → 建造 HUD 一直不渲染）；正确为 DebugScreenOverlay.showDebugScreen()
         if (mc.screen != null || mc.getDebugOverlay().showDebugScreen()) {
             return; // 打开界面 / F3 调试屏不显示（避免与菜单/调试重叠）
@@ -88,7 +88,7 @@ public final class BuildHudRenderer {
         if (font == null) {
             return;
         }
-        int w = mc.getWindow().getGuiScaledWidth();   // 实测四百二十九附：修正 w/h 颠倒
+        int w = mc.getWindow().getGuiScaledWidth();   // 早期内部四百二十九附：修正 w/h 颠倒
         int h = mc.getWindow().getGuiScaledHeight();
         net.minecraft.client.gui.GuiGraphics gg = event.getGuiGraphics();
         int x = 4;
@@ -153,7 +153,7 @@ public final class BuildHudRenderer {
             if (y > h - LINE_H - 2) {
                 return -1; // 折行后超出屏幕高度 → 停画（不顶出屏幕）
             }
-            gg.drawString(font, seg, x, y, 0xFFFFFF, true); // 实测四百二十九附：左对齐（原 drawCenteredString 以 x=4 为中心会画出屏幕）
+            gg.drawString(font, seg, x, y, 0xFFFFFF, true); // 早期内部四百二十九附：左对齐（原 drawCenteredString 以 x=4 为中心会画出屏幕）
             y += LINE_H;
         }
         return y;

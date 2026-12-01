@@ -16,13 +16,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 【实测一千〇二十】女仆手槽取物：先收矛、再交出一份**副本**。
+ * 【早期内部一千〇二十】女仆手槽取物：先收矛、再交出一份**副本**。
  *
  * <p>NeoForge {@code EntityEquipmentInvWrapper.extractItem} 整组取出时返回槽里那个
  * ItemStack **原对象**并把槽置空（不 copy）：玩家光标/背包拿到的是女仆 {@code useItem}
  * 仍指着的同一份。槽的 {@code setStackInSlot} 又有 {@code ItemStack.matches} 提前
  * return，同款长矛互换时光标被换成槽里的引用 → 手槽/光标/背包出现同一对象的多份引用，
- * 经 {@code split/grow} 变成真实复制。这里只对 TLM 的 {@link MaidHandsInvWrapper}
+ * 经 {@code split/grow} 变成真实复制。这里只对 女仆框架 的 {@link MaidHandsInvWrapper}
  * 主手槽：真正取物前 {@link SpearCoreCompat#stopCharge} 清掉 useItem；返回时换
  * {@code copy()}（槽已空，副本是唯一引用）。simulate（mayPickup）一律放过。
  */

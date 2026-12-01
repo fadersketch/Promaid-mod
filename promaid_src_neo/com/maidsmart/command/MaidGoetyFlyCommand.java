@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3;
  *   /maid_smart goety_status [女仆]              —— 看她现在有没有在推进、有没有法杖
  * </pre>
  * 这批命令 {@code requires(hasPermission(2))}（OP 专属）。普通玩家走**另外两条**：女仆配置界面里的
- * 「飞行聚晶」一行 + 快捷键（{@code MaidGoetyKeysClient} / {@code MaidGoetyNetworking}）。挂载点由
+ * 「飞行聚晶」一行 + 快捷键（{@code Maid召唤术外模KeysClient} / {@code Maid召唤术外模Networking}）。挂载点由
  * {@code ProMaidExtension.onRegisterCommands} 调 {@link #register}（名字按各树 SRG/Mojmap）。
  */
 public final class MaidGoetyFlyCommand {

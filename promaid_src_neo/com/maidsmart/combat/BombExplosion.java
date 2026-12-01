@@ -1,5 +1,7 @@
 package com.maidsmart.combat;
 
+import com.maidsmart.angel.AngelVfx;
+
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.maidsmart.config.MaidSmartConfig;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -43,7 +45,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 爆炸来源标记与自定义爆炸（v1.2.4 从 MaidBombing 拆出）。
+ * 爆炸来源标记与自定义爆炸（早期内部 从 MaidBombing 拆出）。
  * 
  * vanillaBlast / selfImmuneBlast 两个 volatile 标记（给免伤与友军判定读），
  * 以及拆弹：先给方块实体结算再走 detonate/explode。
@@ -105,7 +107,7 @@ public final class BombExplosion {
         if (b.entity != null && b.entity.isAlive()) {
             b.entity.discard();
         }
-        // ④ v1.2.2 实测五百九十一【起爆那一记挥臂】：反馈"放置完重生锚/末地水晶后 0.5s 也会有一个
+        // ④ 早期内部五百九十一【起爆那一记挥臂】：反馈"放置完重生锚/末地水晶后 0.5s 也会有一个
         //    挥臂的动作（好像真的打了一下末影水晶/重生锚）"——只有她还在近处（8 格内）才做，
         //    副手亮的是当时用的那一件（水晶 / 重生锚 / 床 / TNT）。
         if (b.display != null && maid != null && maid.isAlive()) {
@@ -117,7 +119,7 @@ public final class BombExplosion {
                 BombConfig.pose(maid, b.display, MaidBombing.BLAST_POSE_TICKS);
             }
         }
-        // 【实测一千〇六十】末地水晶 / 压缩盒连炸：原版 LivingEntity.hurt 在
+        // 【早期内部一千〇六十】末地水晶 / 压缩盒连炸：原版 LivingEntity.hurt 在
         // invulnerableTime > 10 时会把"伤害 ≤ 上一记"的命中直接吞掉——五枚叠放在同一
         // tick 起爆时，第二枚起全是 0 伤害，玩家看到的就是"五枚只吃一枚、甚至完全打不到"。
         // 每一炸前清掉爆心范围内活体的无敌帧，让每一枚按自己的威力完整结算；
@@ -127,7 +129,7 @@ public final class BombExplosion {
         if (b.kind == MaidBombing.Kind.CRYSTAL || b.burst) {
             clearInvulnerability(level, maid, x, y, z, b.kind.power);
         }
-        // 【实测一千〇六十·伤害探针】下一局搜「起爆」即可确认每一枚到底打掉了多少血，
+        // 【早期内部一千〇六十·伤害探针】下一局搜「起爆」即可确认每一枚到底打掉了多少血，
         // 不用再靠血条目测：每炸一行，写出威力与半径内实际掉血的目标。
         explode(level, maid, x, y, z, b.kind.power, b.kind.fire, b.kind.cn);
     }
@@ -149,6 +151,10 @@ public final class BombExplosion {
                 if (maid != null && FriendlyFireGuard.isFriendly(maid, le)) {
                     continue; // 主人 / 同主女仆 / 友军本来就不吃这一炸，别动他们的无敌帧
                 }
+                // R1558：玩家吃她的伤害要有无敌帧——连爆不再替玩家清帧
+                if (le instanceof net.minecraft.world.entity.player.Player) {
+                    continue;
+                }
                 le.invulnerableTime = 0;
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("BombExplosion", ignored);
@@ -159,7 +165,7 @@ public final class BombExplosion {
         Level.ExplosionInteraction mode = BombConfig.cfgBreakBlocks()
                 ? Level.ExplosionInteraction.BLOCK
                 : Level.ExplosionInteraction.NONE;
-        // 【实测一千〇六十·伤害探针】起爆前记下半径内每个非友方活体的血量，起爆后对比。
+        // 【早期内部一千〇六十·伤害探针】起爆前记下半径内每个非友方活体的血量，起爆后对比。
         // 这样日志能直接回答"五枚叠放到底每枚打掉多少、有没有一枚都没打中"。
         List<LivingEntity> probeVictims = new ArrayList<>();
         List<Float> probeBefore = new ArrayList<>();
@@ -179,7 +185,7 @@ public final class BombExplosion {
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("BombExplosion", ignored);
         }
-        // v1.2.2 实测五百九十三【特效对齐原版】：反馈"爆炸的特效太小了，比正常生成的末地水晶和
+        // 早期内部五百九十三【特效对齐原版】：反馈"爆炸的特效太小了，比正常生成的末地水晶和
         // TNT 要小很多"。javap 实证原因就在这个模式上——原版 {@code Explosion.finalizeExplosion}
         // 选粒子是"半径 ≥ 2 且 interactsWithBlocks()"才用大粒子 EXPLOSION_EMITTER，否则用小的
         // EXPLOSION；而 ExplosionInteraction.NONE 的 interactsWithBlocks() **恒为 false**
@@ -187,16 +193,16 @@ public final class BombExplosion {
         //（服务端广播给附近玩家）；只补视觉，伤害 / 击退 / 地形一概不动。
         if (!BombConfig.cfgBreakBlocks()) {
             try {
-                level.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
+                AngelVfx.send(level, net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
                         x, y, z, 1, 0.0, 0.0, 0.0, 0.0);
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("BombExplosion", ignored);
             }
         }
-        // v1.2.2 实测五百九十七【粉色火焰】：原版这一炸会**自己点火**——javap 实证
+        // 早期内部五百九十七【粉色火焰】：原版这一炸会**自己点火**——javap 实证
         // （Explosion.finalizeExplosion）着火那段在 `interactsWithBlocks()` 之外，只看 fire=true，
         // 所以哪怕我们默认"不破坏方块"（ExplosionInteraction.NONE → BlockInteraction.KEEP），
         // 重生锚 / 床那一炸照样在地上留下原版橙色火（末地水晶 / TNT 原版 fire=false，不留火）。
-        // v1.2.2 实测五百九十八【改法换代】：旧版是"爆炸后按盒子把新出现的原版火换成粉色"，
+        // 早期内部五百九十八【改法换代】：旧版是"爆炸后按盒子把新出现的原版火换成粉色"，
         // 而原版点火的那些格子是**射线**扫出来的（空气阻力 0 → 射线能跑二十格开外），盒子永远
         // 罩不住 → 实测"又粉又橙"。现在换成"边点边换"：爆炸期间开着点火窗口，原版点火那一刻
         // 拿到手的就是粉色火（见 PinkFireBlock.beginWindow 与 BaseFireBlockPinkMixin）。
@@ -204,7 +210,7 @@ public final class BombExplosion {
         if (pinkWindow) {
             PinkFireBlock.beginWindow();
         }
-        // v1.2.2 实测五百八十八：整个爆炸期间挂"自爆风免"窗口——这个机制的风对放炸弹的她本人
+        // 早期内部五百八十八：整个爆炸期间挂"自爆风免"窗口——这个机制的风对放炸弹的她本人
         // 也不生效（与重锤风爆不同）。窗口是同步的，explode() 返回即关。
         selfImmuneBlast = true;
         selfImmuneMaidId = maid == null ? null : maid.getUUID();
@@ -212,7 +218,7 @@ public final class BombExplosion {
             if (!BombConfig.cfgHurtFriendly()) {
                 // 默认口径：**把女仆当爆炸来源**（伤害源交给原版按来源实体自己构造）。
                 // 于是 damageSource.getEntity() == 女仆 → FriendlyFireGuard 取消主人/同主女仆/友军的
-                // 伤害；Explosion 的来源实体同样是她 → FriendlyWindGuard 的击退豁免也一并生效。
+                // 伤害。
                 level.explode(maid, null, null, x, y, z, power, fire, mode);
             } else {
                 // 原版口径：来源实体留空 = 完全不归因（主人/友军照掉血照被炸飞），
@@ -228,7 +234,7 @@ public final class BombExplosion {
             selfImmuneBlast = false;
             selfImmuneMaidId = null;
             // 关窗口（若开着）：这一炸点着的每一格都已经是粉色火，这里只把条数取出来写日志
-            // v1.2.2 实测六百〇一【范围收回】：旧版这里顺手把场地里既有的原版火也扫成粉色，
+            // 早期内部六百〇一【范围收回】：旧版这里顺手把场地里既有的原版火也扫成粉色，
             // 反馈"你这样等于直接开挂了呀"——那些火不是她点的，本模组一概不碰，已删掉那一步。
             if (pinkWindow) {
                 int pink = PinkFireBlock.endWindow();
@@ -237,7 +243,7 @@ public final class BombExplosion {
                 }
             }
         }
-        // 【实测一千〇六十·伤害探针】起爆后逐个体比对血量，写出这一炸的真实战绩。
+        // 【早期内部一千〇六十·伤害探针】起爆后逐个体比对血量，写出这一炸的真实战绩。
         // 判读口径：一行 = 一枚炸弹；若所有目标都没掉血，会写明"半径内无掉血目标"。
         try {
             StringBuilder sb = new StringBuilder();

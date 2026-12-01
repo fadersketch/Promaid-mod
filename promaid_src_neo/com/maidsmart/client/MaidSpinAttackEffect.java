@@ -25,7 +25,7 @@ import net.minecraft.world.entity.Mob;
  * （45/50/55 度每 tick）反向自转的大方块叠出来（上下错开 0.6 格；i=0 时 s=0 退化不可见，实际两层）。
  * 所以"白色斜纹拼成的旋转方框"= 一个贴白色斜纹贴图的大方块反向自转，**完全可以照抄给女仆**。
  * 【复刻】逐行照抄角度/缩放/位移，只把"画在哪"换成女仆：① {@link LayerMaidSpinAttack}（Bedrock 模型）
- * ——图层在 {@code EntityMaidRenderer} 的图层链里，矩阵与玩家那边**同一空间**（原版模型空间），原样
+ * ——图层在 {@code 女仆渲染器} 的图层链里，矩阵与玩家那边**同一空间**（原版模型空间），原样
  * 照抄即可；② {@link LayerMaidSpinAttackGecko}（Gecko 模型）——Gecko 图层跑在"格、Y 朝上、原点在
  * 脚下"的空间（在 {@code setupRotations} 之后调用），先 {@code scale(-1,-1,1)} 翻进原版模型空间再照抄。
  * 显示条件 = **女仆正在旋转突进**（{@link MaidTridentSpinBehavior} 突进状态）且原版旋转标志位已置起

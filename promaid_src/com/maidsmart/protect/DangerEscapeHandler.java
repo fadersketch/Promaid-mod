@@ -26,7 +26,7 @@ import java.util.UUID;
  * 语义与边界：
  * - 【救命优先】home 模式的女仆也会被挪——但只挪几格脱离险境，不是传送到主人
  *   身边，与"看家不响应传送"的语义不冲突（基岩顶不是家，火面也不是家）；
- * - 【坐姿/骑乘跳过】坐姿由 TLM 椅子系统管理位移、骑乘由载具负责——强拽会与
+ * - 【坐姿/骑乘跳过】坐姿由 女仆框架 椅子系统管理位移、骑乘由载具负责——强拽会与
  *   两套系统打架；这两态女仆仍受自保体系兜底；
  * - 【自保中让位】自保会话有自己的岩浆逃生链路（珍珠/放水/垫高），不重复干预；
  * - 【无处可逃】周围安全格全无（四面环岩浆中央）→ 记冷却后交给自保的资源链路；
@@ -48,7 +48,7 @@ public class DangerEscapeHandler {
     /** 冷却间隔（tick）：30 = 1.5 秒 */
     private static final long RETRY_INTERVAL = 30L;
 
-    /** 搜索半径（格）：最近安全格查找范围（v1.1.0 实测一百二十七：4 → 8——
+    /** 搜索半径（格）：最近安全格查找范围（早期内部一百二十七：4 → 8——
      *  闭环岩浆测试里女仆距安全地面只有 2~3 格，4 格内全是岩浆+玩家中心格，
      *  容易在可救范围内找不到安全格而走上静默放弃路径） */
     private static final int SEARCH_RADIUS = 8;
@@ -69,7 +69,7 @@ public class DangerEscapeHandler {
             return; // 每 0.5 秒一轮
         }
         this.throttle = 0;
-        // v1.5.395 实测八百二十一【解耦】：险境脱离只由自己的开关（dangerEscape）控制。
+        // 早期内部八百二十一【解耦】：险境脱离只由自己的开关（dangerEscape）控制。
         // 旧版这里还串了 dangerAvoid——两者本是"避让（别走进去）/脱离（已经在里面了拉出来）"
         // 两件事，共用一张危险表不等于共用开关：关闭寻路避让（想让女仆照常踩过、只别出事）
         // 的玩家，不该连"已经站在火上把她拉出来"一起失去。表仍是同一张（misc.dangerBlocks）。
@@ -80,11 +80,11 @@ public class DangerEscapeHandler {
         if (server == null) {
             return;
         }
-        // v1.1.0 实测三百三十二：全图 AABB 用有限值（±∞ 经 blockToSection 溢出
+        // 早期内部三百三十二：全图 AABB 用有限值（±∞ 经 blockToSection 溢出
         // 收敛到同一值 → 扫描恒空，同 HomePatrolHandler）
         long now = server.m_129921_();
         for (ServerLevel level : server.m_129785_()) {
-            // v1.1.0 实测三百三十：EntityMaid.class 全图扫描改用 Entity.class 全量 +
+            // 早期内部三百三十：女仆基类.class 全图扫描改用 Entity.class 全量 +
             // instanceof 过滤——类查询漏扫（同 FarmTillDriver，真因见 MaidRoster）
             for (net.minecraft.world.entity.Entity e : com.maidsmart.tool.MaidRoster.inAsEntities(level)) {
                 if (!(e instanceof EntityMaid maid) || !maid.m_6084_()
@@ -122,7 +122,7 @@ public class DangerEscapeHandler {
                     LAST_TRY.remove(maid.m_20148_());
                     continue;
                 }
-                // 实测九百三十九【抗火 / 火焰保护饰品豁免】：危险**全部**来自热源（火 / 岩浆 /
+                // 早期内部九百三十九【抗火 / 火焰保护饰品豁免】：危险**全部**来自热源（火 / 岩浆 /
                 // 营火 / 岩浆块）而她此刻烫不疼时，不搬走——否则每次路过熔岩 / 营火旁边都被
                 // 弹开（有抗火仍被传送的根因）。非热危险（仙人掌 / 细雪 / 石笋等）不走此豁免。
                 // 【R1149】已经在燃烧/灵魂灼烧就不豁免（豁免只挡"没受伤的烫"）。
@@ -143,7 +143,7 @@ public class DangerEscapeHandler {
                 String name = maid.m_5446_() != null ? maid.m_5446_().getString()
                         : maid.m_20148_().toString();
                 if (safe == null) {
-                    // v1.1.0 实测一百二十七：四面皆险的静默放弃路径补日志——
+                    // 早期内部一百二十七：四面皆险的静默放弃路径补日志——
                     // 旧版直接 continue 且不落盘，故障时完全不可见（只能猜）
                     com.maidsmart.tool.PromaidLog.log("险境脱离",
                             name + " 危险中但 8 格内无可落足安全格（四面皆险），"
@@ -160,7 +160,7 @@ public class DangerEscapeHandler {
                     maid.m_7311_(-1);
                     doused = true;
                 }
-                // v1.1.0 实测九十四：运行日志（替代原 latest.log 直写）
+                // 早期内部九十四：运行日志（替代原 latest.log 直写）
                 com.maidsmart.tool.PromaidLog.log("险境脱离", name + " "
                         + feet.m_123341_() + "," + feet.m_123342_() + "," + feet.m_123343_()
                         + " -> " + safe.m_123341_() + "," + safe.m_123342_() + "," + safe.m_123343_()
@@ -281,7 +281,7 @@ public class DangerEscapeHandler {
      * 安全 = 站立格与头顶均为空气且不在危险表、脚下方块实心且不在危险表、
      * 且【没有被实体占用】。
      * （空气判定天然排除火/岩浆本身——它们不是空气。）
-     * v1.1.0 实测一百二十七：实体占用排除——旧版不查，闭环岩浆测试里唯一的
+     * 早期内部一百二十七：实体占用排除——旧版不查，闭环岩浆测试里唯一的
      * 近距"安全格"是主人脚下那格，脱离会把女仆传进玩家身体，碰撞再把女仆 挤回岩浆（反复循环掉血、永远站不上安全格）。
      */
     private static BlockPos findNearestSafe(ServerLevel level, BlockPos from) {

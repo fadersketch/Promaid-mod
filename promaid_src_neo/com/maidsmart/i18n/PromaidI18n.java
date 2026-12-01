@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  *   <li>当前语言是中文（zh*）→ 直接返回原文，中文玩家体验一个字节不变；</li>
  *   <li>用纯 map 查找，**绝不触发** {@code TranslatableContents} 的格式串解析——所以原文里
  *       带 {@code %s}/{@code %d}/裸 {@code %} 也不会抛异常（比走 lang + translatable 安全）；</li>
- *   <li>表里没命中 → 返回原文。所以未收录的长尾保持中文，不会变成键名或空白。</li> </ul> <h3>为什么安全</h3> 在英文/俄文等非中文客户端上，原版与其它模组的文本**早已是**该语言（原版 {@code LanguageManager} 以 {@code en_us} 兜底），屏幕上剩下的中文基本只有本模组自己的文本——键几乎不可能误撞。 且本类是**纯显示层**：不改服务端任何状态（NBT / 日志 / 女仆记忆 / LLM 提示词一字不动）， 服务端照旧发中文，各客户端各自按自己的语言显示。 <p>女仆气泡无需经过本类：TLM 自己用 {@code Component.translatable(文本)} 建气泡 （字节码实证），语言表里有键即自动按各玩家语言解析。
+ *   <li>表里没命中 → 返回原文。所以未收录的长尾保持中文，不会变成键名或空白。</li> </ul> <h3>为什么安全</h3> 在英文/俄文等非中文客户端上，原版与其它模组的文本**早已是**该语言（原版 {@code LanguageManager} 以 {@code en_us} 兜底），屏幕上剩下的中文基本只有本模组自己的文本——键几乎不可能误撞。 且本类是**纯显示层**：不改服务端任何状态（NBT / 日志 / 女仆记忆 / LLM 提示词一字不动）， 服务端照旧发中文，各客户端各自按自己的语言显示。 <p>女仆气泡无需经过本类：女仆框架 自己用 {@code Component.translatable(文本)} 建气泡 （字节码实证），语言表里有键即自动按各玩家语言解析。
  */
 public final class PromaidI18n {
 
@@ -262,7 +262,18 @@ public final class PromaidI18n {
      * 中文玩家、空串、无译文 → 原样返回。
      */
     public static String tr(String zh) {
-        if (zh == null || zh.isEmpty() || isChinese()) {
+        if (zh == null || zh.isEmpty()) {
+            return zh;
+        }
+        // 【R1179】自定义对话：玩家逐条重写优先——命中就原样显示（不再走翻译）；
+        // 同时把原文记进"见过的系统对话"列表，供深度自定义面板兜底。
+        // 【R1188】这里不再做称呼替换：只对对话/气泡生效（见 ChatBubbleLimitMixin）。
+        String custom = com.maidsmart.dialogue.CustomDialogue.overrideFor(zh);
+        if (custom != null) {
+            return custom;
+        }
+        com.maidsmart.dialogue.CustomDialogue.note(zh);
+        if (isChinese()) {
             return zh;
         }
         if (TABLE == null && !LOADED) {
@@ -288,6 +299,11 @@ public final class PromaidI18n {
         return compose(zh);
     }
 
+    /** 词条表的全部原文（深度自定义面板的列表来源）。 */
+    public static java.util.Set<String> keys() {
+        return table().keySet();
+    }
+
     /**
      * 替换一个 {@code Component}：其整串命中词条则返回译文组件（**保留原样式**，即颜色/加粗
      * 等仍在），否则原样返回。
@@ -296,11 +312,15 @@ public final class PromaidI18n {
      * 不改变可翻译组件的参数。
      */
     public static Component tr(Component c) {
-        if (c == null || isChinese()) {
+        if (c == null) {
+            return c;
+        }
+        if (isChinese()) {
+            // 【R1188】称呼不再在这里替换——只对对话/气泡生效（见 ChatBubbleLimitMixin）
             return c;
         }
         try {
-            // v1.3.2 R948：多段消息逐段翻译。典型是主人聊天栏那行
+            // 早期内部 R948：多段消息逐段翻译。典型是主人聊天栏那行
             // 「§d[名字] §d台词」——整串翻时名字里的汉字会把整句交给硬守卫放弃
             // （名字是玩家自己起的，不在词条表里），台词那半边的英文也就没了。
             // 判据：根本没有正文（getString 全等于各兄弟串起来）、只有兄弟段 → 逐段翻。
@@ -341,7 +361,7 @@ public final class PromaidI18n {
      * 命中词条则返回等价的字面量文本，否则原样返回。
      */
     public static net.minecraft.network.chat.FormattedText tr(net.minecraft.network.chat.FormattedText t) {
-        if (t == null || isChinese()) {
+        if (t == null) {
             return t;
         }
         try {
@@ -349,7 +369,7 @@ public final class PromaidI18n {
                 return tr(c);
             }
             String raw = t.getString();
-            String out = tr(raw);
+            String out = isChinese() ? raw : tr(raw);
             if (out.equals(raw)) {
                 return t;
             }

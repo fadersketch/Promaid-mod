@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 多级记忆索引库（移植自 Sphantosis 的 memory_index_db / MemoryIndexRecord）。
+ * 多级记忆索引库（移植自 法术类 的 memory_index_db / MemoryIndexRecord）。
  *
  * 按"剧情时间"（游戏日）组织四级日记式摘要索引：
  * - 日：当天全部关键事件（详细）
@@ -22,7 +22,7 @@ import java.util.List;
  */
 public final class AiMemoryIndexStore {
 
-    /** 索引级别常量（与 Sphantosis 的 日/3日/周/月 对齐） */
+    /** 索引级别常量（与 法术类 的 日/3日/周/月 对齐） */
     public static final String LEVEL_DAY = "日";
     public static final String LEVEL_3DAY = "3日";
     public static final String LEVEL_WEEK = "周";
@@ -80,7 +80,7 @@ public final class AiMemoryIndexStore {
         }
     }
 
-    /** 是否已有该边界索引（±1200 tick ≈ 1 游戏分钟容差，对齐 Sphantosis 的 60s 容差） */
+    /** 是否已有该边界索引（±1200 tick ≈ 1 游戏分钟容差，对齐 法术类 的 60s 容差） */
     public synchronized boolean has(String level, long startTick, long endTick) {
         for (IndexRecord r : records) {
             if (r.level().equals(level)
@@ -150,7 +150,7 @@ public final class AiMemoryIndexStore {
             if (!r.level().equals(level)) {
                 continue;
             }
-            // 记录区间与查询区间有交集即命中（对齐 Sphantosis find_range 的跨度命中语义）
+            // 记录区间与查询区间有交集即命中（对齐 法术类 find_range 的跨度命中语义）
             if (r.endDay() >= s && r.startDay() <= e) {
                 out.add(r);
             }

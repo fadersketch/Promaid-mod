@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 情绪快照（v1.1.0，借鉴 maidsoulcore AffectSnapshot 精简版）。
+ * 情绪快照（早期内部，借鉴 maidsoulcore AffectSnapshot 精简版）。
  *
  * 写入记忆段落 Paragraph.metadata 的紧凑 JSON（{"affect":{...}}），
  * 让每条记忆带"当时的心情"，供回看/分析/未来情绪相关检索。

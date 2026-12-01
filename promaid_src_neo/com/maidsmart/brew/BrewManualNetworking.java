@@ -16,7 +16,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 
 
 /**
- * 女仆药剂手册网络层（v1.1.0 实测二百七十七）——手册右键女仆打开的配置 GUI 全走这里。
+ * 女仆药剂手册网络层（早期内部二百七十七）——手册右键女仆打开的配置 GUI 全走这里。
  *
  * 包清单：
  * - 0 OpenBrewManualPacket（S2C）：女仆 UUID + 当前配置 → 客户端开屏
@@ -144,7 +144,7 @@ public final class BrewManualNetworking {
                     safe.targetPotion = "";
                 }
                 BrewConfig.save(maid, safe);
-                // v1.1.0 实测二百八十一：保存后系统提示（含模式/目标/形态摘要——
+                // 早期内部二百八十一：保存后系统提示（含模式/目标/形态摘要——
                 // 玩家能确认"喷溅/滞留"真的存进去了，旧版保存无任何反馈）
                 String modeCn = safe.mode == BrewConfig.MODE_BATCH ? "批量酿造" : "定向酿造";
                 String enhanceCn = safe.enhance == BrewConfig.ENHANCE_REDSTONE ? "红石延长"

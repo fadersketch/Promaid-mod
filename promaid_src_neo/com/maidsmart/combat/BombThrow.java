@@ -43,7 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 投掷 TNT 的弹道与制导（v1.2.4 从 MaidBombing 拆出）。
+ * 投掷 TNT 的弹道与制导（早期内部 从 MaidBombing 拆出）。
  * 
  * 射程/初速反解（flightTicks / requiredVy）、目标合法性、命中判定，
  * 以及飞行中的制导与点燃。
@@ -65,7 +65,7 @@ public final class BombThrow {
                     it.remove(); // 引信早该走完还没炸（区块卸载等）→ 这条监看作废
                     continue;
                 }
-                // ② 实测九百八十九【物理体积】：拿「上一 tick 位置 → 这一 tick 位置」这条扫掠线
+                // ② 早期内部九百八十九【物理体积】：拿「上一 tick 位置 → 这一 tick 位置」这条扫掠线
                 //    撞一遍路上的敌人——撞上就把引信归 1，本 tick 的 PENDING 循环（同一次
                 //    Pre 事件、排在后面）在接触点当场引爆。与追踪开关无关：关掉追踪也要有体积，
                 //    不然 TNT 还是从敌人身上穿过去。
@@ -80,7 +80,7 @@ public final class BombThrow {
                 h.lx = cx;
                 h.ly = cy;
                 h.lz = cz;
-                // ③ 追踪（实测五百九十一：限时 + 限转角）——到点 / 目标没了就只保留上面的体积监看
+                // ③ 追踪（早期内部五百九十一：限时 + 限转角）——到点 / 目标没了就只保留上面的体积监看
                 if (!h.track || now >= h.until) {
                     continue;
                 }
@@ -137,7 +137,7 @@ public final class BombThrow {
     }
 
     /**
-     * 实测九百八十九【物理体积】：这一段扫掠线上有没有撞到"她打得着的敌人"。
+     * 早期内部九百八十九【物理体积】：这一段扫掠线上有没有撞到"她打得着的敌人"。
      *
      * 只认敌人——她本人 / 主人 / 友军 / 路人生物一律不算，不然飞过一头牛、主人挡了一下
      * 就把炸弹带炸了。判据 = 线段点到各候选**包围盒中心**的最近距离 ≤ 敌人半宽 + 炸弹半径；
@@ -203,8 +203,8 @@ public final class BombThrow {
             if (FriendlyFireGuard.isFriendly(maid, le)) {
                 return false; // 防误伤：主人 / 同主女仆 / 友军不扔
             }
-            return maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask at
-                    && at.canAttack(maid, le); // 只打「她的任务认的敌人」（与 TLM 索敌同口径）
+            return maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask
+                    && MaidTargetRules.canAttack(maid, le); // 只打「她的任务认的敌人」（挑战者由统一判据放行）
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("BombThrow", ignored);
             return false;
         }
@@ -222,9 +222,9 @@ public final class BombThrow {
                 if (FriendlyFireGuard.isFriendly(maid, le)) {
                     continue; // 防误伤：主人 / 同主女仆 / 友军不扔
                 }
-                if (!(maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask at)
-                        || !at.canAttack(maid, le)) {
-                    continue; // 只打"她的任务认的敌人"（与 TLM 索敌同口径）
+                if (!(maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask)
+                        || !MaidTargetRules.canAttack(maid, le)) {
+                    continue; // 只打"她的任务认的敌人"（挑战者由统一判据放行）
                 }
                 double d = maid.distanceToSqr(le);
                 if (d < bestSqr) {
@@ -284,7 +284,7 @@ public final class BombThrow {
     }
 
     private static int throwCount(EntityMaid maid) {
-        // 实测九百四十五【压缩盒差异化】：盒子里存了 TNT → 一次多投（与低血爆发取大者）
+        // 早期内部九百四十五【压缩盒差异化】：盒子里存了 TNT → 一次多投（与低血爆发取大者）
         int boxBurst = BombItems.boxBurstTnt(maid);
         try {
             float max = maid.getMaxHealth();
@@ -297,11 +297,16 @@ public final class BombThrow {
     }
 
     static int throwTntAt(ServerLevel level, EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
+        // R1671：受潮——湿透时扔不出 TNT（连物品都不消耗）
+        // R1684：被风灵击落期间反而**只允许** TNT，不再因为定身禁投
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel wetAngel && wetAngel.isWet()) {
+            return 0;
+        }
         int want = throwCount(maid);
         int thrown = 0;
-        // v1.2.2 实测六百〇四：扔的到底是哪一件（模组 TNT 也认之后，日志里得说清，排查不用猜）
+        // 早期内部六百〇四：扔的到底是哪一件（模组 TNT 也认之后，日志里得说清，排查不用猜）
         String usedId = "";
-        // v1.2.2 实测六百〇五：放出来的到底是哪一枚（它自己那一枚 / 模组方块放的是原版引信 TNT）
+        // 早期内部六百〇五：放出来的到底是哪一枚（它自己那一枚 / 模组方块放的是原版引信 TNT）
         String usedNote = "";
         for (int i = 0; i < want; i++) {
             if (!BombItems.hasTnt(maid) || !BombItems.hasIgniter(maid)) {
@@ -315,9 +320,9 @@ public final class BombThrow {
             // 【TNT 矿车：弹道另算一份】矿车离轨后的阻尼是 0.95（见 flightTicksCart 的 javap 实证），
             // 用引信 TNT 那条 0.98 的闭式解会系统性打短——所以这一发走矿车自己那套解。
             boolean cart = BombItems.isTntMinecart(tntStack);
-            // v1.2.2 实测五百九十一【打火石不再被吞】：从**原槽**取出 → 扣 1 点耐久 → 放回**原槽**
+            // 早期内部五百九十一【打火石不再被吞】：从**原槽**取出 → 扣 1 点耐久 → 放回**原槽**
             //（旧版是整件取出、只对取出来的那份扣耐久 = 玩家看到的"直接把打火石吞掉"）
-            // v1.2.2 实测六百〇三：没有打火石时用 **1 个烈焰弹**（真的消耗掉）——返回的是"刚用掉的
+            // 早期内部六百〇三：没有打火石时用 **1 个烈焰弹**（真的消耗掉）——返回的是"刚用掉的
             // 那一件"，下面拿它做副手动作（亮打火石 / 亮烈焰弹，各亮各的）
             ItemStack igniter = BombItems.useIgniter(maid);
             if (igniter.isEmpty()) {
@@ -330,7 +335,7 @@ public final class BombThrow {
             double tx = target.getX();
             double ty = target.getY() + target.getBbHeight() * 0.5;
             double tz = target.getZ();
-            // ── v1.2.2 实测五百八十九【准度】──
+            // ── 早期内部五百八十九【准度】──
             // 旧版是"飞行时间 ≈ 水平距离 / 水平速度，再补一点落差"——忽略了 0.98/tick 的水平阻尼
             // （水平射程因此是有限的等比级数），目标一动就偏。现在两处一起改：
             // ① 目标带提前量（按它的速度外推预计飞行时间，迭代两轮）；
@@ -369,8 +374,8 @@ public final class BombThrow {
                 }
             }
             double vy = cart ? requiredVyCart(dh, dy, speed) : requiredVy(dh, dy, speed);
-            // ── v1.2.2 实测六百〇五【认出来的 TNT，就放它自己那一枚】──
-            // 旧版（含实测六百〇四）不论手上拿的是哪一件，扔出去的都是这里 new 出来的**原版**引信 TNT
+            // ── 早期内部六百〇五【认出来的 TNT，就放它自己那一枚】──
+            // 旧版（含早期内部六百〇四）不论手上拿的是哪一件，扔出去的都是这里 new 出来的**原版**引信 TNT
             // ——模组 TNT 的威力 / 破不破方块 / 带不带火全被抹掉。现在先问那一件自己：方块继承
             // TntBlock 吗？继承就走它自己的点火钩子（onCaughtFire），放出来的是它自己的 TNT 形式。
             TntOut primed = primeTnt(level, maid, tntStack, sx, sy, sz);
@@ -393,7 +398,7 @@ public final class BombThrow {
                 usedNote = primed.note;
             }
 
-            // v1.2.2 实测五百九十【追踪】/ 实测五百九十一【限时】/ 实测九百八十九【物理体积】：
+            // 早期内部五百九十【追踪】/ 早期内部五百九十一【限时】/ 早期内部九百八十九【物理体积】：
             // 登记这一发飞行监看——追踪只是其中附带的一小段转向（限时 cfgTntTrackTicks）；而
             // "撞到敌人就引爆"不管追踪开关都必须做（不然近身还是穿孔而过）。条目留到它自己
             // 炸掉为止，最迟 expire（引信 + 余量）兜底，防表泄漏。
@@ -411,17 +416,16 @@ public final class BombThrow {
                 level.playSound(null, maid.blockPosition(), snd, SoundSource.BLOCKS, 1.0f, 1.0f);
             }
             maid.swing(InteractionHand.MAIN_HAND);
-            // 投掷那一记的动作：副手举的是**点火的那一件**（实测五百九十四）——旧版亮的是刚扔出去的
+            // 投掷那一记的动作：副手举的是**点火的那一件**（早期内部五百九十四）——旧版亮的是刚扔出去的
             // 那枚 TNT，反馈要的是"点火的那只手"：扔 TNT 的时候副手切换成打火石；
-            // 实测六百〇三起没有打火石就用烈焰弹，这时副手亮的自然是那枚烈焰弹。
+            // 早期内部六百〇三起没有打火石就用烈焰弹，这时副手亮的自然是那枚烈焰弹。
             BombConfig.pose(maid, igniter.isEmpty() ? tntStack : igniter, MaidBombing.BOMB_POSE_TICKS);
-            // ── v1.2.2 实测六百〇五【那一炸归谁】──
+            // ── 早期内部六百〇五【那一炸归谁】──
             // 只有"原版那一枚"才登记进 PENDING（本模组接管那一炸 = 默认不破坏方块 / 不伤友军）；
             // 模组自己的 TNT 形式**一律不登记**：它自己那一炸该多大、破不破方块、带不带火，
-            // 全归它自己——本模组不替换、不拦截（伤害的友军豁免仍由 FriendlyFireGuard /
-            // FriendlyWindGuard 按"爆炸来源是女仆"那条既有判据兜住）。
+            // 全归它自己——本模组不替换、不拦截（伤害的友军豁免仍由 FriendlyFireGuard 按"爆炸来源是女仆"那条既有判据兜住）。
             if (primed.vanilla && tnt != null && MaidBombing.PENDING.size() < MaidBombing.MAX_PENDING) {
-                // 【实测一千〇六十二】一次性投多枚 → 整批按 burst 起爆：每炸前清受击无敌帧。
+                // 【早期内部一千〇六十二】一次性投多枚 → 整批按 burst 起爆：每炸前清受击无敌帧。
                 // 旧版 TNT 的 burst 恒 false，五枚同 tick 起爆时只有第一枚出伤，其余全被
                 // 无敌帧吞成 0（实测日志 21:01:35：第一发 -21.7，后面 -0.8 / 0 / 0 / 0）。
                 MaidBombing.PENDING.add(new MaidBombing.Bomb(level, maid, tnt, bomb.blockPosition(), null, null,
@@ -435,7 +439,7 @@ public final class BombThrow {
         }
         if (thrown > 0) {
             MaidBombing.TNT_NEXT.put(id, gameTime + BombConfig.cfgTntInterval());
-            MaidBombing.SETTLE_NEXT.put(id, gameTime + MaidBombing.SETTLE_TNT_TICKS); // 实测九百九十五：离手 +3 秒静置
+            MaidBombing.SETTLE_NEXT.put(id, gameTime + MaidBombing.SETTLE_TNT_TICKS); // 早期内部九百九十五：离手 +3 秒静置
             MaidBombing.log(com.maidsmart.tool.PromaidLog.nameOf(maid) + " 投掷 TNT ×" + thrown
                     + "（" + (usedId.isEmpty() ? "未知物品" : usedId) + "，引信 " + BombConfig.cfgTntFuse() + " tick"
                     + (usedNote.isEmpty() ? "" : "，" + usedNote) + "）");
@@ -460,7 +464,7 @@ public final class BombThrow {
     private static TntOut primeTnt(ServerLevel level, EntityMaid maid, ItemStack stack,
                                    double sx, double sy, double sz) {
         try {
-            // ── v1.3.2【TNT 矿车：认哪件就放它那一辆】──
+            // ── 早期内部【TNT 矿车：认哪件就放它那一辆】──
             // 注册名带 tnt 的矿车物品本来就会被 isTnt 认到，但老兜底会把它换成一枚普通引信 TNT
             // ——矿车就没了。它自己的形式是**点着的 TNT 矿车**：撞到方块/墙、或引信到点都会炸，
             // 威力随水平速度涨（javap 实证 MinecartTNT：4.0 + rand×1.5×min(5, √水平速度²)），
@@ -481,7 +485,7 @@ public final class BombThrow {
                     // 放出来的就是原版 PrimedTnt = 这个方块没改点火路径，照原版 TNT 的老口径接管
                     boolean plain = made.getClass() == PrimedTnt.class;
                     if (!plain) {
-                        // v1.2.2 实测六百〇七【模组 TNT 也受「不破坏方块」管辖】：把这一枚登记给
+                        // 早期内部六百〇七【模组 TNT 也受「不破坏方块」管辖】：把这一枚登记给
                         // MaidTntBlastGuard —— 它的爆炸不经过我们的出口（威力/带火归它自己），
                         // 所以"破不破方块"得靠那一层在爆炸事件里收走。登记带过期时间，见那类注释。
                         MaidTntBlastGuard.rememberTnt(made, maid,

@@ -1,0 +1,33 @@
+{
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.maid_smart.mace_air_raid.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "count": 1,
+      "id": "minecraft:mace"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.maid_smart.mace_air_raid.title"
+    }
+  },
+  "parent": "maid_smart:air_raid",
+  "requirements": [
+    [
+      "done"
+    ]
+  ],
+  "rewards": {
+    "experience": 50
+  },
+  "sends_telemetry_event": true
+}

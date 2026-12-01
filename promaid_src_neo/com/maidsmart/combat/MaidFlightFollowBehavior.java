@@ -21,18 +21,6 @@ import java.util.WeakHashMap;
 
 /**
  * 底下垫方块干着急。
- * ── 需求原文（六百〇八）──
- * "女仆跟随能不能给她整个使用鞘翅一起飞呢，自己飞了后女仆只能搭着方块干着急了，两人一起飞
- * 想想还挺有意思的。"（本条由作者回复确认为**可选玩法**：默认关闭，要玩的人在手册/面板里打开）
- * ── 六百一十一 改的三件事（
- * "飞行跟随的启动只认烟花，而且动作没有换成空袭飞行的动作。而且不需要和主人离那么近，在飞行
- * 跟随期间自身周围 15 格内找到主人那么此链路就中断，不需要紧挨着主人。具体的表现就跟空袭女仆
- * 把怪打死一样。自然滑翔。反正飞出去了会再次启动链路。"
- * <ol>
- *   <li><b>推进剂口径并入羽扇</b>：起飞与补推的燃料从"只认烟花"扩成
- *       {@link MaidFlightKit#hasFlightFuel}（烟花火箭 **或** 孔雀羽扇），与空袭
- *       {@code canLaunch} 同一口径；有扇先挥扇（{@link TwilightFanKit#boostGlide}），
- *       顺序也与空袭的"扇子优先"一致。</li> <li><b>收手距离 4 格 → 15 格，并且不再"抬头泄速"</b>：主人进到她 {@link #endRadius()} 格内，本趟链路就中断——**不需要贴到身边**；她若还在空中， 就照原样继续自然滑翔、落地自然收尾，与"空袭女仆把怪打死之后"那一段 （{@code MaidFlightCombatBehavior.endFlightSafely}）完全是同一套。</li> <li><b>外观与空袭同款</b>：滑翔中的女仆现在也走空袭那三样——模型游泳（展翅）姿态、 鞘翅翅膀图层、跟随俯角的前倾。判据统一取"滑翔位"（同步过的共享标志位 7）， 多人下客户端也认得出（与 {@code MaidFlightKit.isGliding} 同源）。</li> </ol> ── 六百一十二 改的四件事（ "1.飞行跟随配置默认距离从16改为5，同时加一个判定，在距离内检测到主人之后解除烟花带来的矢量 （之前空袭状态下是不解除，在此模式下改为解除）2.2个空袭状态（未接敌），也可以触发飞行跟随， 不做额外抑制。简单来说，就是目前飞行跟随触发判定推广到所有模式下。3.跟搭路有同款的判定， 检测到威胁的时候会解除这个链路（又变成自然滑行）。4.我需要确认一点，在此类状态下，女仆在 什么时候会使用烟花火箭这类推进呢？" <ol> <li><b>触发距离默认 16 → 5 格</b>（当时的键 {@code bridge.flightFollowDist}，范围 3~128； **六百一十五 起这个键改名为 {@code flightFollow.dist} 并搬到自己的小节，默认值 25**—— 本条的 5 是历史值，见类注释末尾的六百一十五 一节）。 16 格那档配上"收手取 min(15, 距离-1)"只剩 1 格迟滞，实际很难触发；5 格才是"她跟得上 你"的距离。**注意**：老存档的 config 文件里若已写着 16，NeoForge 不会替你改小——要么删掉 那一行、要么手动改 5，见 changelog 的"升级注意"。</li> <li><b>进到主人身边 = 解除推进矢量</b>（{@link #releaseThrust}，由 {@link #stop} 执行）： 主人进到 {@link #endRadius()} 格内，本趟不但中断，还要**把烟花给的这份速度解掉**——收掉还挂在 背上的那枚助推火箭（它活着期间每 tick 都把速度往 1.7×视线拉，见 {@code MaidFlightKit#launchBoostRocket} 的字节码实证）+ 速度归零，之后交给原版滑翔 自然下沉。空袭那边**不解除**（她正需要这份动量贴脸/扑击），这是本模式与空袭的第一处 刻意分歧，用户口径里点名了这一条。**为什么由 stop() 而不是 tick() 执行**：Brain 的 {@code Behavior.tickOrStop} 是"canContinue 为假就直接 stop、本 tick 不调 tick()"， 而"进半径"这条判据就在 canContinue 末尾——写在 tick() 里等于**永不执行**（绿轮实测 踩到：日志里没有那一行），见 {@link #RELEASE_ON_STOP} 的注释。</li> <li><b>触发判定推广到所有模式</b>：旧版有一句"她是空袭任务就不起飞"（"它自己有飞行作战 链路"）——现在拆成**接敌与否**（{@link #ownFlightBusy}）：两个空袭任务**未接敌** （脑内没有存活攻击目标、且没在起跳/爬升/猛击/助推那几段出手里）照样可以由本链路接管， 其余任务（空闲/战斗/挖矿/烹饪……）本来就一视同仁。真在打、或真有活干 （{@code isTaskOccupied}，与搭路同一套）才让位——**不做额外抑制**。</li> <li><b>威胁解除链路</b>：与搭路同一口径（同一个配置 {@code bridge.threatDist}、同一个 {@code instanceof Enemy}）——威胁半径内出现敌对生物，本趟当场中断、交回普通跟随/战斗， 空中就**保持动量自然滑翔**（这一条 六百一十一 起就在 canContinue 里生效，本批把它与 "进距离解除矢量"的**区别**写清楚：威胁是"撤"，进距离是"收"）。</li> </ol> 第 4 条是**提问**（"女仆在什么时候会使用烟花火箭这类推进呢？"），答案见 {@link #shouldBoost} 的注释与手册里的"她什么时候烧烟花"：起飞后第一口、以及此后每 {@link #BOOST_INTERVAL}（1.5 秒）一次的"比你低 / 水平速度掉了（&lt;0.35 格/tick）"补推； 进到 {@link #endRadius()} 格内不再推（本批起还会把已给的速度解掉）。背包里有孔雀羽扇时 走扇子那条（不烧烟花），与空袭"扇子优先"同序。 ── 六百一十三 改的一件事（用户）── <b>启动的"能飞的道具"从两选一扩成三选一</b>：烟花火箭 / 孔雀羽扇 / **能上天的位移法术** （{@link MaidSpellCastCompat} 的「提供高度」那一类）。此前只带法术书、不带烟花的存档里， 她**压根不会起飞**——判定链上第一条就把她挡掉了（"背包里既没有烟花火箭、也没有孔雀羽扇"）。 <ol> <li><b>门禁</b>（{@link #m_6114_} 与 {@link #m_6737_}）：改调 {@link MaidFlightKit#hasFlightPropellant}——与空袭三件套的第三条**同一份定义**。 （六百一十三 顺手把散在三处的"三选一"收敛成一个方法，见该方法的注释： 口径只能有一处定义，否则迟早又出现"气泡说齐了、她却不飞"。）</li> <li><b>那一口推进</b>（{@link #boost}）：顺序 = 扇子 → 烟花 → **位移法术**（新增）。 这是**空袭的起飞顺序**（"有烟花先走烟花链路、没有才用位移法术"），不是它"盘旋掉高" 那一套（那边是法术优先，实测五百七十八 A 方案单独确认过）。用户这次要的是"加入 **启动**"，所以带了烟花/羽扇的存档**手感与烧料节奏一字不变**——法术是**第三条腿**： 烟花烧完（消耗档）或压根没带烟花时，她照样起飞、照样跟进。</li> <li><b>打法照抄空袭的"平地起飞 / 补高"</b>（{@link #castClimbSpell}）：先清掉法术模组那份 施法目标（否则它施法前 `forceLookAtTarget` 会把朝向拧平——升腾就变成"向前扑"而不是 "窜上天"），再 {@link #faceToward}(…, takeoff=true)：**抬头至少 {@link #TAKEOFF_PITCH} 度、瞄着主人**。节流用本链路自己的 {@link #BOOST_INTERVAL}（与烟花共一张表——抢的是 同一种"这一口推进"），写回冷却用 {@code combat.flightDashInterval}（与空袭"提供高度" 那一类的写回值完全一致）。</li> </ol> <b>开关归属</b>：法术这一支由空袭的「位移法术·起飞/补高」（{@code combat.flightDashClimb}， 默认开）管——关掉它，本链路也**一起**退回只认烟花/羽扇（不新增配置项，两处口径仍然一致）。 起飞那行日志会把这一趟的燃料写成三种里的哪一种（{@link #fuelLabel}）， 验收入口：日志搜「飞行跟随」看到「放位移法术追主人（irons_spellbooks:ascension Lv3）」。 ── 六百一十四 改的一件事（来源：粉丝 Roderick32 的「鞘翅赶路」分支，取其精华）── 他的分支里"主人跑远 → 穿鞘翅飞过去"这件事**与本链路完全撞车**（我们这边六百〇八～六百一十三 已经把它做全了：所有模式通用、烟花/羽扇/位移法术三种燃料、两个省料开关、与搭路/自保/传送的 让位全套）。所以本批**没有**照搬他那套平行状态机（自带会话表、8 个配置项、没进展判定，还要 mixin 拦 TLM 的跟随瞬移），只取他这条链里本类确实没有的那一件能力： <b>目标可以是一个坐标</b>（{@code /maid_smart elytra_goto <x> <y> <z> [女仆]}，他给的两个用途是 "想让她飞去那边的高台/浮空岛"与"无头服里复现整条飞行链路"）。实现方式是把"目标"抽成一个点 （{@link Aim}：实体档 / 坐标档），**判定、起飞、补推、收手全部复用本类**。 另外顺手收了他一条诊断（与本链路无关，但站在同一处代码上）：法术 id 写错时，配置表里 **排在第一的那个法术会永远静默失效**——现在 {@link MaidSpellCastCompat#warnUnknownSpellIds} 会报一条 {@code [法术兼容]} 日志（判据是他用字节码钉出来的：ISS 的 {@code SpellRegistry.getSpell} 对未知 id 返回的是 {@code noneSpell} 而不是 null）。 <b>他那份实现里我们**刻意没要**的部分</b>（都写在 CHANGELOG 里）： mixin 拦 TLM 跟随瞬移（本链路用"距离阈值 + isFollowing 让位"达成同一目的，不动原版链路）、 8 个平行配置项（本链路已有等价开关）、"没进展就收手"的定时器（本链路已有 60 秒上限 + 起飞前视线判定）、"不消耗鞘翅耐久"（本链路已有 {@code flightFollow.elytra}）。 ── 六百一十五 改的两件事（ "1.现在女仆稍微走出去一点就开始飞（默认5格导致的），需要对判定进行一个收紧。首先，启动飞行跟随 要求：以自身为圆心，半径25格球内无主人 + 无方块阻挡 + 未发现威胁 + 开关打开 = 启动跟随飞行。 重点：如何结束这个模式？当发现5格内有主人后，结束此模式。如果有烟花矢量则消去（现在已经做了）。 在先前的版本，进入此模式和取消此模式走的都是同一个判定球，这样子带来的麻烦很多。实际上开始跟结束 两个半点的球大小应该不一样，默认值就是我说的那两个。依旧可以在手册内调试。 2.然后把飞行跟随这个板块单独拎出来，不要放在搭路板块的里面，而是改成跟搭路平行的一个板块。" <ol> <li><b>起手球 25 格 / 收手球 5 格（两个不同的球）</b>：旧版只有一个判定球——收手半径是 "起手距离 − 1"推出来的（六百一十二 起默认 5 → 收手 4），迟滞只有 1 格，于是"刚过起手线 就起飞、走两步又进收手线就收手"的来回抖动是常态。现在起手 {@link #cfgDist()}（默认 25） 与收手 {@link #cfgEndDist()}（默认 5）**各读各的配置**，默认档留 20 格迟滞； 两个值都能在配置面板「移动与行为 → 飞行跟随」里调（用户："依旧可以在手册内调试"）。</li> <li><b>整块从 {@code [bridge]} 搬到自己的 {@code [flightFollow]} 板块</b>（用户第 2 条）： 配置小节、配置面板的页、手册里的引用一起搬——**与搭路平级**，不再是搭路参数里的一行。 <b>升级注意</b>：老配置里 {@code [bridge]} 下的四个 {@code flightFollow*} 键**不再生效** （Forge/NeoForge 不会替你把值搬过来），重新打开一次开关即可。</li> </ol> 判定链本身一字未改，仍是：开关打开 → 目标存在且同维度 → **3D 距离 > 起手距离（25）** → 有可用鞘翅 + 能飞的道具 → 与目标之间没有方块阻挡视线 → 威胁半径内没有敌对生物。 ── 六百四十 改的三件事（ <pre> ①"女仆使用三叉戟起飞/飞行的时候飞行格数异常，一下子就能飞100多格。激流3" ②"飞行跟随没有不消耗三叉戟耐久的开关。而且三叉戟没有减少矢量的相关措施。" ③"使用激流三叉戟替代烟花的时候准度等各方面都出现了异常。产生了极大的违和感。" </pre> <ol> <li><b>新开关 {@code flightFollow.trident}</b>（默认开 = 照原版扣 1 点耐久，②）：与 {@code flightFollow.firework} / {@code flightFollow.elytra} 同一档。**只管这一条链路** ——空袭的起飞/抬升/俯冲是战斗动作，照旧扣耐久（那边没有这个开关）。</li> <li><b>收手时把推进剂窗口也收掉</b>（{@link #releaseThrust}）：推进剂与那枚挂载火箭是 同一件事（都在持续改她的速度），只清速度不收窗口的话下一 tick 就被它拉回去—— 与 六百一十二 对火箭踩过的坑同一个形状。六百四十一 起这条尤其要紧，见下。</li> </ol> ── 六百四十一 改的两件事（ <pre> ④"在飞行跟随状态下三叉戟的朝向似乎并不是主人。并且没有像烟花那样子的一旦主人在判定圈内 就把矢量删去。" ①"实测下来，起飞的时候女仆还是会飞的特别高。尤其是在配合到重锤的弹射起跳的时候， 还是会轻松飞出100格。"（这一半是推进剂的账，见 MaidRiptideBoost） </pre> <ol> <li><b>④ 的"朝向不是主人"</b>：④ 腿点火前那一句原本是 {@code faceToward(aim, true)} ——{@code true} 会把俯仰**至少抬到 20° 朝上**（起跳那一下的抬头），主人比她低时这一句 就把视线从主人身上顶开了，而推进剂**每 tick 都按视线推**，于是"三叉戟朝着天上飞"。 现在改成 {@code faceToward(aim, false)}（就是本链路每 tick 摆在主人身上的那个角度—— 与烟花那一枚完全同口径）。</li> <li><b>④ 的"没有像烟花那样把矢量删去"</b>：推进剂改成"拟真烟花"之后，它与那枚挂载火箭 **就是同一个东西**（每 tick 都在拉她的速度、都要先被收掉、清零才有意义）——所以 {@link #releaseThrust} 里那两句（收窗口 + 速度归零）现在与烟花那一支完全同构， 日志也从"收掉激流衰减窗口"改成"收掉激流推进剂"。</li> </ol> 顺带补两处口径：{@link #fuelLabel} 认出了第四条腿（六百三十三 起只带激流三叉戟的女仆 会被报成"位移法术"，与取用顺序不符），起飞那行日志多了 {@code 激流耐久=照原版扣/不消耗}。 推进剂本身的数值（六百四十 的"雨里那一记" → 六百四十一 的"拟真烟花 + 水里那一记"） 全部记在 {@link com.maidsmart.combat.MaidRiptideBoost} 的类文档里。 ── 触发位置（为什么卡在"搭路"这一档）── 作者给的口径："开启开关之后，女仆在判定使用搭路时，发现主人离自己太远且自己跟主人之间 没有方块阻拦，自己包里面还有鞘翅和烟花的时候，target=主人，执行飞行（跟空袭模式的起飞 是一样的，但是 target 等于主人）"。所以本行为注册在 core 246——**刚好压过搭路（245）**： 条件满足时她直接起飞，条件不满足时本行为不启动、搭路那条老链路一字不动（搭路自己另加了 一道"飞行跟随进行中就不搭"的让位，见 {@code BridgeUpBehavior.checkExtraStartConditions}）。 ── 判定（全部满足才起飞）── <ul> <li>开关 {@code flightFollow.enabled}（**默认关**）打开；</li> <li>她**没有在打**（六百一十二 起口径）：不在守家/坐姿/骑乘/睡觉、不在自保、任务没有实质 占用（{@link com.maidsmart.task.BridgeUpBehavior#isTaskOccupied}，与搭路同一口径 ——"另一种空闲"照飞，接战中绝不飞）；两个空袭任务**未接敌**时也在放行之列 （见 {@link #ownFlightBusy}），旧版那句"空袭任务一律不起飞"已删除；</li> <li>目标存在、活着、同维度（主人 / {@code /maid_smart flyfollow} 挂的"替代主人" / 六百一十四 起的 {@code /maid_smart elytra_goto} 指定的坐标），且**3D 距离超过 {@code flightFollow.dist}（**起手距离**，默认 **25** 格，范围 3~128；六百一十二 曾把它 从 16 降到 5、六百一十五 又改回 25）**——太近就走路/搭路，犯不上烧烟花；</li> <li>她包里有**可用鞘翅**，以及**能飞的道具**——烟花火箭 **或** 孔雀羽扇 **或** 能上天的 位移法术（{@link MaidFlightKit#hasFlightPropellant}，缺一件就不飞；六百一十一 起 不再只认烟花、六百一十三 起法术也算；与空袭三件套的第三条同一口径）；</li> <li>与主人之间**没有方块阻拦**（raycast 视线，复用自保那套 {@code hasSight}）；</li> <li>周围 {@code bridge.threatDist} 格内没有敌对生物（与搭路同口径，绝不往怪堆里飞）。</li> </ul> ── 飞起来是什么样（"跟空袭的起飞一样"）── 完全照搬空袭那套起手机制，只是把"敌人"换成主人： <ol> <li><b>起跳滑翔</b>——先原地跳一下离地（{@code updateFallFlying} 硬要求非落地）， 置滑翔位；抬头至少 {@link #TAKEOFF_PITCH} 度先换一点高度；</li> <li><b>放烟花</b>——挂载型烟花（只写 {@code Flight}、不写爆炸星，所以到期不会炸到她自己， 与空袭 {@code launchFirework} 同一口径）。推力沿她的**视线**方向生效，而她此刻正看着 主人，所以推力方向天然就是"朝主人去"（不需要额外造速度）；</li> <li><b>持续操纵</b>——每 tick 把视线钉在主人身上（滑翔的操纵杆就是视线）， 离得远/比主人低/速度掉了就补一口推进（{@link #BOOST_INTERVAL} = 1.5 秒最短间隔； 有孔雀羽扇先挥扇，没扇才烧烟花——与空袭的推进顺序同款）；</li> <li><b>飞出去就重启</b>（六百一十一）——她滑过头、或者主人又飞远了，距离重新超过 「飞行跟随距离」时本行为再次启动（再起飞 → 再补推 → 再飞过来），一趟一趟地跟， 不需要玩家干预。**每趟仍有界**：一趟最长 {@link #MAX_TICKS}（60 秒）；超时 / 燃料 没了 / 鞘翅没了 / 威胁出现 / 自保 / 主人跨维度 一律立刻收手（收手**不清滑翔位**—— 空中清位就是自由落体，那条老教训见 {@code MaidFlightCombatBehavior.endFlightSafely}）。</li> </ol> ── 收手长什么样（六百一十一 改口径：与"空袭把怪打死之后"完全一致；六百一十二 加"解除矢量"）── 目标进到 {@link #endRadius()} 格内 → 本趟中断。**六百一十五 起收手半径是自己的一个配置** （{@code flightFollow.endDist}，默认 **5** 格；起手是另一个配置、默认 **25**）——旧版只有一个 判定球（收手 = 起手 − 1），迟滞 1 格、来回抖动，见 {@link #endRadius()} 的注释。 六百一十二 起这里多一步 {@link #releaseThrust}：**把烟花给的速度解掉**（收掉还挂着的助推 火箭 + 速度归零）——不然她带着 1.7 格/tick 的动量从你身边冲过去。解除之后她还在空中就 什么都不做，原版滑翔物理会把她自然带下去（滑翔分支里 `checkSlowFallDistance` 会在下落缓慢时 清坠落距离，所以不会摔伤），落地那一 tick 由 {@link #settleOnGround} 把胸甲还回去。旧版 （六百〇八）要贴到 4 格、还要"抬头 {@code FLARE_PITCH} 度泄速 {@code FLARE_TICKS} tick" 才算收手——用户要的是**自然滑翔**，那套主动减速整段删掉了。 ── 外观：与空袭同款（六百一十一）── 用户。空袭那三样外观各有各的判据，原来全都写着 {@code MaidFlightKit.isFlightTask(maid)}——而**跟着飞的她并不是飞行任务**，于是三样一样都没跟上： <ul> <li>{@code MaidSwimGlideMixin}：滑翔时让 {@code isVisuallySwimming} 为真 → TLM 的 {@code AnimationRegister} 播放自带的游泳（展翅）动画。**实测六百一十一 扫过 TLM 1.5.3 的 2344 个类：引用这个方法的只有 3 个（AnimationRegister / SwimAnimation / EntityMaid 自己的覆写），全是客户端动画**——所以这里放宽成"只要在滑翔就为真" （正是原版 {@code LivingEntity} 里被 TLM 覆写丢掉的那一支），不会碰到任何玩法判定；</li> <li>{@code LayerMaidElytra} / {@code LayerMaidElytraGecko}：背上画鞘翅翅膀（并在离地时 强制展翅）；</li> <li>{@code FlightDiveTilt}：按俯角叠前倾（玩家鞘翅那套 {@code -getXRot()}）。</li> </ul> 判据统一收在 {@code MaidFlightKit.isFlightVisual(maid)} = {@code isFlightTask || isGliding}： 空袭那边一字不变（它本来就滑翔），跟着飞的她从此也认；判据取**同步过的滑翔位**，所以多人下 客户端不需要服务端那张 {@link #FOLLOWING} 表也认得出。 ── 三个"省料"开关（作者要求"可以调整是否消耗烟花和鞘翅耐久"；六百四十 添第三个）── <ul> <li>{@code flightFollow.firework}（默认**开** = 真消耗）：关掉之后**照旧需要包里有 能飞的道具**（烟花火箭 **或** 孔雀羽扇 **或** 能上天的位移法术，它是"她能飞"的凭证； 六百一十三 起法术也在这一列），但每次补推不再从背包扣那一枚 ——纯观赏档，适合"只想看她跟着飞"的存档。**背包里有羽扇时走扇子那条**（不烧烟花， 照羽扇自己的口径扣耐久），这条开关只管烟花那一支。</li> <li>{@code flightFollow.elytra}（默认**开** = 照原版扣）：关掉之后滑翔不再啃鞘翅耐久， 由 {@link com.maidsmart.mixin.ElytraWearGuardMixin} 在 {@code ElytraItem.elytraFlightTick} 入口拦掉那次 {@code hurtAndBreak} （**注意**：只认原版 {@code ElytraItem} 及其子类；模组"内置鞘翅的护甲"走它自己的 钩子，这里拦不到——边界写在手册里）。</li> <li>{@code flightFollow.trident}（默认**开** = 照原版扣，v1.2.4 实测六百四十）：关掉之后 用激流三叉戟推进不再扣它的耐久（只影响这一条链路；空袭那边照旧扣）。 它与上面两条一样**只管消耗**：燃料门禁照旧（背包里得有激流三叉戟才能走这一支）。</li> </ul> ── 与其它链路的关系（全部是"让位"，不是"抢") ── <ul> <li><b>自动传送</b>：飞行期间她的滑翔位为真 → {@code isFlightAirborne} 为真 → TLM 原生 teleportToOwner 与"跨维度跟随"本来就让位；**同维度远距拉回**额外认一条 {@link #isFollowing}——不然她飞到 48 格会被直接传送过去，"一起飞"这件事当场结束；</li> <li><b>搭路</b>：{@code BridgeUpBehavior.checkExtraStartConditions} 见 {@link #isFollowing} 直接返回 false（她正在飞，脚下没有桥要铺）；她自己的垫脚方块那一套由 {@code MaidPlaceGuard} 的"滑翔中不搭"管住；</li> <li><b>落地保护</b>：{@code MaidFlightWallGuard} 的撞墙/摔落免疫扩到本状态——她原本不是 飞行任务，那两个开关按 {@code isFlightTask} 判会把跟着飞的她漏掉（20 血撞一次墙就没了）。</li> </ul> ── 有界性 ── 见上一条"飞出去就重启"：每趟最多 {@link #MAX_TICKS}（60 秒），到点/缺料/威胁一律收手， 收手之后能不能再起飞由下一趟判定重新决定（**重启没有次数上限**，但每次都重新过一遍全套判定）。 ── 专用服务器上的验收入口 ── 这条链的 target 是**在线主人实体**（{@code maid.getOwner()} 走 PlayerList，专用服务器上 没有玩家就是 null），所以与"女仆喂女仆"（实测五百四十五）同一类困境：结构上无法端到端触发。 照那条的先例留了 {@code /maid_smart flyfollow <实体>} 指定一个"替代主人" （{@link #setDebugTarget}）——走的仍是本类**同一套**判定与飞行链路，只替换目标来源。 六百一十四 起又多一个更省事的入口：{@code /maid_smart elytra_goto <x> <y> <z> [女仆]} （{@link #setGotoTarget}）——**连"替代主人"那个实体都不用摆**，直接给坐标；平时它也是 "送她飞去某地"的实用命令（到点/超时/遇敌即收手，见 {@link #stop}）。
  */
 public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
@@ -49,11 +37,16 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     private static final float TAKEOFF_PITCH = 20.0f;
     /** 两次补推的最短间隔（tick，30 = 1.5 秒；与空袭 fireworkCooldown 默认值同档） */
     private static final int BOOST_INTERVAL = 30;
+    /** 【R1202】加速跟随开着时的补推间隔（tick，10 = 0.5 秒）：距离拉开时追得更紧。 */
+    private static final int BOOST_INTERVAL_FAST = 10;
     /** 一趟飞行的最长时长（tick，1200 = 60 秒）——到点还没追上就放弃 */
     private static final long MAX_TICKS = 1200L;
-    /** 收手后再起手的最短间隔（tick，60 = 3 秒）：防"刚收手又立刻起飞"来回烧烟花（实测九百六十六） */
+
+    /** 【R1222】贴身跟飞的贴合距离（格）：超过它给向主人的牵引，进了 3 格轻阻尼。 */
+    private static final double HOLD_DIST = 4.5;
+    /** 收手后再起手的最短间隔（tick，60 = 3 秒）：防"刚收手又立刻起飞"来回烧烟花（早期内部九百六十六） */
     private static final long RESTART_COOLDOWN = 60L;
-    /** 「无进展」判定窗口（tick，100 = 5 秒）与"算拉近了"的最小改善（格）——实测九百六十六 */
+    /** 「无进展」判定窗口（tick，100 = 5 秒）与"算拉近了"的最小改善（格）——早期内部九百六十六 */
     private static final long PROGRESS_TIMEOUT = 100L;
     private static final double PROGRESS_EPS = 1.5;
     /**
@@ -95,7 +88,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     private static final Map<UUID, Long> STARTED_AT = new HashMap<>();
     /** 我们替她换上的鞘翅：原胸甲物品（收手时原样还回去；她自己本来就穿着鞘翅时不记） */
     /** 换下那件的【认领钥匙】（物品签名：物品 + 除耐久外 NBT + 数量；空栈 = 她本来没穿）。
-     *  v1.3.3 实测一千：只用来收手时"认出她背包里那一件"取回来穿上，【永不回流】
+     *  早期内部一千：只用来收手时"认出她背包里那一件"取回来穿上，【永不回流】
      *  （旧版把它当"待穿回的副本"直接穿上 = 每趟复制一件胸甲）。 */
     private static final Map<UUID, ItemStack> SWAPPED_CHEST = new HashMap<>();
     /**
@@ -104,12 +97,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
      * 窗口。落地那一 tick 由 {@link #settleOnGround} 收尾。撞墙免疫与"免耐久"都要认这条。
      */
     private static final Set<UUID> SETTLING = new HashSet<>();
-    /** 上次收手时刻（gameTime）：起手冷却用（实测九百六十六） */
+    /** 上次收手时刻（gameTime）：起手冷却用（早期内部九百六十六） */
     private static final Map<UUID, Long> LAST_STOP = new HashMap<>();
-    /** 本趟最接近过的距离 + 最近一次"拉近了"的时刻：无进展判定用（实测九百六十六） */
+    /** 本趟最接近过的距离 + 最近一次"拉近了"的时刻：无进展判定用（早期内部九百六十六） */
     private static final Map<UUID, Double> BEST_DIST = new HashMap<>();
     private static final Map<UUID, Long> LAST_PROGRESS = new HashMap<>();
-    /** 「这一趟该收了」的一次性标记（无进展判定置位）——canContinue 见它即收手（实测九百六十六） */
+    /** 「这一趟该收了」的一次性标记（无进展判定置位）——canContinue 见它即收手（早期内部九百六十六） */
     private static final Set<UUID> STOP_NOW = new HashSet<>();
     /** 本趟收手的可读原因（只给结束日志用；stop 取走后即清）——R1118 排查"起飞即结束" */
     private static final Map<UUID, String> STOP_WHY = new HashMap<>();
@@ -125,8 +118,17 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     private static final Map<UUID, double[]> TRAVEL_LAST_XZ = new HashMap<>();
     /** 【R1120】「飞过去」到点收手：stop 要把它打成"结束（已到达目标点）"而不是"追主人失败" */
     private static final Set<UUID> ARRIVAL_STOP = new HashSet<>();
-    /** 判过「追不上」的女仆：暂不自动追，等她与目标的距离回到起手距离以内再解除（实测九百六十六） */
-    private static final Set<UUID> CHASE_BLOCKED = new HashSet<>();
+    /**
+     * 判过「追不上」的女仆 → 封禁开始时间（早期内部九百六十六）。
+     *
+     * <p>【R1221 为什么改成 Map】旧版只有"距离回到起手距离内"一个解除口：主人一直待在
+     * 起手距离（默认 25 格）之外——悬停等你、边飞边回头等——这个封禁**永远不解除**，
+     * 实机就是"一开始能跟，后来突然再也不飞了"。现在加一条时间闸：
+     * 封禁满 {@link #CHASE_BLOCK_TICKS} 自行到期，重新过一次全套判定。
+     */
+    private static final Map<UUID, Long> CHASE_BLOCKED = new HashMap<>();
+    /** 追不上封禁的时长（tick）：10 秒后允许再试一次（省料与"别再也不飞"的折中） */
+    private static final long CHASE_BLOCK_TICKS = 200L;
     /** 补推日志限频 */
     private static final Map<UUID, Long> LAST_LOG = new HashMap<>();
     /**
@@ -142,14 +144,14 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
      * "起飞 / 结束"两行的限频（**各记各的**，见 {@link #STATE_LOG_INTERVAL}）。
      * 【为什么要分成两张表：绿轮实测踩到的】一开始两行共用一张表，于是"起飞 → 1~2 秒后收手"
      * 这种**又快又短的一趟**里，结束那行被起飞那行的 5 秒预算吃掉——运行日志里只剩「起飞、
-     * 补推、已落地」，**偏偏少掉验收要读的「结束（主人 N 格…）」**（实测六百一十一 绿轮第一趟
+     * 补推、已落地」，**偏偏少掉验收要读的「结束（主人 N 格…）」**（早期内部六百一十一 绿轮第一趟
      * 就是这样：起飞 22.0 格 → 1 秒后收手，结束行一个字都没落盘）。分开之后每类各自 5 秒最多
      * 一行，最坏情况 2 行/5 秒/只，仍然不刷屏，但**任何一趟的起降都能各留一行**。
      */
     private static final Map<UUID, Long> START_LOG = new HashMap<>();
     private static final Map<UUID, Long> END_LOG = new HashMap<>();
     /**
-     * 【实测六百一十二】"解除推进矢量"这一行的限频（5 秒，**再开一张表**）。
+     * 【早期内部六百一十二】"解除推进矢量"这一行的限频（5 秒，**再开一张表**）。
      *
      * 起因还是六百一十一 那条教训（起降两行共用一张表会把结束行整条吞掉）：本批新增的这行
      * 发生在"进到主人 4 格内"的那一 tick，而结束行就在**下一 tick**——两者若共用预算，
@@ -164,7 +166,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
     /**
      * 调试/验收用的"替代主人"：专用服务器上没有在线玩家，{@code getOwner()} 恒为 null，
-     * 这条链就永远触发不了（与实测五百四十五 的"女仆喂女仆"同一类困境）。
+     * 这条链就永远触发不了（与早期内部五百四十五 的"女仆喂女仆"同一类困境）。
      * {@code /maid_smart flyfollow &lt;实体&gt;} 在这里挂一个实体当跟随目标，走的是本类
      * **同一套**判定与飞行链路，只替换目标来源。键用弱引用（女仆卸载即回收）。
      */
@@ -172,12 +174,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * 【v1.2.2 实测六百一十四 · 取自粉丝 Roderick32 的「鞘翅赶路」分支】坐标档：
+     * 【早期内部六百一十四 · 取自粉丝 外模作者 的「鞘翅赶路」分支】坐标档：
      * {@code /maid_smart elytra_goto <x> <y> <z>} 指定的"要去的地方"（键 = 女仆 UUID）。
      * 【为什么并入本类，而不是照他的分支另起一套】他那份实现自带一条与飞行跟随**平行**的飞行状态机
-     * （自己的会话表、自己的 8 个配置项、自己的"没进展"判定、还要 mixin 拦 TLM 的跟随瞬移）——而
-     * "主人跑远 → 穿鞘翅追过去"这件事本类已经做了（实测六百〇八～六百一十三：所有模式通用、
-     * 鞘翅+烟花+羽扇+位移法术四件都能当燃料、两个省料开关）。所以只取他这条链里本类**确实没有** 的那一件能力：**目标可以是一个坐标**（他给的两个用途都很实在——"想让她飞去那边的高台/浮空岛"， 以及"无头测试服里没有玩家/没有主人，怎么复现整条飞行链路"）。目标来源换了，判定/起飞/补推/ 收手**全部复用本类**：一条状态机、一份开关、一份日志口径。 【一次性】到点 / 超时 / 威胁 / 缺料 / 跨维度：链一停就把它摘掉（见 {@link #stop}）——它是 "去一趟"，不是"长期驻扎在那儿"；摘掉之后她恢复正常跟随（主人还远的话由 TLM 的瞬移接手）。
+     * （自己的会话表、自己的 8 个配置项、自己的"没进展"判定、还要 mixin 拦 女仆框架 的跟随瞬移）——而
+     * "主人跑远 → 穿鞘翅追过去"这件事本类已经做了（早期内部六百〇八～六百一十三：所有模式通用、
+     * 鞘翅+烟花+羽扇+位移法术四件都能当燃料、两个省料开关）。所以只取他这条链里本类**确实没有** 的那一件能力：**目标可以是一个坐标**（他给的两个用途都很实在——"想让她飞去那边的高台/浮空岛"， 以及"无头测试服里没有玩家/没有主人，怎么复现整条飞行链路"）。目标来源换了，判定/起飞/补推/ 收手**全部复用本类**：一条状态机、一份开关、一份日志口径。 【一次性】到点 / 超时 / 威胁 / 缺料 / 跨维度：链一停就把它摘掉（见 {@link #stop}）——它是 "去一趟"，不是"长期驻扎在那儿"；摘掉之后她恢复正常跟随（主人还远的话由 女仆框架 的瞬移接手）。
      */
     private static final Map<UUID, Vec3> GOTO = new HashMap<>();
     /**
@@ -302,7 +304,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.2.2 实测六百一十四：挂上"要去的地方"（{@code /maid_smart elytra_goto <x> <y> <z>}）。
+     * 早期内部六百一十四：挂上"要去的地方"（{@code /maid_smart elytra_goto <x> <y> <z>}）。
      *
      * @param dim 下单时**她**所在的维度（不是命令执行者的）——两者不同时这条目标压根不会生效，
      *            命令侧已经把这一条拦下来并报了原因，这里只是把判据存下来。
@@ -407,11 +409,20 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
     /* ==================== 行为本体 ==================== */
 
+    /** R1463：天使复活/入场/退场/死亡演出期间不接管飞行跟随。 */
+    private static boolean angelBusy(EntityMaid maid) {
+        return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && (angel.isReviving() || angel.isIntro() || angel.isDying() || angel.isFarewell());
+    }
+
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
         // 【落地结算】胸甲的归还只允许在"她已经站到地上"时发生（见 settleOnGround 的注释：
         // 空中一摘鞘翅 = 原版下一 tick 就清滑翔位 = 自由落体）。绝大多数 tick 这里零开销。
         settleOnGround(maid);
+        if (angelBusy(maid)) {
+            return false;
+        }
         // 【R1117】「飞过去」是玩家显式命令：即使【飞行跟随】总开关关着，命令也得执行
         // （否则按钮出现了却永远不起飞——玩家把"自动追主人"的开关关掉是很常见的用法）。
         boolean travel = com.maidsmart.patrol.MaidTravelTarget.aim(maid) != null;
@@ -440,10 +451,10 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             if (!travel && com.maidsmart.task.BridgeUpBehavior.isTaskOccupied(maid)) {
                 return skip(maid, now, "任务占用中（在干活/正在接战）");
             }
-            // 【实测六百六十九：武装拴绳】主人挂在女仆下面时，"离主人几格"永远小得起手距离（默认 25），
+            // 【早期内部六百六十九：武装拴绳】主人挂在女仆下面时，"离主人几格"永远小得起手距离（默认 25），
             // 旧版于是完全不起飞——而拴绳要的是"把她按在离地 N 格的悬停位上"。拴绳状态不看距离放行；
             // 睡/骑/坐、守家、自保、任务占用这些闸门都排在它前面（照旧优先）。
-            // 【实测六百七十三】改用 isHanging：牵绳档（空袭的女仆还没起飞）不算"人在下面"，
+            // 【早期内部六百七十三】改用 isHanging：牵绳档（空袭的女仆还没起飞）不算"人在下面"，
             //  她这时候该照常跟着主人走，而不是被按在原地悬停。
             if (com.maidsmart.combat.GunnerTetherManager.isHanging(maid)) {
                 if (!MaidFlightKit.hasElytra(maid)) {
@@ -451,7 +462,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
                 }
                 return true;
             }
-            // 实测九百六十六【两条防烧料闸】——都排在"贵判定"（背包扫描/视线/威胁）之前：
+            // 早期内部九百六十六【两条防烧料闸】——都排在"贵判定"（背包扫描/视线/威胁）之前：
             // ① 刚收手 3 秒内不起手（"收手→立刻再起飞"的抖动会一枚一枚地烧烟花）；
             // ② 判过「追不上」的，等距离回到起手距离以内再解（下面"距离不够"那一支里清）。
             UUID mid = maid.getUUID();
@@ -461,8 +472,14 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             if (!travel && lastStop != null && now - lastStop < RESTART_COOLDOWN) {
                 return skip(maid, now, "刚收手（" + (now - lastStop) + " tick 前），3 秒内不再起手");
             }
-            if (!travel && CHASE_BLOCKED.contains(mid)) {
-                return skip(maid, now, "上一趟判过「追不上」：等距离回到起手距离内再追");
+            if (!travel && CHASE_BLOCKED.containsKey(mid)) {
+                long blockedAt = CHASE_BLOCKED.getOrDefault(mid, now);
+                if (now - blockedAt < CHASE_BLOCK_TICKS) {
+                    return skip(maid, now, "上一趟判过「追不上」：" + (CHASE_BLOCK_TICKS - (now - blockedAt)) / 20
+                            + " 秒后重新评估");
+                }
+                CHASE_BLOCKED.remove(mid); // 封禁到期：重新过一次全套判定
+                logThrottled(maid, mid, now, "「追不上」封禁到期，重新起手评估");
             }
             Aim aim = aimOf(maid, level);
             if (aim == null) {
@@ -472,7 +489,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             }
             double dSq = aim.distSq(maid);
             if (!travel && dSq <= cfgDist() * cfgDist()) {
-                CHASE_BLOCKED.remove(maid.getUUID()); // 回到起手距离内 → 解除「追不上」封禁（实测九百六十六）
+                CHASE_BLOCKED.remove(maid.getUUID()); // 回到起手距离内 → 解除「追不上」封禁（早期内部九百六十六）
                 return skip(maid, now, String.format("距离不够（%.1f 格 ≤ 起手距离 %.1f）",
                         Math.sqrt(dSq), cfgDist())); // 还不够远：走路/搭路足够
             }
@@ -492,10 +509,10 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
                 // 六百一十一：燃料口径与空袭一致——烟花火箭 **或** 孔雀羽扇任一即可；
                 // 六百一十三：再加第三条腿——**能上天的位移法术**（与空袭三件套的第三条同一份
                 // 定义，同一个开关 combat.flightDashClimb 管），于是"只带法术书、不带烟花"的
-                // 女仆也能起飞。措辞沿用实测五百七十四 的口径「可以飞行的道具」，
+                // 女仆也能起飞。措辞沿用早期内部五百七十四 的口径「可以飞行的道具」，
                 // 几种是哪几种在日志里展开（手册/气泡那边仍然只说「可以飞行的道具」）；
                 // 六百三十三：第四条腿 = **激流三叉戟**（带上它就也能起飞，见 boost ④）。
-                // 七百一十：第五条腿 = **自推鞘翅**（伊卡洛斯空域系 / 神秘遗物+，不需要烟花）。
+                // 七百一十：第五条腿 = **自推鞘翅**（翅膀外模空域系 / 召唤术外模+，不需要烟花）。
                 return skip(maid, now, "背包里没有「可以飞行的道具」"
                         + "（烟花火箭 / 孔雀羽扇 / 能上天的位移法术 / 激流三叉戟 / 自推鞘翅，五选一）");
             }
@@ -541,7 +558,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         FOLLOWING.add(id);
         BOOST_READY.remove(id);
         STARTED_AT.put(id, gameTime);
-        BEST_DIST.put(id, Double.MAX_VALUE); // 无进展判定的初值（实测九百六十六）
+        BEST_DIST.put(id, Double.MAX_VALUE); // 无进展判定的初值（早期内部九百六十六）
         LAST_PROGRESS.put(id, gameTime);
         wearElytra(maid, id);
         // 【六百一十四】坐标档的措辞单列一句（"目标点飞远了"不成话）；实体档那一句逐字未动——
@@ -578,13 +595,13 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             if (spell != null) {
                 return "位移法术（" + spell + "）";
             }
-            // v1.2.4 实测六百四十：第四条腿——**激流三叉戟**。六百三十三 起 boost() 就有这一支，
+            // 早期内部六百四十：第四条腿——**激流三叉戟**。六百三十三 起 boost() 就有这一支，
             // 但这一行当时漏了它：只带一把激流三叉戟的女仆会被报成"位移法术"，与实际取用顺序
             // 不符（本文件反复强调的红线：日志口径必须与取用顺序同序，不能各写各的）。
             if (MaidFlightKit.hasRiptide(maid)) {
                 return "激流三叉戟（不烧烟花）";
             }
-            // v1.3.0(beta) 实测七百一十：第五条腿——**自推鞘翅**（它自己会推，由我们施加）。
+            // 早期内部七百一十：第五条腿——**自推鞘翅**（它自己会推，由我们施加）。
             // 与 boost() 的取用顺序**严格同序**，否则这一行会撒谎（本文件反复强调的红线）。
             if (com.maidsmart.combat.MaidSelfPropelledWings.hasWings(maid)) {
                 return "自推鞘翅（不烧烟花）";
@@ -610,12 +627,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
         UUID id = maid.getUUID();
-        // 【实测七百一十一】烫伤脱困优先：她真泡进岩浆/着火了 → 立刻传送出去，本 tick 就此打住
+        // 【早期内部七百一十一】烫伤脱困优先：她真泡进岩浆/着火了 → 立刻传送出去，本 tick 就此打住
         //（刚传送完再写推进意图会把她从落点上推走）。判据见 MaidHeatEscape（原版 isInLava/isOnFire）。
         if (com.maidsmart.combat.MaidHeatEscape.tick(maid)) {
             return;
         }
-        // 【实测六百六十九：武装拴绳】挂在下面的主人要的是"直升机悬停"，不是"追着主人转圈"
+        // 【早期内部六百六十九：武装拴绳】挂在下面的主人要的是"直升机悬停"，不是"追着主人转圈"
         // 【R1113】但航图里点了「飞过去」时例外：这一趟要真的飞向目标点（下方的人被绳子拖着走）
         if (com.maidsmart.combat.GunnerTetherManager.isHanging(maid)
                 && com.maidsmart.patrol.MaidTravelTarget.aim(maid) == null) {
@@ -633,12 +650,14 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         if (aim == null) {
             return; // canStillUse 会收手
         }
-        // 实测九百六十六【无进展判定】——"主人稍远一点她就丢目标、原地乱飞烧烟花"的兜底：
+        // 早期内部九百六十六【无进展判定】——"主人稍远一点她就丢目标、原地乱飞烧烟花"的兜底：
         // 比本趟历史最近距离再拉近 PROGRESS_EPS 才算有进展；PROGRESS_TIMEOUT（5 秒）都没拉近
         // → 判「追不上」：本趟收手（STOP_NOW），并封禁自动起手（CHASE_BLOCKED，
         // 等距离回到起手距离内才在 canUse 里解除）。坐标档是一次性任务（玩家显式命令）：
         // 只收手，不封禁。【R1120】「飞过去」连收手都不做——它有自己的到点盒，途中再慢也继续飞。
         double nowDist = aim.dist(maid);
+        // 【R1222】与 canContinue 同一个判据：主人还在空中 且 已在贴身圈内。
+        boolean escort = !travelNow && ownerAirborne(aim) && nowDist <= formationRadius();
         // 【R1123】刚下单的 1 秒内不踩到点减速：从目标 1 改飞目标 2 时，新目标可能就在附近，
         // 但起飞本身仍需要一小段加速。减速圈之外本来就不会刹车，这个窗口只管"很近的新目标"。
         boolean travelBraking = travelNow && nowDist <= TRAVEL_BRAKE_RADIUS
@@ -654,9 +673,10 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             BEST_DIST.put(id, nowDist);
             LAST_PROGRESS.put(id, gameTime);
         } else if (!travelNow
+                && !escort
                 && gameTime - LAST_PROGRESS.getOrDefault(id, gameTime) > PROGRESS_TIMEOUT) {
             if (!isGoto(maid) && com.maidsmart.patrol.MaidTravelTarget.aim(maid) == null) {
-                CHASE_BLOCKED.add(id);
+                CHASE_BLOCKED.put(id, gameTime);
             }
             STOP_NOW.add(id);
             return; // canStillUse 下一 tick 收手（stop 里打「追不上」那一行日志）
@@ -673,7 +693,9 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         MaidFlightKit.setGliding(maid, true);
         // 【R1120】「飞过去」不在这里刹车：它由 MaidTravelTarget 的到点盒收尾，刹车会把
         // 她停在盒外（旧版 5 格刹车圈 > 2.5 格盒，就是"到点减速却结束不了"的根因）。
-        if (!travelNow && aim.dist(maid) <= endRadius()) {
+        // 【R1222】贴飞时这一道也要让开：贴合距离（4.5）比默认收手半径（5）还小，
+        // 不让开就会"刚贴到 5 格内 → 解除矢量 → 下沉 → 再贴"，贴身跟飞根本站不住。
+        if (!travelNow && !escort && aim.dist(maid) <= endRadius()) {
             // 目标已经进到收手半径内：本趟到此为止（canStillUse 下一 tick 收手并解除矢量）。
             // 【这段理论上是死代码】canStillUse 先跑、为假就直接 stop（tick 不执行），所以正常
             // 情况下走不到这里；留着当"判定顺序哪天变了"的安全带——真跑到了也只是提前解除一次。
@@ -681,19 +703,30 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             return;
         }
         faceToward(maid, aim, false);
-        // v1.2.4 实测六百四十一：激流推进剂的每 tick 维持（拟真烟花——把整个速度矢量往
+        // 【R1222】贴身跟飞：不再补推（一补就冲过去、进收手圈整趟结束），改成"咬高度 + 咬距离"。
+        // 同时把两个计时器拉回现在：等主人落地、escort 转 false 时，不会立刻被上一段的
+        // "5 秒没拉近"判成追不上。
+        if (escort) {
+            BEST_DIST.put(id, nowDist);
+            LAST_PROGRESS.put(id, gameTime);
+            clearBoostWindows(maid);
+            holdFormation(maid, aim);
+            MaidFlightHazardGuard.antiSink(maid);
+            logThrottled(maid, id, gameTime, "贴身跟飞：主人还在空中，收着推进剂紧跟着");
+            return;
+        }
+        // 早期内部六百四十一：激流推进剂的每 tick 维持（拟真烟花——把整个速度矢量往
         // "视线 × 当前力度"上拉，力度照玩家在水里那一记再 ×1.3 并按水阻力 ×0.80 递减，直到掉回滑翔常态）。
         // 放在这里是因为**推进剂每 tick 都按她的视线推**：上面那一句刚把视线钉在主人身上，
         // 这一句就顺着这个方向推她（④ 的"朝向不是主人"就是在这一前一后对齐之后才成立的）。
         // 没有窗口时这里只是一次 Map 查询，零开销。
         com.maidsmart.combat.MaidRiptideBoost.tick(maid);
-        // 【实测七百一十】自推鞘翅的每 tick 推力：与上一行同一个约定（视线刚被钉在主人身上，
+        // 【早期内部七百一十】自推鞘翅的每 tick 推力：与上一行同一个约定（视线刚被钉在主人身上，
         // 这一句就顺着这个方向推她）——只在她滑翔时生效、没有窗口时零开销。
         // 【R1042】不再用它自己的型号公式：改走隐形烟花的普通鞘翅递推（不消耗烟花）。
         com.maidsmart.combat.MaidVirtualFirework.tick(maid);
         // 【R1122】「飞过去」到点减速（只对 travel）：进 16 格圈后不再补推、水平速度每拍 ×0.88，
         // 并收掉还在生效的推进窗口；还没进到点盒时给一个保底前进速度，避免刹停在空中。
-        // 这是把 R1120 拆掉的那道"到点减速"按玩家要求装回来，但刹车圈大于到点盒（16 > 5）。
         if (travelBraking) {
             com.maidsmart.combat.MaidVirtualFirework.clear(maid);
             com.maidsmart.combat.MaidRiptideBoost.clear(maid);
@@ -702,7 +735,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         } else if (shouldBoost(maid, aim, gameTime)) {
             boost(level, maid, id, gameTime, aim);
         }
-        // 【v1.3.0(beta) 实测七百〇四：跟随这一路补上"不往危险格里沉"】本条链路原先只有
+        // 【早期内部七百〇四：跟随这一路补上"不往危险格里沉"】本条链路原先只有
         // faceToward → detour 那一层（"要飞向的那个点"会穿进危险格才让开），**没有** antiSink——
         // 而滑翔的物理是"重力持续把她往下拽"：她在岩浆湖上方平飞/掉高时，视线是水平的、
         // detour 判"这一段干净"（它只看从她到目标点那条线），可她每 tick 还在往下沉，
@@ -715,6 +748,9 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (angelBusy(maid)) {
+            return false; // R1463：复活/演出开始即退出飞行跟随
+        }
         UUID id = maid.getUUID();
         // 【R1120】到点收手：MaidTravelTarget 判到点后留一个一次性标记，这里翻成
         // "结束（已到达目标点）"，否则下一拍会回落成"跟随主人"重新起飞。
@@ -746,6 +782,10 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             STOP_WHY.put(id, "目标没了或跨维度");
             return false; // 目标没了/跨维度 → 追不上也不该追
         }
+        // 【R1222】贴身跟飞：主人还在空中、她已经在「贴身圈」里 → 这一趟不结束。
+        // 旧版只要进收手半径就收手（收手半径默认 5 格），而主人一直在空中，于是她落地、
+        // 再等玩家拉开到起手距离（默认 25 格）才重新起飞——玩家看到的就是"追上就散伙"。
+        boolean escort = !travel && ownerAirborne(aim) && aim.dist(maid) <= formationRadius();
         if (!travel && (maid.isSleeping() || maid.isPassenger() || maid.isMaidInSittingPose()
                 || maid.isHomeModeEnable())) {
             STOP_WHY.put(id, "睡觉/骑乘/坐下/守家");
@@ -756,8 +796,10 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             STOP_WHY.put(id, "自保中");
             return false;
         }
+        // 【R1222】贴身跟飞不吃 60 秒上限：它不烧推进剂，且"跟飞"本来就不是"一趟"。
         if (!com.maidsmart.combat.GunnerTetherManager.isHanging(maid)
                 && !travel
+                && !escort
                 && gameTime - STARTED_AT.getOrDefault(id, gameTime) > MAX_TICKS) {
             STOP_WHY.put(id, "超时");
             return false; // 超时收手（拴绳悬停 / 航图目标点不设超时：玩家明确要求飞到那里）
@@ -787,6 +829,11 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         if (com.maidsmart.patrol.MaidTravelTarget.aim(maid) != null) {
             return true; // 【R1113】航图目标点：飞到自己清掉（4 格）为止，不受"收手半径"截断
         }
+        if (escort) {
+            // 主人还在空中、她在贴身圈里：不收手，接着贴（tick 里走"贴身跟飞"那一支）。
+            STARTED_AT.put(id, gameTime);
+            return true;
+        }
         if (aim.dist(maid) > endRadius()) {
             return true; // 还没进到收手半径内 → 本趟继续
         }
@@ -813,36 +860,36 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         BOOST_READY.remove(id);
         STARTED_AT.remove(id);
         LAST_LOG.remove(id);
-        TETHER_STEER.remove(id);   // 实测六百八十七：本趟结束，操控日志的"一次性"标记跟着清
+        TETHER_STEER.remove(id);   // 早期内部六百八十七：本趟结束，操控日志的"一次性"标记跟着清
         TRAVEL_STALL_SINCE.remove(id); // R1125：下一趟重新开始计水平停滞
         TRAVEL_LAST_XZ.remove(id);
-        // 实测九百六十六：收手记账——起手冷却 3 秒的起点、本趟无进展痕迹清掉（CHASE_BLOCKED
+        // 早期内部九百六十六：收手记账——起手冷却 3 秒的起点、本趟无进展痕迹清掉（CHASE_BLOCKED
         // **不在这里清**：它是"追不上"封禁，要等距离回到起手距离内由 canUse 解除）。
         boolean noProgress = STOP_NOW.remove(id);
         String why = STOP_WHY.remove(id);
         LAST_STOP.put(id, gameTime);
         BEST_DIST.remove(id);
         LAST_PROGRESS.remove(id);
-        // 【实测六百一十二】本趟若是"主人进到收手半径内"才停的，**这一 tick** 就解除推进矢量
+        // 【早期内部六百一十二】本趟若是"主人进到收手半径内"才停的，**这一 tick** 就解除推进矢量
         // （收掉还挂着的助推火箭 + 速度归零；为什么不能在 tick() 里做，见 RELEASE_ON_STOP 注释）
         if (RELEASE_ON_STOP.remove(id)) {
             releaseThrust(level, maid, id, gameTime);
         } else {
             BOOST_ROCKET.remove(id); // 别的收手理由（威胁/超时/缺料）：保持动量自然滑翔，只丢引用
-            // v1.2.4 实测六百四十一：激流推进剂同理——它只在链路的每 tick 里被驱动（见
+            // 早期内部六百四十一：激流推进剂同理——它只在链路的每 tick 里被驱动（见
             // MaidRiptideBoost.tick 的注释），链路一停就该摘掉；**已给的速度同样不动**。
             com.maidsmart.combat.MaidRiptideBoost.clear(maid);
-            // 【实测七百一十】自推鞘翅同理：只在链路的每 tick 里被驱动，链路一停就该摘掉
+            // 【早期内部七百一十】自推鞘翅同理：只在链路的每 tick 里被驱动，链路一停就该摘掉
             //（**已给的速度同样不动**——保持动量自然滑翔那一档的语义）。
             com.maidsmart.combat.MaidSelfPropelledWings.clear(maid);
         }
         // 【绝不在空中摘鞘翅——它和"空中清滑翔位"是同一件事】原版 updateFallFlying 每 tick 都要
         // 看胸甲槽里那件鞘翅能不能飞（{@code ItemStack.canElytraFly} + {@code elytraFlightTick}）：
-        // 空中把鞘翅摘走，下一 tick 滑翔位就被清掉 = 自由落体（女仆 20 血，实测四百七十二 的教训）。
+        // 空中把鞘翅摘走，下一 tick 滑翔位就被清掉 = 自由落体（女仆 20 血，早期内部四百七十二 的教训）。
         // 所以只在【已经落地】时收翅 + 还胸甲；还在空中就把两样都留着，让原版继续把她安全滑下去，
         // 落地那一 tick 由 checkExtraStartConditions 开头的 settleOnGround 收尾。
         boolean grounded = maid.onGround();
-        // v1.3.3 实测一千：本趟有没有"我们换的装"——有记录才承诺"落地后自动还回胸甲"，
+        // 早期内部一千：本趟有没有"我们换的装"——有记录才承诺"落地后自动还回胸甲"，
         // 没有（她起飞时就穿着可用鞘翅）就说实话"落地后收翅回背包"（旧版这里一律承诺
         // 还胸甲，实测 08-16 08:28 那三趟全是没有记录的空档，日志在撒谎）。
         boolean hadSwap = SWAPPED_CHEST.containsKey(id);
@@ -891,6 +938,66 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     /* ==================== 起飞/操纵 ==================== */
 
     /**
+     * 【R1222】贴身跟飞：主人还在空中时贴着继续跟。
+     *
+     * <p>滑翔物理每 tick 都在掉高，"不烧推进剂"不等于"什么都不做"：竖直方向把身体中心对齐
+     * 主人的身体中心（±0.3 格死区内不动，残余升降按 0.6 收敛），水平方向只在超过
+     * {@link #HOLD_DIST} 时给一点向主人的牵引（最多 0.30 格/tick）、进 3 格再轻阻尼一下。
+     */
+    private static void holdFormation(EntityMaid maid, Aim aim) {
+        try {
+            Vec3 dm = maid.getDeltaMovement();
+            double mineCenterY = maid.getY() + maid.getBbHeight() * 0.5;
+            double dy = aim.centerY() - mineCenterY;
+            double up;
+            if (dy > 0.3) {
+                up = Math.min(dm.y + 0.12, 0.5);
+            } else if (dy < -0.3) {
+                up = Math.max(dm.y - 0.10, -0.5);
+            } else {
+                up = dm.y * 0.6;
+            }
+            double damp = aim.dist(maid) < 3.0 ? 0.7 : 1.0;
+            double vx = dm.x * damp;
+            double vz = dm.z * damp;
+            double hx = aim.x - maid.getX();
+            double hz = aim.z - maid.getZ();
+            double hd = Math.sqrt(hx * hx + hz * hz);
+            if (hd > HOLD_DIST && hd > 1.0e-4) {
+                double pull = Math.min((hd - HOLD_DIST) * 0.06, 0.30);
+                vx += hx / hd * pull;
+                vz += hz / hd * pull;
+            }
+            maid.setDeltaMovement(new Vec3(vx, up, vz));
+            MaidFlightKit.setGliding(maid, true);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidFlightFollowBehavior", ignored);
+        }
+    }
+
+    /** 【R1222】目标是不是还在空中（实体档看 onGround；坐标档没有实体 → 不算）。 */
+    private static boolean ownerAirborne(Aim aim) {
+        try {
+            return aim != null && aim.entity != null && !aim.entity.onGround();
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidFlightFollowBehavior", ignored);
+            return false;
+        }
+    }
+
+    /** 【R1222】贴身圈：收手半径的 2 倍、最少 8 格（比收手圈松、比起手距离紧）。 */
+    private static double formationRadius() {
+        return Math.max(endRadius() * 2.0, 8.0);
+    }
+
+    /** 收掉三路推进窗口（不碰速度）：贴身跟飞期间不该再有力把她从主人身边顶开。 */
+    private static void clearBoostWindows(EntityMaid maid) {
+        com.maidsmart.combat.MaidVirtualFirework.clear(maid);
+        com.maidsmart.combat.MaidRiptideBoost.clear(maid);
+        com.maidsmart.combat.MaidSelfPropelledWings.clear(maid);
+    }
+
+    /**
      * 本趟"够了"的半径（格）：目标进到这么近就中断本趟链路 + **解除推进矢量**。
      * 【六百一十五：起手与收手是两个不同的球】用户
      * 六百一十二 起收手半径是"起手距离 − 1"推导出来的，于是迟滞只有 1 格——她在"刚过起手线"与
@@ -922,12 +1029,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             Vec3 v = maid.getDeltaMovement();
             double speed = Math.sqrt(v.x * v.x + v.z * v.z);
             maid.setDeltaMovement(Vec3.ZERO);
-            // v1.2.4 实测六百四十一：**激流的推进剂窗口也要一起收**——它和那枚火箭是同一件事
+            // 早期内部六百四十一：**激流的推进剂窗口也要一起收**——它和那枚火箭是同一件事
             // （每 tick 都在拉她的速度），只清速度不收窗口的话下一 tick 它又把速度拉回来，
             // 清零等于白清。用户 ④ 的
             // ——这一句之后，两支（收火箭 / 收推进剂）在语义与顺序上完全同构。
             boolean hadRiptide = com.maidsmart.combat.MaidRiptideBoost.clear(maid);
-            // 【实测七百一十】自推鞘翅的推力窗同理（它也是"每 tick 都在拉"）——不一起收，
+            // 【早期内部七百一十】自推鞘翅的推力窗同理（它也是"每 tick 都在拉"）——不一起收，
             // 上面那句清零下一 tick 就被它拉回来。
             boolean hadSelfWings = com.maidsmart.combat.MaidSelfPropelledWings.clear(maid);
             // 【R1042】隐形烟花窗口同理（每 tick 都在拉速度），进圈要一起收
@@ -945,11 +1052,6 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
     /**
      * 本 tick 该不该补一口推进：比主人低、或者速度掉了（滑翔没速度就等着掉高）。
-     * ── 【实测六百一十二 第 4 条：她到底什么时候烧烟花？】──
-     * 用户
-     * 答案是**只有三个闸门同时开着**的时候（本方法 + {@link #BOOST_INTERVAL} 冷却 + 燃料口径）：
-     * <ol>
-     *   <li><b>本趟还没进到 {@link #endRadius()} 格内</b>（进了就不再推，还会把已给的矢量解除）；</li> <li><b>距离上次补推 ≥ {@link #BOOST_INTERVAL}（30 tick = 1.5 秒）</b>；</li> <li><b>她比主人低 0.5 格以上，或者水平速度掉到 0.35 格/tick 以下</b>——后者就是"起飞那一下"： 刚跳起来时水平速度是 0，所以**起飞后第一口推进几乎是立刻发生的**；之后滑翔靠视线 操纵维持速度，速度掉下来才补。</li> </ol> 也就是说：**不是"每隔几秒固定烧一枚"，而是"掉了才补"**。背包里有孔雀羽扇时这一口走扇子 （不烧烟花，见 {@link #boost}）；两者都没有就没得补，本趟会因燃料门禁收手。 【六百一十一：删掉了"最后十几格就松油门"那一条】旧版要靠它压住"离得近还补推 → 超车 → 掉头 → 再超车"的绕圈（六百〇八 实测吃过两次：22 格的目标飞了 43 秒、烧掉 29 枚烟花）。 收手半径提到 15 格（六百一十二 起默认实际 4 格）之后，**这一趟根本进不到"最后十几格"** （进半径就中断了），那条判据成了死代码，索性去掉；剩下的两条就是"该补才补"。
      */
     private static boolean shouldBoost(EntityMaid maid, Aim aim, long gameTime) {
         Long ready = BOOST_READY.get(maid.getUUID());
@@ -963,13 +1065,26 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         // 掉头 → 再超车"的绕圈（六百〇八 实测吃过两次：22 格的目标飞了 43 秒、烧掉 29 枚烟花）。
         // 现在收手半径从 4 格提到 15 格，**这一趟根本进不到"最后十几格"**（进 15 格就中断了），
         // 那条判据成了死代码，索性去掉；剩下的两条就是"该补才补"：低于主人（爬升）或速度掉了。
+        // 【R1202/R1203】加速跟随：只要还没进到收手距离就补——旧口径只看"低于主人 /
+        // 速度掉了"，平飞但落后时一口都不补，距离就一直挂着。阈值与收手距离同源
+        // （flightFollow.endDist），进了收手距离这条链路本来也就停了。
+        if (com.maidsmart.config.MaidSmartConfig.FLIGHT_FOLLOW_BOOST.get()
+                && aim.dist(maid) > endRadius()) {
+            return true;
+        }
         return dy > 0.5 || speed < 0.35;
+    }
+
+    /** 【R1202】补推冷却：加速跟随开着时缩短到 0.5 秒，关着维持 1.5 秒。 */
+    private static int boostInterval() {
+        return com.maidsmart.config.MaidSmartConfig.FLIGHT_FOLLOW_BOOST.get()
+                ? BOOST_INTERVAL_FAST : BOOST_INTERVAL;
     }
 
     /**
      * 补一口推进：**有孔雀羽扇先挥扇**（与空袭 {@code tryLaunch} 同序），没扇才烧烟花，
      * 烟花也拿不出来时用**位移法术**顶上（六百一十三）。
-     * 【为什么扇子优先】空袭从实测五百六十三 起就是"有扇用扇"（扇子按它自己的公式推进、
+     * 【为什么扇子优先】空袭从早期内部五百六十三 起就是"有扇用扇"（扇子按它自己的公式推进、
      * 扣它自己的耐久）。飞行跟随是同一件事（都只是"给滑翔补一口推力"），口径必须同源，
      * 否则同一个背包在两套模式里会烧不同的东西。
      * 【为什么法术排在最后（六百一十三 的口径）】用户 空袭**起飞**那一套（"有烟花先走烟花链路、没有才用位移法术"，见 {@code tryLaunch} → {@code tryDashClimb}）：带烟花的存档手感与烧料节奏一字不变，法术只在"扇子不在、 烟花也真拿不出来"时接手——消耗档把最后一枚烧完之后的下一脚，就是它。
@@ -982,7 +1097,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             }
             // 必须置位：滑翔每 tick 吃朝向，扇子那一口速度也只在滑翔状态下站得住（同空袭）
             MaidFlightKit.setGliding(maid, true);
-            BOOST_READY.put(id, gameTime + BOOST_INTERVAL);
+            BOOST_READY.put(id, gameTime + boostInterval());
             logThrottled(maid, id, gameTime, "挥羽扇追主人");
             return;
         }
@@ -1006,7 +1121,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             //（原版 v←v×0.5+视线×0.85 不变），烟花粒子不再出现。
             if (MaidVirtualFirework.ignite(maid, 1.0)) {
                 FlightFireworkPose.show(maid, display);
-                BOOST_READY.put(id, gameTime + BOOST_INTERVAL);
+                BOOST_READY.put(id, gameTime + boostInterval());
                 logThrottled(maid, id, gameTime, "补一枚隐形烟花追主人（烟花="
                         + (cfgConsume() ? "消耗" : "不消耗") + "）");
                 return;
@@ -1017,16 +1132,16 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         if (castClimbSpell(maid, aim, id, gameTime)) {
             return;
         }
-        // ④ 激流三叉戟（v1.2.4 实测六百三十三）：第四条腿——扇子不在、烟花拿不出来、法术也没有
+        // ④ 激流三叉戟（早期内部六百三十三）：第四条腿——扇子不在、烟花拿不出来、法术也没有
         //    （或不带法术书）时的最后一件。与羽扇那一支同款：只借它的**动作与消耗**（旋转 20 tick +
-        //    原版音效 + 耐久 −1）。**推的方向 = 她这一 tick 的视线**（v1.2.4 实测六百四十一：
+        //    原版音效 + 耐久 −1）。**推的方向 = 她这一 tick 的视线**（早期内部六百四十一：
         //    拟真烟花，每 tick 都把整个速度矢量往"视线 × 当前力度"上拉），而本链路每 tick 都把
         //    视线摆在"朝着主人"（见 {@link #faceToward}）——所以这一记天然是朝主人的。
         //    排在最末是刻意的：不改变任何"有烟花/羽扇/法术"存档的补推节奏
         //    （顺序仍是 扇子 → 烟花 → 法术 → 激流）。
         if (MaidFlightKit.hasRiptide(maid)) {
             // 朝向：**就是主人**（takeoff = false，与烟花那一枚同口径）。
-            // 【v1.2.4 实测六百四十一 改的就是这一句】旧版这里写的是 faceToward(aim, true)，
+            // 【早期内部六百四十一 改的就是这一句】旧版这里写的是 faceToward(aim, true)，
             // 而 true 会把俯仰**至少抬到 20° 朝上**（那是"起跳那一下先抬头"用的）。主人比她低时，
             // 这一句就把视线从主人身上顶开了——而推进剂**每 tick 都按视线推**，于是现场就是用户
             // ④ 说的"三叉戟的朝向似乎并不是主人"。现在与上一行的 faceToward(aim, false) 同一口径
@@ -1035,12 +1150,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             faceToward(maid, aim, false);
             if (MaidTridentSpinBehavior.boostForFlight(level, maid, cfgConsume())) {
                 MaidFlightKit.setGliding(maid, true); // 滑翔位每 tick 都要站住（同扇子/法术那两条）
-                BOOST_READY.put(id, gameTime + BOOST_INTERVAL);
+                BOOST_READY.put(id, gameTime + boostInterval());
                 logThrottled(maid, id, gameTime, "挥激流三叉戟追主人（耐久="
                         + (cfgConsume() ? "照原版扣" : "不消耗") + "）");
             }
         }
-        // ⑤ 自推鞘翅（v1.3.0(beta) 实测七百一十）：第五条腿——扇子/烟花/法术/激流都没有时的
+        // ⑤ 自推鞘翅（早期内部七百一十）：第五条腿——扇子/烟花/法术/激流都没有时的
         //    最后一件，也是**唯一一件不消耗任何物资**的（模组的自推只挂在玩家事件上、女仆
         //    收不到，所以由我们替她施加）。与④同款：方向 = 她这一 tick 的视线（上面 faceToward
         //    已经把视线钉在主人身上），开一扇推力窗，窗内每 tick 由 tick() 推。
@@ -1050,19 +1165,14 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             faceToward(maid, aim, false);
             MaidFlightKit.setGliding(maid, true); // 滑翔位每 tick 都要站住（同上面那几条腿）
             if (com.maidsmart.combat.MaidVirtualFirework.ignite(maid, 1.0)) {
-                BOOST_READY.put(id, gameTime + BOOST_INTERVAL);
+                BOOST_READY.put(id, gameTime + boostInterval());
                 logThrottled(maid, id, gameTime, "自推鞘翅追主人（普通鞘翅物理，不烧烟花）");
             }
         }
     }
 
     /**
-     * ③ 用位移法术补一口（v1.2.2 实测六百一十三）——顺序与理由见 {@link #boost}。
-     * ── 朝向：照抄空袭"平地起飞/补高"那一套（两个坑都要躲）──
-     * <ol>
-     *   <li>先 {@link MaidSpellCastCompat#clearCastTarget}：法术模组施法前会
-     *       {@code forceLookAtTarget}，把她的朝向拧向它自己那份目标——**起飞那一枪会被掰平**
-     *       （{@code AscensionSpell} 取的是 {@code getLookAngle()}，朝前一平就从"窜上天" 变成"向前扑"）；清掉目标它就跳过这一步；</li> <li>再 {@link #faceToward}(…, takeoff=true)：**抬头至少 {@link #TAKEOFF_PITCH} 度、 瞄着主人**。空袭的口径是"起飞/补高一律抬头瞄着放"（{@code tryDashClimb} 里的 {@code faceLaunchDirection}），这里不发明新角度——本链路烟花那一口用的朝向本来 就是"看着主人"（实测五百七十八 的教训：位移法术的朝向一律取自"该相位烟花会用的 朝向"），只多一个抬头下限，保证她不会越飞越低。</li> </ol> ── 节流与冷却 ── 本地节流用本链路自己的 {@link #BOOST_INTERVAL}（30 tick），与烟花**共用同一张** {@link #BOOST_READY} 表——它们抢的是同一种"这一口推进"，各记一张表等于同一 tick 能放两口。 写回法术模组冷却表用 {@code combat.flightDashInterval}（40 tick），与空袭"提供高度"那一类 的写回值完全一致（那边同样**不看法术自身冷却**，依据见 {@link MaidSpellCastCompat#findClimbSpellIgnoringCooldown}：不这样就满足不了 "没有烟花也能持续飞"）。法术不消耗物资，所以"消耗烟花"那个开关对它无意义。 @return true = 这一口放出去了
+     * ③ 用位移法术补一口（早期内部六百一十三）——顺序与理由见 {@link #boost}。
      */
     private static boolean castClimbSpell(EntityMaid maid, Aim aim, UUID id,
                                           long gameTime) {
@@ -1070,8 +1180,8 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             if (!cfgClimbSpell()) {
                 return false; // 玩家关了「位移法术·起飞/补高」→ 本链路也退回只认烟花/羽扇
             }
-            // 【实测六百一十四】挑之前先校验两张法术表：id 写错时本链路只会"静默跳过"，
-            // 看不出任何原因（这条诊断取自粉丝 Roderick32 的「鞘翅赶路」分支）。
+            // 【早期内部六百一十四】挑之前先校验两张法术表：id 写错时本链路只会"静默跳过"，
+            // 看不出任何原因（这条诊断取自粉丝 外模作者 的「鞘翅赶路」分支）。
             MaidSpellCastCompat.checkSpellTables();
             String spell = MaidSpellCastCompat.findClimbSpellIgnoringCooldown(
                     maid, MaidSpellCastCompat.climbSpellIds());
@@ -1079,14 +1189,14 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
                 return false; // 她书里没有这张表里的法术（或法术模组不在场/版本不符）
             }
             MaidSpellCastCompat.clearCastTarget(maid); // 别让它施法前把朝向拧平（同空袭）
-            faceToward(maid, aim, true);               // 抬头瞄着主人放（至少 TAKEOFF_PITCH）
+            faceToward(maid, aim, true); // 抬头瞄着主人（起飞那一下至少 20°）
             int lvl = MaidSpellCastCompat.spellLevelOrDefault(maid, spell);
             if (!MaidSpellCastCompat.castSpecific(maid, spell, lvl,
                     MaidSmartConfig.COMBAT_FLIGHT_DASH_INTERVAL.get())) {
                 return false; // 前置条件不过/世界拒绝——这一 tick 就算了
             }
             MaidFlightKit.setGliding(maid, true); // 滑翔位每 tick 都要站住（同扇子那条）
-            BOOST_READY.put(id, gameTime + BOOST_INTERVAL);
+            BOOST_READY.put(id, gameTime + boostInterval());
             logThrottled(maid, id, gameTime, "放位移法术追主人（" + spell + " Lv" + lvl + "）");
             return true;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightFollowBehavior", ignored);
@@ -1297,7 +1407,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
     /** 把视线钉在目标点上（滑翔的操纵杆就是视线）；takeoff=true 时至少抬头 TAKEOFF_PITCH 度 */
     private static void faceToward(EntityMaid maid, Aim aim, boolean takeoff) {
-        // 【v1.3.0(beta) 实测六百九十六：飞行危险环境避让】她这一路要"飞向"的那个点先过一遍
+        // 【早期内部六百九十六：飞行危险环境避让】她这一路要"飞向"的那个点先过一遍
         // 危险方块表（MaidFlightHazardGuard）：航段会穿进岩浆/火/危险方块就侧向绕开、绕不开
         // 就抬升，机头跟着让开——滑翔的操纵杆就是视线，所以"改视线方向"就是飞行避让。
         // LookControl 仍指向**原目标**（下面 applyRotation 传的还是 aim），
@@ -1409,7 +1519,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
      * 背上鞘翅（她自己本来就穿着可用鞘翅时一字不动）。
      * 【为什么要"记原物、收手还原"】她本来可能穿着普通胸甲，不能飞完就弄丢/长期占着胸甲槽；
      * 换下的那件记在 {@link #SWAPPED_CHEST}，收手时原样还回去（鞘翅回背包）。
-     * 【v1.3.3 实测一千：记的是"钥匙"】换下的真品当场交回她背包（可见性同旧版），
+     * 【早期内部一千：记的是"钥匙"】换下的真品当场交回她背包（可见性同旧版），
      * {@link #SWAPPED_CHEST} 里那份【只当认领钥匙】（收手时认出她身上那件取回，见
      * {@link #restoreChest}）、**永不回流**——旧版把副本穿回胸甲槽 = 真品在背包 + 副本在身，一趟净多一件（"复制胸甲"根因）。
      */
@@ -1417,6 +1527,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         try {
             if (MaidFlightKit.isElytraLike(maid.getItemBySlot(EquipmentSlot.CHEST), maid)) {
                 return; // 已经穿着
+            }
+            // R1538：饰品栏（背饰）里已有能用的鞘翅 → 就地用，不再取出来穿到胸甲槽。
+            // 旧版取出来穿上、落地再"还回背包"——玩家看到的是一次飞行后鞘翅从背饰跑进背包。
+            if (CuriosElytraCompat.findElytra(maid,
+                    s -> MaidFlightKit.isElytraLike(s, maid)) != null) {
+                return;
             }
             ItemStack ely = MaidFlightKit.takeElytra(maid);
             if (ely.isEmpty()) {
@@ -1433,11 +1549,11 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 收手归还（v1.3.3 实测一千：真品换手、绝不复制、不凭空补）。【旧版为什么复制】换下时
+     * 收手归还（早期内部一千：真品换手、绝不复制、不凭空补）。【旧版为什么复制】换下时
      * 真品还进背包、存的却是副本；收手直接把副本穿回胸甲槽（玩家换过槽那一支还会把副本
      * give 进背包）——真品+副本同时在手，一趟净多一件。【现在的口径】SWAPPED_CHEST 只当
      * 【认领钥匙】（签名，永不回流）：用钥匙把真品【取回来】穿上；认不到 / 只找回到一部分
-     * 就【不凭空补】——守恒优先于"看起来还了"；耐久是易变量、不算签名（与 {@code ProMaidExtension.sameIgnoringDurability} 同口径）。
+     * 就【不凭空补】——守恒优先于"看起来还了"；耐久是易变量、不算签名（与装备救回旧实现的比对同口径；R1719 已撤）。
      * @return 结算结果（调用方拼进日志）；"把胸甲还回去" = 真还了
      */
     private static String restoreChest(EntityMaid maid, UUID id) {
@@ -1481,7 +1597,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
     /* ==================== 目标/环境 ==================== */
 
     /**
-     * 本趟"要去的那个点"（v1.2.2 实测六百一十四）——两种来源，几何上统一成一个点：
+     * 本趟"要去的那个点"（早期内部六百一十四）——两种来源，几何上统一成一个点：
      * <ul>
      *   <li><b>实体档</b>：主人，或 {@code /maid_smart flyfollow} 挂的"替代主人"（{@link #DEBUG_TARGET}）
      *       ——{@link #entity} 非空；</li>
@@ -1552,9 +1668,12 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
             // 拴着的时候目标点就是她自己现在的位置（旧口径），现在改成玩家点的那个点。
             Vec3 travel = com.maidsmart.patrol.MaidTravelTarget.aim(maid);
             if (travel != null) {
+                // R1178：鞘翅「飞过去」回到 早期内部.1 的瞄准方式——直接瞄玩家点的那个坐标，
+                // 不再经过临时单向轨道（FlightTrack 只留给扫帚/载具）。
+                // 沿途的穿墙风险仍由 faceToward 里的 terrainLift / detour 兜。
                 return Aim.ofPos(travel);
             }
-            // 【实测六百六十九 → 六百七十二】拴绳期间这个"目标点"就是**她自己现在的位置**：
+            // 【早期内部六百六十九 → 六百七十二】拴绳期间这个"目标点"就是**她自己现在的位置**：
             // 672 起拴绳不再给她定任何高度（tetherHoldPos 整个删了），所以"想去哪"在拴着的时候
             // 只有一个答案——原地不动。它现在只喂给两处：canContinue 的"有没有目标"判空
             //（拴着时那一条直接 return true，见它上面的拴绳分支）与 stop() 那两条日志；
@@ -1581,7 +1700,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /* ---------------- 实测六百八十七：拴绳操控方向（仅空袭档） ---------------- */
+    /* ---------------- 早期内部六百八十七：拴绳操控方向（仅空袭档） ---------------- */
 
     /** 操控速度（格/tick）：0.30 ≈ 6 格/秒，与扫帚 / 仿创造飞行同量级 */
     private static final double TETHER_STEER_SPEED = 0.30;
@@ -1631,7 +1750,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
 
     /**
      * （
-     * <p>【实测六百七十一：空袭不再"悬空起程"】
+     * <p>【早期内部六百七十一：空袭不再"悬空起程"】
      * 而它一旦找不到地面就变成"比她自己高 3 格"——于是每 tick 抬 0.30 格、无限爬升（实测反馈②）。
      * <p>现在这里**一个高度都不写**：只把俯仰摆平（低头滑翔会被原版物理一路往地里拽）+ 水平按 0.72
      * 收干，竖直速度原样留着——她爬升/俯冲由她自己的空袭链路决定，绳子只负责"把主人吊在下面"。
@@ -1639,7 +1758,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
      */
     private static void maidsmart$tetherHold(EntityMaid maid) {
         try {
-            // 【实测六百八十七】先问"绳子另一头的人有没有举着绳子"——举着就由他操控方向。
+            // 【早期内部六百八十七】先问"绳子另一头的人有没有举着绳子"——举着就由他操控方向。
             // 这条只在**她没目标**时才会走到（有敌人时本行为整个不跑，见 steerByRider 的注释）。
             if (maidsmart$steerByRider(maid)) {
                 return;
@@ -1653,7 +1772,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 与目标点之间没有方块阻拦（实体档走原签名；坐标档走实测六百一十四 新增的坐标重载） */
+    /** 与目标点之间没有方块阻拦（实体档走原签名；坐标档走早期内部六百一十四 新增的坐标重载） */
     private static boolean sightOk(EntityMaid maid, Aim aim) {
         try {
             if (aim.entity != null) {
@@ -1671,7 +1790,7 @@ public class MaidFlightFollowBehavior extends Behavior<EntityMaid> {
      * 所以旧版那句"**她是空袭任务就不起飞**"（）被拆成"接敌与否"：
      * <ul>
      *   <li>{@code MaidFlightCombatBehavior.isEngaged}——起跳/烟花爬升/收翅猛击/等待再放烟花/
-     *       垂直占位爬升/远程俯冲助推任一在表里 = 这一轮出手**不能被打断**（与实测四百八十七 给"自动传送"写的那条让位同源）。正在出这一手时不起飞，也不接管（不然两个链路会 同 tick 各给一个速度，就是"拉扯"）；</li> <li>脑内还有**存活的** {@code ATTACK_TARGET} = 正在接敌（与搭路 {@code isTaskOccupied} 完全同口径）。checkExtraStartConditions 里那道 isTaskOccupied 已经覆盖了它，这里再判 一次是为了 canStillUse：**链飞到一半她接上敌了，本趟要当场交回**给她自己的空袭链路。</li> </ul> 【为什么只判这两样 = "不做额外抑制"】两个判据都不看"她挂的是哪个任务"——任务名不再是 理由（空闲/战斗/挖矿/烹饪/搭路……一视同仁），只有"真在打"（上面两条）与"真有活干" （checkExtraStartConditions 里那道 {@code isTaskOccupied}：挖矿/伐木/建造/站桩工作/追杀） 才让位。两个空袭任务**未接敌**的那段时间（她自己的行为没在跑、索敌没锁到人）从此归本链路管。 【为什么读脑内记忆而不是调 {@code FlightTargeting.resolve}】后者会**顺手选定并回写** 目标（它自己就是索敌器），从"搭路/跟随"这一档去调它等于我们替空袭开了一次火； 读记忆没有副作用，与 isTaskOccupied 读的是同一格数据。
+     *       垂直占位爬升/远程俯冲助推任一在表里 = 这一轮出手**不能被打断**（与早期内部四百八十七 给"自动传送"写的那条让位同源）。正在出这一手时不起飞，也不接管（不然两个链路会 同 tick 各给一个速度，就是"拉扯"）；</li> <li>脑内还有**存活的** {@code ATTACK_TARGET} = 正在接敌（与搭路 {@code isTaskOccupied} 完全同口径）。checkExtraStartConditions 里那道 isTaskOccupied 已经覆盖了它，这里再判 一次是为了 canStillUse：**链飞到一半她接上敌了，本趟要当场交回**给她自己的空袭链路。</li> </ul> 【为什么只判这两样 = "不做额外抑制"】两个判据都不看"她挂的是哪个任务"——任务名不再是 理由（空闲/战斗/挖矿/烹饪/搭路……一视同仁），只有"真在打"（上面两条）与"真有活干" （checkExtraStartConditions 里那道 {@code isTaskOccupied}：挖矿/伐木/建造/站桩工作/追杀） 才让位。两个空袭任务**未接敌**的那段时间（她自己的行为没在跑、索敌没锁到人）从此归本链路管。 【为什么读脑内记忆而不是调 {@code FlightTargeting.resolve}】后者会**顺手选定并回写** 目标（它自己就是索敌器），从"搭路/跟随"这一档去调它等于我们替空袭开了一次火； 读记忆没有副作用，与 isTaskOccupied 读的是同一格数据。
      */
     private static boolean ownFlightBusy(EntityMaid maid) {
         if (!MaidFlightKit.isFlightTask(maid)) {

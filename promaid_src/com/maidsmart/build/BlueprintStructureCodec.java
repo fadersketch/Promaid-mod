@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 结构文件 → 统一 NBT 的格式解码（v1.2.4 从 BlueprintLib 拆出）。
+ * 结构文件 → 统一 NBT 的格式解码（早期内部 从 BlueprintLib 拆出）。
  * 
  * litematic / .schem / .schematic 三种格式各自解成规范化的 CompoundTag，
  * 再由 BlueprintLib.parseStructure 走同一套步骤生成逻辑。
@@ -311,6 +311,26 @@ public final class BlueprintStructureCodec {
         }
         byte[] blocks = root.m_128463_("Blocks");
         byte[] data = root.m_128425_("Data", 7) ? root.m_128463_("Data") : new byte[0];
+        // 【R1201】老 schematic（MCEdit）也有 TileEntities（箱子内容/告示牌）——旧版整表忽略，
+        // 导入后容器一律是空的。按本地区块坐标取出来随 cell 带走。
+        java.util.Map<Long, net.minecraft.nbt.CompoundTag> beData = new java.util.HashMap<>();
+        for (net.minecraft.nbt.Tag t : root.m_128437_("TileEntities", 10)) {
+            if (!(t instanceof net.minecraft.nbt.CompoundTag be)) {
+                continue;
+            }
+            if (!be.m_128425_("x", 3) || !be.m_128425_("y", 3) || !be.m_128425_("z", 3)) {
+                continue;
+            }
+            net.minecraft.nbt.CompoundTag copy = be.m_6426_();
+            int bx = copy.m_128451_("x");
+            int by = copy.m_128451_("y");
+            int bz = copy.m_128451_("z");
+            copy.m_128473_("x");
+            copy.m_128473_("y");
+            copy.m_128473_("z");
+            copy.m_128473_("id");
+            beData.put(key3(bx, by, bz), copy);
+        }
         java.util.List<net.minecraft.nbt.CompoundTag> palette = new ArrayList<>();
         java.util.Map<String, Integer> palIdx = new HashMap<>();
         net.minecraft.nbt.ListTag cellList = new net.minecraft.nbt.ListTag();
@@ -326,7 +346,7 @@ public final class BlueprintStructureCodec {
             if (idx == null) {
                 net.minecraft.nbt.CompoundTag st = new net.minecraft.nbt.CompoundTag();
                 st.m_128359_("Name", name);
-                // v1.5.45：旧版 data 值 → 1.13+ 方块状态（火把/按钮/拉杆朝向等）——
+                // 早期内部：旧版 data 值 → 1.13+ 方块状态（火把/按钮/拉杆朝向等）——
                 // 旧版 mapSchematicBlock 丢弃 data → 全部默认朝上/朝北 → 悬空火把/拉杆
                 BlueprintLegacyIds.applyLegacyData(id, dv, st);
                 palette.add(st);
@@ -336,7 +356,7 @@ public final class BlueprintStructureCodec {
             int x = (int) (i % width);
             int z = (int) (i / width % length);
             int y = (int) (i / ((long) width * length));
-            cellList.add(litematicCell(x, y, z, idx, null));
+            cellList.add(litematicCell(x, y, z, idx, beData.get(key3(x, y, z))));
         }
         net.minecraft.nbt.ListTag paletteList = new net.minecraft.nbt.ListTag();
         paletteList.addAll(palette);

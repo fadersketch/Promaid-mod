@@ -1,0 +1,1467 @@
+package com.maidsmart.angel;
+
+import com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask;
+import com.github.tartaricacid.touhoulittlemaid.entity.backpack.BackpackManager;
+import com.github.tartaricacid.touhoulittlemaid.entity.backpack.BigBackpack;
+import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
+import com.github.tartaricacid.touhoulittlemaid.inventory.handler.BaubleItemHandler;
+import com.maidsmart.ProMaidMod;
+import com.maidsmart.box.CompressionBoxData;
+import com.maidsmart.box.CompressionBoxMaidInv;
+import com.maidsmart.combat.MaidFlightKit;
+import com.maidsmart.combat.MaidSpellCastCompat;
+import com.maidsmart.combat.SpearCoreCompat;
+import com.maidsmart.tool.PromaidLog;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ElytraItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.Fireworks;
+import net.minecraft.world.item.component.Unbreakable;
+import net.minecraft.world.level.ItemLike;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.ItemStackHandler;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * R1344：九段编排的装备表（NeoForge 镜像）。
+ *
+ * <p>1 长矛 · 2 激流三叉戟 · 3 重锤 · 4 鞘翅重锤 · 5 空中长矛 · 6 加特林 · 7/8/9 法术书。
+ * 每段只做四件事：换主手、胸甲穿不穿鞘翅、切 女仆框架 任务、按段补齐消耗品与压缩盒；
+ * 战斗本身全部交给女仆自己的 core 行为。
+ *
+ * <p><b>换段先清空再发</b>：每一段都从「上一段发了什么就收回什么」开始——否则第 1 段的金苹果
+ * 会一直留到第 9 段、第 5 段的 TNT 盒会跟着她进第 6 段。清空只碰真正的 36 格背包，
+ * 压缩盒的虚拟槽位（{@link CompressionBoxMaidInv#baseSlots()} 之后）不动，避免写坏盒内 NBT。
+ */
+public final class AngelLoadout {
+
+    private static final ResourceLocation TASK_ATTACK = ResourceLocation.fromNamespaceAndPath("touhou_little_maid", "attack");
+    private static final ResourceLocation TASK_SPEAR = ResourceLocation.fromNamespaceAndPath("maid_smart", "spear_attack");
+    private static final ResourceLocation TASK_FLIGHT = ResourceLocation.fromNamespaceAndPath("maid_smart", "flight_combat");
+    private static final ResourceLocation TASK_RANGED = ResourceLocation.fromNamespaceAndPath("maid_smart", "flight_ranged");
+
+    private static final String[][] ENCHANTS = {
+            {"sharpness", "5"}, {"smite", "5"}, {"bane_of_arthropods", "5"},
+            {"looting", "3"}, {"fire_aspect", "2"}, {"knockback", "2"},
+            {"sweeping_edge", "3"}, {"unbreaking", "3"}, {"mending", "1"},
+            {"density", "5"}, {"breach", "4"}, {"wind_burst", "3"},
+            {"impaling", "5"}, {"loyalty", "3"}, {"channeling", "1"},
+            {"piercing", "4"}, {"thorns", "3"}, {"riptide", "3"}};
+
+    /**
+     * 女仆饰品（女仆框架 原版）：第 1 段给 3 件（闪避布 + 爆炸/弹射物保护），
+     * 第 2~7 段保持 3 件；第 8 段「百器共鸣」一次补齐全部 7 件。
+     */
+    private static final String[] TRINKETS = {
+            "nimble_fabric", "explosion_protect_bauble", "projectile_protect_bauble",
+            "fire_protect_bauble", "fall_protect_bauble", "magic_protect_bauble",
+            "drown_protect_bauble"};
+
+    /**
+     * R1364 第 8 段「原版饰品全开」：女仆框架 的战斗向饰品全带上（7 件）。
+     * R1466：绀珠之药（ultramarine_orb_elixir）对天使无用，已移除。
+     * R1469：物品磁铁已移除；前 7 段固定 3 件，本段一次补齐 7 件并整组点亮。
+     * 静音饰品（mute_bauble）会让她一句台词都说不出、无线 IO（wireless_io）只是连玩家背包的
+     * 工具件，都刻意不给；不死图腾（minecraft:totem_of_undying）不是 女仆框架 饰品本体，也不给。
+     */
+    private static final String[] TLM_TRINKETS = {
+            "nimble_fabric",
+            "explosion_protect_bauble", "projectile_protect_bauble",
+            "fire_protect_bauble", "fall_protect_bauble",
+            "magic_protect_bauble", "drown_protect_bauble"};
+
+    /**
+     * R1364 第 9 段「权威血量饰品全开」：战斗 / 施法向的 21 件（与上面 7 件共 28 格，留两格空位）。
+     * 发簪（伤害转给主人，她只有哨兵主人）/ 幻化项链（光环外观）/ 末影腰包（远程开她背包）/
+     * 馥郁巧思（喂食好感）这 4 件要么外观、要么生活向，塞进来只会挤掉战斗件。
+     */
+    private static final String[] MAIDSPELL_TRINKETS = {
+            "spell_enhancement_core", "spell_overlimit_core", "spell_range_table", "blue_note",
+            "quick_chant_ring", "arc_cross", "chaos_book", "soul_book", "flow_core",
+            "spring_ring", "double_heart_chain", "bleeding_heart", "rock_crystal",
+            "sliver_cercis", "floating_fox_leaf", "molten_fox_leaf", "wound_rime_blade",
+            "anchor_core", "staranchor_pearl", "dream_cat_crystal", "spring_bloom_return"};
+
+    /** R1666：切磋保护不给的饰品（弹射物保护会让她对玩家枪械几乎免疫）。 */
+    private static final String PROJECTILE_PROTECT = "projectile_protect_bauble";
+
+    /** R1666：切磋保护下最终段只发梦云水晶（万法皆通其余 20 件不发）。 */
+    private static final String[] DUEL_MAIDSPELL_TRINKETS = {"dream_cat_crystal"};
+
+    /** R1468：百器共鸣要一起点亮的本段「原版饰品」身份。 */
+    public static boolean isVanillaTrinket(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !"touhou_little_maid".equals(id.getNamespace())) {
+            return false;
+        }
+        for (String trinket : TLM_TRINKETS) {
+            if (trinket.equals(id.getPath())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 末段法术书的物品 id：从 饰品栏外模 通用栏收手时只认这两件，别动玩家自己的饰品 */
+    private static final Set<String> CURIOS_BOOKS = Set.of(
+            "irons_spellbooks:netherite_spell_book", "irons_spellbooks:iron_spell_book");
+
+    private AngelLoadout() {
+    }
+
+    /** 这一段依赖的模组（null = 原版就能打） */
+    public static String requiredMod(int phase) {
+        return switch (phase) {
+            case 1, 5 -> "spearcore";
+            case 3, 4 -> "trials";
+            // R1455：6~9 段主手都是 枪械外模 枪（6/7 加特林，8/9 附属枪），缺 枪械外模 才走替代套
+            case 6, 7, 8, 9 -> "tacz";
+            default -> null;
+        };
+    }
+
+    /**
+     * R1439：这一段是否在用「缺附属时的原版替代套」。
+     * <p>1/5 段缺长矛核心 → 无 Riptide 的三叉戟；6 段缺 枪械外模 → 多重弩；
+     * 7 段缺 枪械外模 → 多重弩（法术书仍走 饰品栏外模 / 背包）；8/9 段缺枪 → 多重弩。
+     * 段位照常推进，不再整段跳过。
+     */
+    public static boolean isFallback(int phase) {
+        if (phase == 1 || phase == 5) {
+            // 用「注册表里能不能找到长矛」判定，不猜模组 id
+            return SpearCoreCompat.iconStack().isEmpty();
+        }
+        if (phase == 3 || phase == 4) {
+            // 1.20.1 的重锤来自「试炼密室」移植；没有就用下界合金斧替代
+            return !hasMaceItem();
+        }
+        String mod = requiredMod(phase);
+        return mod != null && !ModList.get().isLoaded(mod);
+    }
+
+    /** 9 段都有可打的套（有附属用附属武器，没附属用原版替代），因此永远不跳段 */
+    public static boolean available(int phase) {
+        return phase >= 1 && phase <= AngelRules.LAST_PHASE;
+    }
+
+    /** 换段：先收回上一段的补给，再发这一段的 */
+    public static void apply(EntityBulletAngel angel, ServerLevel level, int phase) {
+        ensureBigBackpack(angel);
+        clearKits(angel);
+        giveKits(angel, level, phase);
+        // R1364：7/8/9 一律主手拿枪（远程空袭「拿枪扫」），法术书走 饰品栏外模 / 背包，绝不占武器位
+        ItemStack main = weapon(level, phase, angel.getUUID());
+        // R1667：切磋第 7 段（禁忌咒言）改用满配弓 + 箭——这一段拼的是“咒”，不是弹幕
+        if (phase == 7 && AngelRules.duelProtectionFor(angel)) {
+            main = duelBow(level);
+        }
+        angel.setItemInHand(InteractionHand.MAIN_HAND, main);
+        // R1359：掏出枪以后盾牌不再渲染（副手直接空着）；没枪的段照旧给盾
+        angel.setItemInHand(InteractionHand.OFF_HAND, isGun(main) ? ItemStack.EMPTY : shield(level));
+        // R1667：切磋第 7 段拿弓——副手留空，别挂盾牌抢动作
+        if (phase == 7 && AngelRules.duelProtectionFor(angel)) {
+            angel.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        }
+        setElytra(angel, phase >= 4);
+        setTask(angel, phase);
+        // R1439：主手必须被当前任务认成武器；认不出就换本段后备武器（不会站桩）。
+        main = verifyArmed(angel, level, phase, main);
+        fill(angel);
+        PromaidLog.log("枪弹天使", "换段 phase=" + phase
+                + " 主手=" + main.getItem() + " 任务="
+                + (angel.getTask() == null ? "无" : angel.getTask().getUid())
+                + " 替代=" + (isFallback(phase) ? "是" : "否")
+                + " 武器认可=" + (weaponAccepted(angel, main) ? "是" : "否")
+                + " 苹果=" + count(angel, apple())
+                + " 图腾=" + angel.getTotems()
+                + " 槽=" + usedSlots(angel) + "/" + angel.getMaidInv().getSlots()
+                + " 包=" + angel.getMaidBackpackType().getId()
+                + " 饰品=" + trinketCount(angel)
+                + (phase >= 4 ? " 飞行缺=" + Objects.toString(MaidFlightKit.missingParts(angel), "无")
+                : ""));
+    }
+
+    /**
+     * R1422：下一段要带的装备样本（复活绕体用，只读，不改任何栏位）。
+     * 从第 1 段一路累计到当前段：之前展示过的继续展示，同一件只出现一次，不设上限。
+     * 第 9 段把万法饰品也纳入绕体；旧版上限锁在 8，导致 21 件饰品既不显示也不亮光标。
+     */
+    public static List<ItemStack> preview(ServerLevel level, int phase,
+                                        java.util.UUID angel) {
+        List<ItemStack> out = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
+        try {
+            int last = Math.min(Math.max(phase, 1), AngelRules.LAST_PHASE);
+            for (int p = 1; p <= last; p++) {
+                addPhaseItems(level, p, out, seen, angel);
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.preview", ignored);
+        }
+        // R1622：女仆框架 会把捡到的经验装成附魔之瓶塞进她背包；绕体/鞠躬里那一瓶毫无信息量
+        out.removeIf(AngelLoadout::isDisplayJunk);
+        // R1684：切磋里的绕体展示与实际发放一致——万法皆通只留梦云水晶，弹射物保护不展示
+        if (duelPreview(level, angel)) {
+            out.removeIf(AngelLoadout::duelHiddenItem);
+        }
+        return out;
+    }
+
+    /** R1684：这一场的绕体展示是否按切磋过滤（看天使实体当前的场次）。 */
+    private static boolean duelPreview(ServerLevel level, java.util.UUID angel) {
+        try {
+            return level.getEntity(angel) instanceof EntityBulletAngel holder
+                    && AngelRules.duelProtectionFor(holder);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.duelPreview", ignored);
+            return false;
+        }
+    }
+
+    /** R1684：切磋里不展示的饰品（弹射物保护 / 万法皆通除梦云水晶）。 */
+    private static boolean duelHiddenItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null) {
+            return false;
+        }
+        if ("touhou_little_maid".equals(id.getNamespace())
+                && PROJECTILE_PROTECT.equals(id.getPath())) {
+            return true;
+        }
+        return "touhou_little_maid_spell".equals(id.getNamespace())
+                && !"dream_cat_crystal".equals(id.getPath());
+    }
+
+    /**
+     * R1480：本段绕体展示应该亮黄标的物品——固定按段位算，不再依赖“上一场展示过什么”。
+     * 取相邻两段 preview 的差集；第 7 段补法术书与十二式图标，第 8 段补全部原版饰品与加特林。
+     */
+    public static Set<String> phaseHighlights(ServerLevel level, int phase,
+                                            java.util.UUID angel) {
+        Set<String> out = new java.util.HashSet<>();
+        try {
+            int cur = Math.min(Math.max(phase, 1), AngelRules.LAST_PHASE);
+            Set<String> before = cur > 1 ? keySet(preview(level, cur - 1, angel)) : Set.of();
+            for (ItemStack stack : preview(level, cur, angel)) {
+                String key = itemKey(stack);
+                if (!before.contains(key)) {
+                    out.add(key);
+                }
+            }
+            if (cur == 7) {
+                ItemStack book = previewSpellbook(cur);
+                if (!book.isEmpty()) {
+                    out.add(itemKey(book));
+                    int total = com.maidsmart.combat.MaidSpellBookKit.LATE_SPELLS.length;
+                    for (int i = 0; i < total; i++) {
+                        ItemStack icon = new ItemStack(com.maidsmart.ProMaidMod.SPELL_ICON.get());
+                        icon.set(DataComponents.CUSTOM_MODEL_DATA,
+                                new net.minecraft.world.item.component.CustomModelData(i + 1));
+                        out.add(itemKey(icon));
+                    }
+                }
+            }
+            if (cur == 8) {
+                for (String id : TLM_TRINKETS) {
+                    ItemStack trinket = item("touhou_little_maid", id);
+                    if (!trinket.isEmpty()) {
+                        out.add(itemKey(trinket));
+                    }
+                }
+                ItemStack gun = weapon(level, 8, angel);
+                if (isGun(gun)) {
+                    out.add(itemKey(gun));
+                }
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.phaseHighlights", ignored);
+        }
+        return out;
+    }
+
+    private static Set<String> keySet(List<ItemStack> stacks) {
+        Set<String> keys = new java.util.HashSet<>();
+        if (stacks != null) {
+            for (ItemStack stack : stacks) {
+                if (stack != null && !stack.isEmpty()) {
+                    keys.add(itemKey(stack));
+                }
+            }
+        }
+        return keys;
+    }
+
+    /** R1480：物品身份键（绕体发光/去重/存档同一口径）。 */
+    public static String itemKey(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return "";
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String key = id == null ? String.valueOf(stack.getItem()) : id.toString();
+        PotionContents potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null && potion.potion().isPresent()) {
+            key += "#" + potion.potion().get().unwrapKey()
+                    .map(k -> k.location().toString()).orElse("?");
+        }
+        net.minecraft.world.item.component.CustomModelData cmd =
+                stack.get(DataComponents.CUSTOM_MODEL_DATA);
+        if (cmd != null) {
+            key += "#cmd" + cmd.value();
+        }
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom != null) {
+            CompoundTag tag = custom.copyTag();
+            if (tag.contains("GunId")) {
+                key += "#" + tag.getString("GunId");
+            }
+        }
+        return key;
+    }
+
+    /** R1622 / R1700：展示里要剔除的物品——附魔之瓶（女仆框架 把她的经验装成瓶）没有任何展示价值；
+     *  R1700 起把改名/换命名空间的经验瓶变体和玻璃瓶也一并拦掉，绕体、鞠躬里不再出现任何「瓶子」。 */
+    public static boolean isDisplayJunk(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return true;
+        }
+        if (stack.getItem() instanceof net.minecraft.world.item.ExperienceBottleItem) {
+            return true;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null) {
+            return false;
+        }
+        String path = id.getPath();
+        return "experience_bottle".equals(path) || "xp_bottle".equals(path)
+                || "glass_bottle".equals(path);
+    }
+
+    private static void addPhaseItems(ServerLevel level, int phase, List<ItemStack> out,
+                                      Set<String> seen, java.util.UUID angel) {
+        ItemStack main = weapon(level, phase, angel);
+        addUnique(out, seen, main);
+        if (!isGun(main)) {
+            addUnique(out, seen, shield(level));
+        }
+        if (phase >= 2) {
+            addUnique(out, seen, item("minecraft", "totem_of_undying"));
+        }
+        if (phase >= 4) {
+            addUnique(out, seen, unbreakable(item("minecraft", "elytra")));
+        }
+        // R1429：饰品按这一段的实际发放量进绕体（之前少了一大截）
+        // R1469：第 1~7 段固定 3 件；第 8 段一次补齐全部 7 件。
+        if (phase < 8) {
+            int count = Math.min(3, TRINKETS.length);
+            for (int i = 0; i < count; i++) {
+                addUnique(out, seen, item("touhou_little_maid", TRINKETS[i]));
+            }
+        } else {
+            for (String id : TLM_TRINKETS) {
+                addUnique(out, seen, item("touhou_little_maid", id));
+            }
+            if (phase >= 9) {
+                for (String id : MAIDSPELL_TRINKETS) {
+                    addUnique(out, seen, item("touhou_little_maid_spell", id));
+                }
+            }
+        }
+        addSupplyItems(phase, out, seen);
+    }
+
+    /** R1429：这一段背包里实际会有的补给也一起进绕体展示。 */
+    private static void addSupplyItems(int phase, List<ItemStack> out, Set<String> seen) {
+        // R1452：前三个阶段只展示细雪桶；第 4 段起才把水桶一起摆出来
+        if (phase >= 4) {
+            addUnique(out, seen, item("minecraft", "water_bucket"));
+        }
+        addUnique(out, seen, item("minecraft", "powder_snow_bucket"));
+        addUnique(out, seen, phase == 1 ? item("minecraft", "golden_apple") : apple());
+        addUnique(out, seen, potion(phase == 1 ? "strong_swiftness" : "strong_regeneration"));
+        addUnique(out, seen, potion("strong_healing"));
+        addUnique(out, seen, potion("strong_strength"));
+        if (phase >= 3) {
+            addUnique(out, seen, windCharge());
+        }
+        if (phase >= 4) {
+            addUnique(out, seen, firework());
+        }
+        if (phase >= 5) {
+            addUnique(out, seen, item("minecraft", "tnt"));
+            addUnique(out, seen, item("minecraft", "fire_charge"));
+            addUnique(out, seen, item("minecraft", "white_bed"));
+        }
+        if (phase >= 6) {
+            addUnique(out, seen, item("minecraft", "glowstone"));
+            addUnique(out, seen, item("minecraft", "respawn_anchor"));
+            addUnique(out, seen, item("minecraft", "end_crystal"));
+            addUnique(out, seen, item("minecraft", "obsidian"));
+            addUnique(out, seen, creativeAmmoBox());
+        }
+        addUnique(out, seen, new ItemStack((ItemLike) ProMaidMod.COMPRESSION_BOX.get()));
+    }
+
+    /** R1429：复活绕体的法术书，单独一环旋转；没装法术外模返回空。 */
+    public static ItemStack previewSpellbook(int phase) {
+        if (phase < 7) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack book = item("irons_spellbooks", "netherite_spell_book");
+        return book.isEmpty() ? item("irons_spellbooks", "iron_spell_book") : book;
+    }
+
+    /** 按注册名去重：同一件饰品在 TRINKETS 里出现两次也只展示一次。 */
+    private static void addUnique(List<ItemStack> list, Set<String> seen, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+        // R1700：瓶子类根本不许进展示名单（附魔之瓶 / 经验瓶变体 / 玻璃瓶）
+        if (isDisplayJunk(stack)) {
+            return;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String key = id == null ? stack.getItem().toString() : id.toString();
+        if (stack.getItem() instanceof net.minecraft.world.item.PotionItem) {
+            key = key + "#" + stack.getComponents();
+        }
+        // R1467：枪械外模 所有枪共用一个物品 id，带上 GunId 才不会把加特林和别的枪去重掉
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom != null) {
+            CompoundTag tag = custom.copyTag();
+            if (tag.contains("GunId")) {
+                key = key + "#" + tag.getString("GunId");
+            }
+        }
+        if (seen.add(key)) {
+            list.add(stack);
+        }
+    }
+
+    /**
+     * 默认给她装 女仆框架 的大背包：空背包只有 6 格可用，任务侧看不见后 30 格。
+     * 换段时强制回到大背包——她是九段编排的 Boss，36 格是补给表的前提。
+     */
+    public static void ensureBigBackpack(EntityBulletAngel angel) {
+        if (angel == null) {
+            return;
+        }
+        try {
+            if (angel.getMaidBackpackType() instanceof BigBackpack) {
+                return;
+            }
+            BackpackManager.findBackpack(BigBackpack.ID).ifPresent(angel::setMaidBackpackType);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout", ignored);
+        }
+    }
+
+
+    /**
+     * R1647：浮游炮展开的第 8/9 段，她手里换成附属枪（按段位固定挑一把）；
+     * 没有附属包仍是满配加特林。6/7 段不动，继续拿加特林。
+     */
+    private static ItemStack handGun(ServerLevel level, int phase, java.util.UUID angel) {
+        String addon = com.maidsmart.angel.AngelRules.addonHandGun(phase, angel);
+        return addon == null ? minigun(level) : taczGun(level, addon);
+    }
+
+    private static ItemStack weapon(ServerLevel level, int phase,
+                                    java.util.UUID angel) {
+        return switch (phase) {
+            // 1 段的长矛来自 长矛外模 附属；没装时用附魔下界合金剑替代（地面接敌，剑最稳）。
+            case 1 -> isFallback(phase) ? blade(level) : spear(level);
+            // R1631：5 段没装 长矛外模 时换激流三叉戟——激流突进就是这一段的「空中长矛」，
+            // 空袭行为按近战口径认它，起飞也有激流这一条腿；剑没有起飞手段。
+            case 5 -> isFallback(phase) ? riptideTrident(level) : spear(level);
+            case 2 -> riptideTrident(level);
+            // R1439：6~9 段有附属用原武器，没附属换原版替代套，不再退化成一把长矛。
+            // R1455：6~9 段主手统一是 枪械外模 满配加特林；法术书只进 饰品栏外模 / 背包，
+            // 绝不占武器位（7 段不再把书拿到手上）。缺 枪械外模 时统一退回多重弩。
+            // R1649：6/7 段（含弹雨葬歌）仍拿加特林；浮游炮展开的第 8/9 段
+            // 才把主手换成附属枪包里的枪。
+            case 6, 7 -> {
+                ItemStack gun = minigun(level);
+                yield isGun(gun) ? gun : crossbow(level);
+            }
+            case 8, 9 -> {
+                ItemStack gun = handGun(level, phase, angel);
+                yield isGun(gun) ? gun : crossbow(level);
+            }
+            default -> mace(level);
+        };
+    }
+
+    /** R1386：本段应有的 女仆框架 任务 UID（setTask 与实体侧完整性自检共用同一条判据） */
+    public static ResourceLocation expectedTaskUid(int phase, boolean hasSpear) {
+        return switch (phase) {
+            case 1 -> hasSpear ? TASK_SPEAR : TASK_ATTACK;
+            case 2, 3 -> TASK_ATTACK;
+            // R1364：后三段（7/8/9）全是远程空袭，跟 6 段一样用 flight_ranged（拿枪扫）
+            case 6, 7, 8, 9 -> TASK_RANGED;
+            default -> TASK_FLIGHT;
+        };
+    }
+
+    private static void setTask(EntityBulletAngel angel, int phase) {
+        ResourceLocation uid = expectedTaskUid(phase,
+                SpearCoreCompat.isSpear(angel.getItemInHand(InteractionHand.MAIN_HAND)));
+        TaskManager.findTask(uid).ifPresent(task -> {
+            if (angel.getTask() != task) {
+                angel.setTask(task);
+            }
+        });
+    }
+
+    /** 按段发装备：苹果 / 药水 / 图腾 / 压缩盒 / 饰品 / 后段法术书 */
+    private static void giveKits(EntityBulletAngel angel, ServerLevel level, int phase) {
+        angel.setTotems(phase >= 2 ? 1 : 0);
+        // R1385：水桶 + 细雪桶改成**全段常备**（灭火 / 挖雪自救）
+        // R1452：前三个阶段只给细雪桶，不给水桶；第 4 段起才两样都给
+        if (!hasBoxAt(angel, 32)) {
+            if (phase <= 3) {
+                putBox(angel, 32, list(amount(item("minecraft", "powder_snow_bucket"), 114514)));
+            } else {
+                putBox(angel, 32, list(amount(item("minecraft", "water_bucket"), 114514),
+                        amount(item("minecraft", "powder_snow_bucket"), 114514)));
+            }
+        }
+        if (phase >= 5 && !hasBoxAt(angel, 31)) {
+            putBox(angel, 31, list(amount(item("minecraft", "tnt"), 114514),
+                    amount(item("minecraft", "fire_charge"), 114514),
+                    // R1385：第 5 段起带床——数量照第 6 段重生锚那一档（114514）
+                    amount(item("minecraft", "white_bed"), 114514)));
+        }
+        if (phase >= 3 && !hasBoxAt(angel, 30)) {
+            putBox(angel, 30, list(amount(windCharge(), 114514)));
+        }
+        if (phase >= 6 && !hasBoxAt(angel, 29)) {
+            putBox(angel, 29, list(amount(item("minecraft", "glowstone"), 114514),
+                    amount(item("minecraft", "respawn_anchor"), 114514),
+                    amount(item("minecraft", "end_crystal"), 114514),
+                    amount(item("minecraft", "obsidian"), 114514)));
+            put(angel, 28, creativeAmmoBox());
+        }
+        giveTrinkets(angel, phase);
+        purgeTrinketsFromBag(angel);
+        // R1364：7/8/9 三段都带同一本十二式法术书（空袭途中顺带施法）。
+        // 优先 饰品栏外模 书格；放不进去就塞背包——主手永远留给加特林。
+        if (phase >= 7 && !giveCuriosBook(angel, level, phase)) {
+            stashSpellbook(angel, level, phase);
+        }
+    }
+
+    /** 饰品栏外模 放不进去时的兜底：铭刻好的书塞进背包空位（权威血量的施法链同样会扫背包） */
+    private static void stashSpellbook(EntityBulletAngel angel, ServerLevel level, int phase) {
+        ItemStack book = spellbook(level, phase);
+        if (!isCuriosBook(book)) {
+            return;
+        }
+        IItemHandler bag = inv(angel);
+        for (int i = 0; i < bag.getSlots(); i++) {
+            if (bag.getStackInSlot(i).isEmpty()) {
+                put(angel, i, book);
+                PromaidLog.log("枪弹天使", "Curios 无书格：法术书改放背包槽 " + i + "（主手保持枪）");
+                return;
+            }
+        }
+    }
+
+    /** 背包里残留的饰品一律收走（饰品只该待在女仆饰品栏里） */
+    private static void purgeTrinketsFromBag(EntityBulletAngel angel) {
+        ItemStackHandler bag = angel.getMaidInv();
+        IItemHandlerModifiable mod = bag;
+        BaubleItemHandler baubles = angel.getMaidBauble();
+        int base = bag instanceof CompressionBoxMaidInv box ? box.baseSlots() : bag.getSlots();
+        for (int i = 0; i < base && i < bag.getSlots(); i++) {
+            ItemStack stack = bag.getStackInSlot(i);
+            if (!stack.isEmpty() && baubles.isItemValid(0, stack)) {
+                mod.setStackInSlot(i, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    /**
+     * 女仆饰品：清空 30 个饰品槽后按段位发放。
+     * 1~7 段固定 3 件；8 段一次补齐 女仆框架 全部 7 件战斗饰品；
+     * 9 段在 8 段基础上再叠权威血量的 21 件（7 + 21 = 28，留两格空位）。
+     */
+    private static void giveTrinkets(EntityBulletAngel angel, int phase) {
+        BaubleItemHandler baubles = angel.getMaidBauble();
+        for (int i = 0; i < baubles.getSlots(); i++) {
+            if (!baubles.getStackInSlot(i).isEmpty()) {
+                baubles.setStackInSlot(i, ItemStack.EMPTY);
+            }
+        }
+        // R1666：切磋保护——身上不带弹射物保护饰品；最终段万法皆通只给梦云水晶
+        boolean duel = AngelRules.duelProtectionFor(angel);
+        if (phase < 8) {
+            // R1469：第 1~7 段固定 3 件；第 8 段一次补齐全部 7 件。
+            int count = Math.min(3, TRINKETS.length);
+            int slot = 0;
+            for (int i = 0; i < count && slot < baubles.getSlots(); i++) {
+                if (duel && PROJECTILE_PROTECT.equals(TRINKETS[i])) {
+                    continue;
+                }
+                ItemStack trinket = item("touhou_little_maid", TRINKETS[i]);
+                if (!trinket.isEmpty()) {
+                    baubles.setStackInSlot(slot++, trinket);
+                }
+            }
+            return;
+        }
+        int slot = putAll(baubles, 0, "touhou_little_maid", TLM_TRINKETS,
+                duel ? PROJECTILE_PROTECT : null);
+        if (phase >= 9) {
+            putAll(baubles, slot, "touhou_little_maid_spell",
+                    duel ? DUEL_MAIDSPELL_TRINKETS : MAIDSPELL_TRINKETS);
+        }
+    }
+
+    /** 从 {@code slot} 起把一整套饰品塞进女仆饰品栏，返回下一个空槽位 */
+    private static int putAll(BaubleItemHandler baubles, int slot, String namespace, String[] ids) {
+        return putAll(baubles, slot, namespace, ids, null);
+    }
+
+    /** R1666：同上，可跳过一件（切磋不给弹射物保护） */
+    private static int putAll(BaubleItemHandler baubles, int slot, String namespace,
+                              String[] ids, String skipId) {
+        for (String id : ids) {
+            if (slot >= baubles.getSlots()) {
+                return slot;
+            }
+            if (skipId != null && skipId.equals(id)) {
+                continue;
+            }
+            ItemStack trinket = item(namespace, id);
+            if (!trinket.isEmpty()) {
+                baubles.setStackInSlot(slot++, trinket);
+            }
+        }
+        return slot;
+    }
+
+    public static void clearTrinkets(EntityBulletAngel angel) {
+        BaubleItemHandler baubles = angel.getMaidBauble();
+        for (int i = 0; i < baubles.getSlots(); i++) {
+            if (!baubles.getStackInSlot(i).isEmpty()) {
+                baubles.setStackInSlot(i, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    private static int trinketCount(EntityBulletAngel angel) {
+        BaubleItemHandler baubles = angel.getMaidBauble();
+        int used = 0;
+        for (int i = 0; i < baubles.getSlots(); i++) {
+            if (!baubles.getStackInSlot(i).isEmpty()) {
+                used++;
+            }
+        }
+        return used;
+    }
+
+    private static int usedSlots(EntityBulletAngel angel) {
+        ItemStackHandler bag = angel.getMaidInv();
+        int base = bag instanceof CompressionBoxMaidInv box ? box.baseSlots() : bag.getSlots();
+        int used = 0;
+        for (int i = 0; i < base && i < bag.getSlots(); i++) {
+            if (!bag.getStackInSlot(i).isEmpty()) {
+                used++;
+            }
+        }
+        return used;
+    }
+
+    private static void clearKits(EntityBulletAngel angel) {
+        ItemStackHandler bag = angel.getMaidInv();
+        int base = bag instanceof CompressionBoxMaidInv box ? box.baseSlots() : bag.getSlots();
+        IItemHandlerModifiable mod = bag;
+        for (int i = 0; i < base && i < bag.getSlots(); i++) {
+            if (!bag.getStackInSlot(i).isEmpty()) {
+                mod.setStackInSlot(i, ItemStack.EMPTY);
+            }
+        }
+    }
+
+    /**
+     * R1444：本段主手每 20 拍「对表」。8/9 段实测出现过加特林被换成法术书，
+     * R1631 又实测到 1 段主手被清成空手后一直空着——外部行为换走/清掉的装备
+     * 不会被任何人换回来，这里兜底：主手与本段 {@link #weapon} 不是同一件时当场换回
+     * （吟唱期间不动手，避免打断 ISS 的施法链）。
+     */
+
+    /** R1648：同一件枪还要同一个 GunId——加特林与附属枪都是 modern_kinetic_gun。 */
+    private static boolean sameWeapon(ItemStack a, ItemStack b) {
+        if (a.isEmpty() || b.isEmpty() || a.getItem() != b.getItem()) {
+            return false;
+        }
+        if (!isGun(a)) {
+            return true;
+        }
+        CustomData ca = a.get(DataComponents.CUSTOM_DATA);
+        CustomData cb = b.get(DataComponents.CUSTOM_DATA);
+        String ga = ca == null ? "" : ca.copyTag().getString("GunId");
+        String gb = cb == null ? "" : cb.copyTag().getString("GunId");
+        return ga.equals(gb);
+    }
+
+    /** R1719：主手对表也走 5 秒节流——外部容器秒取秒补能刷枪，限频后速度降两个数量级。 */
+    private static final java.util.Map<java.util.UUID, Long> REASSERT_AT = new java.util.HashMap<>();
+
+    public static void reassertWeapon(EntityBulletAngel angel, ServerLevel level) {
+        long assertNow = level.getGameTime();
+        Long lastAssert = REASSERT_AT.get(angel.getUUID());
+        if (lastAssert != null && assertNow - lastAssert < 100L) {
+            return;
+        }
+        REASSERT_AT.put(angel.getUUID(), assertNow);
+        int phase = angel.getPhase().index();
+        if (phase < 1 || phase > AngelRules.LAST_PHASE) {
+            return;
+        }
+        // 复活/入场/退场期间她主动清空全部装备，这里补回去会打断演出
+        if (angel.isReviving() || angel.isIntro() || angel.isDying() || angel.isFarewell()) {
+            return;
+        }
+        if (MaidSpellCastCompat.isCasting(angel)) {
+            return;
+        }
+        // R1667：切磋第 7 段的对表目标也得是弓，否则这里会把她手上的弓换回加特林
+        boolean duelBow = phase == 7 && AngelRules.duelProtectionFor(angel);
+        ItemStack expected = duelBow ? duelBow(level) : weapon(level, phase, angel.getUUID());
+        if (expected.isEmpty()) {
+            return;
+        }
+        ItemStack now = angel.getItemInHand(InteractionHand.MAIN_HAND);
+        if (sameWeapon(now, expected)) {
+            return;
+        }
+        angel.setItemInHand(InteractionHand.MAIN_HAND, expected);
+        // R1768：盾牌全段常备——每个阶段都可能抬盾挡一下
+        angel.setItemInHand(InteractionHand.OFF_HAND, shield(level));
+        PromaidLog.log("枪弹天使", "主手对表：" + (now.isEmpty() ? "空手" : now.getItem())
+                + " → " + expected.getItem() + "（phase=" + phase + "）");
+    }
+
+    /** R1442：每段都塞一遍的增益药水（取最强/最长变体；隐身、迟缓等功能性/负面不做）。 */
+    private static final String[] BUFF_POTIONS = {
+            "strong_swiftness", "strong_strength", "strong_leaping",
+            "strong_regeneration", "strong_healing", "long_water_breathing"
+    };
+
+    private static void fill(EntityBulletAngel angel) {
+        int phase = angel.getPhase().index();
+        if (phase == 1) {
+            topUp(angel, item("minecraft", "golden_apple"), 10);
+            topUp(angel, potion("strong_swiftness"), 1);
+            topUp(angel, potion("strong_healing"), 1);
+        } else {
+            topUp(angel, apple(), AngelSupplyPolicy.appleTarget(phase));
+            topUp(angel, potion("strong_healing"), 5);
+            topUp(angel, potion("strong_regeneration"), 5);
+        }
+        topUp(angel, potion("strong_strength"), 10);
+        // R1442：每段把全部增益药水补一遍（喝掉后每 20 拍自动补货）
+        for (String effect : BUFF_POTIONS) {
+            topUpPotion(angel, effect, 1);
+        }
+        if (phase >= 4) {
+            topUp(angel, firework(), 64);
+        }
+        // R1439：原版替代套的弹药。按主手实际武器补，而不是按段位猜——
+        // R1439：原版替代套的弹药。按主手实际武器补，而不是按段位猜——
+        // 6~9 段缺 枪械外模 时主手统一是多重弩，同样需要箭。
+        ItemStack held = angel.getItemInHand(InteractionHand.MAIN_HAND);
+        if (held.getItem() instanceof net.minecraft.world.item.CrossbowItem) {
+            topUp(angel, arrow(), 64);
+        } else if (held.getItem() instanceof net.minecraft.world.item.BowItem) {
+            // R1667：切磋第 7 段的弓——箭管够，别让她打到一半空弦
+            topUp(angel, arrow(), 192);
+        }
+    }
+
+    /**
+     * R1767：战斗中补给——烟花（空中补给三件套的燃料）会在一场长局里打空，
+     * 打空之后她再也起不来。战斗段每秒回填一次到 64；箭矢按主手武器补。
+     */
+    public static void restockCombatSupplies(EntityBulletAngel angel) {
+        if (angel == null) {
+            return;
+        }
+        int phase = angel.getPhase().index();
+        if (phase >= 4) {
+            topUp(angel, firework(), 64);
+        }
+        ItemStack held = angel.getItemInHand(InteractionHand.MAIN_HAND);
+        if (held.getItem() instanceof net.minecraft.world.item.CrossbowItem) {
+            topUp(angel, arrow(), 64);
+        } else if (held.getItem() instanceof net.minecraft.world.item.BowItem) {
+            topUp(angel, arrow(), 192);
+        }
+    }
+
+    private static ItemStack potion(String effect) {
+        ItemStack stack = item("minecraft", "potion");
+        Potion potion = BuiltInRegistries.POTION.get(
+                ResourceLocation.fromNamespaceAndPath("minecraft", effect));
+        if (!stack.isEmpty() && potion != null) {
+            stack.set(DataComponents.POTION_CONTENTS,
+                    new PotionContents(BuiltInRegistries.POTION.wrapAsHolder(potion)));
+        }
+        return stack;
+    }
+
+    private static ItemStack riptideTrident(ServerLevel level) {
+        return enchanted(item("minecraft", "trident"), level);
+    }
+
+    private static ItemStack taczGun(ServerLevel level, String gunId) {
+        ItemStack gun = item("tacz", "modern_kinetic_gun");
+        if (gun.isEmpty()) {
+            return mace(level);
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putString("GunId", gunId);
+        tag.putBoolean("HasBulletInBarrel", true);
+        tag.putInt("DummyAmmo", 9999);
+        tag.putInt("MaxDummyAmmo", 9999);
+        gun.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return gun;
+    }
+
+    private static ItemStack minigun(ServerLevel level) {
+        ItemStack gun = taczGun(level, "tacz:minigun");
+        if (gun.isEmpty()) {
+            return gun;
+        }
+        // R1444：给加特林装枪口配件（消音器）——minigun 模型只有 MUZZLE 槽位
+        //（refit_muzzle_view），配件 id 在默认枪包里，缺枪包时 枪械外模 会自行回退内置件。
+        CustomData data = gun.get(DataComponents.CUSTOM_DATA);
+        CompoundTag tag = data == null ? new CompoundTag() : data.copyTag();
+        CompoundTag attachments = new CompoundTag();
+        attachments.putString("MUZZLE", "tacz:muzzle_silencer_phantom_s1");
+        tag.put("Attachment", attachments);
+        gun.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return gun;
+    }
+
+    private static ItemStack creativeAmmoBox() {
+        ItemStack box = item("tacz", "ammo_box");
+        if (!box.isEmpty()) {
+            CompoundTag tag = new CompoundTag();
+            tag.putBoolean("Creative", true);
+            tag.putBoolean("AllTypeCreative", true);
+            tag.putInt("AmmoCount", 9999);
+            box.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        }
+        return box;
+    }
+
+    /** R1359：手里是不是 枪械外模 枪（判断「掏出枪了」的副手盾牌规则） */
+    private static boolean isGun(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id != null && "tacz:modern_kinetic_gun".equals(id.toString());
+    }
+
+    private static ItemStack spellbook(ServerLevel level, int phase) {
+        ItemStack book = item("irons_spellbooks", "netherite_spell_book");
+        if (book.isEmpty()) {
+            book = item("irons_spellbooks", "iron_spell_book");
+        }
+        if (book.isEmpty()) {
+            return spear(level);
+        }
+        // R1364：空白书写不了法术——把十二式与对应等级铭刻进去，后段空袭才有法术层
+        int written = com.maidsmart.combat.MaidSpellBookKit.inscribe(book, phase);
+        PromaidLog.log("枪弹天使", "法术书 phase=" + phase + " 铭刻=" + written + " 条（十二式）");
+        return enchanted(book, level);
+    }
+
+    private static void setElytra(EntityBulletAngel angel, boolean wear) {
+        ItemStack chest = angel.getItemBySlot(EquipmentSlot.CHEST);
+        if (wear) {
+            if (chest.getItem() instanceof ElytraItem) {
+                chest.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+                return;
+            }
+            angel.setItemSlot(EquipmentSlot.CHEST, unbreakable(item("minecraft", "elytra")));
+        } else if (chest.getItem() instanceof ElytraItem) {
+            angel.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        }
+    }
+
+    /** R1719：装备补发的节流——同一只 5 秒最多补一次。
+     *  <p>补发是「按当前状态判缺件」的：外部容器秒取一次就能秒补一件（鞘翅 / 主手武器也一样），
+     *  所以这里限频，把可刷速度压到原来的 1/100。 */
+    private static final java.util.Map<java.util.UUID, Long> REPAIR_AT = new java.util.HashMap<>();
+
+    /**
+     * R1380：姿势缺件时的就地补发——只补"这一段该有的两件"：鞘翅（第 4 段起）与本段主手武器。
+     * <p>与 {@link #apply} 的区别：不动背包 / 饰品 / 补给盒，不会把玩家塞给她的东西清掉，
+     * 所以可以随时被看门狗调用。段位是 0 时什么都不做。
+     */
+    public static void repairPoseParts(EntityBulletAngel angel, ServerLevel level) {
+        if (angel == null) {
+            return;
+        }
+        long repairNow = level.getGameTime();
+        Long lastRepair = REPAIR_AT.get(angel.getUUID());
+        if (lastRepair != null && repairNow - lastRepair < 100L) {
+            return;
+        }
+        REPAIR_AT.put(angel.getUUID(), repairNow);
+        int phase = angel.getPhase().index();
+        if (phase <= 0) {
+            return;
+        }
+        try {
+            setElytra(angel, phase >= 4);
+            if (angel.getItemInHand(InteractionHand.MAIN_HAND).isEmpty()) {
+                ItemStack main = weapon(level, phase, angel.getUUID());
+                angel.setItemInHand(InteractionHand.MAIN_HAND, main);
+                angel.setItemInHand(InteractionHand.OFF_HAND, isGun(main) ? ItemStack.EMPTY : shield(level));
+            } else {
+                // R1753：主手还在但副手盾掉过一次也能单独补回——旧版只修空主手，
+                // 盾掉一次就整场没盾（R1667：第 7 段对表弓副手留空，不补）
+                ItemStack main = angel.getItemInHand(InteractionHand.MAIN_HAND);
+                boolean duelBow = phase == 7 && AngelRules.duelProtectionFor(angel);
+                if (!isGun(main) && !duelBow
+                        && angel.getItemInHand(InteractionHand.OFF_HAND).isEmpty()) {
+                    angel.setItemInHand(InteractionHand.OFF_HAND, shield(level));
+                }
+            }
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("AngelLoadout", ignored);
+        }
+    }
+
+    // ---------------------------------------------------------------- 物品
+
+    private static ItemStack spear(ServerLevel level) {
+        ItemStack spear = SpearCoreCompat.iconStack();
+        return enchanted(spear.isEmpty() ? item("minecraft", "trident") : spear.copy(), level);
+    }
+
+    /**
+     * R1439：缺长矛核心时的替代**近战**武器——附魔下界合金剑。
+     * <p>为什么不是三叉戟：长矛在 p1/p5 都是近战（p1 地面接敌、p5 近战空袭），
+     * 而三叉戟会被 {@code MaidFlightKit.isRangedWeapon} 认成远程武器、被
+     * {@code chargesUseSlot} 当成占使用槽的蓄力武器——p5 会从「近战空袭」滑成
+     * 「远程空袭」，p1 的接战距离/走位也会跟着变。剑没有这些歧义。
+     * <p>附魔走统一的 {@link #ENCHANTS}（锋利/横扫/火附/击退都已在内），不再重复叠加。
+     */
+    private static ItemStack blade(ServerLevel level) {
+        return enchanted(item("minecraft", "netherite_sword"), level);
+    }
+
+    /** R1439：缺 枪械外模 时的「弹雨」替代——多重射击 + 快速装填的弩，弹药是普通箭 */
+    private static ItemStack crossbow(ServerLevel level) {
+        ItemStack stack = enchanted(item("minecraft", "crossbow"), level);
+        enchantExtra(stack, level, "multishot", 1);
+        enchantExtra(stack, level, "quick_charge", 3);
+        return stack;
+    }
+
+    /** R1667：切磋第 7 段的满配弓（力量 V / 冲击 II / 火矢 / 无限 / 耐久 III） */
+    private static ItemStack duelBow(ServerLevel level) {
+        ItemStack stack = enchanted(item("minecraft", "bow"), level);
+        enchantExtra(stack, level, "power", 5);
+        enchantExtra(stack, level, "punch", 2);
+        enchantExtra(stack, level, "flame", 1);
+        enchantExtra(stack, level, "infinity", 1);
+        enchantExtra(stack, level, "unbreaking", 3);
+        return stack;
+    }
+
+    private static void enchantExtra(ItemStack stack, ServerLevel level, String id, int level_) {
+        if (stack.isEmpty() || level == null) {
+            return;
+        }
+        var registry = level.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        registry.getHolder(ResourceKey.create(Registries.ENCHANTMENT,
+                ResourceLocation.fromNamespaceAndPath("minecraft", id)))
+                .ifPresent(holder -> stack.enchant(holder, level_));
+    }
+
+    private static ItemStack arrow() {
+        return item("minecraft", "arrow");
+    }
+
+    private static ItemStack mace(ServerLevel level) {
+        // R1439：1.21.1 有原版重锤，优先用它；只有原版缺失时才退回 trials 移植版。
+        ItemStack mace = item("minecraft", "mace");
+        if (mace.isEmpty()) {
+            mace = item("trials", "mace");
+        }
+        return enchanted(mace.isEmpty() ? item("minecraft", "netherite_axe") : mace, level);
+    }
+
+    /** 1.20.1 的重锤来自 trials 移植；两个注册名都查一遍，判断这一段是不是替代套 */
+    private static boolean hasMaceItem() {
+        return !item("minecraft", "mace").isEmpty() || !item("trials", "mace").isEmpty();
+    }
+
+    /**
+     * R1439：当前任务认不认这把主手武器。
+     * <p>女仆框架 的战斗任务各自覆写 {@code isWeapon}；认不出时 {@code StopAttackingIfTargetInvalid}
+     * 每拍清 ATTACK_TARGET，表现就是站着不动。这里问的就是 女仆框架 自己那一条判据。
+     */
+    private static boolean weaponAccepted(EntityBulletAngel angel, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        try {
+            if (angel.getTask() instanceof IAttackTask attackTask) {
+                return attackTask.isWeapon(angel, stack);
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.weaponAccepted", ignored);
+        }
+        return true;
+    }
+
+    /**
+     * 主手不被任务认成武器时的后备：只对**近战段**（1/3/4/5）生效，换成下界合金斧。
+     * <p>为什么不覆盖 6~9：远程空袭任务的 {@code StopAttackingIfTargetInvalid} 用的是
+     * 恒 false 谓词，武器认不认都不清目标；把空袭段换成近战斧反而会把远程改成近身。
+     * 6~9 段主手统一是 枪械外模 加特林（缺 枪械外模 时退回多重弩），两者都走 {@code flight_ranged}。
+     * 近战段则相反：女仆框架 的 {@code 攻击任务} 就是靠 {@code isWeapon} 维持目标，
+     * 认不出会每拍清空——那才是「拿着重锤站着不动」的机制。
+     */
+    private static ItemStack verifyArmed(EntityBulletAngel angel, ServerLevel level, int phase, ItemStack main) {
+        if (phase != 1 && phase != 3 && phase != 4 && phase != 5) {
+            return main;
+        }
+        if (weaponAccepted(angel, main)) {
+            return main;
+        }
+        ItemStack rescue = enchanted(item("minecraft", "netherite_axe"), level);
+        if (rescue.isEmpty()) {
+            return main;
+        }
+        angel.setItemInHand(InteractionHand.MAIN_HAND, rescue);
+        angel.setItemInHand(InteractionHand.OFF_HAND, isGun(rescue) ? ItemStack.EMPTY : shield(level));
+        PromaidLog.log("枪弹天使", "主手不被任务认作武器：" + main.getItem()
+                + " → 换 " + rescue.getItem() + "（phase=" + phase + "）");
+        return rescue;
+    }
+
+    private static ItemStack shield(ServerLevel level) {
+        // R1753：她的盾不可破坏——格挡吃耐久不会把盾吃没（盾丢失的源头之一）
+        ItemStack shield = enchanted(item("minecraft", "shield"), level);
+        if (!shield.isEmpty()) {
+            shield.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+        }
+        return shield;
+    }
+
+    private static ItemStack apple() {
+        return item("minecraft", "enchanted_golden_apple");
+    }
+
+    private static ItemStack windCharge() {
+        ItemStack charge = item("minecraft", "wind_charge");
+        return charge.isEmpty() ? item("trials", "wind_charge") : charge;
+    }
+
+    private static ItemStack firework() {
+        ItemStack rocket = item("minecraft", "firework_rocket");
+        if (!rocket.isEmpty()) {
+            rocket.set(DataComponents.FIREWORKS, new Fireworks(3, List.of()));
+        }
+        return rocket;
+    }
+
+    private static ItemStack item(String namespace, String path) {
+        Item item = BuiltInRegistries.ITEM.get(
+                ResourceLocation.fromNamespaceAndPath(namespace, path));
+        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
+    private static ItemStack amount(ItemStack stack, int count) {
+        ItemStack copy = stack.copy();
+        if (!copy.isEmpty()) {
+            copy.setCount(count);
+        }
+        return copy;
+    }
+
+    private static List<ItemStack> list(ItemStack... stacks) {
+        List<ItemStack> result = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            if (!stack.isEmpty()) {
+                result.add(stack);
+            }
+        }
+        return result;
+    }
+
+    private static ItemStack unbreakable(ItemStack stack) {
+        if (!stack.isEmpty()) {
+            stack.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+        }
+        return stack;
+    }
+
+    /**
+     * R1631：这条附魔配不配这件物品。旧版把整张表无脑堆到每件武器上，弩也跟着拿到
+     * 激流/忠诚/引雷/穿刺——带激流的弩会被 {@code MaidFlightKit.isRangedWeapon}
+     * 判成近战（远程空袭直接瘫痪：不起飞、不开火）。三叉戟专属附魔只给三叉戟/长矛。
+     */
+    private static boolean enchantFits(ItemStack stack, String id) {
+        net.minecraft.world.item.Item item = stack.getItem();
+        switch (id) {
+            case "riptide", "loyalty", "channeling", "impaling":
+                return item instanceof net.minecraft.world.item.TridentItem
+                        || com.maidsmart.combat.SpearCoreCompat.isSpear(stack);
+            case "piercing":
+                return item instanceof net.minecraft.world.item.CrossbowItem
+                        || item instanceof net.minecraft.world.item.BowItem;
+            default:
+                return true;
+        }
+    }
+
+    private static ItemStack enchanted(ItemStack stack, ServerLevel level) {
+        if (stack.isEmpty() || level == null) {
+            return stack;
+        }
+        var registry = level.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        for (String[] entry : ENCHANTS) {
+            if (!enchantFits(stack, entry[0])) {
+                continue;
+            }
+            var holder = registry.getHolder(ResourceKey.create(
+                    Registries.ENCHANTMENT,
+                    ResourceLocation.fromNamespaceAndPath("minecraft", entry[0])));
+            if (holder.isEmpty()) {
+                holder = registry.getHolder(ResourceKey.create(
+                        Registries.ENCHANTMENT,
+                        ResourceLocation.fromNamespaceAndPath("trials", entry[0])));
+            }
+            holder.ifPresent(reference -> stack.enchant(reference, Integer.parseInt(entry[1])));
+        }
+        return unbreakable(stack);
+    }
+
+    // ---------------------------------------------------------------- 背包
+
+    private static IItemHandler inv(EntityBulletAngel angel) {
+        return angel.getMaidInv();
+    }
+
+    private static boolean hasBoxAt(EntityBulletAngel angel, int slot) {
+        IItemHandler bag = inv(angel);
+        return slot < bag.getSlots() && CompressionBoxData.isBox(bag.getStackInSlot(slot));
+    }
+
+    private static void putBox(EntityBulletAngel angel, int slot, List<ItemStack> items) {
+        ItemStackHandler bag = angel.getMaidInv();
+        if (slot < 0 || slot >= bag.getSlots() || items.isEmpty()) {
+            return;
+        }
+        ItemStack box = new ItemStack((ItemLike) ProMaidMod.COMPRESSION_BOX.get());
+        CompressionBoxData.write(box, items);
+        bag.setStackInSlot(slot, box);
+    }
+
+    private static void put(EntityBulletAngel angel, int slot, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        ItemStackHandler bag = angel.getMaidInv();
+        if (slot >= 0 && slot < bag.getSlots()) {
+            bag.setStackInSlot(slot, stack);
+        }
+    }
+
+    private static int count(EntityBulletAngel angel, ItemStack want) {
+        IItemHandler bag = inv(angel);
+        int total = 0;
+        for (int i = 0; i < bag.getSlots(); i++) {
+            ItemStack stack = bag.getStackInSlot(i);
+            if (!stack.isEmpty() && stack.getItem() == want.getItem()) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    private static void topUp(EntityBulletAngel angel, ItemStack want, int minimum) {
+        if (want.isEmpty()) {
+            return;
+        }
+        IItemHandler bag = inv(angel);
+        int have = 0;
+        for (int i = 0; i < bag.getSlots(); i++) {
+            ItemStack stack = bag.getStackInSlot(i);
+            if (!stack.isEmpty() && stack.getItem() == want.getItem()) {
+                have += stack.getCount();
+            }
+        }
+        int missing = minimum - have;
+        while (missing > 0) {
+            ItemStack batch = want.copy();
+            batch.setCount(Math.min(missing, batch.getMaxStackSize()));
+            int before = batch.getCount();
+            for (int i = 0; i < bag.getSlots() && !batch.isEmpty(); i++) {
+                batch = bag.insertItem(i, batch, false);
+            }
+            int added = before - batch.getCount();
+            missing -= added;
+            if (added <= 0) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * R1442：按「药水效果」补货——同物品不同效果要分开算，不能用按物品的 {@link #topUp}。
+     * 背包格塞不下时并进压缩盒的虚拟格；没有能装的盒子且有空格时，放一个新盒子。
+     */
+    private static void topUpPotion(EntityBulletAngel angel, String effect, int minimum) {
+        ItemStack want = potion(effect);
+        if (want.isEmpty()) {
+            return;
+        }
+        int missing = minimum - countPotion(angel, want);
+        if (missing <= 0) {
+            return;
+        }
+        ItemStackHandler bag = angel.getMaidInv();
+        while (missing > 0) {
+            ItemStack batch = want.copy();
+            batch.setCount(1); // 药水在原版里不可堆叠，一格一支
+            int before = batch.getCount();
+            for (int i = 0; i < bag.getSlots() && !batch.isEmpty(); i++) {
+                batch = bag.insertItem(i, batch, false);
+            }
+            int added = before - batch.getCount();
+            if (added <= 0) {
+                break;
+            }
+            missing -= added;
+        }
+        if (missing <= 0) {
+            return;
+        }
+        int base = bag instanceof CompressionBoxMaidInv box ? box.baseSlots() : bag.getSlots();
+        for (int i = 0; i < base && missing > 0; i++) {
+            ItemStack slot = bag.getStackInSlot(i);
+            if (!CompressionBoxData.isBox(slot)) {
+                continue;
+            }
+            List<ItemStack> items = CompressionBoxData.read(slot);
+            ItemStack left = CompressionBoxData.merge(items, want.copyWithCount(missing));
+            CompressionBoxData.write(slot, items);
+            missing = left.isEmpty() ? 0 : left.getCount();
+        }
+        if (missing <= 0) {
+            return;
+        }
+        for (int i = 0; i < base; i++) {
+            if (!bag.getStackInSlot(i).isEmpty()) {
+                continue;
+            }
+            ItemStack boxStack = new ItemStack((ItemLike) ProMaidMod.COMPRESSION_BOX.get());
+            List<ItemStack> items = CompressionBoxData.empty();
+            CompressionBoxData.merge(items, want.copyWithCount(missing));
+            CompressionBoxData.write(boxStack, items);
+            bag.setStackInSlot(i, boxStack);
+            return;
+        }
+    }
+
+    /** 药水计数：同物品 + 同药水成分才算同一支。 */
+    private static int countPotion(EntityBulletAngel angel, ItemStack want) {
+        IItemHandler bag = inv(angel);
+        int total = 0;
+        for (int i = 0; i < bag.getSlots(); i++) {
+            ItemStack stack = bag.getStackInSlot(i);
+            if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, want)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    /** 收手：清主副手、脱鞘翅、摘饰品、回待命任务；背包交给下一段清空 */
+    public static void standDown(EntityBulletAngel angel) {
+        setElytra(angel, false);
+        angel.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        angel.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        TaskManager.findTask(TaskManager.getIdleTask().getUid())
+                .ifPresent(task -> angel.setTask(task));
+        angel.setTotems(0);
+        // R1358：先摘书、再收槽位（顺序反了会把书挤在正要删掉的额外格里）
+        clearCuriosBook(angel);
+        clearTrinkets(angel);
+        if (!angel.level().isClientSide()) {
+            clearKits(angel);
+        }
+    }
+
+    // ---------------------------------------------------------------- 饰品栏外模（可选）
+
+    /** 装了 **饰品栏外模 + 权威血量** 才有「魔法书栏位」，两个模组缺一个就跳过 */
+    private static boolean giveCuriosBook(EntityBulletAngel angel, ServerLevel level, int phase) {
+        if (!ModList.get().isLoaded("curios") || !ModList.get().isLoaded("touhou_little_maid_spell")) {
+            return false;
+        }
+        ItemStack book = spellbook(level, phase);
+        if (!isCuriosBook(book)) {
+            return false; // 没装法术外模时 spellbook() 会回退成长矛
+        }
+        try {
+            // R1606：不再给 Curios 打「每个槽型 +1」的瞬时补丁——它只加在服务端，
+            // 客户端槽数少 1：写书时 curios:sync_stack 越界、开女仆界面容器槽数对不上，都会崩客户端。
+            // 书只往两边都存在的槽里放，放不进就走背包兜底。
+            Object handler = curiosHandler(angel);
+            if (handler == null) {
+                PromaidLog.log("枪弹天使", "Curios 已装但这个实体没有通用饰品栏");
+                return false;
+            }
+            Object curios = handler.getClass().getMethod("getCurios").invoke(handler);
+            if (!(curios instanceof Map<?, ?> map)) {
+                return false;
+            }
+            List<IItemHandler> others = new ArrayList<>();
+            IItemHandler spellbookSlot = null;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                IItemHandler stacks = curiosStacks(entry.getValue());
+                if (stacks == null) {
+                    continue;
+                }
+                // 女仆框架 给女仆登记的 饰品栏外模 槽型里就有 spellbook 这一格（权威血量再 +1）
+                if ("spellbook".equals(String.valueOf(entry.getKey()))) {
+                    spellbookSlot = stacks;
+                } else {
+                    others.add(stacks);
+                }
+            }
+            if (spellbookSlot != null && insertAnywhere(spellbookSlot, book)) {
+                PromaidLog.log("枪弹天使", "Curios 通用栏：末段法术书已放入 spellbook 最后一格");
+                return true;
+            }
+            // 没有 spellbook 槽型时，退回从最后一个槽型的最后一格往前找
+            for (int h = others.size() - 1; h >= 0; h--) {
+                if (insertAnywhere(others.get(h), book)) {
+                    PromaidLog.log("枪弹天使", "Curios 通用栏：末段法术书已放入最后一格");
+                    return true;
+                }
+            }
+            PromaidLog.log("枪弹天使", "Curios 通用栏没有能放法术书的槽位");
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.curios", ignored);
+        }
+        return false;
+    }
+
+    private static void clearCuriosBook(EntityBulletAngel angel) {
+        if (!ModList.get().isLoaded("curios") || !ModList.get().isLoaded("touhou_little_maid_spell")) {
+            return;
+        }
+        try {
+            Object handler = curiosHandler(angel);
+            if (handler == null) {
+                return;
+            }
+            Object curios = handler.getClass().getMethod("getCurios").invoke(handler);
+            if (!(curios instanceof Map<?, ?> map)) {
+                return;
+            }
+            for (Object stacksHandler : map.values()) {
+                if (!(curiosStacks(stacksHandler) instanceof IItemHandlerModifiable mod)) {
+                    continue;
+                }
+                for (int i = 0; i < mod.getSlots(); i++) {
+                    if (isCuriosBook(mod.getStackInSlot(i))) {
+                        mod.setStackInSlot(i, ItemStack.EMPTY);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.curios.clear", ignored);
+        }
+    }
+
+    private static boolean isCuriosBook(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id != null && CURIOS_BOOKS.contains(id.toString());
+    }
+
+    /** 饰品栏外模Api.get饰品栏外模Inventory(entity)：1.21.1 是 Optional */
+    private static Object curiosHandler(EntityBulletAngel angel) throws Exception {
+        Class<?> api = Class.forName("top.theillusivec4.curios.api.CuriosApi");
+        Object raw = api.getMethod("getCuriosInventory", LivingEntity.class).invoke(null, angel);
+        return raw instanceof Optional<?> optional ? optional.orElse(null) : raw;
+    }
+
+    private static IItemHandler curiosStacks(Object stacksHandler) {
+        if (stacksHandler == null) {
+            return null;
+        }
+        for (String name : new String[]{"getStacks", "getStacksHandler"}) {
+            try {
+                Object stacks = stacksHandler.getClass().getMethod(name).invoke(stacksHandler);
+                if (stacks instanceof IItemHandler handler) {
+                    return handler;
+                }
+            } catch (Throwable ignored) {
+                com.maidsmart.diag.Diag.swallow("AngelLoadout.curios.stacks", ignored);
+            }
+        }
+        return null;
+    }
+
+    private static boolean insertAnywhere(IItemHandler stacks, ItemStack book) {
+        for (int i = stacks.getSlots() - 1; i >= 0; i--) {
+            ItemStack rest = stacks.insertItem(i, book.copy(), true);
+            if (rest.isEmpty()) {
+                stacks.insertItem(i, book.copy(), false);
+                return true;
+            }
+        }
+        if (stacks instanceof IItemHandlerModifiable mod) {
+            for (int i = stacks.getSlots() - 1; i >= 0; i--) {
+                if (stacks.getStackInSlot(i).isEmpty()) {
+                    mod.setStackInSlot(i, book);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}

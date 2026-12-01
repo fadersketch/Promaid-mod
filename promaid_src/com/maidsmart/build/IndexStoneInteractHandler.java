@@ -8,7 +8,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
- * 指标石右键女仆交互（v1.2.0）——手持指标石右击自己的女仆：
+ * 指标石右键女仆交互（早期内部）——手持指标石右击自己的女仆：
  * 已锁方块 → 绑定（开始临时建造）；已绑定同一只 → 解绑；绑另一只 → 换绑。
  * 未锁方块 → 拒绝并提示（契约：必须先绑方块再绑女仆）。
  *

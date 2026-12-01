@@ -22,7 +22,7 @@ import java.util.Collections;
  * 可取就去取"的通路，不改变原有缺料语义。
  */
 public class BuildContainerFetchBehavior extends Behavior<EntityMaid> {
-    /** 够得着的距离（3 格，参照 TLM 自己的交互距离） */
+    /** 够得着的距离（3 格，参照 女仆框架 自己的交互距离） */
     private static final double REACH_SQ = 9.0;
     /** 找容器的节流（tick）——canUse 每 tick 被问一次，不能每次都扫区块 */
     private static final int SCAN_INTERVAL = 40;
@@ -62,7 +62,7 @@ public class BuildContainerFetchBehavior extends Behavior<EntityMaid> {
             return false;
         }
         BuildPlan.PlanState ps = BuildPlan.getBoundPlanState(maid);
-        // v1.2.2 实测五百八十六（issue #14）：容器取料的材料匹配与就地建造同一口径
+        // 早期内部五百八十六（issue #14）：容器取料的材料匹配与就地建造同一口径
         BlueprintLib.setMaterialScope(ps == null ? null : ps.blueprintId);
         if (ps == null || ps.paused || ps.steps == null || ps.steps.isEmpty()) {
             return false;
@@ -132,7 +132,7 @@ public class BuildContainerFetchBehavior extends Behavior<EntityMaid> {
         }
         double dSq = maid.m_20183_().m_123331_(this.target);
         if (dSq > REACH_SQ) {
-            // 还在路上：走位目标丢了就补一次（TLM 的移动 sink 每 tick 会消费它）
+            // 还在路上：走位目标丢了就补一次（女仆框架 的移动 sink 每 tick 会消费它）
             if (maid.m_6274_().m_21952_(MemoryModuleType.f_26370_).isEmpty()) {
                 BehaviorUtils.m_22617_(maid, this.target, 0.7f, 2);
             }

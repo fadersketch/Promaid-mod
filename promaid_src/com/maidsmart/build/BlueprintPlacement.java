@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 放置与场地处理（v1.2.4 从 BlueprintLib 拆出）。
+ * 放置与场地处理（早期内部 从 BlueprintLib 拆出）。
  * 
  * 破坏/清理掉落物、支撑面方向、悬空重力、红石重算、已建过滤、
  * 障碍物预检、门洞开凿、已存在建筑的定位。
@@ -64,7 +64,7 @@ public final class BlueprintPlacement {
         net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
                 origin.m_123341_() + minX - 4.0, origin.m_123342_() + minY - 4.0, origin.m_123343_() + minZ - 4.0,
                 origin.m_123341_() + maxX + 5.0, origin.m_123342_() + maxY + 5.0, origin.m_123343_() + maxZ + 5.0);
-        // v1.5.81：只清理【蓝图方块】的掉落物（悬空放置失败的历史堆积）；
+        // 早期内部：只清理【蓝图方块】的掉落物（悬空放置失败的历史堆积）；
         // 强制建造拆除的非蓝图方块掉落物（玩家可回收的材料）保留不清。
         java.util.Set<String> planBlocks = new java.util.HashSet<>();
         for (int i = 1; i < plan.size(); i++) {
@@ -99,7 +99,7 @@ public final class BlueprintPlacement {
                 || block instanceof net.minecraft.world.level.block.LadderBlock
                 || block instanceof net.minecraft.world.level.block.WallSignBlock
                 || block instanceof net.minecraft.world.level.block.TrapDoorBlock
-                // v1.5.46：红石科技件与机械件——同样需要支撑（悬空会掉落成物品）
+                // 早期内部：红石科技件与机械件——同样需要支撑（悬空会掉落成物品）
                 || block instanceof net.minecraft.world.level.block.RedStoneWireBlock
                 || block instanceof net.minecraft.world.level.block.DiodeBlock
                 || block instanceof net.minecraft.world.level.block.BaseRailBlock
@@ -112,25 +112,25 @@ public final class BlueprintPlacement {
                 || block instanceof net.minecraft.world.level.block.DoorBlock
                 || block instanceof net.minecraft.world.level.block.StandingSignBlock
                 || block instanceof net.minecraft.world.level.block.WaterlilyBlock
-                // v1.5.51：装饰类同样需要支撑——地毯/花/草/蕨/作物/蘑菇/甘蔗/树苗
+                // 早期内部：装饰类同样需要支撑——地毯/花/草/蕨/作物/蘑菇/甘蔗/树苗
                 // （BushBlock 基类全包）/雪层/站立旗帜 → 下方；墙挂旗帜 → 墙面
                 || block instanceof net.minecraft.world.level.block.CarpetBlock
                 || block instanceof net.minecraft.world.level.block.BushBlock
                 || block instanceof net.minecraft.world.level.block.SnowLayerBlock
                 || block instanceof net.minecraft.world.level.block.BannerBlock
                 || block instanceof net.minecraft.world.level.block.WallBannerBlock
-                // v1.5.82：甘蔗需要下方支撑（沙子/泥土/甘蔗），缺失会掉
+                // 早期内部：甘蔗需要下方支撑（沙子/泥土/甘蔗），缺失会掉
                 || block instanceof net.minecraft.world.level.block.SugarCaneBlock
-                // v1.5.268：藤蔓/发光地衣——贴墙/贴面附着方块，缺墙会掉落。
+                // 早期内部：藤蔓/发光地衣——贴墙/贴面附着方块，缺墙会掉落。
                 // 旧版漏网：supportDirection 返回 null → 墙未建时直接放 → 掉落
                 // → 3 次失败永久跳过 → 墙建好后也不补（现代红石智能住宅大量
                 // 藤蔓 skip，完成时报"悬空放不上"）
                 || block instanceof net.minecraft.world.level.block.VineBlock
                 || block instanceof net.minecraft.world.level.block.GlowLichenBlock
-                // v1.5.268：可可豆贴丛林木、仙人掌需沙地——同样漏网（缺支撑掉落）
+                // 早期内部：可可豆贴丛林木、仙人掌需沙地——同样漏网（缺支撑掉落）
                 || block instanceof net.minecraft.world.level.block.CocoaBlock
                 || block instanceof net.minecraft.world.level.block.CactusBlock
-                // v1.3.3 实测一千：脚手架——它的支撑不是"某个方向的一块方块"，而是原版
+                // 早期内部一千：脚手架——它的支撑不是"某个方向的一块方块"，而是原版
                 // getDistance(level,pos)<7 的组合判定（下方可支撑面 / 下方脚手架链 /
                 // 水平四邻脚手架）。javap 实证（1.21.1 ScaffoldingBlock）：canSurvive =
                 // getDistance<7；updateShape 每次邻居更新都 scheduleTick 自检，距离 7 →
@@ -142,7 +142,7 @@ public final class BlueprintPlacement {
         if (!attach) {
             return null;
         }
-        // v1.5.218：门/活板门/中继器的 facing 是【开合/输出方向】，不是附着面——
+        // 早期内部：门/活板门/中继器的 facing 是【开合/输出方向】，不是附着面——
         // 旧版按 facing 判成"需要 facing 方向的墙"→ 支撑格永远不满足（门口/输出
         // 方向通常是空气）→ 延后 3 次永久跳过 = "民居几百个悬空搭不上的方块"根因
         if (block instanceof net.minecraft.world.level.block.DoorBlock) {
@@ -161,7 +161,7 @@ public final class BlueprintPlacement {
         if (block instanceof net.minecraft.world.level.block.DiodeBlock) {
             return net.minecraft.core.Direction.DOWN; // 中继器/比较器：支撑在下方
         }
-        // v1.5.268：藤蔓/发光地衣——多方向布尔属性（north/east/south/west/up/down
+        // 早期内部：藤蔓/发光地衣——多方向布尔属性（north/east/south/west/up/down
         // 任一为 true = 贴该面）→ 支撑方向取任意一个贴面方向（墙在建好前延后，
         // 建好后补建；悬空无墙时补石头）
         if (block instanceof net.minecraft.world.level.block.VineBlock
@@ -249,7 +249,7 @@ public final class BlueprintPlacement {
             if (parts == null) {
                 continue;
             }
-            Block block = ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.ResourceLocation.parse(parts[3]));
+            Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(parts[3]));
             if (block == null || !(block instanceof net.minecraft.world.level.block.FallingBlock)) {
                 continue;
             }
@@ -257,7 +257,7 @@ public final class BlueprintPlacement {
                 net.minecraft.core.BlockPos pos = origin.m_7918_(
                         Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
                 net.minecraft.world.level.block.state.BlockState below = level.m_8055_(pos.m_7918_(0, -1, 0));
-                // v1.5.259：m_60815_ 是 isSolid——旧版当 isLiquid 用（下方空气或液体→计数）
+                // 早期内部：m_60815_ 是 isSolid——旧版当 isLiquid 用（下方空气或液体→计数）
                 if (below.m_60795_()
                         || below.m_60819_().m_205070_(net.minecraft.tags.FluidTags.f_13131_)) {
                     count++;
@@ -286,7 +286,7 @@ public final class BlueprintPlacement {
                 continue;
             }
             net.minecraft.world.level.block.Block b = ForgeRegistries.BLOCKS.getValue(
-                    net.minecraft.resources.ResourceLocation.parse(parts[3]));
+                    new net.minecraft.resources.ResourceLocation(parts[3]));
             if (b == null || !isRedstoneRelevant(b)) {
                 continue;
             }
@@ -356,11 +356,11 @@ public final class BlueprintPlacement {
                 int x = Integer.parseInt(parts[0]);
                 int y = Integer.parseInt(parts[1]);
                 int z = Integer.parseInt(parts[2]);
-                Block want = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(parts[3]));
+                Block want = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(parts[3]));
                 net.minecraft.world.level.block.state.BlockState state = level.m_8055_(origin.m_7918_(x, y, z));
                 if (want != null
                         && (state.m_60734_() == want || BlueprintBlockData.isBuiltEquivalent(parts[3], state.m_60734_()))) {
-                    continue; // v2.0：区块内已见匹配方块 = 已建（跳过，不拆）
+                    continue; // 早期内部：区块内已见匹配方块 = 已建（跳过，不拆）
                 }
             } catch (NumberFormatException ignored) {
             }
@@ -384,7 +384,7 @@ public final class BlueprintPlacement {
                 int x = Integer.parseInt(parts[0]);
                 int y = Integer.parseInt(parts[1]);
                 int z = Integer.parseInt(parts[2]);
-                Block want = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(parts[3]));
+                Block want = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(parts[3]));
                 if (want == null) {
                     continue;
                 }
@@ -421,17 +421,17 @@ public final class BlueprintPlacement {
             if (state.m_60795_()) {
                 continue; // 空气
             }
-            // v1.5.28：可替换方块（草/花/雪层/藤蔓/水等 canBeReplaced=true）→ 可建。
+            // 早期内部：可替换方块（草/花/雪层/藤蔓/水等 canBeReplaced=true）→ 可建。
             // 旧版只认 ALLOWED_GROUND 自然地形，玩家"清空"后的草地残留短草/花
             // 会被误判为障碍物 → 换再多空间也提示"区域内有障碍物"（中式庭院无法建造根因）
-            // v1.5.259：m_60815_ 是 isSolid——旧版写成 `if (m_60815_()) continue` 把
+            // 早期内部：m_60815_ 是 isSolid——旧版写成 `if (m_60815_()) continue` 把
             // 实心方块全跳过（障碍检测失效）；意图"可替换（非实心）→ 跳过"
             if (!state.m_60815_()) {
                 continue;
             }
-            // v1.5.25：目标格已是蓝图要求方块（或地形等价族）→ 已建好，不算障碍
-            // v1.5.156：建材等价不再算已建（远古城市 deepslate_bricks 不算石砖已建）
-            Block want = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(parts[3]));
+            // 早期内部：目标格已是蓝图要求方块（或地形等价族）→ 已建好，不算障碍
+            // 早期内部：建材等价不再算已建（远古城市 deepslate_bricks 不算石砖已建）
+            Block want = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(parts[3]));
             if (want != null && (state.m_60734_() == want || BlueprintBlockData.isBuiltEquivalent(parts[3], state.m_60734_()))) {
                 continue;
             }
@@ -440,7 +440,7 @@ public final class BlueprintPlacement {
                 continue; // 自然地形可覆盖
             }
             String name = id != null ? BlueprintNames.cnName(id.toString()) : "未知方块";
-            // v1.5.84：以玩家所在那一格为参照的描述（建造原点 = 玩家脚下）
+            // 早期内部：以玩家所在那一格为参照的描述（建造原点 = 玩家脚下）
             return "这个地方有障碍物：" + name + "（" + target.m_123341_() + "," + target.m_123342_() + "," + target.m_123343_() + "）。请换一个开阔平坦的地方，或者清掉障碍物后再试。";
         }
         return null;
@@ -463,10 +463,10 @@ public final class BlueprintPlacement {
                 if (parts[3].contains("door")) {
                     return; // 蓝图自带门：已有入口
                 }
-                // v1.5.311：蓝图含红石组件 → 不开门洞（墙内红石布线不能被挖断；
+                // 早期内部：蓝图含红石组件 → 不开门洞（墙内红石布线不能被挖断；
                 // 旧版只豁免 machine_ 前缀的内置机器，外部红石蓝图仍会被开洞切断）
                 net.minecraft.world.level.block.Block pb = ForgeRegistries.BLOCKS.getValue(
-                        net.minecraft.resources.ResourceLocation.parse(parts[3]));
+                        new net.minecraft.resources.ResourceLocation(parts[3]));
                 if (pb != null && isRedstoneRelevant(pb)) {
                     return;
                 }
@@ -496,7 +496,7 @@ public final class BlueprintPlacement {
             boolean xWall = Math.abs(dx) >= Math.abs(dz);
             boolean positive = xWall ? dx >= 0 : dz >= 0;
             int doorZ = xWall ? (minZ + maxZ) / 2 : (minX + maxX) / 2;
-            Block air = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse("minecraft:air"));
+            Block air = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("minecraft:air"));
             if (air == null) {
                 return;
             }
@@ -507,7 +507,7 @@ public final class BlueprintPlacement {
                             ? origin.m_7918_(positive ? maxX - d : minX + d, y, doorZ)
                             : origin.m_7918_(doorZ, y, positive ? maxZ - d : minZ + d);
                     net.minecraft.world.level.block.state.BlockState st = level.m_8055_(target);
-                    // v1.5.259：m_60815_ 是 isSolid——旧版当 isLiquid（非空气非液体→清空）
+                    // 早期内部：m_60815_ 是 isSolid——旧版当 isLiquid（非空气非液体→清空）
                     if (!st.m_60795_()
                             && !st.m_60819_().m_205070_(net.minecraft.tags.FluidTags.f_13131_)) {
                         level.m_7731_(target, air.m_49966_(), 3);
@@ -538,7 +538,7 @@ public final class BlueprintPlacement {
             int mx = maid.m_20183_().m_123341_();
             int my = maid.m_20183_().m_123342_();
             int mz = maid.m_20183_().m_123343_();
-            // v1.5.147b（方案）：先确认【区域内实际存在的方块种类】，再与蓝图
+            // 早期内部b（方案）：先确认【区域内实际存在的方块种类】，再与蓝图
             // 比对取交集——锚点从"世界存在 ∩ 蓝图需要"的方块里选：缺料没建的方块
             // 根本不在世界里，不会当选锚点（瞭望塔 = 灯笼没建 → 自动落到石砖）。
             // 一次扫描同时收集种类与位置；交集方块按【世界出现次数】升序（世界越
@@ -550,7 +550,7 @@ public final class BlueprintPlacement {
                     for (int dz = -48; dz <= 48; dz += 2) {
                         net.minecraft.world.level.block.state.BlockState st = level.m_8055_(
                                 new BlockPos(mx + dx, my + dy, mz + dz));
-                        // v1.5.259：m_60815_ 是 isSolid——旧版当 isLiquid（"空气/液体跳过"）
+                        // 早期内部：m_60815_ 是 isSolid——旧版当 isLiquid（"空气/液体跳过"）
                         if (st.m_60795_()
                                 || st.m_60819_().m_205070_(net.minecraft.tags.FluidTags.f_13131_)) {
                             continue; // 空气/液体跳过
@@ -573,7 +573,7 @@ public final class BlueprintPlacement {
             int anchorCount = Math.min(3, candidates.size());
             for (int a = 0; a < anchorCount; a++) {
                 String anchorId = candidates.get(a);
-                Block rareBlock = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(anchorId));
+                Block rareBlock = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(anchorId));
                 if (rareBlock == null) {
                     continue;
                 }
@@ -591,7 +591,7 @@ public final class BlueprintPlacement {
                 if (hits.size() > 256) {
                     hits = new java.util.ArrayList<>(hits.subList(0, 256));
                 }
-            // v1.5.43：半成品判定——按 y 分层采样（半成品从底部建起，y-major 顺序下
+            // 早期内部：半成品判定——按 y 分层采样（半成品从底部建起，y-major 顺序下
             // 已建部分集中在低 y 层；旧版"全计划 30% 匹配率"对早期建筑（2/84 层 ≈ 2.4%）
             // 永远判不出来 → 回落新原点 → 把已建半成品当障碍）。采样预算 4096 按层均分，
             // 统计每层匹配率；判定：存在 ≥3 个连续层匹配率 ≥50%（空间相关性，随机命中
@@ -634,7 +634,7 @@ public final class BlueprintPlacement {
                         int[] p = rel.get(idx);
                         net.minecraft.world.level.block.state.BlockState st = level.m_8055_(
                                 new BlockPos(ox + p[0], oy + p[1], oz + p[2]));
-                        Block want = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(ids.get(idx)));
+                        Block want = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(ids.get(idx)));
                         layerTotal[ly]++;
                         total++;
                         if (want != null && (st.m_60734_() == want || BlueprintBlockData.isBuiltEquivalent(ids.get(idx), st.m_60734_()))) {
@@ -687,5 +687,39 @@ public final class BlueprintPlacement {
             }
         }
         return false;
+    }
+    /** 【R1215】清掉建好这一片里遗留的计划刻（红石/活塞/观察者排的队）——自动启动关时用。 */
+    public static void clearBlockTicks(net.minecraft.server.level.ServerLevel level,
+                                       net.minecraft.core.BlockPos origin,
+                                       java.util.List<String> plan) {
+        if (level == null || origin == null || plan == null || plan.size() <= 1) {
+            return;
+        }
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (int i = 1; i < plan.size(); i++) {
+            String[] parts = BlueprintStepMath.parseStep(plan.get(i));
+            if (parts == null) {
+                continue;
+            }
+            try {
+                int x = origin.m_123341_() + Integer.parseInt(parts[0]);
+                int y = origin.m_123342_() + Integer.parseInt(parts[1]);
+                int z = origin.m_123343_() + Integer.parseInt(parts[2]);
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                minZ = Math.min(minZ, z);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+                maxZ = Math.max(maxZ, z);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (minX > maxX) {
+            return;
+        }
+        net.minecraft.world.level.levelgen.structure.BoundingBox box =
+                new net.minecraft.world.level.levelgen.structure.BoundingBox(minX, minY, minZ, maxX, maxY, maxZ);
+        level.m_183326_().m_193234_(box);
     }
 }

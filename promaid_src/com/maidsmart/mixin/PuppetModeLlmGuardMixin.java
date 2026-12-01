@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 【为什么还要这一道】本模组自己的 LLM 工具 {@code smart_switch_task} 已经在
- * {@code SwitchTaskTool.onCall} 里过滤了黑名单；但 LLM 还有**TLM 原生**那条
+ * {@code SwitchTaskTool.onCall} 里过滤了黑名单；但 LLM 还有**女仆框架 原生**那条
  * 「换工作/换模式」工具 {@code switch_work_task}
  * （{@code ai.agent.tool.implement.SwitchWorkTaskTool}，javap 实证它有
  * {@code onCall(String, Result, LLMCallback)}，参数里的 {@code Result.id()} 就是任务 UID），
@@ -18,10 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 于是在工具调用入口按 UID 拦一下：黑名单模式（《傀儡装配》的「傀儡师」）一律拒绝，
  * 并把理由回给模型（它就会换别的任务，而不是反复重试）。
  * 口径：命中即返回一条工具结果、整段取消（不切任务、不动任何状态）；
- * 玩家手动切换（TLM 面板 / 那个模组自己的入口）不受影响——届时本模组战术全体让位，
+ * 玩家手动切换（女仆框架 面板 / 那个模组自己的入口）不受影响——届时本模组战术全体让位，
  * 见 {@link MaidModeCompat} 的类注释。
- * 安全：{@code require = 0}——TLM 换版本改了这个方法描述符时**只让这条闸失效**，
- * 绝不因为注入点找不到而启动崩溃（同 ExplosionWindGuardMixin 的约定）。
+ * 安全：{@code require = 0}——女仆框架 换版本改了这个方法描述符时**只让这条闸失效**，
+ * 绝不因为注入点找不到而启动崩溃（同类注入的约定）。
  */
 @Mixin(SwitchWorkTaskTool.class)
 public abstract class PuppetModeLlmGuardMixin {

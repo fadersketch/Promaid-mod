@@ -41,7 +41,7 @@ public final class AiMemoryModels {
                     salience, accessCount + 1, now, permanent, deleted, protectedUntil);
         }
 
-        /** v1.5.251：附加世界标注（tags 加 world:<id>，已有则不重复） */
+        /** 早期内部：附加世界标注（tags 加 world:<id>，已有则不重复） */
         public Paragraph withWorld(String worldId) {
             if (worldId == null || worldId.isEmpty() || (tags != null && tags.contains("world:"))) {
                 return this;
@@ -52,7 +52,7 @@ public final class AiMemoryModels {
                     salience, accessCount, lastAccessed, permanent, deleted, protectedUntil);
         }
 
-        /** v1.5.251：世界标注（tags 里 world:xxx，无则 null） */
+        /** 早期内部：世界标注（tags 里 world:xxx，无则 null） */
         public String worldOf() {
             if (tags == null) {
                 return null;
@@ -164,7 +164,7 @@ public final class AiMemoryModels {
     }
 
     /** 内容归一化 hash（去重键：空白折叠 + 小写后取 hash 与长度） */
-    /** v1.5.251：记忆元信息后缀——来源世界 + 获得时间（显示用） */
+    /** 早期内部：记忆元信息后缀——来源世界 + 获得时间（显示用） */
     public static String memoryMeta(Paragraph p) {
         if (p == null) {
             return "";
@@ -181,7 +181,7 @@ public final class AiMemoryModels {
         return sb.toString();
     }
 
-    /** v1.5.251：时间戳格式化（MM-dd HH:mm） */
+    /** 早期内部：时间戳格式化（MM-dd HH:mm） */
     public static String timeText(long millis) {
         if (millis <= 0) {
             return "";

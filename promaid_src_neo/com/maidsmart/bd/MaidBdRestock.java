@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 超越维度·自动补货 keepAtLeast——她背包里"至少留 N 个"，少了从主人主网络取。
+ * 存储外模·自动补货 keepAtLeast——她背包里"至少留 N 个"，少了从主人主网络取。
  *
  * 【它是"保留 N 个"的镜像】{@code keepN}：背包里**最多**留 N 个，多的进库（背包→数据库）；
  * {@code keepAtLeast}：**至少**留 N 个，少了从库里取（数据库→背包）。两条都写在

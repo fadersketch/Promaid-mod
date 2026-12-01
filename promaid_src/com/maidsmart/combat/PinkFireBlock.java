@@ -35,16 +35,6 @@ import org.joml.Vector3f;
  * ── 需求原文 ──
  * "同时将重生锚，末影水晶，床爆炸渲染出来的火焰变成粉色。不需要有其他的文字描述。
  * 玩家和女仆会免疫这个火焰造成的伤害。配置里面可以关闭这个火焰的渲染或者伤害保护。"
- * ── 为什么必须是"真的一个方块" ──
- * 需求说的是**火焰本身**（原版那种在地面上跳动的火），不是粒子特效。原版火的外观来自方块模型
- * （{@code block/fire_floor0/1 + fire_side0/1 + fire_side_alt0/1 + fire_up0/1 + fire_up_alt0/1}，
- * 贴图 {@code block/fire_0}、{@code fire_1}，32 帧动画），"哪里着火"则由 {@link FireBlock} 的
- * NORTH/EAST/SOUTH/WEST/UP 五个布尔属性 + multipart blockstate 决定。而**颜色没法靠 tint 改**：
- * 火焰贴图的蓝通道几乎为 0，乘任何颜色都只能变暗、乘不出粉色。所以只有两条路——改贴图，
- * 或者加一个自定义方块。这里选后者：继承 {@link FireBlock}（属性、连接逻辑、点燃 AABB 全部照原版），
- * 只把**贴图换成粉色**、把**行为收紧**（不蔓延、几秒后自灭、对玩家与女仆不生效）。
- * 贴图怎么来的：把原版 {@code block/fire_0.png} / {@code fire_1.png} 做**色相映射**到粉色
- * （保持明度与 alpha，火焰形状、32 帧动画、{@code .mcmeta} 帧表全部沿用原版）， 于是形状就是玩家熟悉的那团火，只是颜色换成粉色。 ── 谁把它放下来 ── **只有 {@link MaidBombing} 自己那一炸**：爆炸前后开一段同步窗口（{@link #beginWindow()}）， 窗口内原版每点着一格火都会经过 {@code BaseFireBlock.getState}，mixin 就把返回值换成这个方块 ——那一炸点着的**每一格**都是粉色火，与距离无关（实测日志：`粉色火焰：这一炸点着的 119 格火 直接生成为粉色火`）。 <p> 就把世界里每一格新火都换掉"，那等于顺手关掉了全世界的火蔓延（含玩家自己点的火）—— <b>已经收回</b>：窗口之外的火一概不碰，谁点的还是谁的（打火石 / 闪电 / 岩浆 / 别的模组 / 世界里早就存在的原版火都不受影响）。 每一格连着哪几面照抄原版状态（{@link #fromVanillaFire}）——外观位置与原版一模一样。 ── 三条行为收紧（这是"女仆自己放的火"，不该像野火一样烧掉她的家）── ① {@link #m_213897_}（tick）：**不蔓延**。原版 {@code FireBlock.tick} 会按可燃度往四向 + 上方 传火（那才是"一把火烧掉整片森林"的来源），这里整段替换成"数秒后自己熄灭"，一个邻居都不点。 **v1.2.2 实测六百〇二【一定会灭】**：这条路依赖方块 tick 链，而链只在"区块正在 tick"时才会走 ——实测玩家世界里残留的 70 格粉火 AGE 全是 0/1、每格都还挂着计划 tick，说明它们的区块在老化 之前就停了 tick（远处战斗 / 玩家走开 / 区块卸载），于是"粉色的火又不会熄灭了"。 现在由 {@link PinkFireSweep} 补两条不依赖 tick 的兜底（登记表到期抹除 + 区块加载即清）， tick 链本身保持不动。 ② {@link #m_7892_}（entityInside）：**玩家与女仆免伤**（开关 {@code bombing.fireProtect}）。 原版这一处既点燃（{@code remainingFireTicks + 1}、归零那一下 {@code setSecondsOnFire(8)}） 又掉血（{@code damageSources().inFire()}），所以豁免要**整个跳过**——只挡伤害不挡点燃 等于"跑出火圈还在烧"，那不算免疫。 ③ {@link #m_214162_}（animateTick）：原版火星是**按"火下面那块方块"选粒子**的 （灵魂沙/灵魂土 → 灵魂火粒子，其它 → 橙色焰火粒子），这里换成**粉色尘粒** （{@code DustParticleOptions}，与贴图同一个粉色），否则粉色火会冒橙色火星。 ── 渲染开关 ── {@code bombing.fireRender} 关掉时 {@link #m_7514_} 返回 {@code INVISIBLE}：方块**还在**那一格 （熄灭逻辑、按 {@code fireProtect} 决定的伤害判定照旧），只是不画出来。想彻底不要火， 关 {@code bombing.pinkFire} 那一条——那时 {@link MaidBombing} 根本不换火，保持旧版原版橙色火。
  */
 public final class PinkFireBlock extends FireBlock {
 
@@ -65,7 +55,7 @@ public final class PinkFireBlock extends FireBlock {
     /* ==================== ⓪ 点火窗口（爆炸时"边点边换"） ==================== */
 
     /**
-     * v1.2.2 实测五百九十八【"又粉又橙"的根因与改法】。
+     * 早期内部五百九十八【"又粉又橙"的根因与改法】。
      * 旧做法是"爆炸前把这一带已有的火扫一遍、爆炸后把新出现的原版火逐个换成粉色"，两个洞：
      * <ul>
      *   <li><b>盒子永远不够大</b>：原版点火的位置来自 {@code Explosion.finalizeExplosion} 里那个
@@ -190,7 +180,7 @@ public final class PinkFireBlock extends FireBlock {
                 level.m_7471_(pos, false); // 烧够了 → 自灭（不掉落任何东西）
                 return;
             }
-            // v1.2.2 实测五百九十八【"粉色火焰永远不熄灭"的根因】：原版火每 tick 都靠
+            // 早期内部五百九十八【"粉色火焰永远不熄灭"的根因】：原版火每 tick 都靠
             // `ServerLevel.scheduleTick(pos, this, 30 + rand(10))`（SRG **m_186460_**）给自己
             // 排下一拍；旧版这里误写成了 `m_6933_(pos, state, 15 + rand(10), 0)`——那是
             // **Level.setBlock 的四参重载**（m_7731_ 的兄弟，不是排 tick！），于是：
@@ -315,7 +305,7 @@ public final class PinkFireBlock extends FireBlock {
     /* ==================== ④ 邻居更新不许把粉火打回原版火 ==================== */
 
     /**
-     * v1.2.2 实测六百〇二【"又出现橙火焰"与"火不灭"的真正根因——就在这两处转发】。
+     * 早期内部六百〇二【"又出现橙火焰"与"火不灭"的真正根因——就在这两处转发】。
      * 原版 {@code FireBlock.m_7417_}（updateShape）在**任何邻居变化**时都会把火重算一遍：
      * {@code canSurvive ? m_53437_(level, pos, AGE) : AIR}，而那个私有助手算出来的是
      * **原版火**的状态——它内部走 {@code BaseFireBlock.getState(level, pos)}，里面写死
@@ -344,7 +334,7 @@ public final class PinkFireBlock extends FireBlock {
      * 这一格是不是"原版火"（{@code Blocks.f_50083_} = FIRE、{@code f_50084_} = SOUL_FIRE）。
      *
      * 【用字段身份比较，不用 instanceof】反编译实证（javap {@code BaseFireBlock.m_49245_}）：
-     * 原版火是 {@code Blocks.f_50083_}——注意**不是** {@code f_50025_}（实测六百〇二踩过这个坑：
+     * 原版火是 {@code Blocks.f_50083_}——注意**不是** {@code f_50025_}（早期内部六百〇二踩过这个坑：
      * 一开始写错字段，守卫永远为假，于是"粉火被打回原版火"照旧发生）。
      */
     private static boolean isVanillaFire(BlockState st) {

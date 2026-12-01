@@ -20,7 +20,7 @@ import java.util.Map;
  * 时可丢，丢了会回落成"跟随全局"（"我明明关了她"→"她又飞了"），故 setServer 同时写一份磁盘备份。
  * ② 客户端缓存：{@code persistentData} 只在服务端读写、不同步客户端，界面重开读到过期值；服务端每次
  * 改动 S2C 广播 {@code FreeFlightStatePacket}，客户端写缓存。
- * ③ **绝不用 TLM 的 TaskData 存**：TLM 的 {@code TaskDataRegister.writeSyncData} 会把编码结果强转
+ * ③ **绝不用 女仆框架 的 TaskData 存**：女仆框架 的 {@code TaskDataRegister.writeSyncData} 会把编码结果强转
  * CompoundTag → 一点开关就 ClassCastException 崩服。
  */
 public final class MaidFreeFlightFlags {

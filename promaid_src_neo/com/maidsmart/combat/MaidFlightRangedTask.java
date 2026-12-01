@@ -20,16 +20,16 @@ import java.util.List;
 
 /**
  * 【激活口径】鞘翅 + **任意远程武器（ProjectileWeaponItem：弓/弩/御币/模组弹射武器；
- * 以及枪械：TACZ / 卓越前线）** + 烟花火箭，三件齐备才激活；缺任意一件 → 行为与普通攻击模式一致。
+ * 以及枪械：枪械外模 / 载具外模）** + 烟花火箭，三件齐备才激活；缺任意一件 → 行为与普通攻击模式一致。
  * 【与飞行近战的区别（用户指定）】
  * - 起飞方式完全相同（起跳滑翔 + 放烟花给"背离敌人 + 向上"的初速）；
  * - 起飞之后**不再扑击**，而是持续在天上盘旋（类似幻翼），按需补烟花维持高度；
- * - 攻击改为**用手持远程武器在锁敌范围内开火**——弓弩走 TLM 自己的通道：
- *   `EntityMaid.performRangedAttack` → 因为本任务实现了 {@link IRangedAttackTask}，
+ * - 攻击改为**用手持远程武器在锁敌范围内开火**——弓弩走 女仆框架 自己的通道：
+ *   `女仆基类.performRangedAttack` → 因为本任务实现了 {@link IRangedAttackTask}，
  *   所以会回调到下面的 {@link #performRangedAttack}。箭矢/弹药消耗都在这里处理。
- *   **枪械不在本方法里开火**：枪械走 TLM 的 `GunCommonUtil` 通道，由
+ *   **枪械不在本方法里开火**：枪械走 女仆框架 的 `枪械工具` 通道，由
  *   `MaidFlightCombatBehavior#tickGunFire` 直接调用（含换弹与瞄准），本方法对枪械直接返回。
- *   （不注册 TLM 的 MaidShootTargetTask：它每 tick 会把视线拽向目标，和盘旋转向打架。）
+ *   （不注册 女仆框架 的 MaidShootTargetTask：它每 tick 会把视线拽向目标，和盘旋转向打架。）
  * - 击败敌人后行为自然结束 → 清滑翔落地（与近战一致）。
  */
 public class MaidFlightRangedTask implements IRangedAttackTask {
@@ -41,7 +41,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         return UID;
     }
 
-    /** 图标 = 鞘翅（v1.2.0 实测四百六十九：远战也从弓改成鞘翅，两种飞行作战统一） */
+    /** 图标 = 鞘翅（早期内部四百六十九：远战也从弓改成鞘翅，两种飞行作战统一） */
     @Override
     public ItemStack getIcon() {
         return new ItemStack(Items.ELYTRA);
@@ -91,10 +91,10 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
     /**
      * {@link MaidFlightCombatTask#searchDimension} 完全同款（远程空袭同属空中作战模式，
      * 索敌口径必须一致）。
-     * 【演进】五百零八先把**垂直**半径从 TLM 默认的 4 格提到 50（水平仍 `searchRadius`，
+     * 【演进】五百零八先把**垂直**半径从 女仆框架 默认的 4 格提到 50（水平仍 `searchRadius`，
      * 默认 16），修掉"凋灵飞高就锁不上"；但实测水平 16 格仍太小（"索敌范围还是太小"）——
      * 空袭是立体作战，敌人斜上方 20~40 格时水平距离早就出界。
-     * 【现在】三轴统一 50 格（`inflate(50,50,50)` = 以自身为半径 50 的立方盒），水平/垂直 一视同仁。 【隔墙不出手由 TLM 原版保证】本方法只管"扫多大范围"；"能不能打"走 TLM 的 `IAttackTask.findFirstValidAttackTarget` → `NearestVisibleLivingEntities.findClosest`， **该类自带视线过滤**（可见性谓词 = `Sensor.isEntityAttackable` → `TargetingConditions.test`， `ignoreLineOfSight` 默认 false → `Sensing.hasLineOfSight`，字节码实证）。 所以放大范围不会导致隔墙出手——候选进得来、可见性那关会滤掉。我们没动这条链路。
+     * 【现在】三轴统一 50 格（`inflate(50,50,50)` = 以自身为半径 50 的立方盒），水平/垂直 一视同仁。 【隔墙不出手由 女仆框架 原版保证】本方法只管"扫多大范围"；"能不能打"走 女仆框架 的 `攻击任务接口.findFirstValidAttackTarget` → `NearestVisibleLivingEntities.findClosest`， **该类自带视线过滤**（可见性谓词 = `Sensor.isEntityAttackable` → `TargetingConditions.test`， `ignoreLineOfSight` 默认 false → `Sensing.hasLineOfSight`，字节码实证）。 所以放大范围不会导致隔墙出手——候选进得来、可见性那关会滤掉。我们没动这条链路。
      */
     private static final double FLIGHT_SEARCH_RADIUS = 50.0;
 
@@ -113,31 +113,31 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
     }
 
     /**
-     * 开火（由 `EntityMaid.performRangedAttack` 回调）。
+     * 开火（由 `女仆基类.performRangedAttack` 回调）。
      * 拿御币/三叉戟/模组弹射武器也照样射出一支箭（反馈
      * 之后就自己 `createArrow`，武器本身的发射机制从未被调用。
      * 现在按武器分流（与玩家手持该武器时的表现对齐）：
-     * - **枪械**（TACZ / 卓越前线）：直接返回，由 `MaidFlightCombatBehavior#tickGunFire`
-     *   走 TLM 枪械通道（换弹 + 瞄准 + 开火）； - **三叉戟**：走 {@link #throwTrident}——**它不是 `ProjectileWeaponItem`** （1.21.1 是 `TridentItem extends Item implements ProjectileItem`，与 `ProjectileWeaponItem` 是两个不同接口），旧版会在这里被判掉、一枪都放不出来； - **御币**（TLM 的 `ItemHakureiGohei`）：走 TLM 的弹幕 API `DanmakuShoot`—— 这是 TLM 自己的 `TaskDanmakuAttack` 用的同一套（反编译实证：御币的 `shootProjectile` 是**空实现**、`getAllSupportedProjectiles` 返回 alwaysTrue， 说明它压根不走原版箭矢通道，硬造箭必然变成"射箭"）； - **其它弹射武器**（弓/弩/模组弹射物）：造箭。优先用武器自己的 `getAllSupportedProjectiles` 判据找弹药（弓弩=箭、模组武器=自己的弹药类型）， 拿不到才退回普通箭。
+     * - **枪械**（枪械外模 / 载具外模）：直接返回，由 `MaidFlightCombatBehavior#tickGunFire`
+     *   走 女仆框架 枪械通道（换弹 + 瞄准 + 开火）； - **三叉戟**：走 {@link #throwTrident}——**它不是 `ProjectileWeaponItem`** （1.21.1 是 `TridentItem extends Item implements ProjectileItem`，与 `ProjectileWeaponItem` 是两个不同接口），旧版会在这里被判掉、一枪都放不出来； - **御币**（女仆框架 的 `ItemHakureiGohei`）：走 女仆框架 的弹幕 API `DanmakuShoot`—— 这是 女仆框架 自己的 `TaskDanmakuAttack` 用的同一套（反编译实证：御币的 `shootProjectile` 是**空实现**、`getAllSupportedProjectiles` 返回 alwaysTrue， 说明它压根不走原版箭矢通道，硬造箭必然变成"射箭"）； - **其它弹射武器**（弓/弩/模组弹射物）：造箭。优先用武器自己的 `getAllSupportedProjectiles` 判据找弹药（弓弩=箭、模组武器=自己的弹药类型）， 拿不到才退回普通箭。
      */
     @Override
     public void performRangedAttack(EntityMaid shooter, LivingEntity target, float power) {
-        // v1.3.0：本体在 fireRangedWeapon——扫帚模式（MaidBroomTask）与远程空袭共用同一份
+        // 早期内部：本体在 fireRangedWeapon——扫帚模式（MaidBroomTask）与远程空袭共用同一份
         fireRangedWeapon(shooter, target, power);
     }
 
     /**
-     * v1.3.0「扫帚模式」复用入口——上面那段开火口径的**唯一实现**，飞行远战与扫帚模式共用。
+     * 早期内部「扫帚模式」复用入口——上面那段开火口径的**唯一实现**，飞行远战与扫帚模式共用。
      * 【为什么把入口开在这里，而不是把整段搬进单独的 RangedFireSupport】纯粹是风险取舍：
      * 这一整套分支（枪械排除 / 三叉戟 / 御币弹幕 / 弩射烟花 / 弩装配 / 弓造箭）口径很细，
-     * 并且已经在两棵树里逐行 SRG 化、随 v1.2.x 发过版；整段搬移到新类只会引入"搬错一行"
+     * 并且已经在两棵树里逐行 SRG 化、随 早期内部.x 发过版；整段搬移到新类只会引入"搬错一行"
      * 的风险，收益仅是类名好看。开一个公共入口只改几行、javac 就能证明行为不变。
      * 真要改名，留到下一次专门的重构里做。
      */
     public static void fireRangedWeapon(EntityMaid shooter, LivingEntity target, float power) {
         try {
             ItemStack weapon = shooter.getMainHandItem();
-            // 枪械不走箭矢通道（由 MaidFlightCombatBehavior#tickGunFire 调 TLM 枪械接口开火）
+            // 枪械不走箭矢通道（由 MaidFlightCombatBehavior#tickGunFire 调 女仆框架 枪械接口开火）
             if (GunCompat.isGun(weapon)) {
                 return;
             }
@@ -149,7 +149,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
             if (!(weapon.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem pwi)) {
                 return;
             }
-            // 御币 → TLM 弹幕通道（与 TLM 自己的弹幕任务同款）
+            // 御币 → 女仆框架 弹幕通道（与 女仆框架 自己的弹幕任务同款）
             if (isGohei(weapon)) {
                 shootDanmaku(shooter, target, power);
                 return;
@@ -160,7 +160,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
                 if (shootCrossbowFirework(shooter, target, weapon)) {
                     return;
                 }
-                // v1.2.0 实测五百三十一【弩的附魔不生效】：弩必须走"弩的装配口径"，
+                // 早期内部五百三十一【弩的附魔不生效】：弩必须走"弩的装配口径"，
                 // 不能当弓处理——见 shootCrossbowArrows 的注释
                 shootCrossbowArrows(shooter, target, weapon, pwi);
                 return;
@@ -170,7 +170,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         }
     }
 
-    /** 是否 TLM 御币（两种御币：博丽/早苗——都实现 ProjectileWeaponItem 且有 isGohei 判据） */
+    /** 是否 女仆框架 御币（两种御币：博丽/早苗——都实现 ProjectileWeaponItem 且有 isGohei 判据） */
     private static boolean isGohei(ItemStack stack) {
         try {
             return com.github.tartaricacid.touhoulittlemaid.item.ItemHakureiGohei.isGohei(stack);
@@ -179,24 +179,24 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         }
     }
 
-    /** 是否三叉戟（判据与 TLM `TaskTridentAttack.isWeapon` 一致：`instanceof TridentItem`） */
+    /** 是否三叉戟（判据与 女仆框架 `TaskTridentAttack.isWeapon` 一致：`instanceof TridentItem`） */
     private static boolean isTrident(ItemStack stack) {
         return stack.getItem() instanceof net.minecraft.world.item.TridentItem;
     }
 
     /**
-     * 三叉戟投掷——照搬 TLM `TaskTridentAttack.performRangedAttack`（字节码实证）。
+     * 三叉戟投掷——照搬 女仆框架 `TaskTridentAttack.performRangedAttack`（字节码实证）。
      * 为什么不能走原版那条路：`TridentItem.releaseUsing` 第一件事就是
      * `if (!(entityLiving instanceof Player)) return;`（1.20.1/1.21.1 同款，字节码 `instanceof Player; ifne`），
      * 女仆不是 Player → 调用它等于空转。所以必须自己建 `ThrownTrident`，这也正是
-     * TLM 给女仆做三叉戟任务的做法。
-     * 与 TLM 逐点一致（不是自己发挥，避免出现"比玩家强/有刷取漏洞"的差异）： ① 投的是**副本**——主手那把只掉 1 点耐久，不会被真的扔出去； ② **剥掉忠诚附魔**——留着它，`ThrownTrident.isAcceptibleReturnOwner()` 对活着的 女仆返回 true，这把副本会飞回来、还可能被玩家捡走，等于凭空多出一把三叉戟； ③ `setNoGravity(true)` 直线飞行（配 TLM 的 `ThrownTridentMixin`：命中实体后才恢复重力）； ④ `pickup = CREATIVE_ONLY`——副本不落地可捡，到期由 `tickDespawn` 自行回收； ⑤ 速度/散布照 TLM：`clamp(距离/10, 1.6, 3.2)` 与 `1 - clamp(距离/100, 0, 0.9)`。
+     * 女仆框架 给女仆做三叉戟任务的做法。
+     * 与 女仆框架 逐点一致（不是自己发挥，避免出现"比玩家强/有刷取漏洞"的差异）： ① 投的是**副本**——主手那把只掉 1 点耐久，不会被真的扔出去； ② **剥掉忠诚附魔**——留着它，`ThrownTrident.isAcceptibleReturnOwner()` 对活着的 女仆返回 true，这把副本会飞回来、还可能被玩家捡走，等于凭空多出一把三叉戟； ③ `setNoGravity(true)` 直线飞行（配 女仆框架 的 `ThrownTridentMixin`：命中实体后才恢复重力）； ④ `pickup = CREATIVE_ONLY`——副本不落地可捡，到期由 `tickDespawn` 自行回收； ⑤ 速度/散布照 女仆框架：`clamp(距离/10, 1.6, 3.2)` 与 `1 - clamp(距离/100, 0, 0.9)`。
      */
     private static void throwTrident(EntityMaid shooter, LivingEntity target) {
         try {
-            // v1.2.0 实测五百三十二【激流三叉戟投不出去】：原版 `TridentItem.releaseUsing` 里
+            // 早期内部五百三十二【激流三叉戟投不出去】：原版 `TridentItem.releaseUsing` 里
             // "造 ThrownTrident"那一支**只在无激流时走**，激流 > 0 走的是
-            // `startAutoSpinAttack` 旋转突进分支。TLM 的 TaskTridentAttack 不看激流（照投），
+            // `startAutoSpinAttack` 旋转突进分支。女仆框架 的 TaskTridentAttack 不看激流（照投），
             // 本模组原本也照搬——这里补上原版闸门：带激流就不投。
             // 正常路径上她根本不会拿着激流三叉戟进远程空袭（MaidFlightKit.isRangedWeapon
             // 已把它排除、三件套不齐），这条是防任务切换竞态的兜底。
@@ -237,12 +237,12 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
     }
 
     /**
-     * TLM 弹幕开火——**照搬 TLM `TaskDanmakuAttack.performRangedAttack` 的完整规则**。
+     * 女仆框架 弹幕开火——**照搬 女仆框架 `TaskDanmakuAttack.performRangedAttack` 的完整规则**。
      * 但目前在飞行远战期间御币失去了这个功能。"
      * 【根因】旧版这里是无条件单发：
      * ```
      * DanmakuShoot.create()....setVelocity(1.6f).setInaccuracy(1.0f).aimedShot();
-     * ``` 而 TLM 的御币扇形来自 `fanShapedShot()`——`DanmakuShoot` 里 `aimedShot` 只造 **1** 发、`fanShapedShot` 才按 `setFanNum(n)` + `setYawTotal(弧度)` 围绕目标方向 张开一个扇形（CFR 反编译实证：以目标方向为轴，`yaw` 从 `-yawTotal/2` 起按 `yawTotal/(fanNum-1)` 递进，逐发 `Vec3.yRot(yaw)`）。 【TLM 的原始规则——不是"永远扇形"】扇叶数按【周围同种敌人数量】分档： ``` 同种敌人 ≤1 且 无多重射击 → aimedShot()      单发瞄准 同种敌人 ≤1 且 有多重射击 → fanShapedShot()  3 发 / 0.2618 rad(15°) 同种敌人 ≤5              → fanShapedShot()  8 发 / 1.0472 rad(60°) 同种敌人 >5              → fanShapedShot() 32 发 / 2.0944 rad(120°) ``` 所以「打了 3 只以上才明显扇形」是有意设计（单挑不该撒一片）。旧版一律单发， 等于把这套规则整段丢了。 【为什么照抄而不是自己发挥】伤害/速度/散布都与 TLM 原式对齐（`attackValue` 取攻击力属性、`speed = 0.3*(df+1)*(急速+1) + clamp(dist/40-0.4, 0, 2.4)`、 `inaccuracy` 单发时 `1-clamp(dist/100,0,0.8)`、扇形时再 /5），避免出现 "比 TLM 原版强/弱"的差异。 【本模组特有的两处调整（仅这两处）】 ① 速度基线：TLM 用 `0.3f`，飞行远战是空中交战、目标常更远，沿用会导致弹幕 追不上（这也是旧版把 setVelocity 提到 1.6 的原因）——这里保留本模组原有的 "更快"取向，即把 TLM 的 `0.3f` 基线整体抬到 `1.6f`； ② 附魔：TLM 独有的「阻碍/神速/末影杀手」三个自定义附魔在飞行远战里不做特殊 处理（保持与旧版一致：不吃这三个附魔），只保留**多重射击**这一条影响形态的。 数敌人用的记忆：TLM 在 1.21.1 读的是 `NEAREST_LIVING_ENTITIES`（列表，非 VISIBLE 版）、视线判据用 `hasLineOfSight`——都照 TLM 原文，保证口径一致。 @param distanceFactor 由 TLM 的开火通道传入（蓄力系数），与 TLM 同款用于伤害/速度缩放
+     * ``` 而 女仆框架 的御币扇形来自 `fanShapedShot()`——`DanmakuShoot` 里 `aimedShot` 只造 **1** 发、`fanShapedShot` 才按 `setFanNum(n)` + `setYawTotal(弧度)` 围绕目标方向 张开一个扇形（CFR 反编译实证：以目标方向为轴，`yaw` 从 `-yawTotal/2` 起按 `yawTotal/(fanNum-1)` 递进，逐发 `Vec3.yRot(yaw)`）。 【女仆框架 的原始规则——不是"永远扇形"】扇叶数按【周围同种敌人数量】分档： ``` 同种敌人 ≤1 且 无多重射击 → aimedShot()      单发瞄准 同种敌人 ≤1 且 有多重射击 → fanShapedShot()  3 发 / 0.2618 rad(15°) 同种敌人 ≤5              → fanShapedShot()  8 发 / 1.0472 rad(60°) 同种敌人 >5              → fanShapedShot() 32 发 / 2.0944 rad(120°) ``` 所以「打了 3 只以上才明显扇形」是有意设计（单挑不该撒一片）。旧版一律单发， 等于把这套规则整段丢了。 【为什么照抄而不是自己发挥】伤害/速度/散布都与 女仆框架 原式对齐（`attackValue` 取攻击力属性、`speed = 0.3*(df+1)*(急速+1) + clamp(dist/40-0.4, 0, 2.4)`、 `inaccuracy` 单发时 `1-clamp(dist/100,0,0.8)`、扇形时再 /5），避免出现 "比 女仆框架 原版强/弱"的差异。 【本模组特有的两处调整（仅这两处）】 ① 速度基线：女仆框架 用 `0.3f`，飞行远战是空中交战、目标常更远，沿用会导致弹幕 追不上（这也是旧版把 setVelocity 提到 1.6 的原因）——这里保留本模组原有的 "更快"取向，即把 女仆框架 的 `0.3f` 基线整体抬到 `1.6f`； ② 附魔：女仆框架 独有的「阻碍/神速/末影杀手」三个自定义附魔在飞行远战里不做特殊 处理（保持与旧版一致：不吃这三个附魔），只保留**多重射击**这一条影响形态的。 数敌人用的记忆：女仆框架 在 1.21.1 读的是 `NEAREST_LIVING_ENTITIES`（列表，非 VISIBLE 版）、视线判据用 `hasLineOfSight`——都照 女仆框架 原文，保证口径一致。 @param distanceFactor 由 女仆框架 的开火通道传入（蓄力系数），与 女仆框架 同款用于伤害/速度缩放
      */
     private static void shootDanmaku(EntityMaid shooter, LivingEntity target, float distanceFactor) {
         try {
@@ -254,7 +254,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
             }
             dmg = Math.max(1.0f, dmg);
 
-            // 周围同种敌人数量（TLM 同款判据：可攻击 + 同 EntityType + 有视线）
+            // 周围同种敌人数量（女仆框架 同款判据：可攻击 + 同 EntityType + 有视线）
             long sameKind = 0L;
             try {
                 var mem = shooter.getBrain().getMemory(
@@ -267,7 +267,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
             }
 
-            // 多重射击附魔（TLM 口径：EnchantmentKeys.getEnchantmentLevel(registryAccess, MULTISHOT, stack)）
+            // 多重射击附魔（女仆框架 口径：EnchantmentKeys.getEnchantmentLevel(registryAccess, MULTISHOT, stack)）
             int multiShot = 0;
             try {
                 multiShot = com.github.tartaricacid.touhoulittlemaid.datagen.EnchantmentKeys
@@ -276,11 +276,11 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
                                 shooter.getMainHandItem());
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
             }
-            // v1.2.0 实测四百九十二【御币三个专属附魔补齐】——TLM 的阻碍/神速/末影杀手注册在
+            // 早期内部四百九十二【御币三个专属附魔补齐】——女仆框架 的阻碍/神速/末影杀手注册在
             // GOHEI 类别上，自身没有行为，作用全靠 TaskDanmakuAttack 读等级后传给弹幕 API。
-            // TLM 原文三处：speed 再乘 (speedyLevel + 1)；setImpedingLevel(impedingLevel)；
+            // 女仆框架 原文三处：speed 再乘 (speedyLevel + 1)；setImpedingLevel(impedingLevel)；
             // setHurtEnderman(endersEnderLevel > 0)。旧版整段跳过，本次按用户"攻击能不能
-            // 触发附魔效果"的要求补齐，算式与 TLM 逐字一致。
+            // 触发附魔效果"的要求补齐，算式与 女仆框架 逐字一致。
             int impedingLevel = 0;
             int speedyLevel = 0;
             boolean endersEnder = false;
@@ -301,12 +301,12 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
             }
 
             float distance = shooter.distanceTo(target);
-            // TLM 原式：speed = 0.3*(df+1)*(急速+1) + clamp(dist/40 - 0.4, 0, 2.4)
+            // 女仆框架 原式：speed = 0.3*(df+1)*(急速+1) + clamp(dist/40 - 0.4, 0, 2.4)
             // 本模组把 0.3 基线抬到 1.6（空中交战距离更远，见上文【调整①】）；
-            // (speedyLevel + 1) 与 TLM 同款，是"神速"附魔的实际作用点。
+            // (speedyLevel + 1) 与 女仆框架 同款，是"神速"附魔的实际作用点。
             float speed = 1.6f * (distanceFactor + 1.0f) * (float) (speedyLevel + 1)
                     + net.minecraft.util.Mth.clamp(distance / 40.0f - 0.4f, 0.0f, 2.4f);
-            // TLM 原式：inaccuracy = 1 - clamp(dist/100, 0, 0.8)
+            // 女仆框架 原式：inaccuracy = 1 - clamp(dist/100, 0, 0.8)
             float inaccuracy = 1.0f - net.minecraft.util.Mth.clamp(distance / 100.0f, 0.0f, 0.8f);
 
             com.github.tartaricacid.touhoulittlemaid.entity.projectile.DanmakuShoot shot =
@@ -322,7 +322,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
 
             if (sameKind <= 1L) {
                 if (multiShot > 0) {
-                    // 单目标 + 多重射击：3 发小扇形（TLM 同款角度）
+                    // 单目标 + 多重射击：3 发小扇形（女仆框架 同款角度）
                     shot.setDamage(dmg * (distanceFactor + 1.2f))
                             .setHurtEnderman(endersEnder)
                             .setInaccuracy(inaccuracy)
@@ -330,7 +330,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
                             .setYawTotal(0.2617993877991494)
                             .fanShapedShot();
                 } else {
-                    // 单目标无多重射击：单发瞄准（TLM 原语义——单挑不撒扇形）
+                    // 单目标无多重射击：单发瞄准（女仆框架 原语义——单挑不撒扇形）
                     shot.setDamage(dmg * (distanceFactor + 1.0f))
                             .setHurtEnderman(endersEnder)
                             .setInaccuracy(inaccuracy / 5.0f)
@@ -358,7 +358,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         }
     }
 
-    /** 同种敌人判据（照 TLM `TaskDanmakuAttack.enemyEntityTest`：可攻击 + 同类型 + 有视线） */
+    /** 同种敌人判据（照 女仆框架 `TaskDanmakuAttack.enemyEntityTest`：可攻击 + 同类型 + 有视线） */
     private static boolean enemyEntityTest(EntityMaid shooter, LivingEntity target, LivingEntity test) {
         try {
             return shooter.canAttack(test)
@@ -414,7 +414,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
                     SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS,
                     1.0f, 1.0f / (shooter.getRandom().nextFloat() * 0.4f + 0.8f));
         }
-        // 实测五百六十九：开火瞬间挥臂（与三叉戟/御币分支同口径——旧版弓弩分支没挥，
+        // 早期内部五百六十九：开火瞬间挥臂（与三叉戟/御币分支同口径——旧版弓弩分支没挥，
         // 远程空袭全程只见弹道不见动作）
         shooter.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         crossbow.hurtAndBreak(1, shooter, EquipmentSlot.MAINHAND);
@@ -423,7 +423,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         }
     }
 
-    /** 读手持武器上的附魔等级（1.21.1：TLM 的 EnchantmentKeys，与 shootArrow 里的无限判据同款） */
+    /** 读手持武器上的附魔等级（1.21.1：女仆框架 的 EnchantmentKeys，与 shootArrow 里的无限判据同款） */
     private static int enchLevel(EntityMaid maid,
                                  net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key,
                                  ItemStack stack) {
@@ -475,14 +475,14 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         shooter.level().playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(),
                 SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 1.0f, 1.0f);
         shooter.level().addFreshEntity(arrow);
-        // 实测五百六十九：开火瞬间挥臂（旧版弓分支没挥）
+        // 早期内部五百六十九：开火瞬间挥臂（旧版弓分支没挥）
         shooter.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     /**
      * 找弹药：先走原版手部/副手，再按【武器自己的 supportedProjectiles 判据】找
      * （弓弩认箭、模组弹射武器认自己的弹药），最后退回女仆背包里的箭。
-     * v1.3.3 实测一千〇三【额外容器】：她自己背包一支都没有时，请 TLM 把 1 支匹配的箭从
+     * 早期内部一千〇三【额外容器】：她自己背包一支都没有时，请 女仆框架 把 1 支匹配的箭从
      * 精妙背包/旅行者背包搬进她自己的背包，再扫一遍——与判定侧 {@code MaidFlightKit#hasArrowFor}
      * 的只读探针同一判据（先判背包、再判额外容器；与 findRiptide/fetchRiptide 同构）。
      */
@@ -498,7 +498,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         if (!own.isEmpty()) {
             return own;
         }
-        // v1.3.3 实测一千〇三【额外容器】：搬进来一支再扫（pull 先扫她自己的背包，有就什么都不做）
+        // 早期内部一千〇三【额外容器】：搬进来一支再扫（pull 先扫她自己的背包，有就什么都不做）
         java.util.function.Predicate<ItemStack> sup = supportedOf(pwi);
         if (com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.isEmpty() && s.getItem() instanceof ArrowItem
@@ -508,7 +508,7 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         return ItemStack.EMPTY;
     }
 
-    /** 她自己背包里的箭：先按武器 supportedProjectiles 判据、再退回任意箭（与 TLM 口径一致）。
+    /** 她自己背包里的箭：先按武器 supportedProjectiles 判据、再退回任意箭（与 女仆框架 口径一致）。
      *  与 {@link #findAmmo} 拆开，是为了让"额外容器搬进来之后照原样再扫一遍"复用同一份判据。 */
     private static ItemStack scanOwnAmmo(EntityMaid maid, net.minecraft.world.item.ProjectileWeaponItem pwi) {
         java.util.function.Predicate<ItemStack> supported = supportedOf(pwi);
@@ -549,11 +549,11 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
      * 现在口径改为**任意烟花火箭**（与原版 `CrossbowItem` 的弹药谓词一致），
      * 且取用时由 `MaidFlightKit#takeBestCrossbowFirework` **按威力降序挑**
      * （威力 = 爆炸条目数 = 合成用的烟火之星个数，原版伤害 `5 + 2×条目数`）——
-     * 好烟花先用，普通烟花只作兜底。 【根因】本方法上面的分流里，弩没有任何特殊待遇——弩是 `ProjectileWeaponItem`， 于是直接落到 {@link #shootArrow}，而那里**只认 `ArrowItem`**：1.21.1 的 {@link #findAmmo} 第一站是 `maid.getProjectile(主手)`，TLM 的 `EntityMaid.getProjectile` 在副手是烟花时**就把副手那叠烟花交出来**（TLM 给女仆做弩的官方口径，字节码实证）， 拿回来却被 `instanceof ArrowItem` 判掉 → 退化成一支普通箭， 最后 `arrowStack.shrink(1)` 还把这枚烟花**消耗掉了**。 表现就是"烟花莫名少了一枚、飞出去的却是一支箭"。 【烟花在本任务里的两种身份】烟花火箭在本任务里有两种身份： ① **飞行燃料**——喂鞘翅推进用，发射路径自己造弹体 （`MaidFlightCombatBehavior#launchFirework`），**不需要手持**； ② **弩弹药**——原版口径（`EntityMaid.getProjectile` 副手是烟花就交出来当弹药）。 所以这两者不再抢同一个槽位。 理由是"不带爆炸打出去 0 伤害"。但那条理由**只说明它弱，不说明它不能用**—— 原版玩家拿弩装普通烟花照样能射（`CrossbowItem` 的弹药谓词就不看爆炸组件）， 而本模组却因此报"缺弹药"、一发不开。现在改为"任意烟花都能当弹药"， 并用**威力优先**（{@link MaidFlightKit#takeBestCrossbowFirework}）把"弱"这件事 变成排序而不是门禁：有带烟火之星的先打带烟火之星的，没有才用普通烟花兜底。 弹药耗尽后仍会回落到射箭。 【逐点对齐原版 + TLM，不自己发挥】 - 弹体 = `new FireworkRocketEntity(level, 弹药, 女仆, x, 眼高 - 0.15, z, true)`， 与原版 `CrossbowItem.createProjectile` 的烟花分支逐字一致；末位 `true` = `shotAtAngle`， 即**命中即爆、不给射手推力**（不是给滑翔加速的那种挂载烟花）； - 瞄准逐点照抄 TLM 自己的女仆弩口径 `MixinCrossbowItem#shootCrossbowProjectile` （1.21.1 官方实现，字节码实证）：方向取双方**眼高**之差，`setNoGravity(true)` 直线飞行， 速度 = `clamp(距离/10, 1.6, 3.2)`、散布 = `1 - clamp(距离/100, 0, 0.9)`， 音效 `CROSSBOW_SHOOT`（音高带 ±0.4 随机，与 TLM 同款）； - 耐久按原版 `getDurabilityUse` 的烟花分支扣 **3**（射箭是 1）； - **顺序**：弹药由 {@link MaidFlightKit#takeExplosiveFirework} 先取走（副手优先、 其次主手、最后背包只抽 1 枚，与 {@link MaidFlightKit#takeFirework} 同一套换装语义）， 紧接着直接建弹体入世界—— 这两步之间只有算术、没有任何可能失败的分支（不查方块、不查目标、不做条件判断）， 所以不存在"烟花扣了却打不出去"的窗口；耐久在弹体入世界之后才扣。 【主人免伤】烟花是爆炸伤害，`DamageSources.fireworks(烟花, 女仆)` 的造成者就是女仆， 会被 {@link FriendlyFireGuard}（`LivingIncomingDamageEvent`）拦下—— 女仆绝不会用烟花炸到主人。 @return true = 确实打出了烟花（调用方不要再走射箭）
+     * 好烟花先用，普通烟花只作兜底。 【根因】本方法上面的分流里，弩没有任何特殊待遇——弩是 `ProjectileWeaponItem`， 于是直接落到 {@link #shootArrow}，而那里**只认 `ArrowItem`**：1.21.1 的 {@link #findAmmo} 第一站是 `maid.getProjectile(主手)`，女仆框架 的 `女仆基类.getProjectile` 在副手是烟花时**就把副手那叠烟花交出来**（女仆框架 给女仆做弩的官方口径，字节码实证）， 拿回来却被 `instanceof ArrowItem` 判掉 → 退化成一支普通箭， 最后 `arrowStack.shrink(1)` 还把这枚烟花**消耗掉了**。 表现就是"烟花莫名少了一枚、飞出去的却是一支箭"。 【烟花在本任务里的两种身份】烟花火箭在本任务里有两种身份： ① **飞行燃料**——喂鞘翅推进用，发射路径自己造弹体 （`MaidFlightCombatBehavior#launchFirework`），**不需要手持**； ② **弩弹药**——原版口径（`女仆基类.getProjectile` 副手是烟花就交出来当弹药）。 所以这两者不再抢同一个槽位。 理由是"不带爆炸打出去 0 伤害"。但那条理由**只说明它弱，不说明它不能用**—— 原版玩家拿弩装普通烟花照样能射（`CrossbowItem` 的弹药谓词就不看爆炸组件）， 而本模组却因此报"缺弹药"、一发不开。现在改为"任意烟花都能当弹药"， 并用**威力优先**（{@link MaidFlightKit#takeBestCrossbowFirework}）把"弱"这件事 变成排序而不是门禁：有带烟火之星的先打带烟火之星的，没有才用普通烟花兜底。 弹药耗尽后仍会回落到射箭。 【逐点对齐原版 + 女仆框架，不自己发挥】 - 弹体 = `new FireworkRocketEntity(level, 弹药, 女仆, x, 眼高 - 0.15, z, true)`， 与原版 `CrossbowItem.createProjectile` 的烟花分支逐字一致；末位 `true` = `shotAtAngle`， 即**命中即爆、不给射手推力**（不是给滑翔加速的那种挂载烟花）； - 瞄准逐点照抄 女仆框架 自己的女仆弩口径 `MixinCrossbowItem#shootCrossbowProjectile` （1.21.1 官方实现，字节码实证）：方向取双方**眼高**之差，`setNoGravity(true)` 直线飞行， 速度 = `clamp(距离/10, 1.6, 3.2)`、散布 = `1 - clamp(距离/100, 0, 0.9)`， 音效 `CROSSBOW_SHOOT`（音高带 ±0.4 随机，与 女仆框架 同款）； - 耐久按原版 `getDurabilityUse` 的烟花分支扣 **3**（射箭是 1）； - **顺序**：弹药由 {@link MaidFlightKit#takeExplosiveFirework} 先取走（副手优先、 其次主手、最后背包只抽 1 枚，与 {@link MaidFlightKit#takeFirework} 同一套换装语义）， 紧接着直接建弹体入世界—— 这两步之间只有算术、没有任何可能失败的分支（不查方块、不查目标、不做条件判断）， 所以不存在"烟花扣了却打不出去"的窗口；耐久在弹体入世界之后才扣。 【主人免伤】烟花是爆炸伤害，`DamageSources.fireworks(烟花, 女仆)` 的造成者就是女仆， 会被 {@link FriendlyFireGuard}（`LivingIncomingDamageEvent`）拦下—— 女仆绝不会用烟花炸到主人。 @return true = 确实打出了烟花（调用方不要再走射箭）
      */
     private static boolean shootCrossbowFirework(EntityMaid shooter, LivingEntity target, ItemStack weapon) {
         try {
-            // 实测五百三十三：按威力挑（威力大的先用），且**任意烟花**都算弹药
+            // 早期内部五百三十三：按威力挑（威力大的先用），且**任意烟花**都算弹药
             ItemStack ammo = MaidFlightKit.takeBestCrossbowFirework(shooter);
             if (ammo.isEmpty()) {
                 return false;
@@ -570,11 +570,11 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
                             shooter.level(), ammo, shooter,
                             shooter.getX(), shooter.getEyeY() - 0.15, shooter.getZ(), true);
             rocket.setNoGravity(true);
-            // 注意：这里传的是 dy（眼高差）——与 TLM 女仆弩的口径一致，不是原版弓的抛物线抬升
+            // 注意：这里传的是 dy（眼高差）——与 女仆框架 女仆弩的口径一致，不是原版弓的抛物线抬升
             rocket.shoot(dx, dy, dz, velocity, inaccuracy);
 
             shooter.level().addFreshEntity(rocket);
-            // 实测五百六十九：开火瞬间挥臂（旧版弩烟花分支没挥）
+            // 早期内部五百六十九：开火瞬间挥臂（旧版弩烟花分支没挥）
             shooter.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             weapon.hurtAndBreak(3, shooter, EquipmentSlot.MAINHAND);
             shooter.level().playSound(null, shooter.blockPosition(), SoundEvents.CROSSBOW_SHOOT,

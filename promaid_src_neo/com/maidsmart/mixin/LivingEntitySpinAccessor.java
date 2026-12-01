@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * v1.2.0 实测五百三十四：暴露 LivingEntity 的**旋转突进**状态（给激流三叉戟用）。
+ * 早期内部五百三十四：暴露 LivingEntity 的**旋转突进**状态（给激流三叉戟用）。
  *
  * 【为什么要新开一个，而不复用 {@link EntityFlagInvoker}】
  * 反编译实证：`Entity.setSharedFlag` 写的是 **`Entity.DATA_SHARED_FLAGS_ID`**

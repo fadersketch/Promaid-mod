@@ -27,7 +27,7 @@ import java.util.Optional;
  * 验什么（每段配反向对照）：① 遮挡门——正前方砌 2 格高石墙、墙后放锁定她的僵尸 → {@code perceivable=
  * false}；拆墙 → 三判据一起翻 true（证明非恒 false）；僵尸不再锁定我方 → 又变 false（证明是"锁定 +
  * 看得见"的合取）。② 战斗扩圈——圈设 8 格 → 常态半径 8、10 格外在圈外；往脑里真写 ATTACK_TARGET →
- * 半径读数变配置的 32、10 格进圈；清目标 → 立刻落回 8/圈外（顺带算 TLM"半径+4 传送回工位"阈值 12→36）。
+ * 半径读数变配置的 32、10 格进圈；清目标 → 立刻落回 8/圈外（顺带算 女仆框架"半径+4 传送回工位"阈值 12→36）。
  * ③ 金苹果冷却读数——打出 {@code maid_smart_golden_apple_cd} 剩余 tick（吃了必须 > 0）。**不许留痕**：
  * 摆场景的方块逐格记原状态并复位、僵尸用完 discard、圈心/半径与 ATTACK_TARGET 记忆原样还原。
  */
@@ -96,9 +96,9 @@ public final class CombatSenseCheck {
         BlockState oldLow = level.m_8055_(wallLow);
         BlockState oldHigh = level.m_8055_(wallHigh);
         net.minecraft.world.level.block.Block stone = ForgeRegistries.BLOCKS
-                .getValue(ResourceLocation.parse("minecraft:stone"));
+                .getValue(new ResourceLocation("minecraft:stone"));
         net.minecraft.world.level.block.Block air = ForgeRegistries.BLOCKS
-                .getValue(ResourceLocation.parse("minecraft:air"));
+                .getValue(new ResourceLocation("minecraft:air"));
         if (stone == null || air == null) {
             out.add(skip("遮挡那条：取不到 minecraft:stone / air 方块，跳过"));
             return;
@@ -194,7 +194,7 @@ public final class CombatSenseCheck {
             if (cfg <= 0) {
                 out.add(skip("扩圈那条：配置 combatWorkRange=0（功能关闭），后面的接战读数不做"));
             } else {
-                // 模拟接战：真写一条 ATTACK_TARGET（TLM 攻击任务/我们的战术与空袭都读这条记忆）
+                // 模拟接战：真写一条 ATTACK_TARGET（女仆框架 攻击任务/我们的战术与空袭都读这条记忆）
                 maid.m_6274_().m_21886_(MemoryModuleType.f_26372_, Optional.of(zombie));
                 float fighting = maid.m_21535_();
                 boolean inFighting = maid.m_21444_(outside);
@@ -205,7 +205,7 @@ public final class CombatSenseCheck {
                         : fail("扩圈那条：接战时半径 " + fmt(fighting) + "（应为 "
                         + Math.max(8, cfg) + "）、10 格进圈=" + inFighting));
 
-                // TLM 的传送门：SchedulePos.tick 每 40 tick 一次，超过 (int)半径 + 4 格直接传送回工位
+                // 女仆框架 的传送门：SchedulePos.tick 每 40 tick 一次，超过 (int)半径 + 4 格直接传送回工位
                 int teleNormal = (int) normal + 4;
                 int teleFighting = (int) fighting + 4;
                 out.add(teleFighting > teleNormal
@@ -256,7 +256,7 @@ public final class CombatSenseCheck {
     private static Mob spawnZombie(ServerLevel level, BlockPos pos) {
         try {
             EntityType<?> type = ForgeRegistries.ENTITY_TYPES
-                    .getValue(ResourceLocation.parse("minecraft:zombie"));
+                    .getValue(new ResourceLocation("minecraft:zombie"));
             if (type == null) {
                 return null;
             }

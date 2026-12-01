@@ -24,7 +24,7 @@ import java.util.List;
  *   <li><b>轨道列表</b>（{@link #VIEW_LIST}）：空书时**只有**顶部一个「＋ 创建一个轨道」；
  *       有轨道后每行一条（名字、标记数、闭环与否、几只女仆在用）+「管理 / 改名 / 删除」。</li>
  *   <li><b>轨道管理</b>（{@link #VIEW_MANAGE}）：这条轨道的状态 + 一组动作
- *       （返回 / 改名 / 开始标记 / 连接 / 标记管理 / 删除）+ 女仆名单（每行「绑定 / 解绑」， 跟建造模式同款）。</li> <li><b>标记管理</b>（{@link #VIEW_MARKS}，v1.3.9.2）：把这条轨道上的**每一个标记**按顺序 列出来（序号 + 坐标），可逐条删、删最后一个、清空。 </ol> <p>── 为什么所有改动都发服务端 ── 与压缩盒/手册同一条铁律：客户端只收集意图，真身（物品 NBT）在服务端改。唯一的本地状态是 "当前看哪一页 / 改名输入框 / 预览开关"。
+ *       （返回 / 改名 / 开始标记 / 连接 / 标记管理 / 删除）+ 女仆名单（每行「绑定 / 解绑」， 跟建造模式同款）。</li> <li><b>标记管理</b>（{@link #VIEW_MARKS}，早期内部.2）：把这条轨道上的**每一个标记**按顺序 列出来（序号 + 坐标），可逐条删、删最后一个、清空。 </ol> <p>── 为什么所有改动都发服务端 ── 与压缩盒/手册同一条铁律：客户端只收集意图，真身（物品 NBT）在服务端改。唯一的本地状态是 "当前看哪一页 / 改名输入框 / 预览开关"。
  */
 public class PatrolChartScreen extends Screen {
 
@@ -34,7 +34,7 @@ public class PatrolChartScreen extends Screen {
 
     private static final int VIEW_LIST = 0;
     private static final int VIEW_MANAGE = 1;
-    /** v1.3.9.2：「标记管理」——单开一页列这条轨道上的全部标记（ */
+    /** 早期内部.2：「标记管理」——单开一页列这条轨道上的全部标记（ */
     private static final int VIEW_MARKS = 2;
     /** 独立目标点列表 */
     private static final int VIEW_TARGETS = 3;
@@ -124,8 +124,8 @@ public class PatrolChartScreen extends Screen {
             if (mc == null) {
                 return;
             }
-            // 【v1.3.9.2：这里必须用 loadBare】包载荷里传的是**书本体**（book.save() 那一份），
-            // 不是物品的 CUSTOM_DATA。v1.3.9 拿 load() 读它——load 找的是 CUSTOM_DATA 下的
+            // 【早期内部.2：这里必须用 loadBare】包载荷里传的是**书本体**（book.save() 那一份），
+            // 不是物品的 CUSTOM_DATA。早期内部 拿 load() 读它——load 找的是 CUSTOM_DATA 下的
             // TAG_ROOT，找不到就返回**空书**：服务端明明发了轨道，界面一直收到 0 条（当时靠
             // syncBookFromItem 从手上物品兜着才没露馅，管理页也才会"点进去就被踢回列表"）。
             PatrolBook parsed = PatrolBook.loadBare(bookTag);
@@ -138,7 +138,7 @@ public class PatrolChartScreen extends Screen {
                         + (cur instanceof PatrolChartScreen ps ? (" scrOff=" + ps.offHand) : ""));
             }
             if (cur instanceof PatrolChartScreen s) {
-                // 【v1.3.9.1：包里的书**不再**直接覆盖镜像】书以手上物品为准（见 syncBookFromItem）。
+                // 【早期内部.1：包里的书**不再**直接覆盖镜像】书以手上物品为准（见 syncBookFromItem）。
                 // 玩家实测里 S2C 那一版可能是空的，一旦拿它盖镜像：列表被清空 → 每 0.5 秒闪一次，
                 // 而且"当前看的那条"在空书里找不到 → 管理页被踢回列表（看着就是"点进去就闪回"）。
                 // 这里只更新校验信息；书只在镜像还空着、而包里确实有内容时兜一次。
@@ -215,6 +215,11 @@ public class PatrolChartScreen extends Screen {
     public static void acceptMarking(boolean marking, String routeId) {
         try {
             PatrolPreviewClient.setMarking(marking, routeId);
+            // 【临时目标 / 准星方块目标点】"#temp" / "#targetblock" 标记态 = 瞄准方块；其它一律关掉
+            PatrolTempTargetClient.setAimMode(routeId);
+            PatrolTempTargetClient.setAiming(marking
+                    && (PatrolMarking.TEMP_TARGET_MODE.equals(routeId)
+                    || PatrolMarking.BLOCK_TARGET_MODE.equals(routeId)));
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.screen instanceof PatrolChartScreen s) {
                 s.marking = marking;
@@ -374,6 +379,9 @@ public class PatrolChartScreen extends Screen {
                     hint("标记已满（" + PatrolRoute.MAX_POINTS + " 个），去「标记管理」删几个");
                     return;
                 }
+                if (offHandBlocksMarking()) {
+                    return;
+                }
                 send(new PatrolNetworking.StartMarkingPacket(offHand, r.id(), true));
                 PatrolPreviewClient.setMarking(true, r.id());
                 hint("开始标记：退出界面后按 §e鼠标中键§7 记一个标记（空中/地面都行）");
@@ -389,7 +397,7 @@ public class PatrolChartScreen extends Screen {
             if (r == null) {
                 return;
             }
-            // 【v1.3.9.3】连接不再有门槛：服务端一律照连，原来那些判据只回一句 ⚠ 提醒
+            // 【早期内部.3】连接不再有门槛：服务端一律照连，原来那些判据只回一句 ⚠ 提醒
             send(new PatrolNetworking.ConnectPatrolPacket(offHand, r.closed(), r.id()));
             hint(r.closed() ? "已请求断开…" : "已请求连接…（有问题只提醒、不拦）");
         });
@@ -428,7 +436,7 @@ public class PatrolChartScreen extends Screen {
                             hint("先回列表页新建/选一条轨道");
                             return;
                         }
-                        // 【v1.3.9.3】绑定也不再有门槛（
+                        // 【早期内部.3】绑定也不再有门槛（
                         //
                         // 服务端会回一句 ⚠。客户端这里不再拦。
                         send(new PatrolNetworking.BindMaidPacket(offHand, uuid, r.id()));
@@ -446,7 +454,7 @@ public class PatrolChartScreen extends Screen {
             maidPage = Math.min(pages - 1, maidPage + 1);
             rebuild();
         });
-        // 【v1.3.9.2】标记维护收进单独一页（）
+        // 【早期内部.2】标记维护收进单独一页（）
         addButton("§b标记管理 §7(" + (r == null ? 0 : r.size()) + ")", cx + 24, py, 146, 18, b -> {
             if (r == null) {
                 hint("没有可管理的轨道");
@@ -458,7 +466,7 @@ public class PatrolChartScreen extends Screen {
         });
     }
 
-    /* ---------- 标记管理（v1.3.9.2） ---------- */
+    /* ---------- 标记管理（早期内部.2） ---------- */
 
     /**
      * 这条轨道上保存了哪些标记——按顺序一列（序号 + 坐标，文字在 {@link #renderMarks} 里画），
@@ -512,19 +520,73 @@ public class PatrolChartScreen extends Screen {
 
     /** 进入"标记目标点"态：退出界面，之后每按一次中键新增一个目标点 */
     private void startTargetMarking() {
+        if (offHandBlocksMarking()) {
+            return;
+        }
         send(new PatrolNetworking.StartMarkingPacket(offHand, PatrolMarking.TARGET_MODE, true));
         PatrolPreviewClient.setMarking(true, PatrolMarking.TARGET_MODE);
         hint("开始标记目标点：退出界面后按 §e鼠标中键§7 每按一次记一个目标点（红色）");
         this.onClose();
     }
 
+    /**
+     * 进入"准星方块 → 书里目标点"态：与临时目标同一个手势（绿色光柱/方块/菱形 + 中键锁定），
+     * 但产物是**书里的普通目标点**（红色菱形），不绑定女仆、也不会立刻起飞。
+     */
+    private void startBlockTargetMarking() {
+        if (offHandBlocksMarking()) {
+            return;
+        }
+        send(new PatrolNetworking.TempTargetPacket(offHand,
+                PatrolNetworking.TempTargetPacket.OP_START,
+                PatrolNetworking.TempTargetPacket.MODE_BOOK, "", 0, 0, 0));
+        PatrolTempTargetClient.setAimMode(PatrolMarking.BLOCK_TARGET_MODE);
+        PatrolTempTargetClient.setAiming(true);
+        hint("放置目标点：中键锁准星方块（绿色光柱）→ 记成红色目标点；可连着放，右键退出");
+        this.onClose();
+    }
+
+    /**
+     * 进入"设置临时目标"态：立刻退出界面，之后对准方块按中键锁定。
+     *
+     * <p>与「标记目标点」的中键打点不同，这里收集的是一个**方块**（指标石同款长射线 +
+     * 绿色光柱/方块/菱形）；锁定后变金色、服务端只保留这一个临时目标并立刻让她起飞，
+     * **但不退出模式**，可以接着按中键换下一个。右键 = 退出这个模式。
+     */
+    private void startTempTargetMarking() {
+        if (offHandBlocksMarking()) {
+            return;
+        }
+        send(new PatrolNetworking.TempTargetPacket(offHand,
+                PatrolNetworking.TempTargetPacket.OP_START, 0, 0, 0));
+        PatrolTempTargetClient.setAimMode(PatrolMarking.TEMP_TARGET_MODE);
+        PatrolTempTargetClient.setAiming(true);
+        hint("设置临时目标：中键锁准星方块（绿色光柱）→ 变金色并起飞；可连着设，右键退出");
+        this.onClose();
+    }
+
+    /** 打标只认主手：航图在副手时先提示、不进入标记态（服务端也会拒）。 */
+    private boolean offHandBlocksMarking() {
+        if (offHand) {
+            hint("§c打标要把巡逻航图拿在主手——副手不算");
+            return true;
+        }
+        return false;
+    }
+
     private void targetListButtons() {
         int cx = this.width / 2;
-        addButton("§7◀ 返回航图", cx - 170, 32, 72, 18, b -> {
+        addButton("§7◀ 返回航图", cx - 170, 32, 62, 18, b -> {
             view = VIEW_LIST;
             rebuild();
         });
-        addButton("§e＋ 标记目标点", cx - 90, 32, 110, 18, b -> startTargetMarking());
+        addButton("§e＋ 自身位置", cx - 104, 32, 82, 18, b -> startTargetMarking());
+        addButton("§e＋ 准星方块", cx - 18, 32, 82, 18, b -> startBlockTargetMarking());
+        // 【临时目标】只有玩家此刻真的能「飞过去」（同行 / 拴绳）时才出现
+        if (canFlyToTarget) {
+            addButton("§9◎ 临时目标", cx + 68, 32, 100, 18,
+                    b -> startTempTargetMarking());
+        }
         if (book.targets().isEmpty()) {
             return;
         }
@@ -565,17 +627,18 @@ public class PatrolChartScreen extends Screen {
     private void targetManageButtons() {
         int cx = this.width / 2;
         PatrolTarget t = viewingTarget();
-        addButton("§7◀ 返回目标点", cx - 170, 32, 82, 18, b -> {
+        addButton("§7◀ 返回目标点", cx - 170, 32, 78, 18, b -> {
             view = VIEW_TARGETS;
             rebuild();
         });
-        addButton("§7改名", cx - 82, 32, 44, 18, b -> {
+        addButton("§7改名", cx - 88, 32, 40, 18, b -> {
             if (t != null) {
                 startTargetRename(t.id());
             }
         });
-        addButton("§e标记新目标点", cx - 32, 32, 104, 18, b -> startTargetMarking());
-        addButton("§c删除", cx + 78, 32, 48, 18, b -> {
+        addButton("§e＋ 自身位置", cx - 44, 32, 76, 18, b -> startTargetMarking());
+        addButton("§e＋ 准星方块", cx + 36, 32, 76, 18, b -> startBlockTargetMarking());
+        addButton("§c删除", cx + 116, 32, 44, 18, b -> {
             if (t == null) {
                 return;
             }
@@ -702,7 +765,7 @@ public class PatrolChartScreen extends Screen {
     }
 
     /** 一页几行（按窗口高度算；顶部标题+动作、底部按钮各占一块）
-     *  【v1.3.9.6】标记管理页顶部多了一行提示（见 {@link #renderMarks}），列表起点随之下移，
+     *  【早期内部.6】标记管理页顶部多了一行提示（见 {@link #renderMarks}），列表起点随之下移，
      *  否则第一行标记会压在那行提示上。 */
     private int perPage() {
         int top = view == VIEW_MANAGE ? 92 : (view == VIEW_MARKS ? 74 : 58);
@@ -723,7 +786,7 @@ public class PatrolChartScreen extends Screen {
 
     /**
      * 删除最后一个标记 / 清空全部标记——**都发给服务端做**，客户端本地一个字都不改。
-     * （v1.3.9 原来是本地改完整本写回，见 {@code PatrolNetworking} 里删掉 SavePatrolPacket 的说明。）
+     * （早期内部 原来是本地改完整本写回，见 {@code PatrolNetworking} 里删掉 SavePatrolPacket 的说明。）
      */
     private void deleteLast() {
         PatrolRoute r = viewingRoute();
@@ -908,7 +971,7 @@ public class PatrolChartScreen extends Screen {
                     cx, 86, C_DIM);
             return;
         }
-        // 【v1.3.9.6】20 而不是 22——22 会和「＋ 创建一个轨道」按钮（y=30）贴住 1px。
+        // 【早期内部.6】20 而不是 22——22 会和「＋ 创建一个轨道」按钮（y=30）贴住 1px。
         g.drawCenteredString(this.font, "§7共 " + book.size() + "/" + PatrolBook.MAX_ROUTES
                 + " 条轨道（点「管理」进去标记 / 连接 / 绑定女仆）", cx, 20, C_DIM);
         int per = perPage();
@@ -937,7 +1000,7 @@ public class PatrolChartScreen extends Screen {
             return;
         }
         String state = r.closed() ? "§a✔ 已连接（闭环）" : "§e未连接";
-        // 【v1.3.9.6】22 而不是 18——18 会和顶部页标题（y=10，字高约 9px）贴住 1px；22 起正好
+        // 【早期内部.6】22 而不是 18——18 会和顶部页标题（y=10，字高约 9px）贴住 1px；22 起正好
         // 落在动作按钮带（y 32~50）上方，三者互不压。
         g.drawCenteredString(this.font, "§f「" + r.displayName() + "」 " + state
                         + (marking && r.id().equals(markingId) ? " §e｜标记中" : ""),
@@ -948,7 +1011,7 @@ public class PatrolChartScreen extends Screen {
                           + " 个标记——「开始标记」后按鼠标中键记一个（空中/地面都行）",
                 cx, 54, C_DIM);
         // 校验：一行摘要（第一条问题优先；没有就第一条建议）
-        // 【v1.3.9.3】problems 已不再拦任何动作，前缀从 ✘ 改成 ⚠
+        // 【早期内部.3】problems 已不再拦任何动作，前缀从 ✘ 改成 ⚠
         String line = null;
         if (!problems.isEmpty()) {
             line = "§e⚠ " + problems.get(0);
@@ -991,7 +1054,7 @@ public class PatrolChartScreen extends Screen {
         }
         g.drawCenteredString(this.font, "§f「" + trim(r.displayName(), 16) + "」的标记 §7共 "
                 + r.size() + "/" + PatrolRoute.MAX_POINTS + " 个", cx, 22, C_TEXT);
-        // 【v1.3.9.6 排版修正】这行原来是 y=36——正好落在「◀ 返回管理」按钮（y 32~50）那条带上，
+        // 【早期内部.6 排版修正】这行原来是 y=36——正好落在「◀ 返回管理」按钮（y 32~50）那条带上，
         // 玩家截图里就是按钮压着这句话。挪到按钮带下面（54），列表起点同步下移（见 perPage）。
         g.drawCenteredString(this.font,
                 "§8标记 = 你按中键那一刻站/飞的位置——她的航线一定从这里经过", cx, 54, C_DIM);

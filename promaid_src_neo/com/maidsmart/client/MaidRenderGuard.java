@@ -5,7 +5,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * 【实测八百三十四】渲染护栏：本模组的渲染入口一律"吞异常、不把异常扔给渲染线程"，
+ * 【早期内部八百三十四】渲染护栏：本模组的渲染入口一律"吞异常、不把异常扔给渲染线程"，
  * 可原版那些渲染方法内部是 push 之后直接 pop、**没有 finally**——一旦中间抛异常，那一帧的
  * push 就永远留在姿态栈上；几十毫秒后由 {@code LevelRenderer} 的 checkPoseStack 抛出
  * {@code IllegalStateException("Pose stack not empty")}，渲染线程致命、重进世界照旧崩，

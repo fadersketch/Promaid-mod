@@ -10,19 +10,17 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * v1.1.0 实测二百七十三（反馈："给处于建造模式的女仆时长为无限的抗性5效果，
+ * 早期内部二百七十三（反馈："给处于建造模式的女仆时长为无限的抗性5效果，
  * 且取消受击事件以及其他怪物的仇恨。在建造模式解除以后这些机制去掉"）：
  * 建造护盾——建造任务（maid_smart:build）进行中的女仆：
- *  - 无限时长抗性提升 V（MobEffectInstance.f_267388_ = -1 无限，字节码实证；
- *    MobEffects.f_19606_ = resistance，MobEffects static 块 putstatic 顺序实证）：
- *    首次进入建造施加，时长无限永不掉，切出建造移除并清标记；
- *  - 受击取消：LivingHurtEvent 直接 cancel（覆盖近战/箭矢/弹幕/爆炸/魔法等
- *    一切伤害来源，比抗性减伤更彻底——虚空/窒息等不吃抗性的伤害也免疫）；
+ *  - 无限时长抗性提升 V（R1223 撤销：它会把"主人打她"也削成 0，事件层已足够）；
+ *  - 受击取消：LivingHurtEvent 直接 cancel（主人除外；近战/箭矢/弹幕/爆炸/魔法全拦，
+ *    虚空/窒息等不吃抗性的伤害也覆盖）；
  *  - 仇恨拦截：LivingChangeTargetEvent.setNewTarget(null)——Forge 在
  *    Mob.setTarget（m_6710_）发此事件，怪物脑内传感器/行为每次重评估目标
  *    都经过它 → 任何生物（含敌对怪、其他女仆）永远不会把建造中的女仆锁定
  *    为目标，也顺带清掉已存在的旧仇恨（下次重评估被置空）。
- * 三机制全部【任务级判定】——切出建造任务立刻失效，无残留。
+ * 三机制（抗性已撤）全部【任务级判定】——切出建造任务立刻失效，无残留。
  */
 @Mod.EventBusSubscriber(modid = "promaid")
 public final class BuildShieldGuard {
@@ -40,7 +38,7 @@ public final class BuildShieldGuard {
     /**
      * 是否处于建造任务（与 tickBuildSit / BlueprintBuildExecutor 同口径）。护盾必须跟着**「她是建造
      * 女仆」这件事**走，不跟着"这一拍的任务字段"走：只认当前任务是不是建造的话，本模组「主动参战」把她
-     * 切成 {@code touhou_little_maid:attack} 的那一瞬护盾就失效（抗性 V 被摘、受击取消不再拦），她成了
+     * 切成 {@code 女仆框架:attack} 的那一瞬护盾就失效（抗性 V 被摘、受击取消不再拦），她成了
      * 穿建筑工衣服的普通战斗女仆（实测：参战 2 秒后被打死）。判定：处于本模组主动参战会话
      * （{@code COMBAT_ACTIVE_TAG}）且战前任务（{@code PREV_TASK_TAG}）就是建造 → 照样算建造中；战斗
      * 结束还原后标记被清，自动回到常规判定。
@@ -54,14 +52,18 @@ public final class BuildShieldGuard {
         }
         try {
             net.minecraft.nbt.CompoundTag nbt = maid.getPersistentData();
+            // 【R1183】"战斗会话"这一支必须自校验：只认真的自动指派（ASSIGNED_TAG == 当前任务）。
+            // 旧版只看 COMBAT_ACTIVE_TAG 这一个布尔——一旦它被某个中途退出/玩家接管的路径留在
+            // 身上，这里就永远返回 true：她的伤害被无限取消、怪物也锁不到她（= 女仆无敌）。
             return nbt.m_128471_(AutoCombatSwitch.COMBAT_ACTIVE_TAG)
+                    && AutoCombatSwitch.isTaskAutoAssigned(maid)
                     && BUILD_TASK_UID.equals(nbt.m_128461_(AutoCombatSwitch.PREV_TASK_TAG));
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("BuildShieldGuard", ignored);
             return false;
         }
     }
 
-    /** v1.1.0 实测二百七十四（反馈："建造模式屏蔽除了建造以外的其他所有系统信息
+    /** 早期内部二百七十四（反馈："建造模式屏蔽除了建造以外的其他所有系统信息
      *  系统消息及气泡"）：当前调用栈是否来自建造系统（com.maidsmart.build 包）——
      *  气泡来源判定（零侵入调用点）。调用栈开销小（气泡天然限频，频率低）。 */
     public static boolean fromBuildSystem() {
@@ -76,20 +78,30 @@ public final class BuildShieldGuard {
         return false;
     }
 
-    /** v1.1.0 实测二百七十四：建造女仆的【非建造来源】消息/气泡是否应静默。
+    /** 早期内部二百七十四：建造女仆的【非建造来源】消息/气泡是否应静默。
      *  maid 由调用方传入（气泡 mixin 有 @Shadow maid，字幕点方法签名都有 maid）。 */
     public static boolean shouldMute(EntityMaid maid) {
         return isBuilding(maid) && !fromBuildSystem();
     }
 
-    /** 受击取消：建造中的女仆任何伤害来源都被取消 */
+    /** 受击取消：建造中的女仆免疫非主人伤害（主人的攻击照常结算） */
     @SubscribeEvent
     public static void onMaidHurt(LivingHurtEvent event) {
         try {
-            if (com.maidsmart.config.MaidSmartConfig.COMBAT_BUILD_SHIELD.get()
-                    && event.getEntity() instanceof EntityMaid maid && isBuilding(maid)) {
-                event.setCanceled(true);
+            if (!(event.getEntity() instanceof EntityMaid maid)) {
+                return;
             }
+            if (com.maidsmart.config.MaidSmartConfig.COMBAT_BUILD_SHIELD.get() && isBuilding(maid)) {
+                if (ownerAttack(maid, event.getSource())) {
+                    return; // 【R1223】主人的攻击不吃建造护盾（反馈：有时突然打不中她）
+                }
+                event.setCanceled(true);
+                return;
+            }
+            // 【R1183】自愈：身上还挂着"我们给的无限抗性"、人却已经不在建造 → 当场撤掉。
+            // 旧版只在建造行为里维护（tickShield），行为一停（切任务/区块重载/魂符）效果就
+            // 永久留在她身上，玩家看到的就是"女仆无敌"。tickShield 的 else 支正好做这件事。
+            tickShield(maid);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("BuildShieldGuard", ignored);
         }
     }
@@ -106,22 +118,35 @@ public final class BuildShieldGuard {
         }
     }
 
+
+    /** 【R1223】这一记是不是女仆的主人打的（只有主人的攻击能穿过建造护盾） */
+    private static boolean ownerAttack(EntityMaid maid, net.minecraft.world.damagesource.DamageSource source) {
+        try {
+            if (source == null || maid == null) {
+                return false;
+            }
+            return source.m_7639_() instanceof net.minecraft.world.entity.player.Player p
+                    && p == maid.m_269323_();
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("BuildShieldGuard", ignored);
+            return false;
+        }
+    }
+
     /** 效果维护（由 MaidBuildBehavior.tickBuildSit 每 tick 调用，全 activity 覆盖）：
-     *  建造中 → 保证无限时长抗性 V 存在；切出建造 → 移除效果 + 清标记 */
+     *  建造中 → 撤掉旧版留下的无限抗性 V；切出建造 → 移除效果 + 清标记 */
     public static void tickShield(EntityMaid maid) {
         try {
             boolean building = isBuilding(maid)
                     && com.maidsmart.config.MaidSmartConfig.COMBAT_BUILD_SHIELD.get(); // 关时走 else 支撤掉已给的效果
             boolean marked = maid.getPersistentData().m_128471_(SHIELD_TAG);
             if (building) {
-                if (!marked) {
-                    maid.getPersistentData().m_128379_(SHIELD_TAG, true);
-                }
-                if (!maid.m_21023_(MobEffects.f_19606_)) {
-                    // 无限时长（f_267388_ = -1）+ 抗性 V（amplifier 4，0 基）
-                    // ambient=false + visible=false：不播粒子，HUD 显示 ∞ 图标
-                    maid.m_7292_(new MobEffectInstance(MobEffects.f_19606_,
-                            MobEffectInstance.f_267388_, 4, false, false));
+                // 【R1223】不再叠加无限抗性 V：受击已在事件层整条取消，而抗性 V 会把
+                // "主人打她"也削成 0（反馈"有时候打不中"就是这一档）。旧存档给过的
+                // 效果在这里撤掉，之后只靠事件层 + 仇恨拦截。
+                if (marked) {
+                    maid.m_21195_(MobEffects.f_19606_);
+                    maid.getPersistentData().m_128379_(SHIELD_TAG, false);
                 }
             } else if (marked) {
                 maid.getPersistentData().m_128379_(SHIELD_TAG, false);

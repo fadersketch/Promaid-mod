@@ -7,10 +7,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 情绪姿势服务端状态（v1.1.0 实测二百八十六）——摸头/抱抱触发时记录
+ * 情绪姿势服务端状态（早期内部二百八十六）——摸头/抱抱触发时记录
  * 「女仆 → 姿势类型 + 结束 tick」，客户端通过 EmotionPosePacket 同步后
- * 在 TLM HardcodedAnimationManger 的最终骨骼覆盖层里播放姿势
- * （机制移植自 HeartPact：mixin playMaidAnimation/playGeckoMaidAnimation
+ * 在 女仆框架 HardcodedAnimationManger 的最终骨骼覆盖层里播放姿势
+ * （机制移植自 法术类：mixin playMaidAnimation/playGeckoMaidAnimation
  * 的 RETURN，覆写 head/arm 骨骼角度，非动画文件）。
  *
  * 游戏时间自动过期（摸头 40t/抱抱 80t），无需手动清理。

@@ -4,18 +4,21 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import net.minecraft.core.BlockPos;
 
 /**
- * 实测五百六十二：工作圈钳制——home（不跟随/排班）模式下"工作区域"的统一硬实现。
+ * 早期内部五百六十二：工作圈钳制——home（不跟随/排班）模式下"工作区域"的统一硬实现。
  *
- * TLM 原版口径（1.5.3 反编译实证）：EntityMaid 把 {@code hasRestriction()} 重写为
+ * 女仆框架 原版口径（1.5.3 反编译实证）：女仆基类 把 {@code hasRestriction()} 重写为
  * {@code isHomeModeEnable()}——非 home 模式（跟随/战斗）恒无圈、isWithinRestriction
  * 恒 true；home 模式的圈心由 SchedulePos.restrictTo 按当前活动刷到工位/休闲/睡眠
- * 锚点、半径取 TLM/promaid 配置（ScheduleRangeMixin）。TLM 原生任务
+ * 锚点、半径取 女仆框架/promaid 配置（ScheduleRangeMixin）。女仆框架 原生任务
  * （MaidMoveToBlockTask 族）选点逐个过 isWithinRestriction 过滤——这就是原版的
  * "工作区域"。本模组自己的任务（挖矿/伐木/宰杀等）此前用直连导航绕过了这套圈，
  * 女仆会顺着目标越走越远（干活期间拉回又被 SchedulePosTickMixin 免掉）——
  * 本类把所有自定义行为的选点统一拉回同一口径。
  */
 public final class WorkAreaClamp {
+    private static final org.slf4j.Logger LOGGER =
+            com.mojang.logging.LogUtils.getLogger();
+
     private WorkAreaClamp() {
     }
 
@@ -25,7 +28,7 @@ public final class WorkAreaClamp {
             if (maid == null || pos == null) {
                 return true;
             }
-            if (!maid.m_21536_()) { // hasRestriction——TLM 重写为 isHomeModeEnable
+            if (!maid.m_21536_()) { // hasRestriction——女仆框架 重写为 isHomeModeEnable
                 return true;
             }
             return maid.m_21444_(pos); // isWithinRestriction(BlockPos)
@@ -37,7 +40,7 @@ public final class WorkAreaClamp {
     /**
      * 干活选点闸（挖矿/伐木/宰杀/农活在扫描里选点用）——口径就是"目标能不能到"（{@link #allows}）。
      *
-     * <p>【实测九百二十二改定】home 模式走 TLM 自己的限制圈；非 home（跟随/战斗）一律放行。此前在
+     * <p>【早期内部九百二十二改定】home 模式走 女仆框架 自己的限制圈；非 home（跟随/战斗）一律放行。此前在
      * 非 home 时也拿"玩家用罗盘画的圈"钳选点——罗盘只写锚点、不开 home，圈留在老家后人被带到几十格
      * 外，圈内圈外每一格都被否掉 → 扫描永远空 → 她站着报"附近没有值得挖的矿石"、旁边就是矿也不挖。
      * 圈是"守家"的口径（home 与跟随必须分开）；闲逛那种"走两步"另走 {@link #allowsWander}。
@@ -49,7 +52,7 @@ public final class WorkAreaClamp {
     /**
      * 玩家画的圈心（**非 home 也读**）——{@code SchedulePos} 的最近锚点。
      *
-     * <p>与 {@link #circleCenter} 的区别：那条要求 home 模式（因为它读的是 TLM 的限制圈心）；
+     * <p>与 {@link #circleCenter} 的区别：那条要求 home 模式（因为它读的是 女仆框架 的限制圈心）；
      * 这条专供"玩家画过圈但没开 home"时使用——圈心就是玩家用罗盘写进
      * {@code SchedulePos} 的那三个锚点里离她最近的一个。没配置锚点 → null。
      */
@@ -114,7 +117,7 @@ public final class WorkAreaClamp {
     }
 
     /**
-     * 【实测八百一十五】干活闲逛的**锚点**——闲逛选点必须围绕它取，不能围绕她自己。
+     * 【早期内部八百一十五】干活闲逛的**锚点**——闲逛选点必须围绕它取，不能围绕她自己。
      * <p>【为什么不能用"她自己"】每 2 秒在"她此刻位置周围 8 格"取随机点，等于一场**没有回复力的
      * 随机游走**：每步都可能朝同一方向多走一点，几十步下来就走出去几十格。这正是玩家看到的
      * "不停地在多个地方以极高的速度移动、似乎是在找任务目标"。把取点锚定在一个**固定点**上，
@@ -130,7 +133,7 @@ public final class WorkAreaClamp {
                 BlockPos c = circleCenter(maid);
                 return c != null ? c : maid.m_20183_();
             }
-            // 实测八百一十五【罗盘优先】：跟随中但玩家画过圈 → 以玩家画的圈心为锚（干活不出圈）
+            // 早期内部八百一十五【罗盘优先】：跟随中但玩家画过圈 → 以玩家画的圈心为锚（干活不出圈）
             if (com.maidsmart.schedule.PlayerCircle.isPlayerCircle(maid)) {
                 BlockPos c = playerCircleCenter(maid);
                 if (c != null) {
@@ -156,7 +159,7 @@ public final class WorkAreaClamp {
                     return r;
                 }
             }
-            // 实测八百一十五：跟随中但玩家画过圈 → 用同一条半径口径
+            // 早期内部八百一十五：跟随中但玩家画过圈 → 用同一条半径口径
             if (com.maidsmart.schedule.PlayerCircle.isPlayerCircle(maid)) {
                 return playerCircleRadius(maid);
             }
@@ -200,7 +203,7 @@ public final class WorkAreaClamp {
             if (c != null && !c.equals(BlockPos.f_121853_)) { // BlockPos.ZERO = 从未 restrictTo 过
                 return c;
             }
-            // 【v1.3.0(beta) 实测六百六十四：排班锚点兜底】圈心还是零 → 退回"她排班锚点里最近的
+            // 【早期内部六百六十四：排班锚点兜底】圈心还是零 → 退回"她排班锚点里最近的
             //  那一个"（只在玩家配过锚点时返回）。
             //
             //  而锚点就是河童的罗盘/排班表写进去的那三个点，读它等于直取"玩家画的那个圈"。
@@ -230,7 +233,7 @@ public final class WorkAreaClamp {
     }
 
     /**
-     * 【实测六百九十二】这只女仆的「家」= 守家锚点（home 模式且圈心有效时返回圈心，否则 null）。
+     * 【早期内部六百九十二】这只女仆的「家」= 守家锚点（home 模式且圈心有效时返回圈心，否则 null）。
      * <p>口径就是 {@link #circleCenter}（连"排班锚点兜底"那一层一起），只是把"她此刻是不是在守家"
      * 也一起判掉——两条牵引绳（空袭 {@code MaidFlightRecall} / 扫帚 {@code MaidBroomRecall}）
      * 用它回答"该把她拉回哪儿"。
@@ -239,7 +242,7 @@ public final class WorkAreaClamp {
      */
     public static BlockPos homeAnchor(EntityMaid maid) {
         try {
-            if (maid == null || !maid.m_21536_()) { // hasRestriction——TLM 重写为 isHomeModeEnable
+            if (maid == null || !maid.m_21536_()) { // hasRestriction——女仆框架 重写为 isHomeModeEnable
                 return null;
             }
             return circleCenter(maid);
@@ -253,7 +256,7 @@ public final class WorkAreaClamp {
      *
      * <p>【为什么要有它】，而"圈在哪儿"取决于
      * 三件只在服务端才看得见的东西：**home 开关**、**当前活动档**（圈心按活动档从工位/休闲/睡眠
-     * 三个锚点里取）、**半径**（TLM 配置，本模组只抬高下限到「排班活动半径」）。这一行把它们
+     * 三个锚点里取）、**半径**（女仆框架 配置，本模组只抬高下限到「排班活动半径」）。这一行把它们
      * 连同三个锚点一起打出来，一条日志就能判断"她绕的到底是不是你画的那个圈"。
      */
     public static String describe(EntityMaid maid) {
@@ -296,12 +299,62 @@ public final class WorkAreaClamp {
                 return "休闲";
             }
             if (a.equals(net.minecraft.world.entity.schedule.Activity.f_37982_)) {
-                return "睡眠"; // TLM 的 sleepPos 用的就是原版 Activity.REST
+                return "睡眠"; // 女仆框架 的 sleepPos 用的就是原版 Activity.REST
             }
             return String.valueOf(a.m_37998_());
         } catch (Throwable t) {
              com.maidsmart.diag.Diag.swallow("WorkAreaClamp", t); return "?";
         }
+    }
+
+    /**
+     * 【R1209 / R1210】把她送回工作圈里：工作时间优先归位，而不是在圈外继续找目标。
+     * 只在 home（有工作圈）且她本人已经在圈外时动手；落点取圈心能站的那一格。
+     * 挖矿与伐木共用（目标跑出工作区的处置口径必须一致）。
+     */
+    public static void returnToWorkArea(net.minecraft.server.level.ServerLevel level,
+                                        EntityMaid maid, String tag) {
+        try {
+            if (level == null || maid == null || !maid.m_21536_()) {
+                return; // 非 home 模式没有工作圈
+            }
+            if (maid.m_21444_(maid.m_20183_())) {
+                return; // 人已经在圈内，重置状态就够了
+            }
+            BlockPos center = maid.m_21534_();
+            if (center == null) {
+                return;
+            }
+            BlockPos stand = standSpotNear(level, center);
+            if (stand == null) {
+                stand = center;
+            }
+            maid.m_6034_(stand.m_123341_() + 0.5, stand.m_123342_(), stand.m_123343_() + 0.5);
+            maid.m_20256_(net.minecraft.world.phys.Vec3.f_82478_); // 清速度，防落地滑出去
+            maid.m_183634_(); // 坠落距离归零
+            LOGGER.info("{} 工作区变更：把女仆送回圈心 maid={} to={}", tag, maid.m_20148_(), stand);
+        } catch (Exception e) {
+            com.maidsmart.diag.Diag.swallow("WorkAreaClamp", e);
+        }
+    }
+
+    /** 圈心附近能站的一格：优先圈心本身，否则在 ±4 格高度内找「脚下有承托、两格空」的站位。 */
+    public static BlockPos standSpotNear(net.minecraft.server.level.ServerLevel level, BlockPos center) {
+        BlockPos base = center.m_7949_();
+        for (int dy = 4; dy >= -4; dy--) {
+            BlockPos p = base.m_7918_(0, dy, 0);
+            if (!level.m_8055_(p).m_60795_()) {
+                continue; // 这一格不是空气
+            }
+            if (!level.m_8055_(p.m_7918_(0, 1, 0)).m_60795_()) {
+                continue; // 头顶放不下人
+            }
+            if (level.m_8055_(p.m_7918_(0, -1, 0)).m_60795_()) {
+                continue; // 脚下悬空
+            }
+            return p;
+        }
+        return null;
     }
 
     private static String pos(BlockPos p) {

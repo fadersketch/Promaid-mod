@@ -3,7 +3,7 @@ package com.maidsmart.client;
 import net.minecraft.client.model.geom.ModelPart;
 
 /**
- * v1.2.0（客户端）：滑翔中强制鞘翅**完全展开**。
+ * 早期内部（客户端）：滑翔中强制鞘翅**完全展开**。
  *
  * 【为什么需要】原版 `ElytraModel.setupAnim` 是"按下落速度决定展开程度"的
  * （1.21.1 bytecode 实证）：`f = 1 - pow(-vy_normalized, 1.5)`，

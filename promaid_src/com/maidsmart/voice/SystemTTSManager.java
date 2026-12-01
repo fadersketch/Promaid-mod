@@ -28,21 +28,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
- * v1.5.198：系统消息 TTS——所有系统气泡（感知/工作/自保/建好啦等规则消息，
+ * 早期内部：系统消息 TTS——所有系统气泡（感知/工作/自保/建好啦等规则消息，
  * 由 ChatBubbleLimitMixin 拦截 addTextChatBubble 汇入本管理器）朗读：
  * ① 内置日语语音包命中（随 jar 分发，最高优先级）→ 直接播放（免 TTS，独立最小间隔）
  * ② 系统语音包命中（config/maid_smart/system_voice/）→ 直接播放（免 TTS）
  * ③ 语音缓存命中（config/maid_smart/voice_cache/<sha256>.ogg，"训练一次保存"）→ 直接播放
- * ④ 未命中 → 调 TLM TTS 站点合成，字节落盘缓存后播放（SystemTtsCallback）
+ * ④ 未命中 → 调 女仆框架 TTS 站点合成，字节落盘缓存后播放（SystemTtsCallback）
  *
- * 门禁：TTS_SYSTEM_ENABLED + TLM AIConfig.TTS_ENABLED + 站点存在启用 + 有主人 +
- * 文本可朗读（含中文/空格，过滤 TLM 翻译 key 与省略号）+ per-maid 冷却。
+ * 门禁：TTS_SYSTEM_ENABLED + 女仆框架 AIConfig.TTS_ENABLED + 站点存在启用 + 有主人 +
+ * 文本可朗读（含中文/空格，过滤 女仆框架 翻译 key 与省略号）+ per-maid 冷却。
  * 注意：① 内置语音包在站点检查之前——没配 TTS 站点也能响（要求"触发即播放"）。
  */
 public final class SystemTTSManager {
     /** 每只女仆上次朗读时间（UUID → 时间戳） */
     private static final Map<UUID, Long> LAST_SPEAK = new ConcurrentHashMap<>();
-    /** v1.1.0 实测四百二十：每只女仆上次内置日语语音包播放时间（独立最小间隔门禁） */
+    /** 早期内部四百二十：每只女仆上次内置日语语音包播放时间（独立最小间隔门禁） */
     private static final Map<UUID, Long> LAST_JAR_PACK = new ConcurrentHashMap<>();
 
     /** 审计：女仆卸载/移除时清理 TTS 限频表 */
@@ -66,7 +66,7 @@ public final class SystemTTSManager {
             if (maid == null || text == null || text.isBlank()) {
                 return;
             }
-            // 实测四百二十九：睡觉中不朗读（气泡同样被 ChatBubbleLimitMixin 静默）
+            // 早期内部四百二十九：睡觉中不朗读（气泡同样被 ChatBubbleLimitMixin 静默）
             if (maid.m_5803_()) {
                 return;
             }
@@ -81,11 +81,11 @@ public final class SystemTTSManager {
             }
             // ① 内置日语语音包（随 jar 分发，最高优先级——要求：触发系统消息即自动
             //    播放）。【独立门禁】只认 TTS_JAR_PACK_ENABLED + 自带最小间隔，不要求
-            //    TLM 的 TTS 站点/总开关——本地有音频，开箱即用；只发文件名（客户端从
+            //    女仆框架 的 TTS 站点/总开关——本地有音频，开箱即用；只发文件名（客户端从
             //    自己 jar 取字节），省流量且两端一致。
             if (MaidSmartConfig.TTS_JAR_PACK_ENABLED.get()) {
-                // 实测四百四十五：先做【命中判定】再谈最小间隔——旧版把间隔判断写在
-                // 命中之前，命中但被间隔挡下时会继续往下走，最终落到 ④ TLM TTS 合成
+                // 早期内部四百四十五：先做【命中判定】再谈最小间隔——旧版把间隔判断写在
+                // 命中之前，命中但被间隔挡下时会继续往下走，最终落到 ④ 女仆框架 TTS 合成
                 // （实测：「触发了 [警示]落地水，却没有内置语音，还是人机语音」）。
                 // 现在：命中即由内置包负责——被间隔挡下就【静默】，绝不回落 TTS 合成。
                 String key = JarVoicePack.matchKey(text);
@@ -102,7 +102,7 @@ public final class SystemTTSManager {
                     return;
                 }
             }
-            // ---- 以下为 TTS 合成路径（需要 TLM TTS 总开关 + 站点 + per-maid 冷却）----
+            // ---- 以下为 TTS 合成路径（需要 女仆框架 TTS 总开关 + 站点 + per-maid 冷却）----
             if (!MaidSmartConfig.TTS_SYSTEM_ENABLED.get()) {
                 return;
             }
@@ -155,7 +155,7 @@ public final class SystemTTSManager {
                 } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("SystemTTSManager", ignored);
                 }
             }
-            // ③ 未命中 → 调 TLM TTS 站点合成（SystemTtsCallback 落盘缓存 + 播放）
+            // ③ 未命中 → 调 女仆框架 TTS 站点合成（SystemTtsCallback 落盘缓存 + 播放）
             TTSConfig config = new TTSConfig(model, lang);
             if (client instanceof TTSSystemServices services) {
                 // system 叙述者/player2 本地播放（无字节可缓存，实时播放）
@@ -202,9 +202,9 @@ public final class SystemTTSManager {
     }
 
     /**
-     * 实测四百四十五：这些短促关键台词不受「内置包最小间隔」限制——被间隔吞掉时
+     * 早期内部四百四十五：这些短促关键台词不受「内置包最小间隔」限制——被间隔吞掉时
      * 玩家会以为语音包失效（落地水/落地雪是自行动作反馈；敌人靠近是敌袭预警）。
-     * 实测九百九十一：加「敌人清掉（enemy_clear）」——收尾台词同样不该被间隔吞
+     * 早期内部九百九十一：加「敌人清掉（enemy_clear）」——收尾台词同样不该被间隔吞
      * （它本来还挂着 300 秒共享限频，两条一起吞就没声了）。
      */
     private static boolean bypassJarInterval(String jarKey) {
@@ -238,7 +238,7 @@ public final class SystemTTSManager {
         }
     }
 
-    /** 文本可朗读：含中文（过滤 TLM 翻译 key "ai.touhou_little_maid.xxx"）或含空格（自然句子） */
+    /** 文本可朗读：含中文（过滤 女仆框架 翻译 key "ai.女仆框架.xxx"）或含空格（自然句子） */
     private static boolean speakable(String text) {
         for (int i = 0; i < text.length(); i++) {
             if (Character.UnicodeScript.of(text.charAt(i)) == Character.UnicodeScript.HAN) {
@@ -270,7 +270,7 @@ public final class SystemTTSManager {
         }
     }
 
-    /** v1.1.0 实测四百二十：内置语音包——只发文件名（客户端从自己 jar 取字节播放） */
+    /** 早期内部四百二十：内置语音包——只发文件名（客户端从自己 jar 取字节播放） */
     private static void sendJarVoice(ServerPlayer owner, EntityMaid maid, String file) {
         try {
             com.maidsmart.build.BlueprintBookNetworking.CHANNEL.send(

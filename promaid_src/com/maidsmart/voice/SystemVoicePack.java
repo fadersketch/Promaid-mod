@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * v1.5.198：系统语音包——config/maid_smart/system_voice/ 下的 manifest.json + ogg 音频。
+ * 早期内部：系统语音包——config/maid_smart/system_voice/ 下的 manifest.json + ogg 音频。
  *
  * 把"系统消息文本 → 音频"映射落盘（一次制作，永久使用），系统气泡命中后
  * 免 TTS 直接播放（不每次调用 TTS API）。格式：
@@ -145,21 +145,25 @@ public final class SystemVoicePack {
             Path dir = rootDir();
             Files.createDirectories(dir);
             int copied = 0;
+            boolean manifestSeen = false;
             if (Files.isDirectory(src)) {
+                // 包内常见多一层目录：以 manifest.json 所在目录为基准整体摊平
+                Path baseDir = findManifestDir(src);
                 try (java.util.stream.Stream<Path> walk = Files.walk(src)) {
                     for (Path p : (Iterable<Path>) walk::iterator) {
                         if (Files.isRegularFile(p) && isPackFile(p.getFileName().toString())) {
-                            Path out = dir.resolve(src.relativize(p).toString()).normalize();
-                            if (out.startsWith(dir)) {
-                                Files.createDirectories(out.getParent());
-                                Files.copy(p, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                            Path rel = baseDir != null ? baseDir.relativize(p) : src.relativize(p);
+                            Path out = dir.resolve(rel.toString()).normalize();
+                            if (out.startsWith(dir) && copyInto(p, out)) {
                                 copied++;
+                                manifestSeen |= MANIFEST_FILE.equalsIgnoreCase(p.getFileName().toString());
                             }
                         }
                     }
                 }
             } else if (pathStr.trim().toLowerCase(Locale.ROOT).endsWith(".zip")) {
                 try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(src.toFile())) {
+                    String prefix = zipManifestPrefix(zip);
                     java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zip.entries();
                     while (en.hasMoreElements()) {
                         java.util.zip.ZipEntry ze = en.nextElement();
@@ -167,12 +171,16 @@ public final class SystemVoicePack {
                             continue;
                         }
                         String name = ze.getName();
-                        int slash = name.lastIndexOf('/');
-                        String base = slash >= 0 ? name.substring(slash + 1) : name;
-                        if (!isPackFile(base)) {
+                        if (!name.startsWith(prefix)) {
+                            continue; // 只认 manifest 所在那一层
+                        }
+                        String rel = name.substring(prefix.length());
+                        int slash = rel.lastIndexOf('/');
+                        String base = slash >= 0 ? rel.substring(slash + 1) : rel;
+                        if (rel.isEmpty() || !isPackFile(base)) {
                             continue;
                         }
-                        Path out = dir.resolve(name.replace('/', java.io.File.separatorChar)).normalize();
+                        Path out = dir.resolve(rel.replace('/', java.io.File.separatorChar)).normalize();
                         if (!out.startsWith(dir)) {
                             continue; // zip-slip 防护
                         }
@@ -181,16 +189,76 @@ public final class SystemVoicePack {
                             Files.copy(in, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         }
                         copied++;
+                        manifestSeen |= MANIFEST_FILE.equalsIgnoreCase(base);
                     }
                 }
             } else {
                 return "导入失败：路径必须是文件夹或 .zip 文件（" + pathStr + "）";
             }
             reload();
+            if (!manifestSeen) {
+                return "导入没有找到 manifest.json：复制了 " + copied + " 个文件，但语音包必须带一个"
+                        + " manifest.json（文本→ogg 映射）。请确认它是包根目录（或包内那层目录）里的文件。";
+            }
+            if (entryCount() == 0) {
+                return "已复制 " + copied + " 个文件，但 manifest.json 里没有可用条目（需要 text 与 file"
+                        + " 都非空）。看看是不是 JSON 格式写错了。";
+            }
             return "语音包导入完成：复制 " + copied + " 个文件（manifest + ogg），当前已加载 "
                     + entryCount() + " 条文本映射。";
         } catch (Exception e) {
              com.maidsmart.diag.Diag.swallow("SystemVoicePack", e); return "语音包导入失败：" + e.getClass().getSimpleName() + " " + e.getMessage();
+        }
+    }
+
+    /** 文件夹导入：找 manifest.json 所在目录（没有就返回 null，按原样复制）。 */
+    private static Path findManifestDir(Path src) {
+        try (java.util.stream.Stream<Path> walk = Files.walk(src)) {
+            return walk.filter(Files::isRegularFile)
+                    .filter(p -> MANIFEST_FILE.equalsIgnoreCase(p.getFileName().toString()))
+                    .min(java.util.Comparator.comparingInt(p -> src.relativize(p).getNameCount()))
+                    .map(Path::getParent)
+                    .orElse(null);
+        } catch (Exception ignored) {
+            com.maidsmart.diag.Diag.swallow("SystemVoicePack", ignored);
+            return null;
+        }
+    }
+
+    /** zip 导入：找最浅的那个 manifest.json，返回它所在条目的前缀（含结尾斜杠）。 */
+    private static String zipManifestPrefix(java.util.zip.ZipFile zip) {
+        String best = "";
+        int bestDepth = Integer.MAX_VALUE;
+        java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zip.entries();
+        while (en.hasMoreElements()) {
+            java.util.zip.ZipEntry ze = en.nextElement();
+            if (ze.isDirectory()) {
+                continue;
+            }
+            String name = ze.getName();
+            int slash = name.lastIndexOf('/');
+            String base = slash >= 0 ? name.substring(slash + 1) : name;
+            if (!MANIFEST_FILE.equalsIgnoreCase(base)) {
+                continue;
+            }
+            String prefix = slash >= 0 ? name.substring(0, slash + 1) : "";
+            if (prefix.length() < bestDepth) {
+                bestDepth = prefix.length();
+                best = prefix;
+            }
+        }
+        return best;
+    }
+
+    /** 复制一个文件到 out（父目录不存在就建）。 */
+    private static boolean copyInto(Path from, Path out) {
+        try {
+            Files.createDirectories(out.getParent());
+            Files.copy(from, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (Exception ignored) {
+            com.maidsmart.diag.Diag.swallow("SystemVoicePack", ignored);
+            return false;
         }
     }
 

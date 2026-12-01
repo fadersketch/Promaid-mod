@@ -43,7 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 轰炸的全部配置读取（v1.2.4 从 MaidBombing 拆出）。
+ * 轰炸的全部配置读取（早期内部 从 MaidBombing 拆出）。
  * 
  * 23 个 cfg* 取值函数 + 摆姿势动作。每一版配置面板改名都会牵动这里，
  * 集中一处便于对照 MaidSmartConfig。
@@ -134,16 +134,8 @@ public final class BombConfig {
     }
 
     static void pose(EntityMaid maid, ItemStack display, int ticks) {
-        // v1.2.2 实测五百九十七：开关判定收进 BombPose.showGated（全模组同一条开关）
+        // 早期内部五百九十七：开关判定收进 BombPose.showGated（全模组同一条开关）
         BombPose.showGated(maid, display, ticks);
-    }
-
-    static boolean cfgAirPlace() {
-        return MaidSmartConfig.COMBAT_BOMBING_AIR_PLACE.get();
-    }
-
-    static boolean cfgAirDrop() {
-        return MaidSmartConfig.COMBAT_BOMBING_AIR_DROP.get();
     }
 
     static double cfgTntRange() {

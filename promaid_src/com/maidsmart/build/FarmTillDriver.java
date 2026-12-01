@@ -31,7 +31,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 public final class FarmTillDriver {
     private static boolean registered = false;
 
-    /** 实测三百五十八：锄地诊断日志（30 秒/女仆限频——失效时看卡在哪一环） */
+    /** 早期内部三百五十八：锄地诊断日志（30 秒/女仆限频——失效时看卡在哪一环） */
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private static final java.util.Map<java.util.UUID, Long> TILL_DIAG_SINCE =
             new java.util.HashMap<>();
@@ -43,14 +43,14 @@ public final class FarmTillDriver {
         if (!registered) {
             registered = true;
             MinecraftForge.EVENT_BUS.register(new FarmTillDriver());
-            // v1.1.0 实测三百零二：锄地事件监听（玩家/女仆锄地 → 打"曾经是耕地"标记）
+            // 早期内部三百零二：锄地事件监听（玩家/女仆锄地 → 打"曾经是耕地"标记）
             MinecraftForge.EVENT_BUS.addListener(FarmSweepCache::onToolModification);
-            // v1.1.0 实测三百零三：区块加载扫描（自然生成耕地 → 打标记）
+            // 早期内部三百零三：区块加载扫描（自然生成耕地 → 打标记）
             MinecraftForge.EVENT_BUS.addListener(FarmSweepCache::onChunkLoad);
         }
     }
 
-    /** 扫描节流（v1.1.0 实测三百三十一：每 10 tick = 0.5 秒一次——反馈
+    /** 扫描节流（早期内部三百三十一：每 10 tick = 0.5 秒一次——反馈
      *  "农场耕地的频率太低了"，旧版 20 tick = 1 秒） */
     private int throttle = 0;
 
@@ -69,9 +69,9 @@ public final class FarmTillDriver {
         }
         try {
             for (ServerLevel level : server.m_129785_()) {
-                // v1.1.0 实测三百三十（反馈："只有跟随的时候才会锄地，home 模式下
-                // 不会"）：EntityMaid.class 全图扫描改用 Entity.class 全量 + instanceof 过滤。
-                // 【归因更正·实测八百三十九】旧注把原因写成"未预建的类桶被整段跳过"——javap 实证
+                // 早期内部三百三十（反馈："只有跟随的时候才会锄地，home 模式下
+                // 不会"）：女仆基类.class 全图扫描改用 Entity.class 全量 + instanceof 过滤。
+                // 【归因更正·早期内部八百三十九】旧注把原因写成"未预建的类桶被整段跳过"——javap 实证
                 // ClassInstanceMultiMap.m_13533_(Class) 是 byClass.computeIfAbsent(...)，类桶【按需补建】，
                 // 不存在"没预建就跳过"；真因是无限 AABB 溢出（见 HomeWorkMovementDriver 同款说明）。
                 // 结论不变：走 Entity.class + 有限范围 + instanceof 过滤最稳（见 MaidRoster 注释）。
@@ -79,9 +79,9 @@ public final class FarmTillDriver {
                     if (!(e instanceof EntityMaid maid) || !maid.m_6084_() || !isFarmTask(maid)) {
                         continue;
                     }
-                    // v1.1.0 实测三百五十五：农场作物骨粉催熟（与树苗同款逻辑——
+                    // 早期内部三百五十五：农场作物骨粉催熟（与树苗同款逻辑——
                     // 主副手/背包找骨粉、施肥时主手换持骨粉、0.5 秒一株、粒子反馈）
-                    // v1.1.0 实测三百六十【优先级】（反馈："伐木/种植/耕地的优先级
+                    // 早期内部三百六十【优先级】（反馈："伐木/种植/耕地的优先级
                     // 应该高于骨粉，现在容易在骨粉和工具之间反复切换的鬼畜"）：
                     // 锄地有活（找到可锄目标/正在锄/正在走过去）→ 本轮不施肥——
                     // 耕地独占主手，不再和骨粉来回抢；锄地无活（范围内没有可锄
@@ -105,8 +105,8 @@ public final class FarmTillDriver {
     }
 
     /**
-     * v1.2.4 实测六百四十六：女仆脑内当前是否有移动目标（WALK_TARGET）——有 =
-     * TLM 农场任务正带她去某一格（收/种），或本模组某驱动正在走位。锄地让路用。
+     * 早期内部六百四十六：女仆脑内当前是否有移动目标（WALK_TARGET）——有 =
+     * 女仆框架 农场任务正带她去某一格（收/种），或本模组某驱动正在走位。锄地让路用。
      */
     private static boolean hasWalkTarget(EntityMaid maid) {
         try {
@@ -122,7 +122,7 @@ public final class FarmTillDriver {
      *    停止 1 秒后由 MaidPlanting.tryRestoreHand 还原）；
      * ② 每 0.5 秒（随本驱动节拍）对身边（半径 16 格、垂直 ±4）最近的一株
      *    未成熟作物施肥，带粒子特效；
-     * ③ 成熟过滤用 isValidBonemealTarget（m_7370_）——CropBlock 字节码实证： 该方法 = age < maxAge（未成熟 true / 成熟 false），isBonemealSuccess 对 CropBlock 恒 true（实测三百五十六修正：旧版误用 m_214167_ 当成熟 过滤——它恒 true，把全部作物都跳过了 = 骨粉在手上一株都不催）； ④ 树苗/草方块/蘑菇/藤蔓等非农作物排除（isNonCropGrower）。 @return true = 本轮施了肥（主手已换持骨粉）——调用方跳过锄地， 避免锄头自动装备把骨粉从主手抢走
+     * ③ 成熟过滤用 isValidBonemealTarget（m_7370_）——CropBlock 字节码实证： 该方法 = age < maxAge（未成熟 true / 成熟 false），isBonemealSuccess 对 CropBlock 恒 true（早期内部三百五十六修正：旧版误用 m_214167_ 当成熟 过滤——它恒 true，把全部作物都跳过了 = 骨粉在手上一株都不催）； ④ 树苗/草方块/蘑菇/藤蔓等非农作物排除（isNonCropGrower）。 @return true = 本轮施了肥（主手已换持骨粉）——调用方跳过锄地， 避免锄头自动装备把骨粉从主手抢走
      */
     private boolean bonemealNearby(ServerLevel world, EntityMaid maid) {
         try {
@@ -148,6 +148,9 @@ public final class FarmTillDriver {
                         }
                         if (isNonCropGrower(blk)) {
                             continue; // 树苗归伐木催熟管；草/蘑菇/藤蔓等不是农作物
+                        }
+                        if (blockedCrop(blk)) {
+                            continue; // R1691：玩家在「骨粉作物名单」里取消勾选（路边花簇等）
                         }
                         // 只催未成熟作物：isValidBonemealTarget = age < maxAge
                         //（成熟 false = 催了也白费——不浪费骨粉）
@@ -184,6 +187,19 @@ public final class FarmTillDriver {
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("FarmTillDriver", ignored);
             return false;
         }
+    }
+
+    /** R1691：这一种方块能不能被农场骨粉催熟（面板候选名单与扫描共用同一口径）。 */
+    public static boolean isBonemealCrop(Block blk) {
+        return blk instanceof BonemealableBlock && !isNonCropGrower(blk);
+    }
+
+    /** R1691：玩家在面板里把它取消了（写进 maidBonemealCropBlacklist）。 */
+    private static boolean blockedCrop(Block blk) {
+        net.minecraft.resources.ResourceLocation key =
+                net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(blk);
+        return key != null && com.maidsmart.config.MaidSmartConfig
+                .MISC_MAID_BONEMEAL_CROP_BLACKLIST.get().contains(key.toString());
     }
 
     /**
@@ -235,7 +251,7 @@ public final class FarmTillDriver {
                 return false;
             }
             long now = world.m_46467_();
-            // v1.1.0 实测三百五十七：锄地前强制还原施肥换手——主手若还举着骨粉，
+            // 早期内部三百五十七：锄地前强制还原施肥换手——主手若还举着骨粉，
             // 锄头自动装备会被打断（骨粉被顶到别处、换手状态机错乱）。先还原：
             // 剩余骨粉收回背包、原主手物品放回，锄头干净地换上来。
             com.maidsmart.task.MaidPlanting.forceRestoreHand(maid, maid.m_19879_());
@@ -259,7 +275,7 @@ public final class FarmTillDriver {
             int radius = com.maidsmart.config.MaidSmartConfig.MISC_BREW_RADIUS.get();
             BlockPos tillTarget = null;
             double bestDistSq = Double.MAX_VALUE;
-            // v1.1.0 实测三百五十八：诊断统计（与 isTillable 同口径分环计数——
+            // 早期内部三百五十八：诊断统计（与 isTillable 同口径分环计数——
             // dirt 总数 / 其中有"曾经是耕地"标记的 / 其中上方是空气的 / 最终合格数）
             int farmlandCount = 0;
             int dirtCount = 0;
@@ -272,7 +288,7 @@ public final class FarmTillDriver {
                     if (!world.m_46749_(b)) {
                         continue; // 区块未加载跳过
                     }
-                    // v1.1.0 实测三百零四（反馈："现在是怎么搞女仆都不会进行耕地"）：
+                    // 早期内部三百零四（反馈："现在是怎么搞女仆都不会进行耕地"）：
                     // 标记自愈——扫描范围内【当前是耕地】的地块直接打标。耕地是"曾经
                     // 是耕地"的活证据，实时补标后踩坏的地块立刻有标记可锄；且从未
                     // 耕过的泥土依然无标记 → 不会连锁扩散。旧版只靠锄地事件/区块加载
@@ -307,7 +323,7 @@ public final class FarmTillDriver {
                     }
                 }
             }
-            // 实测三百五十八：锄地状态诊断（30 秒/女仆限频）——hoe=有无锄头、
+            // 早期内部三百五十八：锄地状态诊断（30 秒/女仆限频）——hoe=有无锄头、
             // farmland=范围内耕地数（自愈打标来源）、dirt/marked/airAbove=候选漏斗、
             // tillable=最终合格数、target=本次目标
             Long lastDiag = TILL_DIAG_SINCE.get(maid.m_20148_());
@@ -329,8 +345,8 @@ public final class FarmTillDriver {
             double distSq = maid.m_20275_(tillTarget.m_123341_() + 0.5,
                     tillTarget.m_123342_() + 0.5, tillTarget.m_123343_() + 0.5);
             if (distSq > 9.0) {
-                // v1.2.4 实测六百四十六（issue #22 第一条"home 农场到处乱转"）：女仆脑内
-                // 【已有移动目标】时让路——那说明 TLM 农场任务正带她去收/种某一格（或本模组
+                // 早期内部六百四十六（issue #22 第一条"home 农场到处乱转"）：女仆脑内
+                // 【已有移动目标】时让路——那说明 女仆框架 农场任务正带她去收/种某一格（或本模组
                 // 别的驱动在走位）。这里走的是直连导航（m_26519_，会直接换掉当前路径），
                 // 每 0.5 秒硬插一次目标就会与那条路径互相覆盖 = 农场上的"快速乱转"。
                 // 让路后：只在"站定/没有目标"的间隙锄——频次略降，轨迹干净。
@@ -342,10 +358,10 @@ public final class FarmTillDriver {
             }
             // 锄成耕地（与 HoeItem 静态表同目标：dirt/grass_block → farmland）
             world.m_7731_(tillTarget, net.minecraft.world.level.block.Blocks.f_50093_.m_49966_(), 3);
-            // 实测三百五十八：锄地成功落日志（每次落——频率低，方便对账"踩坏的地修没修"）
+            // 早期内部三百五十八：锄地成功落日志（每次落——频率低，方便对账"踩坏的地修没修"）
             LOGGER.info("till ok: maid={} pos={}",
                     com.maidsmart.tool.PromaidLog.nameOf(maid), tillTarget);
-            // v1.1.0 实测三百零二：女仆锄地后保持标记（标记制——标记是
+            // 早期内部三百零二：女仆锄地后保持标记（标记制——标记是
             // "曾经是耕地"的凭证，锄完不能丢，否则下次踩坏后女仆不认）
             FarmlandMarkStore.get(world).mark(tillTarget);
             // 锄地音效（HoeItem.m_6225_ 字节码实证：SoundEvents.f_11955_）

@@ -12,7 +12,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import java.util.UUID;
 
 /**
- * 主人死亡强制传送（v1.5.25c）：主人死亡瞬间，所有属于该主人的女仆
+ * 主人死亡强制传送（早期内部c）：主人死亡瞬间，所有属于该主人的女仆
  * 【无条件、立即】传送回主人身边。
  * 其他维度（下界床/末地重生锚）→ 目标维度一起解析，女仆跨维度传送。
  * 无重生点/维度异常 → 退主世界出生点。
@@ -24,7 +24,7 @@ import java.util.UUID;
  * - 未加载女仆 → 【强制加载其所在区块】→ 传送 → 解除强制加载。
  * 与自保的 teleportHome 不同——那是"威胁消失后、检查周围无怪才传"的安全传送；
  * 本处理器【不受战斗判定影响】：不走冷却、不检查威胁/距离/范围、不依赖 LLM 开关。
- * 主人死亡是最高优先级事件，女仆必须立刻赶到重生点。 女仆不参与死亡传送与复活保险拉取（实测七十八确立的"看家的女仆不响应任何 传送"语义此前漏盖了本处理器——复测 home 女仆仍被拽走）。战斗类女仆 （跟随/护卫）照常无条件赶往重生点。
+ * 主人死亡是最高优先级事件，女仆必须立刻赶到重生点。 女仆不参与死亡传送与复活保险拉取（早期内部七十八确立的"看家的女仆不响应任何 传送"语义此前漏盖了本处理器——复测 home 女仆仍被拽走）。战斗类女仆 （跟随/护卫）照常无条件赶往重生点。
  */
 public class MasterDeathTeleportHandler {
 
@@ -60,7 +60,7 @@ public class MasterDeathTeleportHandler {
         if (!(event.getEntity() instanceof EntityMaid maid)) {
             return;
         }
-        // v1.5.audit:实体【永久移除】(死亡/解雇/discard)→ 彻底删除追踪条目
+        // 早期内部.audit:实体【永久移除】(死亡/解雇/discard)→ 彻底删除追踪条目
         // ——旧版只标记未加载,死亡女仆的条目永远残留,主人每次死亡都要
         // 白白强制加载一次其"遗照坐标"的区块。区块卸载(isRemoved=false)
         // 才走"保留最后坐标、标记未加载"路径。
@@ -89,7 +89,7 @@ if (++this.trackTick < 100) {
             return;
         }
         for (ServerLevel level : server.getAllLevels()) {
-            // 实测八百三十九：来源改 MaidRoster（只收女仆、按 20 tick 复用）——这段本来就只要
+            // 早期内部八百三十九：来源改 MaidRoster（只收女仆、按 20 tick 复用）——这段本来就只要
             // 已加载女仆；零女仆时不再白扫整张实体表
             for (EntityMaid maid : com.maidsmart.tool.MaidRoster.in(server, level)) {
                 MaidTrack t = MAID_TRACK.get(maid.getUUID());
@@ -103,14 +103,14 @@ if (++this.trackTick < 100) {
 
     @SubscribeEvent
     public void onPlayerDeath(LivingDeathEvent event) {
-        // v1.5.88：主人死亡传送开关（配置面板 combat.masterDeathTeleport）
+        // 早期内部：主人死亡传送开关（配置面板 combat.masterDeathTeleport）
         if (!com.maidsmart.config.MaidSmartConfig.COMBAT_MASTER_DEATH_TELEPORT.get()) {
             return;
         }
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        // v1.5.329【图腾救活不传】:不死图腾触发时,某些环境(如 charmofundying
+        // 早期内部【图腾救活不传】:不死图腾触发时,某些环境(如 charmofundying
         // 不死图腾槽位/部分 mod 的顺序)会先触发 LivingDeathEvent 再图腾复活——
         // 死亡传送若立即执行,会把女仆传到【重生点】(主人实际没死、离坠落现场
         // 很远)→ "女仆凭空消失"(实测:触发手中图腾,聊天框"丈夫我赶紧赶到
@@ -122,7 +122,7 @@ if (++this.trackTick < 100) {
                 ? ServerLifecycleHooks.getCurrentServer().getTickCount() : 0L);
     }
 
-    /** v1.5.329:待校验的玩家死亡(uuid → 登记 tick)——下一 tick 末执行真传送 */
+    /** 早期内部:待校验的玩家死亡(uuid → 登记 tick)——下一 tick 末执行真传送 */
     private static final java.util.Map<UUID, Long> PENDING_DEATHS =
             new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -166,7 +166,7 @@ if (PENDING_DEATHS.isEmpty()) {
     /** 实际执行死亡传送(目标 = 玩家重生点,全女仆传送) */
     private void doDeathTeleport(MinecraftServer server, ServerPlayer player) {
         UUID ownerId = player.getUUID();
-        // v1.1.0 实测一百一十【根因修复】：旧版用 player.getLastDeathLocation() 解析目标，
+        // 早期内部一百一十【根因修复】：旧版用 player.getLastDeathLocation() 解析目标，
         // javap 反编译证实该 SRG 名 = getLastDeathLocation()（getfield lastDeathLocation，
         // 死亡位置字段），根本不是重生点 → 女仆全被传到主人【上一次死亡地点】！
         // 重生点字段在 1.20.1 位于 ServerPlayer：getRespawnPosition()=getRespawnPosition(BlockPos)、
@@ -199,12 +199,12 @@ if (PENDING_DEATHS.isEmpty()) {
         final double fx = tx;
         final double fy = ty;
         final double fz = tz;
-        // v1.5.227：安全落点——重生点是床/出生点【方块坐标】，女仆直接传过去会
+        // 早期内部：安全落点——重生点是床/出生点【方块坐标】，女仆直接传过去会
         // 卡进方块/墙里（1.8 格高的身体被塞进 1 格空间 → 实体剔除/模型卡没，
         // 实测"传过去之后女仆消失了、只有一只真的在身边"）。在目标柱子上找
         // 脚下可站立 + 头顶有空间的位置；找不到退回原坐标（上方 +1）。
         final double[] safe = findSafeLanding(dest, fx, fy, fz);
-        // v1.5.228：只让【离目标最近的】女仆播报"马上赶到你身边"——旧版每只女仆
+        // 早期内部：只让【离目标最近的】女仆播报"马上赶到你身边"——旧版每只女仆
         // 各喊一遍（实测 4 只女仆死亡瞬间 4 条消息刷屏）
         EntityMaid closest = null;
         double closestDist = Double.MAX_VALUE;
@@ -220,7 +220,7 @@ if (PENDING_DEATHS.isEmpty()) {
                 if (maidOwner == null || !maidOwner.equals(ownerId)) {
                     continue;
                 }
-                // v1.1.0 实测八十三：保持原位三态（home/坐姿/骑乘）不传也不参与播报
+                // 早期内部八十三：保持原位三态（home/坐姿/骑乘）不传也不参与播报
                 if (shouldStayPut(maid)) {
                     continue;
                 }
@@ -233,7 +233,7 @@ if (PENDING_DEATHS.isEmpty()) {
                 teleportMaid(maid, level, dest, safe, player);
             }
         }
-        // v1.5.231：追踪表里的【未加载】女仆（区块卸载/距离过远）——强制加载其
+        // 早期内部：追踪表里的【未加载】女仆（区块卸载/距离过远）——强制加载其
         // 所在区块后传送（旧版直接漏掉 → "其他女仆全部消失"）
         for (java.util.Map.Entry<UUID, MaidTrack> e : MAID_TRACK.entrySet()) {
             MaidTrack t = e.getValue();
@@ -253,7 +253,7 @@ if (PENDING_DEATHS.isEmpty()) {
                     // 更新追踪为已加载（位置以实体为准）
                     MAID_TRACK.put(e.getKey(), new MaidTrack(t.ownerUuid(), t.dim(),
                             maid.getX(), maid.getY(), maid.getZ(), true));
-                    // v1.1.0 实测八十三：保持原位三态（home/坐姿/骑乘）不传
+                    // 早期内部八十三：保持原位三态（home/坐姿/骑乘）不传
                     if (shouldStayPut(maid)) {
                         continue;
                     }
@@ -264,7 +264,7 @@ if (PENDING_DEATHS.isEmpty()) {
                     }
                     teleportMaid(maid, maidLevel, dest, safe, player);
                 } else {
-                    // v1.5.audit:强制加载后实体仍不在=已死亡/被移除——清条目,
+                    // 早期内部.audit:强制加载后实体仍不在=已死亡/被移除——清条目,
                     // 防止之后每次主人都死都白加载这个区块
                     MAID_TRACK.remove(e.getKey());
                 }
@@ -272,7 +272,7 @@ if (PENDING_DEATHS.isEmpty()) {
             }
         }
         if (closest != null) {
-            // v1.1.0 实测二百七十四：建造女仆静默非建造气泡（只拦最近这只的播报）
+            // 早期内部二百七十四：建造女仆静默非建造气泡（只拦最近这只的播报）
             if (!com.maidsmart.combat.BuildShieldGuard.shouldMute(closest)) {
                 closest.getChatBubbleManager().addTextChatBubble("主人……我马上赶到你身边！");
             }
@@ -281,24 +281,24 @@ if (PENDING_DEATHS.isEmpty()) {
 
     /**
      * 均应传送至重生点；仅坐姿（玩家明确停放）和骑乘中（强拽脱离载具）豁免。
-     * v1.1.0 实测三百四十九【口径反转】（反馈："排班女仆不应触发死亡传送"）：
+     * 早期内部三百四十九【口径反转】（反馈："排班女仆不应触发死亡传送"）：
      * 排班中的女仆（含排班自动 home 的守家女仆）重新纳入豁免——她们驻守在
      * 排班锚点（农场/熔炉/看家），主人死亡把守家女仆全部拽到重生点 = 守家
      * 空窗。想召回走排班表「传送到我身边」（先关她的排班，与一键集合同口径）。
-     * 上面那次反转只把**排班**女仆纳回了豁免，**普通 Home 模式**（玩家 GUI 里 手动开 home，没走排班表）仍会被拽。报告：「农场工作、Home 模式的女仆， 玩家死亡复活后立即被传到身边，之后一直保持 Home 却停在复活点不再离开」。 根因是拽走之后的**死锁**：她被传到 home 圈外 → TLM 的回家走位被 {@code SchedulePosTickMixin} 对"干活中女仆"整段 cancel、我们自己的 home 巡逻/工作驱动又明确跳过非战斗工作（农场）→ 她既回不去、也够不到 圈外的作物 → 原地呆站。对照：同一份代码里**所有其它传送链路** （{@code MaidChunkLoadManager} 的 summon/pull/rescue）早就统一豁免 {@code isHomeModeEnable() && !isBuildingMaid}，只有本处理器没跟上。 现在对齐同一条口径：home（非建造）女仆 = 玩家明确停放，死亡也不拽。 建造女仆仍照旧可拽（建造强制 home，但它属"可召回"那一类）。
+     * 上面那次反转只把**排班**女仆纳回了豁免，**普通 Home 模式**（玩家 GUI 里 手动开 home，没走排班表）仍会被拽。报告：「农场工作、Home 模式的女仆， 玩家死亡复活后立即被传到身边，之后一直保持 Home 却停在复活点不再离开」。 根因是拽走之后的**死锁**：她被传到 home 圈外 → 女仆框架 的回家走位被 {@code SchedulePosTickMixin} 对"干活中女仆"整段 cancel、我们自己的 home 巡逻/工作驱动又明确跳过非战斗工作（农场）→ 她既回不去、也够不到 圈外的作物 → 原地呆站。对照：同一份代码里**所有其它传送链路** （{@code MaidChunkLoadManager} 的 summon/pull/rescue）早就统一豁免 {@code isHomeModeEnable() && !isBuildingMaid}，只有本处理器没跟上。 现在对齐同一条口径：home（非建造）女仆 = 玩家明确停放，死亡也不拽。 建造女仆仍照旧可拽（建造强制 home，但它属"可召回"那一类）。
      */
     private static boolean shouldStayPut(EntityMaid maid) {
-        // 【实测七百二十四】悬空鞍位（龙）：她**不是乘客**、isPassenger 认不出她——
+        // 【早期内部七百二十四】悬空鞍位（龙）：她**不是乘客**、isPassenger 认不出她——
         // 单独判一次，免得主人死亡传送/归位把她从龙背鞍位上拽下来。
-        // 【实测七百二十六·点1】判据放宽到 isSpecialMountRider（龙 + 卓越前线载具）：
+        // 【早期内部七百二十六·点1】判据放宽到 isSpecialMountRider（龙 + 载具外模载具）：
         //  主人死亡归位是**自动传送**，特殊载具上一律不生效（
         //
         if (maid.isMaidInSittingPose() || maid.isPassenger()
                 || com.maidsmart.combat.RideBindManager.isSpecialMountRider(maid)) {
             return true;
         }
-        // v1.3.0(beta) 实测七百一十七：home（非建造）与其它传送链路同口径豁免
-        // v1.5.393 实测八百零三【口径补齐】：建造女仆不再借 home 压制 TLM 跟随之后，
+        // 早期内部七百一十七：home（非建造）与其它传送链路同口径豁免
+        // 早期内部八百零三【口径补齐】：建造女仆不再借 home 压制 女仆框架 跟随之后，
         // 旧版"建造可拽"这一条会把工地上的她当场拽到重生点（建造就地白费）。改口径：
         // 主人死亡归位属【非玩家意愿的自动传送】，建造/指标石临时搭建中的女仆一并让位
         // （见 MaidBuildBehavior.homeInert）。玩家仍可手动一键集合 / 排班表召回。
@@ -327,20 +327,20 @@ if (PENDING_DEATHS.isEmpty()) {
             maid.teleportTo(dest, safe[0], safe[1], safe[2], java.util.Collections.emptySet(),
                     player.getYRot(), player.getXRot()); // getYRot/getXRot
         }
-        // v1.5.27：传送不重置 fallDistance——不清零的话主人若在悬空/高处，
+        // 早期内部：传送不重置 fallDistance——不清零的话主人若在悬空/高处，
         // 女仆传过去立即坠落会带着旧累计摔落距离 → 1 格落地也摔伤
         maid.fallDistance = 0.0f;
-        // v1.5.227：清速度——传送后残留的移动向量会让女仆继续飘/冲进地形
+        // 早期内部：清速度——传送后残留的移动向量会让女仆继续飘/冲进地形
         maid.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); // Vec3.ZERO
-        // v1.3.0(beta) 实测七百一十七【issue #27】：传送后下一 tick 补一枪属性表包
+        // 早期内部七百一十七【issue #27】：传送后下一 tick 补一枪属性表包
         //（客户端血上限只来自那一包；不重建实体，见 MaidResyncCommand.scheduleAttributeResend）
         com.maidsmart.command.MaidResyncCommand.scheduleAttributeResend(maid);
     }
 
     /**
-     * v1.5.228：重生后保险传送——死亡传送万一漏传（异常/未加载/玩家秒点重生等极端情况），
+     * 早期内部：重生后保险传送——死亡传送万一漏传（异常/未加载/玩家秒点重生等极端情况），
      * 主人重生时把仍在远处的女仆拉到身边。
-     * v1.1.0 实测一百零八【根因修复】：旧版 onPlayerRespawn 只搜索同一维度
+     * 早期内部一百零八【根因修复】：旧版 onPlayerRespawn 只搜索同一维度
      * （level.getEntitiesOfClass），跨维度女仆永远不会被拉——"死亡传送不生效"的真正根因。
      * 修复：改用 MAID_TRACK 遍历所有维度的女仆（与 doDeathTeleport 同口径），
      * 已加载的直接传送，未加载的强制加载后传送。
@@ -361,7 +361,7 @@ if (PENDING_DEATHS.isEmpty()) {
             return;
         }
         UUID ownerId = player.getUUID();
-        // v1.1.0 实测一百一十：保险路径同样改用 ServerPlayer 重生点访问器
+        // 早期内部一百一十：保险路径同样改用 ServerPlayer 重生点访问器
         // （getRespawnPosition=getRespawnPosition / getRespawnDimension=getRespawnDimension），不依赖
         // 重生事件触发时玩家当前坐标（时机不可靠）；无重生点 → 玩家当前位置兜底。
         ServerLevel targetLevel = server.getLevel(player.getRespawnDimension());
@@ -373,7 +373,7 @@ if (PENDING_DEATHS.isEmpty()) {
             targetLevel = level;
             spot = findSafeLanding(level, player.getX(), player.getY(), player.getZ());
         }
-        // v1.1.0 实测一百零八：用 MAID_TRACK 遍历所有维度——与 doDeathTeleport 同口径
+        // 早期内部一百零八：用 MAID_TRACK 遍历所有维度——与 doDeathTeleport 同口径
         for (java.util.Map.Entry<UUID, MaidTrack> e : MAID_TRACK.entrySet()) {
             MaidTrack t = e.getValue();
             if (t == null || !t.ownerUuid().equals(ownerId)) {
@@ -468,7 +468,7 @@ if (PENDING_DEATHS.isEmpty()) {
     }
 
     /**
-     * v1.2.0：复活血洗完——清死亡/受击/坠落状态、清着火、清负面效果，并给一段
+     * 早期内部：复活血洗完——清死亡/受击/坠落状态、清着火、清负面效果，并给一段
      * 短效抗性提升。这是"复活后立刻又摔死"的第二道保险（第一道是落点修正）：
      * 即便落点因地形被改动而不理想，这两秒内她也不会被摔伤/烧死/中毒致死，
      * 玩家有时间发现并处理。
@@ -500,7 +500,7 @@ if (PENDING_DEATHS.isEmpty()) {
     }
 
     /**
-     * v1.2.0【复活原地摔死根因修复】：原版等效落点——床/重生锚用原版
+     * 早期内部【复活原地摔死根因修复】：原版等效落点——床/重生锚用原版
      * findStandUpPosition 算出的精确站位（与玩家复活站的地方一模一样），
      * 其余情况退回 findSafeLanding 的柱状扫描。
      * 为什么必须有这个：findSafeLanding 只能保证"两格净空、脚下有面"，它不保证
@@ -535,17 +535,17 @@ if (PENDING_DEATHS.isEmpty()) {
     }
 
     /**
-     * v1.5.227：在 (tx, ty, tz) 所在柱子上找安全落点——从 ty 起向上扫描最多 24 格，
+     * 早期内部：在 (tx, ty, tz) 所在柱子上找安全落点——从 ty 起向上扫描最多 24 格，
      * 找第一个【脚部 + 头部都是空气】的位置（女仆 1.8 格身高需要两格净空，否则
      * 卡进方块 → 实体剔除/模型卡没，"传过去女仆消失"的根因）。
-     * v1.5.228：找到空气格后【继续向下走到地面】再落——旧版直接落在第一个空气格
+     * 早期内部：找到空气格后【继续向下走到地面】再落——旧版直接落在第一个空气格
      * 上，若重生点上方有树/高台，女仆落在树顶/高台再坠落（"落地水"刷屏 + 落点
      * 看起来不对）；现在贴地落，无坠落无位移。
      */
     public static double[] findSafeLanding(ServerLevel level, double tx, double ty, double tz) {
         int x = net.minecraft.util.Mth.floor(tx); // floor
         int z = net.minecraft.util.Mth.floor(tz);
-        // v1.1.0 实测八十（反馈 bug："主人下界死亡后女仆被传到基岩层上面"）：下界
+        // 早期内部八十（反馈 bug："主人下界死亡后女仆被传到基岩层上面"）：下界
         // y=127 是一整层基岩天花板——旧版从重生点向上扫第一处两格净空，若重生点
         // 柱子上方被实体方块一路封到天花板（封闭基地/埋在地下的重生锚），第一处
         // 露天空间就是基岩层上方；随后"向下贴地"又被基岩挡住 → 稳落基岩顶。
@@ -568,7 +568,7 @@ if (PENDING_DEATHS.isEmpty()) {
             }
         }
         if (airY < 0) {
-            // 向上无果 → 从重生点向【下】扫（实测八十：地下空腔/基地内部兜底）
+            // 向上无果 → 从重生点向【下】扫（早期内部八十：地下空腔/基地内部兜底）
             for (int y = Math.min(startY - 1, limitUp); y >= minY; y--) {
                 if (level.getBlockState(new net.minecraft.core.BlockPos(x, y, z)).isAir()
                         && level.getBlockState(new net.minecraft.core.BlockPos(x, y + 1, z)).isAir()) {

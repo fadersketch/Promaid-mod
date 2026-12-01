@@ -22,7 +22,7 @@ import java.util.UUID;
 
 /**
  * 【现象】玩家报"女仆打 BOSS 之后凭空消失"：F3+B 看不到碰撞箱（= 客户端实体列表里
- * 根本没有她），但服务端她一直活着、照常干活，`/tp` 也找得到；TLM 的备份恢复能
+ * 根本没有她），但服务端她一直活着、照常干活，`/tp` 也找得到；女仆框架 的备份恢复能
  * 让她短暂出现，之后又消失。
  * 【已排除】不是隐身效果（`/effect clear` 无效）、不是距离/维度召回被挡
  * （本模组三条自动召回链都留了日志，现场一条都没有）——**她就在主人附近，只是
@@ -129,14 +129,14 @@ public final class MaidResyncCommand {
     }
 
 
-    // ================= v1.2.0 实测五百五十六：入世界自动补包 =================
+    // ================= 早期内部五百五十六：入世界自动补包 =================
 
     /** 待补包队列（女仆 UUID → 剩余 tick）。女仆重新入世界后延迟补一次，避开同一 tick 的生成包 */
     private static final java.util.Map<UUID, Integer> PENDING_AUTO =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * v1.2.2 实测五百九十五：每个 UUID 因为"她正开着物品栏/装备栏"被推迟过几次。
+     * 早期内部五百九十五：每个 UUID 因为"她正开着物品栏/装备栏"被推迟过几次。
      * 见 {@link #tickAutoResync}——她的界面开着时重建客户端实体会让容器槽位错位。
      */
     private static final java.util.Map<UUID, Integer> AUTO_DEFER =
@@ -156,7 +156,7 @@ public final class MaidResyncCommand {
     public static final int AUTO_RESYNC_DELAY_TICKS = 20;
 
     /**
-     * v1.2.2 实测五百九十六【新实体不补包】：每个女仆 UUID 上一次见到的实体网络 id。
+     * 早期内部五百九十六【新实体不补包】：每个女仆 UUID 上一次见到的实体网络 id。
      * 入世界/离世界各记一次，用来分辨"同一只女仆离场又回来"（id 不变）与
      * "换了一只新实体"（id 变了，例如魂符放出）。
      */
@@ -165,14 +165,18 @@ public final class MaidResyncCommand {
 
     /**
      * 自动补包：女仆重新入世界时登记一次延迟补包（口径见类注释）。
-     * 【实测五百九十六：新实体必须放过】上面那条链的前提是"客户端那边已经有过她、
+     * 【早期内部五百九十六：新实体必须放过】上面那条链的前提是"客户端那边已经有过她、
      * 只是被弄丢了"——只有**同一只实体**（同一个网络 id）才会这样。收放魂符放出的是
-     * TLM 全新 spawn 的一只女仆（**新 id**），原版追踪本来就会把"生成+数据+属性+装备"
+     * 女仆框架 全新 spawn 的一只女仆（**新 id**），原版追踪本来就会把"生成+数据+属性+装备"
      * 全套发过去，我们再来一次"删了重生成"纯属节外生枝：客户端那只女仆被销毁重建，
-     * 她正开着的容器、TLM 在"开始追踪"时发的饰品/模型同步（MaidTrackEvent）全被抹掉。 所以改成：id 与上一次不同（新实体）→ 不补包，只记 id；id 相同（同一只离场又回来） → 照旧补包；第一次见到（没有可比对的前一次）→ 也不补（客户端刚连上，不存在残留）。
+     * 她正开着的容器、女仆框架 在"开始追踪"时发的饰品/模型同步（MaidTrackEvent）全被抹掉。 所以改成：id 与上一次不同（新实体）→ 不补包，只记 id；id 相同（同一只离场又回来） → 照旧补包；第一次见到（没有可比对的前一次）→ 也不补（客户端刚连上，不存在残留）。
      */
     public static void scheduleAutoResync(EntityMaid maid) {
         if (maid == null) {
+            return;
+        }
+        // 【R1264】与"传送后重建客户端实体"同一个开关：DIY 关掉它 = 这条自动补包也不做
+        if (!com.maidsmart.config.MaidSmartConfig.MISC_MAID_TELEPORT_REBUILD.get()) {
             return;
         }
         java.util.UUID id = maid.getUUID();
@@ -194,8 +198,8 @@ public final class MaidResyncCommand {
 
     /** 由 ProMaidExtension 的 ServerTick 每 tick 调一次（空队列零开销） */
     public static void tickAutoResync(net.minecraft.server.MinecraftServer server) {
-        tickForcedResync(server); // 实测六百九十七：复活后那几枪（空表零开销）
-        tickAttributeResend(server); // 实测七百一十七：传送后补属性表（治血上限掉回 20）
+        tickForcedResync(server); // 早期内部六百九十七：复活后那几枪（空表零开销）
+        tickAttributeResend(server); // 早期内部七百一十七：传送后补属性表（治血上限掉回 20）
         if (PENDING_AUTO.isEmpty()) {
             return;
         }
@@ -215,8 +219,8 @@ public final class MaidResyncCommand {
                     if (ent instanceof EntityMaid maid && maid.isAlive()
                             && maid.getOwner() instanceof ServerPlayer owner
                             && owner.level() == maid.level()) {
-                        // v1.2.2 实测五百九十五【她的界面开着时不重建客户端实体】：
-                        // 玩家正开着她的物品栏/装备栏时把客户端实体"删掉再生成"，TLM 的容器
+                        // 早期内部五百九十五【她的界面开着时不重建客户端实体】：
+                        // 玩家正开着她的物品栏/装备栏时把客户端实体"删掉再生成"，女仆框架 的容器
                         // 槽位（SlotItemHandler）抓的还是那只**已被删掉**的实体、背包/饰品
                         // 句柄也一起作废 —— 客户端的"哪一格有什么"与服务端错位，反馈的
                         // "收放魂符之后在物品栏/装备栏之间反复拖动会把装备卡掉"就出在这个窗口。
@@ -246,15 +250,15 @@ public final class MaidResyncCommand {
         }
     }
 
-    // ================= v1.3.0(beta) 实测六百九十七：复活后强制补包 =================
+    // ================= 早期内部六百九十七：复活后强制补包 =================
 
     /**
      * 【为什么需要 —— 日志实证】2026-09-27 那场游戏里，每一次自动复活都是同一个形状：
      * <pre>
-     *   03:57:43.510  法术模组 Creating new SpellBookManager for maid 2c8b… ← 新实体入世界
-     *   03:57:43.511  [promaid/重同步] 补包跳过：她是新实体（id 6→10260）     ← 实测五百九十六 放行
+     *   03:57:43.510  法术模组 Creating new 法术管理器 for maid 2c8b… ← 新实体入世界
+     *   03:57:43.511  [promaid/重同步] 补包跳过：她是新实体（id 6→10260）     ← 早期内部五百九十六 放行
      *   03:57:43.513  [promaid/自动复活] 已在主人重生点复活
-     *   03:57:43.589  法术模组 Removed SpellBookManager for maid 2c8b…       ← 刚加进来那只又离场了 03:57:43.590  [promaid/离场] 圣女酒狐 离开世界（reason=null） </pre> 复活用的是**同一个 UUID、新的实体 id**（复用 UUID 是刻意的：记忆/灵魂目录按 UUID 索引）， 而那条「离场」正是本项目注释里早写明的那条链的另一半——**法术模组对没带锚核的女仆 在离场时会让客户端把她的实体删掉**（这些女仆确实没有锚核：法术模组自己打了 「does not have anchor_core, allowing removal」）。实测五百九十六 又刻意规定 「新实体不补包」，于是**没有任何一方**在那个删包之后把她补回来：客户端把她删了、 服务端她还在照常开火——玩家看到的就是「建模被卡掉、变成幽灵状态」。 【改法】不再赌"谁应该补"：复活成功后我们自己定时补三枪，且**绕开 五百九十六 的分流** （那条规矩是为魂符放出的"新实体"写的，与"复活后客户端可能已被拆掉"是两回事）。 时点：+2 秒 / 再 +5 秒 / 再 +5 秒（{@link #FORCED_FIRST_DELAY} / {@link #FORCED_GAP} × {@link #FORCED_SHOTS_TOTAL}）——复活后头十秒正是上面那条「入世界 → 离场」来回最密的窗口。 补包用既有的 {@link #resyncTo}（删 + 生成 + 全量同步数据 + 属性 + 装备 + 饰品）， 客户端本来就有她时也只是一次看不见的瞬时重建（见 resyncTo 的注释）。 【她的界面开着时不补】与 实测五百九十五 同一条理由：玩家正开着她的物品栏/装备栏时 重建客户端实体，TLM 的容器槽位会抓着一只已被删掉的实体。遇到这一档就顺延到下一枪。 【开销】只有"刚复活过"的 UUID 在表里、最多十秒；平时一个空 map 判断。
+     *   03:57:43.589  法术模组 Removed 法术管理器 for maid 2c8b…       ← 刚加进来那只又离场了 03:57:43.590  [promaid/离场] 旧模型 离开世界（reason=null） </pre> 复活用的是**同一个 UUID、新的实体 id**（复用 UUID 是刻意的：记忆/灵魂目录按 UUID 索引）， 而那条「离场」正是本项目注释里早写明的那条链的另一半——**法术模组对没带锚核的女仆 在离场时会让客户端把她的实体删掉**（这些女仆确实没有锚核：法术模组自己打了 「does not have anchor_core, allowing removal」）。早期内部五百九十六 又刻意规定 「新实体不补包」，于是**没有任何一方**在那个删包之后把她补回来：客户端把她删了、 服务端她还在照常开火——玩家看到的就是「建模被卡掉、变成幽灵状态」。 【改法】不再赌"谁应该补"：复活成功后我们自己定时补三枪，且**绕开 五百九十六 的分流** （那条规矩是为魂符放出的"新实体"写的，与"复活后客户端可能已被拆掉"是两回事）。 时点：+2 秒 / 再 +5 秒 / 再 +5 秒（{@link #FORCED_FIRST_DELAY} / {@link #FORCED_GAP} × {@link #FORCED_SHOTS_TOTAL}）——复活后头十秒正是上面那条「入世界 → 离场」来回最密的窗口。 补包用既有的 {@link #resyncTo}（删 + 生成 + 全量同步数据 + 属性 + 装备 + 饰品）， 客户端本来就有她时也只是一次看不见的瞬时重建（见 resyncTo 的注释）。 【她的界面开着时不补】与 早期内部五百九十五 同一条理由：玩家正开着她的物品栏/装备栏时 重建客户端实体，女仆框架 的容器槽位会抓着一只已被删掉的实体。遇到这一档就顺延到下一枪。 【开销】只有"刚复活过"的 UUID 在表里、最多十秒；平时一个空 map 判断。
      */
     private static final java.util.Map<UUID, Integer> PENDING_FORCED =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -331,10 +335,10 @@ public final class MaidResyncCommand {
     }
 
     /**
-     * 【实测六百九十八】给「可见性自愈」用的单发入口：立刻把这一对（主人, 她）在客户端
+     * 【早期内部六百九十八】给「可见性自愈」用的单发入口：立刻把这一对（主人, 她）在客户端
      * 重建一次（就是既有的 {@link #resyncTo}：删 → 生成 → 全量数据 → 属性 → 装备 → 饰品）。
-     * <p>她的界面开着时返回 false 让调用方下一轮再试——与 实测五百九十五 同一条理由
-     * （重建客户端实体时 TLM 的容器槽位会抓着一只已被删掉的实体）。
+     * <p>她的界面开着时返回 false 让调用方下一轮再试——与 早期内部五百九十五 同一条理由
+     * （重建客户端实体时 女仆框架 的容器槽位会抓着一只已被删掉的实体）。
      */
     public static boolean resyncToOwner(ServerPlayer owner, EntityMaid maid) {
         if (owner == null || maid == null || maid.guiOpening) {
@@ -365,13 +369,13 @@ public final class MaidResyncCommand {
      * ①开始追踪（{@code ServerEntity.sendPairingData}）与 ②属性变脏
      * （{@code ServerEntity.sendChanges} 里 dirty 非空）时才发。而我们的传送：
      * <ul>
-     *   <li><b>同维度远距</b>：走 {@code Entity.teleportTo} 的**同维度分支** = 纯 {@code moveTo}，没有删/生成、没有重新追踪，属性包自然一个都不发；落点区块 若刚被卸载过（玩家报的"传送到不加载的区块"），客户端那只实体的属性表就一直是 默认值（TLM 女仆默认 20）；</li> <li><b>跨维度</b>：走的是"删+生成"（新网络 id），{@code scheduleAutoResync} 又刻意 对"新实体"放行（实测五百九十六），赌原版追踪会补全套——可目的地区块没载完时 新实体停在 HIDDEN、追踪起不来，属性包依然没发。</li> </ul> 报告口径正好对上：「只有远距离传送和跨界传送会出现，收放魂符似乎不会」——魂符那条 路有 {@code MaidAutoResurrect.scheduleForcedResync} 兜着（它走 {@link #resyncTo}、 里面本来就补属性表），传送这条路没人管。 <p>【为什么不是直接 scheduleForcedResync】那一套是"删+生成"三枪，用在传送后会把 客户端实体整个重建——她正骑着的东西（扫帚/坐骑）、容器槽位、追踪关系都要重新对齐， 成本与风险都不对等。这里只需要把**属性表**补回去：轻、幂等、随原版追踪口径一字不差。 <p>【时机】传送当 tick 就发往往还没重新追踪上（客户端可能先收到属性包、后收到实体包， 或实体包在下一 tick 才到），所以登记一张"下一 tick 补一枪"的小表，由 {@code tickAutoResync} 顺带驱动。
+     *   <li><b>同维度远距</b>：走 {@code Entity.teleportTo} 的**同维度分支** = 纯 {@code moveTo}，没有删/生成、没有重新追踪，属性包自然一个都不发；落点区块 若刚被卸载过（玩家报的"传送到不加载的区块"），客户端那只实体的属性表就一直是 默认值（女仆框架 女仆默认 20）；</li> <li><b>跨维度</b>：走的是"删+生成"（新网络 id），{@code scheduleAutoResync} 又刻意 对"新实体"放行（早期内部五百九十六），赌原版追踪会补全套——可目的地区块没载完时 新实体停在 HIDDEN、追踪起不来，属性包依然没发。</li> </ul> 报告口径正好对上：「只有远距离传送和跨界传送会出现，收放魂符似乎不会」——魂符那条 路有 {@code MaidAutoResurrect.scheduleForcedResync} 兜着（它走 {@link #resyncTo}、 里面本来就补属性表），传送这条路没人管。 <p>【为什么不是直接 scheduleForcedResync】那一套是"删+生成"三枪，用在传送后会把 客户端实体整个重建——她正骑着的东西（扫帚/坐骑）、容器槽位、追踪关系都要重新对齐， 成本与风险都不对等。这里只需要把**属性表**补回去：轻、幂等、随原版追踪口径一字不差。 <p>【时机】传送当 tick 就发往往还没重新追踪上（客户端可能先收到属性包、后收到实体包， 或实体包在下一 tick 才到），所以登记一张"下一 tick 补一枪"的小表，由 {@code tickAutoResync} 顺带驱动。
      */
     private static final java.util.Map<UUID, Integer> PENDING_ATTR =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * v1.3.0(beta) 实测七百五十【issue #27 二修：补包从"一枪"改成"连补几拍"】。
+     * 早期内部七百五十【issue #27 二修：补包从"一枪"改成"连补几拍"】。
      *
      * <p>717 那一版只补**一枪**（下 1 tick），玩家实测「远距传送 1 次，血上限仍显示为 20」
      * ——单发在真实时序里太脆：客户端那只实体的"建出来"与"服务器把包发出去"不是同一拍，
@@ -380,7 +384,7 @@ public final class MaidResyncCommand {
      */
     private static final int ATTR_RESEND_TICKS = 5;
 
-    /** v1.3.2 实测八百五十八：属性补包诊断日志的限频表（UUID → 上次打日志的 gameTime）。 */
+    /** 早期内部八百五十八：属性补包诊断日志的限频表（UUID → 上次打日志的 gameTime）。 */
     private static final java.util.Map<UUID, Long> ATTR_LOG_SINCE =
             new java.util.concurrent.ConcurrentHashMap<>();
     /** 同一女仆的"属性补包"日志最短间隔（tick）= 30 秒。正常传送太密，逐条打会刷屏。 */
@@ -393,13 +397,13 @@ public final class MaidResyncCommand {
         }
         try {
             PENDING_ATTR.put(maid.getUUID(), ATTR_RESEND_TICKS);
-            // 【实测七百六十二·issue #27 三修：把"到底补没补到"变成可查】
+            // 【早期内部七百六十二·issue #27 三修：把"到底补没补到"变成可查】
             // 这条链原来彻底静默——广播只发给"服务端追踪表里正追踪她的玩家"，而本 bug 的
             // 故障态恰恰是"客户端已经有她（所以血条显示 20）、追踪表 seenBy 里却没有主人"，
             // 此时 5 拍广播一发都到不了主人手里，且不留任何痕迹。补包是低频事件（每次传送一次），
             // 所以在这里记一行，写清这次有没有可用的"直连主人"兜底。
             //
-            // 【v1.3.2 实测八百五十八：日志按女仆限频（30 秒/条）——补包行为一字不改，只防刷屏】
+            // 【早期内部八百五十八：日志按女仆限频（30 秒/条）——补包行为一字不改，只防刷屏】
             net.minecraft.world.entity.LivingEntity owner = maid.getOwner();
             boolean online = owner instanceof ServerPlayer;
             boolean sameDim = online && owner.level() == maid.level();
@@ -444,7 +448,7 @@ public final class MaidResyncCommand {
 
     /**
      * 给追踪着她的玩家各补一包属性表，**并对主人直连再补一枪**。
-     * <p>【实测七百六十二·issue #27 三修：广播之外再直连主人】{@code broadcastAndSend} 只发给
+     * <p>【早期内部七百六十二·issue #27 三修：广播之外再直连主人】{@code broadcastAndSend} 只发给
      * "服务端追踪表 {@code seenBy} 里此刻正追踪她的玩家"。而 #27 的故障态恰恰是
      * **客户端那只实体已经在（所以血条显示 20）、服务端却没把主人配回它的 seenBy**——
      * 此时广播一发都到不了主人手里，就出现了"补包跑了、界面没变、日志什么都没有"。
@@ -483,12 +487,12 @@ public final class MaidResyncCommand {
             viewer.connection.send(new ClientboundAddEntityPacket(maid, 0, maid.blockPosition()));
             viewer.connection.send(new ClientboundSetEntityDataPacket(maid.getId(),
                     maid.getEntityData().getNonDefaultValues()));
-            // v1.2.2 实测五百九十五【"收放魂符后血量上限掉回 20"的根因】：原版只在
+            // 早期内部五百九十五【"收放魂符后血量上限掉回 20"的根因】：原版只在
             // "开始追踪"那一刻下发属性表（ServerEntity.sendPairingData →
             // ClientboundUpdateAttributesPacket），之后只有属性变脏时才补发。本方法绕过了
             // 原版追踪，客户端那边是**刚 new 出来的新实体**——属性表全是默认值
-            // （TLM 女仆 MAX_HEALTH 默认 20）。于是"删+生成"之后客户端算出来的血量上限
-            // 永远是 20（TLM 自带界面画的血条 = getHealth()/getMaxHealth()，各类显示模组
+            // （女仆框架 女仆 MAX_HEALTH 默认 20）。于是"删+生成"之后客户端算出来的血量上限
+            // 永远是 20（女仆框架 自带界面画的血条 = getHealth()/getMaxHealth()，各类显示模组
             // 读的也是它）：观感就是"收放魂符后上限掉回 20"；等服务端属性再次变脏
             // （好感度升阶时 FavorabilityManager 调 setBaseValue）才又变回 80，正是反馈里 的"80 和 20 反复横跳"。补发属性表，口径与 ServerEntity 一字不差。
             java.util.Collection<net.minecraft.world.entity.ai.attributes.AttributeInstance> attrs =
@@ -502,14 +506,14 @@ public final class MaidResyncCommand {
                 viewer.connection.send(
                         new net.minecraft.network.protocol.game.ClientboundSetPassengersPacket(maid));
             }
-            // v1.3.0(beta) 实测七百零一【补"她是乘客"那一方向】——原版 {@code ServerEntity#sendPairingData}
+            // 早期内部七百零一【补"她是乘客"那一方向】——原版 {@code ServerEntity#sendPairingData}
             // 两个方向都发（字节码实证，1.21.1 官方名 / 1.20.1 SRG 同形）：
             // <pre>
             //   if (!entity.getPassengers().isEmpty()) accept(new ClientboundSetPassengersPacket(entity));
             //   if (entity.isPassenger())              accept(new ClientboundSetPassengersPacket(entity.getVehicle()));
             // </pre>
             // 又骑上扫帚"的女仆在客户端是一具**没有载具的孤儿实体**：服务端她是扫帚的乘客，
-            // 而原版对乘客**不发她自己的位置包**（{@code ServerEntity#sendChanges} 的 isPassenger 那一支只用载具坐标），于是客户端把她钉在 AddEntity 那一拍的落点上不动， 扫帚（服务端驱动）照飞 —— 【为什么只有复活过的女仆会中招】本方法只在两条链路上被调：① 复活后那三枪强制补包 （{@link #scheduleForcedResync}，实测六百九十七）；② 入世界自动补包。而 ② 对"新实体" 是**刻意放过**的（实测五百九十六：新 id = 原版追踪会自己发全套包），复活走的正是 "同 UUID、新 id" ⇒ 那一路不发。所以只剩 ① 这一枪——它把客户端那只女仆删了又建， 而**载具那侧的 {@code lastPassengers} 早已记着"她在车上"、不会再重发** （{@code ServerEntity#sendChanges} 只在乘客表**变化**时发 SetPassengers）⇒ 这一枪之后 谁都不会再把她"挂"回扫帚上。补上这一条即闭环（与 ② 的"删+生成"顺序天然安全： AddEntity 与 SetPassengers 走同一条连接、按序处理，到客户端时两边实体都已存在）。
+            // 而原版对乘客**不发她自己的位置包**（{@code ServerEntity#sendChanges} 的 isPassenger 那一支只用载具坐标），于是客户端把她钉在 AddEntity 那一拍的落点上不动， 扫帚（服务端驱动）照飞 —— 【为什么只有复活过的女仆会中招】本方法只在两条链路上被调：① 复活后那三枪强制补包 （{@link #scheduleForcedResync}，早期内部六百九十七）；② 入世界自动补包。而 ② 对"新实体" 是**刻意放过**的（早期内部五百九十六：新 id = 原版追踪会自己发全套包），复活走的正是 "同 UUID、新 id" ⇒ 那一路不发。所以只剩 ① 这一枪——它把客户端那只女仆删了又建， 而**载具那侧的 {@code lastPassengers} 早已记着"她在车上"、不会再重发** （{@code ServerEntity#sendChanges} 只在乘客表**变化**时发 SetPassengers）⇒ 这一枪之后 谁都不会再把她"挂"回扫帚上。补上这一条即闭环（与 ② 的"删+生成"顺序天然安全： AddEntity 与 SetPassengers 走同一条连接、按序处理，到客户端时两边实体都已存在）。
             if (maid.getVehicle() != null) {
                 viewer.connection.send(
                         new net.minecraft.network.protocol.game.ClientboundSetPassengersPacket(
@@ -525,9 +529,9 @@ public final class MaidResyncCommand {
                 }
             }
             viewer.connection.send(new ClientboundSetEquipmentPacket(maid.getId(), eq));
-            // v1.2.2 实测五百九十六：TLM 在"开始追踪"时还会单独发一份饰品全量同步
+            // 早期内部五百九十六：女仆框架 在"开始追踪"时还会单独发一份饰品全量同步
             // （MaidTrackEvent → SyncBaublePackage.fullSync）。我们绕过了原版追踪，
-            // 这一枪得自己补上——否则客户端那只女仆的饰品数据是空的（TLM 女仆界面的
+            // 这一枪得自己补上——否则客户端那只女仆的饰品数据是空的（女仆框架 女仆界面的
             // 饰品栏、法术模组的"锚核"判定、渲染层都读它）。只在本方法真的补包时发。
             try {
                 it.unimi.dsi.fastutil.ints.Int2ObjectSortedMap<net.minecraft.world.item.ItemStack> baubles =
@@ -538,6 +542,15 @@ public final class MaidResyncCommand {
                                     .fullSync(maid.getId(), baubles), viewer);
                 }
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidResyncCommand", ignored);
+            }
+            // R1617：上面是手抄「开始追踪」该发的包——外模（Curios 的槽位修正等）只听
+            // PlayerEvent.StartTracking。补发一次，让它们把槽位数/修正同步到客户端，
+            // 否则客户端菜单会比服务端少格，打开女仆饰品 / Curios 页时 initializeContents 越界。
+            try {
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                        new net.neoforged.neoforge.event.entity.player.PlayerEvent.StartTracking(
+                                viewer, maid));
+            } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidResyncCommand.track", ignored);
             }
         } catch (Throwable t) {
             PromaidLog.log("重同步", "补包失败：" + t);

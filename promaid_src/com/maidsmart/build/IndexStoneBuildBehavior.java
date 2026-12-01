@@ -19,7 +19,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.Map;
 
 /**
- * 指标石临时建造行为（v1.2.0）——随隐藏任务 maid_smart:index_build 注册。
+ * 指标石临时建造行为（早期内部）——随隐藏任务 maid_smart:index_build 注册。
  * 契约逐条对应：
  * - 站桩 + 瞬移到工地旁 + 挥臂 + 放置音效 → 与建造任务表现一致（复用
  *   MaidBuildBehavior.teleportToWorkSite + PlacedBlockTracker.placeSound）；
@@ -29,7 +29,7 @@ import java.util.Map;
  *   所在格向锁定格推进；
  * - 全部填完 → IndexStoneService.onMaidFinished（播报 + 还原原任务）。
  * 健壮性：会话丢失（{@code s == null}）→ 自愈还原任务；**无进展 / 缺料一律不烂尾**
- * （实测一千〇六）：等区块 / 等主人让格 / 等材料，直到搭完或玩家解锁主动取消。
+ * （早期内部一千〇六）：等区块 / 等主人让格 / 等材料，直到搭完或玩家解锁主动取消。
  */
 public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
 
@@ -39,7 +39,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
     private static final int NO_MATERIAL_RETRY = 40;
     /** 缺料提示节流（次）：每隔这么多次尝试提醒一次主人补料（没有放弃路径） */
     private static final int NO_MATERIAL_REMIND = 100;
-    /** 无进展留痕阈值（tick，20 秒）：只记一条日志、**不再放弃**（实测一千〇六） */
+    /** 无进展留痕阈值（tick，20 秒）：只记一条日志、**不再放弃**（早期内部一千〇六） */
     private static final int STALL_LIMIT = 400;
 
     private int cooldown = 0;
@@ -93,7 +93,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
         }
         if (s == null || s.cells.isEmpty()) {
             // 会话不存在 / 不属于她 → 残留标记自愈：只还原任务，【不】播报"搭好了"。
-            // 【必须延后一 tick】selfHealStale 内部会 setTask → TLM refreshBrain 重建
+            // 【必须延后一 tick】selfHealStale 内部会 setTask → 女仆框架 refreshBrain 重建
             // 整个 Brain；在本行为正在 tick 的过程中重建 = 行为列表被换掉（与 finish
             // 同源风险，见其注释）→ 反馈的"放出来建模卡住"。这里与 finish 同款延后。
             if (!this.healing) {
@@ -125,7 +125,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
                 // 等区块加载后继续（stall 兜底：真的一直加载不了就整体收尾）
                 return;
             }
-            // 实测五百三十六：该格被主人碰撞箱占着——与"区块未加载"同款退避：
+            // 早期内部五百三十六：该格被主人碰撞箱占着——与"区块未加载"同款退避：
             // 不丢格、不耗材料，主人让开后下一轮自然回来补（remove(0) 会永久留洞）
             if (com.maidsmart.tool.MaidPlaceGuard.blockedAtOwner(maid, target)) {
                 return;
@@ -146,7 +146,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
         }
 
         Block material = null;
-        // 实测一千〇六【执行到底】：缺料期间取材节流重试（首拍 + 每 NO_MATERIAL_RETRY 次），
+        // 早期内部一千〇六【执行到底】：缺料期间取材节流重试（首拍 + 每 NO_MATERIAL_RETRY 次），
         // 材料一补上立刻续建；旧版"3 秒找不到材料就烂尾"整条删除（明明有材料也误杀）
         if (this.noMaterial == 0 || this.noMaterial % NO_MATERIAL_RETRY == 0) {
             material = resolveMaterial(level, maid, target);
@@ -187,7 +187,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
 
     /**
      * 收尾：**必须延到本 tick 之后**再调 onMaidFinished——它内部会 setTask
-     * （TLM setTask 会 refreshBrain 重建整个 Brain），在本行为正在 tick 的过程中
+     * （女仆框架 setTask 会 refreshBrain 重建整个 Brain），在本行为正在 tick 的过程中
      * 重建 Brain = 行为列表被换掉，属于未定义行为（易崩溃/行为卡死）。
      * 用 server.execute 把收尾排到当前 tick 之后执行（项目既有约定：
      * SystemTTSManager / MaidChatLanguageMixin 同样用 m_18707_ 回主线程）。
@@ -275,11 +275,11 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
      * 返回要放置的方块；无任何材料返回 null。
      */
     private static Block resolveMaterial(ServerLevel level, EntityMaid maid, BlockPos target) {
-        // v1.2.4【issue #19】：取材一律跳过"被动作表现借走的副手"（详见过滤器五参重载）
+        // 早期内部【issue #19】：取材一律跳过"被动作表现借走的副手"（详见过滤器五参重载）
         boolean borrowed = com.maidsmart.combat.BombPose.offhandBorrowed(maid);
         Item it = MaidBuildBlockFilter.takeBuildBlock(
                 maid.getAvailableBackpackInv(), maid.getHandsInvWrapper(), level, target, borrowed);
-        // 【R1100】她自己的背包没有 → 先问"附属容器"（精妙背包/旅行者背包）。TLM 把这层容器
+        // 【R1100】她自己的背包没有 → 先问"附属容器"（精妙背包/旅行者背包）。女仆框架 把这层容器
         // 挂在她的饰品栏里，和背包一样算"她身上的料"；旧版只问主人，装了背包却不用里面的方块。
         if (it == null && pullFromExtraContainers(maid)) {
             it = MaidBuildBlockFilter.takeBuildBlock(
@@ -390,12 +390,12 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
             if (level.m_8055_(target).m_60795_()) {
                 // 补下方支撑（悬空方块会立刻掉）——先判这一格放不放得下，再扣料
                 BlockPos below = target.m_7918_(0, -1, 0);
-                // v1.2.4【补支撑那一格也要过压人闸门】——调用方只判了 target，
+                // 早期内部【补支撑那一格也要过压人闸门】——调用方只判了 target，
                 // 而 below 是**另一格**：主人（或别的女仆）站在 below 的下一格时，
                 // 他的头部格正好是 below → 补支撑等于往他脑袋里塞方块。
                 // 其余三家（挖矿/伐木/搭路的 fill/support）与蓝图建造（supPos/below）
                 // 都是逐格判的，只有这条漏了，补上同一口径。
-                // 【实测七百六十二·把闸门提到取材之前】原来先 takeOneFor 再判闸，被挡住时
+                // 【早期内部七百六十二·把闸门提到取材之前】原来先 takeOneFor 再判闸，被挡住时
                 // 材料已经扣掉、方块却没放 = 白丢一件（闸门本意是"别往人身上放"，
                 // 不该附带走失）。两句一交换即可，语义与其它三家一致。
                 if (level.m_46749_(below) && level.m_8055_(below).m_60795_()
@@ -423,7 +423,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.m_41619_() && s.m_41720_() == item, 1);
         net.minecraftforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
-        // 【实测七百六十二·issue #19 三修】三处取材全部改走 MaidBuildBlockFilter.extractOneHonest：
+        // 【早期内部七百六十二·issue #19 三修】三处取材全部改走 MaidBuildBlockFilter.extractOneHonest：
         // 原来只看 extractItem 返回值非空，坏包装层"返回副本却不真扣"时等于白放一块
         // （本链虽不回收，但放出来的方块是真的）。没真扣 → 继续试下一槽。
         for (int i = 0; i < inv.getSlots(); i++) {
@@ -434,7 +434,7 @@ public class IndexStoneBuildBehavior extends Behavior<EntityMaid> {
             }
         }
         net.minecraftforge.items.IItemHandler hands = maid.getHandsInvWrapper();
-        // v1.2.4【issue #19 同族】补支撑这一格同样不许从"被动作表现借走的副手"取料：
+        // 早期内部【issue #19 同族】补支撑这一格同样不许从"被动作表现借走的副手"取料：
         // 那件是展示件复制品，取它 = 白放一块（本链虽不回收，但放出来的方块照样是真的）。
         boolean borrowed = com.maidsmart.combat.BombPose.offhandBorrowed(maid);
         for (int i = 0; i < Math.min(2, hands.getSlots()); i++) {

@@ -98,7 +98,7 @@ public final class MaidFreeFlightNetworking {
                     return;
                 }
                 if (player.distanceToSqr(maid) > 64.0) {
-                    // 【实测六百八十七】文案与代码对齐：判据是 64.0 = 8 格（旧文案写"4 格以内"，
+                    // 【早期内部六百八十七】文案与代码对齐：判据是 64.0 = 8 格（旧文案写"4 格以内"，
                     // 与快捷键那一侧说的"5 格内"也对不上，玩家会以为自己站得够近还被拒）
                     player.sendSystemMessage(Component.literal("\u00a7c离她太远了（8 格以内才能改）。"));
                     return;

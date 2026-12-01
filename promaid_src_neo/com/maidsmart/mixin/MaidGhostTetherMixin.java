@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * 【武装拴绳三期·半透明】：绑定的玩家在第一人称下看挂着自己那只女仆 = 半透明。
  *
- * 【为什么拦 {@code EntityMaidRenderer.render(Mob, …)} 这一个方法】TLM 三条渲染分支（YSM / Gecko /
+ * 【为什么拦 {@code 女仆渲染器.render(Mob, …)} 这一个方法】女仆框架 三条渲染分支（YSM / Gecko /
  * Bedrock）全部从它进——javap 实证：{@code isGeckoModel()} 为真时把渲染整个交给
- * {@code geckoEntityMaidRenderer.render(...)} 并 return，否则落到 {@code MobRenderer.render(...)}
+ * {@code gecko女仆渲染器.render(...)} 并 return，否则落到 {@code MobRenderer.render(...)}
  * （Bedrock）；YSM 走 {@code ysmMaidRenderer.geoRender(...)}。只有拦在这里，"模型本体 + 各图层全变半透明"
  * 才对三种模型一视同仁（按渲染类型逐个改只能覆盖其中一种）。
  * 【为什么是"取消 + 用包好的 buffer 重进一次"】不能用 {@code @Redirect} 改实参（{@code MultiBufferSource}
@@ -42,7 +42,7 @@ public abstract class MaidGhostTetherMixin {
         }
         // 先取消**这一遍**，再重进一次（active 标记会让重进的那一遍不再被拦）——
         // 顺序不能颠倒：先重进再取消的话，万一渲染中途抛异常就会把她的几何提交两遍。
-        // 【实测八百三十四】护栏：重进的那一遍跑的是原版方法体，而原版是 push 后直接 pop、
+        // 【早期内部八百三十四】护栏：重进的那一遍跑的是原版方法体，而原版是 push 后直接 pop、
         // 没有 finally；一旦中途抛异常，它的 push 就留在栈上，几十毫秒后由原版 checkPoseStack
         // 抛出 "Pose stack not empty" 把游戏崩掉（issue #37 的扫帚右击闪退就是这个形状）。
         int guardDepth = com.maidsmart.client.MaidRenderGuard.depthOf(poseStack);

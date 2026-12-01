@@ -12,17 +12,17 @@ import java.util.List;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * 排班表界面（v1.1.0）——纸+墨囊合成的「排班表」物品右键打开。
+ * 排班表界面（早期内部）——纸+墨囊合成的「排班表」物品右键打开。
  *
- * v1.1.0 实测五十一【UI 重做】（反馈："不再要求玩家去填时间……实际的时间分配
+ * 早期内部五十一【UI 重做】（反馈："不再要求玩家去填时间……实际的时间分配
  * 实际上就是将女仆的工作时间分成 6 份"）：
- * - 旧版「日程设置」= 任意行数 + 手填 "H:MM~H:MM" 时间段——弃用（实测三十三的
+ * - 旧版「日程设置」= 任意行数 + 手填 "H:MM~H:MM" 时间段——弃用（早期内部三十三的
  *   时间输入框/添加分段/删除行全套移除）。
  * - 新流程：选女仆 → 选班次（早班/晚班/全天）→ 6 个任务按钮排一天。班次工作
  *   窗口均分 6 份（全天每份 4 小时、早/晚班每份 2 小时），点任务按钮循环切换
  *   （与快捷设置同款循环交互），可重复（前 3 个种植后 3 个挖矿 = 一天两档）。
  * - 底层沿用 Segment 存储（相邻同任务自动合并），跨时间点照旧自动切换；
- *   休息时间不排段——由 TLM 作息让她睡觉（早班夜休/晚班昼休）。
+ *   休息时间不排段——由 女仆框架 作息让她睡觉（早班夜休/晚班昼休）。
  * - 底部"保存日程"一次性提交（避免每点一下任务就 rebuild brain）。
  */
 public class ScheduleBookScreen extends Screen {
@@ -42,11 +42,11 @@ public class ScheduleBookScreen extends Screen {
     /** 日程请求中（等 SchedDataPacket） */
     private boolean waiting = false;
     private boolean loadedOn = false;
-    /** 详情页页签（实测五十九）：0=第 1 页快捷设置（立即生效） 1=第 2 页排班（班次+6 槽） */
+    /** 详情页页签（早期内部五十九）：0=第 1 页快捷设置（立即生效） 1=第 2 页排班（班次+6 槽） */
     private int detailPage = 0;
-    /** v1.1.0 实测六十三（自查修复）：排班页有未保存编辑——切页不再重拉数据覆盖 */
+    /** 早期内部六十三（自查修复）：排班页有未保存编辑——切页不再重拉数据覆盖 */
     private boolean schedDirty = false;
-    /** 实测六十（借鉴 Maid_Roster）：列表搜索词 / 批量模式选择 / 批量任务选择 /
+    /** 早期内部六十（借鉴 Maid_Roster）：列表搜索词 / 批量模式选择 / 批量任务选择 /
      *  键盘焦点输入框 / 上次过滤后行数（空态提示用） */
     private String searchQuery = "";
     private int batchMode = 2;
@@ -57,10 +57,10 @@ public class ScheduleBookScreen extends Screen {
     private int shift = 2;
     /** 6 个任务槽（uid；空 = 空闲/idle）——第二步点按钮循环切换 */
     private final String[] slots = new String[6];
-    /** 实测四百零二：任务选择面板——正在为哪个槽选任务（-1 = 未打开） */
+    /** 早期内部四百零二：任务选择面板——正在为哪个槽选任务（-1 = 未打开） */
     private int pickSlot = -1;
     /**
-     * v1.1.0 实测四百一十九（反馈："排班表的快捷调整也引入和排班一样的机制，
+     * 早期内部四百一十九（反馈："排班表的快捷调整也引入和排班一样的机制，
      * 不再仅用◀▶翻页，而是点任务名进整页选择"）：本次整页选择是【快捷设置页】
      * 打开的——选中即立即生效（QuickApply），不是填排班槽；选完回快捷页。
      * false = 排班页打开（选中填槽，走 schedDirty 等保存）。
@@ -68,7 +68,12 @@ public class ScheduleBookScreen extends Screen {
     private boolean pickQuick = false;
     /** 任务选择面板分页 */
     private int pickPage = 0;
-    /** v1.2.0：详情页坐标显示——女仆一直在走动，打开排班表那一刻的快照不可靠，
+    /**
+     * 【R1215】挖矿任务 UID——排班/快捷两条路都能切到挖矿，它的模式会破坏地形
+     * （挖掉搜索范围内的石头/泥土/矿石），在选择页要挂显眼警告。
+     */
+    private static final String MINE_TASK_UID = "maid_smart:mine";
+    /** 早期内部：详情页坐标显示——女仆一直在走动，打开排班表那一刻的快照不可靠，
      *  所以详情页开着期间每秒向服务端问一次当前位置。coordX=MIN_VALUE 表示
      *  还没收到回包（首次显示"查询中…"）；coordGone=服务端已找不到她。 */
     private int coordX = Integer.MIN_VALUE;
@@ -77,7 +82,7 @@ public class ScheduleBookScreen extends Screen {
     private String coordDim = "";
     private boolean coordGone = false;
     private int coordTick = 0;
-    /** 实测八百二十八：快捷页「站立/坐下」键要显示当前姿态并判断是否禁用（骑乘）——
+    /** 早期内部八百二十八：快捷页「站立/坐下」键要显示当前姿态并判断是否禁用（骑乘）——
      *  由每秒一次的 MaidCoordPacket 回包顺带带回（见 onCoord）。 */
     private boolean maidSitting = false;
     private boolean maidRiding = false;
@@ -85,7 +90,7 @@ public class ScheduleBookScreen extends Screen {
 
     private static final String[] MODE_NAMES = {"早班", "晚班", "全天"};
 
-    /* ==================== 布局常量（实测三十三：全界面唯一定义处） ==================== */
+    /* ==================== 布局常量（早期内部三十三：全界面唯一定义处） ==================== */
     private static final int TOP_TITLE_Y = 8;      // 标题行
     private static final int TAB_Y = 28;           // tab 行（详情页）
     private static final int CONTENT_TOP = 52;     // 内容区顶
@@ -94,7 +99,7 @@ public class ScheduleBookScreen extends Screen {
     private static final int LIST_ROW_H = 22;      // 列表行高
     /** 槽位按钮：宽 150，一列 6 行（行高 24；窄屏自动缩窄） */
     private static final int SLOT_W = 150;
-    /** 实测五十六：时段标签与任务按钮的设计间距——标签区 72px 容纳 "22:00~24:00"
+    /** 早期内部五十六：时段标签与任务按钮的设计间距——标签区 72px 容纳 "22:00~24:00"
      *  （实测 58px）后仍留 14px 净空；init（detailButtons）与渲染（render）共用 */
     private static final int LABEL_GAP = 72;
 
@@ -127,7 +132,7 @@ public class ScheduleBookScreen extends Screen {
         cur.init();
     }
 
-    /** v1.1.0 实测二百六十八（反馈："排班生效之后，快捷设置页的 GUI 应该也统一立刻
+    /** 早期内部二百六十八（反馈："排班生效之后，快捷设置页的 GUI 应该也统一立刻
      *  更改为排班所规定的状态，然后再锁定"）：服务端排班段应用成功 → 推最新真实状态
      *  （任务/模式/排班开关）→ 更新列表行数据并重建界面——快捷设置页立即显示排班
      *  规定的模式/任务并锁定，不再停留在打开排班书那一刻的旧状态。 */
@@ -152,7 +157,7 @@ public class ScheduleBookScreen extends Screen {
     }
 
     /**
-     * v1.1.0 实测三百四十九（反馈："在排班表内对女仆进行改名，但是在排班表内
+     * 早期内部三百四十九（反馈："在排班表内对女仆进行改名，但是在排班表内
      * 并没有显示出来，还是原来的名字"）：服务端改名成功 → MaidRenameSyncPacket
      * 推回新名字，这里同步列表行（m[1]）与详情页标题（selName）——客户端 maids
      * 快照是打开排班表那一刻收集的，不回发就永远是旧名字。
@@ -176,7 +181,7 @@ public class ScheduleBookScreen extends Screen {
     }
 
     /**
-     * v1.2.0：服务端坐标回包 → 存下来给渲染层用。
+     * 早期内部：服务端坐标回包 → 存下来给渲染层用。
      * 只认当前正在看的那一只（玩家可能已经换人/退出详情页，迟到的回包直接丢）。
      * gone=true 时把坐标标记为"不在场"并停止后续刷新。
      */
@@ -184,7 +189,7 @@ public class ScheduleBookScreen extends Screen {
         onCoord(uuid, gone, dim, x, y, z, false, false);
     }
 
-    /** 实测八百二十八：带姿态的坐标回包（sitting=坐姿、riding=骑乘/乘客）。 */
+    /** 早期内部八百二十八：带姿态的坐标回包（sitting=坐姿、riding=骑乘/乘客）。 */
     public static void onCoord(String uuid, boolean gone, String dim, int x, int y, int z,
                                boolean sitting, boolean riding) {
         ScheduleBookScreen cur = instance;
@@ -215,7 +220,7 @@ public class ScheduleBookScreen extends Screen {
     @Override
     public void init() {
         this.clearWidgets(); // clearWidgets
-        this.activeBox = null; // 实测六十：重建后由各页第一个输入框认领焦点
+        this.activeBox = null; // 早期内部六十：重建后由各页第一个输入框认领焦点
         int w = this.width;
         int h = this.height;
         if (this.view == VIEW_LIST) {
@@ -228,12 +233,12 @@ public class ScheduleBookScreen extends Screen {
     /* ==================== 女仆列表页 ==================== */
 
     /**
-     * v1.1.0 实测六十（借鉴 Maid_Roster 军队管理，不学"绑定点名册"——我们直接
+     * 早期内部六十（借鉴 Maid_Roster 军队管理，不学"绑定点名册"——我们直接
      * 列出全部女仆且跨维度）：搜索框按名字过滤 / 行内状态 / 批量应用
      * 工作模式与任务 / 一键集合（跨维度传送回身边）。
-     * v1.3.3：行内状态 = 当前任务 + 工作模式 + 排班 + 维度 + 在家（血量百分比已去掉）。
+     * 早期内部：行内状态 = 当前任务 + 工作模式 + 排班 + 维度 + 在家（血量百分比已去掉）。
      * 纵向：搜索框 32..50，行区 52 起（rowsPerPage = (h-124)/22），批量行 h-68，
-     * 翻页 h-46，集合+关闭 h-24——240 高最小窗口零重叠（实测五十六口径）。
+     * 翻页 h-46，集合+关闭 h-24——240 高最小窗口零重叠（早期内部五十六口径）。
      */
     private void listButtons(int w, int h) {
         int cx = w / 2;
@@ -243,7 +248,7 @@ public class ScheduleBookScreen extends Screen {
                 Component.literal("搜索名字/任务…"));
         search.setMaxLength(20);
         search.setValue(this.searchQuery);
-        // 实测六十二（自查修复）：setValue 只把【旧框】的光标夹到新文本长度，而击键
+        // 早期内部六十二（自查修复）：setValue 只把【旧框】的光标夹到新文本长度，而击键
         // 重建出来的【新框】光标默认在 0——不手动移到末尾的话，输入会倒序乱掉
         search.setHighlightPos(this.searchQuery.length());
         search.setResponder(s -> {
@@ -255,7 +260,7 @@ public class ScheduleBookScreen extends Screen {
         this.addRenderableWidget(search);
         this.activeBox = search; // 默认聚焦：打开即打字过滤
         search.setFocused(true);
-        // 过滤（名字包含匹配，大小写不敏感；v1.3.3 起也匹配【当前任务的中文名】——"她叫什么"
+        // 过滤（名字包含匹配，大小写不敏感；早期内部 起也匹配【当前任务的中文名】——"她叫什么"
         // 与"她在干什么"两个都能搜，列表行显示的也正是这两个）
         String q = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase();
         java.util.List<String[]> shown = new ArrayList<>();
@@ -276,36 +281,44 @@ public class ScheduleBookScreen extends Screen {
         int y = 52;
         for (int i = start; i < end; i++) {
             String[] m = shown.get(i);
-            // v1.3.3【列表行改版：显示状态、去掉血量百分比】——
+            // 早期内部【列表行改版：显示状态、去掉血量百分比】——
             //
             // 现在的行 = 名字 + 当前任务 + 工作模式 + 排班(+段数) + 维度 + 在家。
-            // 任务名走 taskCn（翻译键 task.<ns>.<path>），工作模式就是 TLM 的早班/晚班/全天
+            // 任务名走 taskCn（翻译键 task.<ns>.<path>），工作模式就是 女仆框架 的早班/晚班/全天
             // （MODE_NAMES，与详情页、批量行同一个数组）。
             String sched = "1".equals(m[4])
                     ? "\u00a7a排班" + (safeInt(m[5], 0) > 0 ? "\u00a77(" + safeInt(m[5], 0) + ")" : "")
                     : "\u00a78排班关";
             String home = m.length > 8 && "1".equals(m[8])
                     ? " \u00a7d在家" : "";
+            String retired = m.length > 6 && "1".equals(m[6]) ? " \u00a7c定住" : "";
             String label = "\u00a7e" + fitName(m[1]) + " \u00a7f" + fitTask(m[2]) + " "
                     + "\u00a7b" + MODE_NAMES[Math.max(0, Math.min(2, safeInt(m[3], 2)))] + " "
-                    + (m[7].isEmpty() ? "" : "\u00a79" + m[7] + " ") + sched + home;
+                    + (m[7].isEmpty() ? "" : "\u00a79" + m[7] + " ") + sched + home + retired;
             final String uuid = m[0];
             final String name = m[1];
             this.addRenderableWidget(Button.builder(Component.literal(label), b -> {
+                        if (m.length > 6 && "1".equals(m[6])) {
+                            if (this.minecraft.player != null) {
+                                this.minecraft.player.sendSystemMessage(Component.literal(
+                                        "§c她被天使定住了，暂时不能通过排班表操作"));
+                            }
+                            return;
+                        }
                         this.selUuid = uuid;
                         this.selName = name;
                         this.view = VIEW_DETAIL;
-                        // 实测五十九：进详情默认第 1 页（快捷设置，无需日程数据）；
+                        // 早期内部五十九：进详情默认第 1 页（快捷设置，无需日程数据）；
                         // 排班数据改在切到第 2 页时按需拉取（每次进都拉最新）
                         this.detailPage = 0;
-                        // v1.1.0 实测六十三（自查修复）：开关状态从列表行初始化——旧逻辑
+                        // 早期内部六十三（自查修复）：开关状态从列表行初始化——旧逻辑
                         // loadedOn 残留上一只女仆的值，详情页右上角开关显示错误、切换时
                         // 还会把错误的开/关写给新女仆
                         this.loadedOn = "1".equals(m[4]);
-                        // v1.1.0 实测六十四（二次复查修复）：换女仆必须清排班页脏标记——
+                        // 早期内部六十四（二次复查修复）：换女仆必须清排班页脏标记——
                         // 残留 true 会让新女仆的排班页不拉数据、显示上一只的槽位
                         this.schedDirty = false;
-                        // v1.2.0：坐标同理清零——不清就有一瞬间显示上一只的位置
+                        // 早期内部：坐标同理清零——不清就有一瞬间显示上一只的位置
                         this.coordX = Integer.MIN_VALUE;
                         this.coordGone = false;
                         this.coordTick = 0;
@@ -331,7 +344,7 @@ public class ScheduleBookScreen extends Screen {
                             if (this.taskUids.isEmpty()) {
                                 return;
                             }
-                            // v1.1.0 实测二百七十：批量任务循环【含空闲档】——旧版只在
+                            // 早期内部二百七十：批量任务循环【含空闲档】——旧版只在
                             // taskUids 里循环（batchTask 初始 "" 时 indexOf=-1 → 直接跳到
                             // 第一个任务），选不到"空闲"；末尾回绕到 ""（空闲档）。
                             int next = (this.taskUids.indexOf(this.batchTask) + 1) % (this.taskUids.size() + 1);
@@ -340,21 +353,21 @@ public class ScheduleBookScreen extends Screen {
                         })
                 .bounds(bx0 + 106, h - 68, 100, 18).build());
         this.addRenderableWidget(Button.builder(Component.literal("\u00a7a\u2713应用任务"), b -> {
-                    // v1.1.0 实测二百七十（反馈："点击应用空闲，女仆仍然显示自己在别的
+                    // 早期内部二百七十（反馈："点击应用空闲，女仆仍然显示自己在别的
                     // 模式。哪怕排班没有开启"）："空闲"档在 GUI 里 = 空串 ""——旧版
                     // if (!batchTask.isEmpty()) 把空串拦掉 → 点"应用空闲"什么都不发。
-                    // 空串 → 当作 touhou_little_maid:idle（TLM 空闲任务）发送。
+                    // 空串 → 当作 女仆框架:idle（女仆框架 空闲任务）发送。
                     String uid = this.batchTask.isEmpty()
                             ? "touhou_little_maid:idle" : this.batchTask;
                     PacketDistributor.sendToServer(new SchedulePacketsPlan.BatchApplyPacket(
                             -1, uid));
                 })
                 .bounds(bx0 + 212, h - 68, 80, 18).build());
-        // v1.2.2 实测六百二十一【删除「全员在家」】：批量行下方那个「全员在家：开/关 (n/m)」
+        // 早期内部六百二十一【删除「全员在家」】：批量行下方那个「全员在家：开/关 (n/m)」
         // 按钮整条移除（玩家裁定——批量改在家模式这个入口太容易误伤：一键把全队留在家
         // 里不跟随，出问题时很难联想到是这里点的）。在家模式本身照旧：详情页里对单只
-        // 女仆的开关（实测三百四十二）保留不动。
-        // 翻页按钮随之回到下方中间（实测三百四十三 曾为「全员在家」把它们右移到
+        // 女仆的开关（早期内部三百四十二）保留不动。
+        // 翻页按钮随之回到下方中间（早期内部三百四十三 曾为「全员在家」把它们右移到
         // cx+40/cx+90，现在左边空出来了）。
         if (this.page > 0) {
             this.addRenderableWidget(Button.builder(Component.literal("\u00a77◀"), b -> {
@@ -370,7 +383,7 @@ public class ScheduleBookScreen extends Screen {
                     })
                     .bounds(cx + 30, h - 46, 20, 18).build());
         }
-        // 一键集合（跨维度传送全部在场女仆到身边；实测六十）+ 关闭
+        // 一键集合（跨维度传送全部在场女仆到身边；早期内部六十）+ 关闭
         this.addRenderableWidget(Button.builder(Component.literal("\u00a7d\u2691 一键集合"), b ->
                         PacketDistributor.sendToServer(new SchedulePacketsMaid.SummonPacket()))
                 .bounds(Math.max(8, cx - 145), h - 24, 90, 20).build());
@@ -378,11 +391,11 @@ public class ScheduleBookScreen extends Screen {
                 .bounds(cx - 50, h - 24, 100, 20).build());
     }
 
-    /* ==================== 详情页（实测五十九：第 1 页快捷设置 / 第 2 页排班） ==================== */
+    /* ==================== 详情页（早期内部五十九：第 1 页快捷设置 / 第 2 页排班） ==================== */
 
     private void detailButtons(int w, int h) {
         int cx = w / 2;
-        // 实测四百零六【任务选择整页】：先于一切整页接管——选择页只有
+        // 早期内部四百零六【任务选择整页】：先于一切整页接管——选择页只有
         // "← 返回排班"+任务列表+分页，不画女仆列表返回/页签/排班开关（手册
         // 阅读页同款：整页独占，零浮层、零重叠）
         if (this.pickSlot >= 0 || this.pickQuick) {
@@ -396,7 +409,7 @@ public class ScheduleBookScreen extends Screen {
                     this.init();
                 })
                 .bounds(12, h - 24, 100, 20).build());
-        // ---- 页签（第 1 页快捷设置 / 第 2 页排班）——实测五十六同款自由区居中，避开右上开关 ----
+        // ---- 页签（第 1 页快捷设置 / 第 2 页排班）——早期内部五十六同款自由区居中，避开右上开关 ----
         boolean on = this.loadedOn;
         int toggleLeft = Math.max(4, w - 120);
         int freeL = 8;
@@ -413,7 +426,7 @@ public class ScheduleBookScreen extends Screen {
                                     return;
                                 }
                                 this.detailPage = ti;
-                                // v1.1.0 实测六十三（自查修复）：有未保存编辑时不再重拉——
+                                // 早期内部六十三（自查修复）：有未保存编辑时不再重拉——
                                 // 旧逻辑每次进排班页都拉最新数据，翻个页未保存的班次/任务
                                 // 就被覆盖丢失；脏标记在保存/换女仆时清除
                                 if (ti == 1 && !this.schedDirty) {
@@ -450,7 +463,7 @@ public class ScheduleBookScreen extends Screen {
     }
 
     /**
-     * 第 1 页快捷设置（实测五十九恢复）：工作模式 / 任务循环，点击立即生效——
+     * 第 1 页快捷设置（早期内部五十九恢复）：工作模式 / 任务循环，点击立即生效——
      * 遥控她"现在"干什么（排班页管的是"一天怎么过"，这页管"此刻"）。
      * 排班开关在右上角（两页共用），本页不再重复放。
      */
@@ -459,9 +472,9 @@ public class ScheduleBookScreen extends Screen {
         int qx = Math.max(8, cx - 150);
         int qw = Math.min(300, w - qx - 8);
         int y = CONTENT_TOP + 6;
-        // 工作模式（早班/晚班/全天 → TLM DAY/NIGHT/ALL，立即生效）
-        // v1.1.0 实测七十六：排班中的女仆锁定（同任务按钮——服务端同样拦截兜底）
-        // v1.1.0 实测三百一十二（反馈："排班表对于模式的切换必须要通过点击的方式
+        // 工作模式（早班/晚班/全天 → 女仆框架 DAY/NIGHT/ALL，立即生效）
+        // 早期内部七十六：排班中的女仆锁定（同任务按钮——服务端同样拦截兜底）
+        // 早期内部三百一十二（反馈："排班表对于模式的切换必须要通过点击的方式
         // 切换到下一个模式。能不能增加前后切换键，让它可以切换到上一个或者下一个"）：
         // 拆成三键——◀ 上一个 / 中间模式名（点击仍循环，保留旧习惯）/ ▶ 下一个。
         int curMode = Math.max(0, Math.min(2, safeInt(sel != null ? sel[3] : null, 2)));
@@ -509,9 +522,9 @@ public class ScheduleBookScreen extends Screen {
                 .bounds(qx + qw - 20, y, 20, 20).build());
         y += 26;
         // 任务循环（点一下换下一个；到头回绕；立即生效）
-        // v1.1.0 实测七十（反馈：日程表与主人主动切任务冲突）：排班中的女仆
+        // 早期内部七十（反馈：日程表与主人主动切任务冲突）：排班中的女仆
         // 【锁定任务】——按钮文案提示，点击不再发包（服务端同样拦截兜底）
-        // v1.1.0 实测三百三十九（反馈："全天模式有了左右的箭头，那么下面的任务
+        // 早期内部三百三十九（反馈："全天模式有了左右的箭头，那么下面的任务
         // 也应该有左右箭头啊。任务调整的左右箭头才是最重要的。但是你却一个都没
         // 给"）：任务行拆成三键——◀ 上一个 / 中间任务名（点击仍循环，保留旧习惯）
         // / ▶ 下一个，与工作模式行同款布局。
@@ -533,12 +546,13 @@ public class ScheduleBookScreen extends Screen {
                     .bounds(qx, y, 20, 20).build());
             this.addRenderableWidget(Button.builder(
                             Component.literal("任务：\u00a7e" + taskCn(curTask)
+                                    + (MINE_TASK_UID.equals(curTask) ? " \u00a7c\u26a0" : "")
                                     + (this.loadedOn ? " \u00a7c(排班中·锁定)" : " \u00a78(点击选择/◀▶切换)")),
                             b -> {
                                 if (this.loadedOn) {
                                     return; // 硬性锁定：先关右上角的排班才能切任务
                                 }
-                                // v1.1.0 实测四百一十九（反馈："排班表的快捷调整也引入
+                                // 早期内部四百一十九（反馈："排班表的快捷调整也引入
                                 // 和排班一样的机制，不再仅用◀▶翻页，而是点任务名进整页
                                 // 选择"）：点任务名 → 复用整页任务选择（pickQuick=true，
                                 // 选中即立即生效——快捷页没有"保存"步骤）。
@@ -564,7 +578,7 @@ public class ScheduleBookScreen extends Screen {
                     .bounds(qx + qw - 20, y, 20, 20).build());
         }
         y += 26;
-        // v1.1.0 实测三百四十二（反馈："排班表内部也应该可以调整每个女仆是否可以为
+        // 早期内部三百四十二（反馈："排班表内部也应该可以调整每个女仆是否可以为
         // home模式"）：在家模式开关——不依赖排班开关，不开排班也能让女仆守家；
         // 排班开着时 home 由排班管理（开排班自动 home），按钮锁定提示先关排班。
         boolean homeOn = sel != null && sel.length > 8 && "1".equals(sel[8]);
@@ -586,8 +600,8 @@ public class ScheduleBookScreen extends Screen {
                         })
                 .bounds(qx, y, qw, 20).build());
         y += 26;
-        // v1.1.0 实测二百零八：单独传送按键——只把这一只女仆传到身边（跨维度查找）
-        // 【实测七百九十·点2】豁免口径与「一键集合」**不再相同**：指名道姓地要她过来时只留
+        // 早期内部二百零八：单独传送按键——只把这一只女仆传到身边（跨维度查找）
+        // 【早期内部七百九十·点2】豁免口径与「一键集合」**不再相同**：指名道姓地要她过来时只留
         // 一个豁免——守家（home）。坐着的、骑在船/矿车/坐骑上的，一律"只拽人不拽载具"把她
         // 拽过来（
         // 一键集合仍是老口径（坐/骑/家都保持原位），两者的手感差异正在这里。
@@ -617,7 +631,7 @@ public class ScheduleBookScreen extends Screen {
                             }
                         })
                 .bounds(qx + halfW + 6, y, halfW, 20).build());
-        // 改名行（实测六十，借鉴 Maid_Roster 的重命名——直接改女仆自定义名，等同命名牌）
+        // 改名行（早期内部六十，借鉴 Maid_Roster 的重命名——直接改女仆自定义名，等同命名牌）
         y += 26;
         EditBox nameBox = new EditBox(this.font, qx, y + 1, qw - 96, 18,
                 Component.literal("新名字"));
@@ -629,7 +643,7 @@ public class ScheduleBookScreen extends Screen {
                         PacketDistributor.sendToServer(new SchedulePacketsMaid.RenameMaidPacket(
                                 this.selUuid, nameBox.getValue())))
                 .bounds(qx + qw - 92, y, 92, 20).build());
-        // v1.3.0 实测六百五十五（反馈原文："排班表快捷模式里加一个功能。可以直接打开这个女仆
+        // 早期内部六百五十五（反馈原文："排班表快捷模式里加一个功能。可以直接打开这个女仆
         // 内部的配置页面。（就跟正常右击女仆打开的效果一样）"）：
         // 放在**底部按钮行**（h-24）的右侧——快捷页在这条线上只有左下角的「← 女仆列表」，
         // 右边整片空着。为什么不占正文行：正文第 5 行（改名）已经排到 y=182，而 240 高
@@ -667,18 +681,18 @@ public class ScheduleBookScreen extends Screen {
     }
 
     /**
-     * 第 2 页排班（实测五十一的班次 + 6 任务槽）。实测五十九压缩纵向：
+     * 第 2 页排班（早期内部五十一的班次 + 6 任务槽）。早期内部五十九压缩纵向：
      * 页签行(28..46)下方班次行(50..68)、6 槽行距 24→22（按钮 20→18，槽区
      * 72..200），提示(h-38)与底行(h-24)不变——240 高最小窗口下全部放得下且零重叠。
      */
     private void schedPage(int w, int h, int cx) {
-        // ---- 实测四百零六【任务选择整页】：点任务槽中间按钮 → 整页跳转到任务
+        // ---- 早期内部四百零六【任务选择整页】：点任务槽中间按钮 → 整页跳转到任务
         // 选择页（手册阅读页同款——独占整页、零重叠；旧浮层面板会压住班次按钮）----
         if (this.pickSlot >= 0 || this.pickQuick) {
             this.pickPageButtons(w, h, cx);
             return;
         }
-        // ---- 班次选择：自由区内居中，窄屏自动缩窄（实测五十六口径） ----
+        // ---- 班次选择：自由区内居中，窄屏自动缩窄（早期内部五十六口径） ----
         int toggleLeft = Math.max(4, w - 120);
         int freeL = 8;
         int freeR = toggleLeft - 8;
@@ -696,7 +710,7 @@ public class ScheduleBookScreen extends Screen {
                                 List<ScheduleData.Segment> cur = ScheduleData.segmentsFromSlots(
                                         this.shift, java.util.Arrays.asList(this.slots));
                                 this.shift = si;
-                                this.schedDirty = true; // 实测六十三：未保存编辑标记
+                                this.schedDirty = true; // 早期内部六十三：未保存编辑标记
                                 String[] tasks = ScheduleData.slotTasks(cur, si, this.defTask());
                                 for (int k = 0; k < 6; k++) {
                                     this.slots[k] = tasks[k] == null ? "" : tasks[k];
@@ -705,18 +719,18 @@ public class ScheduleBookScreen extends Screen {
                             })
                     .bounds(shiftX0 + i * (shiftW + 6), TAB_Y + 22, shiftW, 18).build());
         }
-        // ---- 实测四百零二：任务选择整页（点任务名进入——整页跳转，零覆盖） ----
+        // ---- 早期内部四百零二：任务选择整页（点任务名进入——整页跳转，零覆盖） ----
         // 注意：pickSlot >= 0 的检查在 schedPage 开头，这里不会再走到
         // ---- 6 个任务槽按钮（行距 22、按钮高 18——给页签行让出纵向空间） ----
-        // v1.1.0 实测三百三十九（反馈："任务调整的左右箭头才是最重要的。但是你
+        // 早期内部三百三十九（反馈："任务调整的左右箭头才是最重要的。但是你
         // 却一个都没给"）：每个槽拆成三键——◀ 上一个 / 中间任务名（点击仍循环，
         // 保留旧习惯）/ ▶ 下一个，与快捷设置页任务行同款交互。
         int bw = Math.min(SLOT_W, w - 180);
         int x = cx - (bw + LABEL_GAP) / 2 + LABEL_GAP;
         int y = CONTENT_TOP + 20;
-        // 实测四百零八：当前时段行任务按钮文字变绿（与渲染端绿色外框/绿色标签同源
+        // 早期内部四百零八：当前时段行任务按钮文字变绿（与渲染端绿色外框/绿色标签同源
         // ——客户端 dayTime 同公式；排班关闭/无世界 = -1 全灰）
-        // v1.2.0 实测五百五十八：时段判定统一走 ScheduleData（挂钟口径 + 晚班跨午夜），
+        // 早期内部五百五十八：时段判定统一走 ScheduleData（挂钟口径 + 晚班跨午夜），
         // 客户端不再自己算 dayTime——两份实现不一致正是"表里时间对不上游戏时间"的温床
         int curRow = -1;
         if (this.loadedOn && this.minecraft.level != null) {
@@ -729,16 +743,16 @@ public class ScheduleBookScreen extends Screen {
                         int cur = this.taskUids.indexOf(String.valueOf(this.slots[idx]));
                         int prev = (cur - 1 + this.taskUids.size() + 1) % (this.taskUids.size() + 1);
                         this.slots[idx] = prev == this.taskUids.size() ? "" : this.taskUids.get(prev);
-                        this.schedDirty = true; // 实测六十三：未保存编辑标记
+                        this.schedDirty = true; // 早期内部六十三：未保存编辑标记
                         this.init();
                     })
                     .bounds(x, y, 18, 18).build());
             this.addRenderableWidget(Button.builder(
                             Component.literal(i == curRow ? "\u00a7a" + fitTask(this.slots[idx]) : fitTask(this.slots[idx])),
                             b -> {
-                                // 实测四百零二：点任务名弹出任务选择面板（分页点选，
+                                // 早期内部四百零二：点任务名弹出任务选择面板（分页点选，
                                 // 替代"点一下换下一个"——任务多时循环点十几下太累）
-                                // 实测四百一十九：明确标记来源为排班页（填槽；若上一次
+                                // 早期内部四百一十九：明确标记来源为排班页（填槽；若上一次
                                 // 是从快捷页进来的，pickQuick 必须复位）
                                 this.pickSlot = idx;
                                 this.pickQuick = false;
@@ -750,7 +764,7 @@ public class ScheduleBookScreen extends Screen {
                         int cur = this.taskUids.indexOf(String.valueOf(this.slots[idx]));
                         int next = (cur + 1) % (this.taskUids.size() + 1);
                         this.slots[idx] = next == this.taskUids.size() ? "" : this.taskUids.get(next);
-                        this.schedDirty = true; // 实测六十三：未保存编辑标记
+                        this.schedDirty = true; // 早期内部六十三：未保存编辑标记
                         this.init();
                     })
                     .bounds(x + bw - 18, y, 18, 18).build());
@@ -762,14 +776,14 @@ public class ScheduleBookScreen extends Screen {
     }
 
     /**
-     * 实测四百零六【任务选择整页】（取代旧浮层面板）——手册阅读页同款整页跳转：
+     * 早期内部四百零六【任务选择整页】（取代旧浮层面板）——手册阅读页同款整页跳转：
      * 独占全屏（标题行 + 左上返回），任务列表铺满内容区，不再浮层压住班次按钮。
-     * 实测四百零七：每页行数随窗口高度自适应（固定 8 行在默认缩放 287px 高下
+     * 早期内部四百零七：每页行数随窗口高度自适应（固定 8 行在默认缩放 287px 高下
      * 一路铺到 h-13，压住 ◀▶ 和"← 返回排班"），列表下沿留出底部两行按钮区。
      */
     private void pickPageButtons(int w, int h, int cx) {
         // 选中一个任务：快捷页 → 立即生效（QuickApply）并回快捷页；排班页 → 填槽 + 脏标记
-        // v1.1.0 实测四百一十九：两种来源共用这一页，靠 pickQuick 区分去向。
+        // 早期内部四百一十九：两种来源共用这一页，靠 pickQuick 区分去向。
         final boolean quick = this.pickQuick;
         // 左上：返回（整页跳转的返回口；快捷页回快捷设置，排班页回排班）
         this.addRenderableWidget(Button.builder(
@@ -779,7 +793,7 @@ public class ScheduleBookScreen extends Screen {
                     this.init();
                 })
                 .bounds(12, h - 24, 110, 20).build());
-        // 空闲档：快捷页 = 切到 TLM 空闲任务（立即生效）；排班页 = 清空槽
+        // 空闲档：快捷页 = 切到 女仆框架 空闲任务（立即生效）；排班页 = 清空槽
         this.addRenderableWidget(Button.builder(Component.literal(
                         quick ? "\u00a77空闲（让她不做事）" : "\u00a77空闲（清空）"), b -> {
                     if (quick) {
@@ -817,8 +831,10 @@ public class ScheduleBookScreen extends Screen {
         for (int i = start; i < end; i++) {
             final String uid = this.taskUids.get(i);
             final boolean cur = uid.equals(current);
+            final boolean mineWarn = uid.equals(MINE_TASK_UID);
             this.addRenderableWidget(Button.builder(
-                            Component.literal((cur ? "\u00a76● " : "\u00a77") + taskCn(uid)),
+                            Component.literal((cur ? "\u00a76● " : "\u00a77")
+                                    + (mineWarn ? "\u00a7c\u26a0 " : "") + taskCn(uid)),
                             b -> {
                                 if (quick) {
                                     // 快捷页：选中即立即生效，服务端 QuickApply 后回快捷页
@@ -866,7 +882,7 @@ public class ScheduleBookScreen extends Screen {
      * 保存日程：班次 + 6 槽 → 段列表（相邻同任务自动合并）→ 发包。
      * 服务端只做越界防御（不再 normalize 补满 24:00——休息时间不排段）。
      * ScheduleBookScreen.java 从五十一起每次 javac 都失败、而构建管线打包的是
-     * out 目录里实测五十时代的旧 class（verify 只对比 out↔jar 不对比 src）——
+     * out 目录里早期内部五十时代的旧 class（verify 只对比 out↔jar 不对比 src）——
      * 五十一~六十三的全部界面改动一直没真正进过 jar。已补回本方法并加固
      * 构建脚本（javac 退出码真实检查 + 源文件比 class 新则拒打包）。
      */
@@ -876,7 +892,7 @@ public class ScheduleBookScreen extends Screen {
             slotList.add(this.slots[i] == null ? "" : this.slots[i]);
         }
         List<ScheduleData.Segment> segs = ScheduleData.segmentsFromSlots(this.shift, slotList);
-        // v1.1.0 实测一百零二【排班失效根因修复】：玩家首次设置排班保存时 loadedOn
+        // 早期内部一百零二【排班失效根因修复】：玩家首次设置排班保存时 loadedOn
         // 默认 false → ON_TAG 写 false → 调度器每秒扫描跳过该女仆 → 排班完全失效。
         // 修复：有非空任务槽时自动开启排班。
         boolean hasTask = false;
@@ -919,7 +935,7 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
         int w = this.width;
         int h = this.height;
         int cx = w / 2;
-        // v1.1.0 实测三百一十七（反馈："UI 美化仅更改了手册第一主界面，其他子界面
+        // 早期内部三百一十七（反馈："UI 美化仅更改了手册第一主界面，其他子界面
         // 一点都没变"）：排班表补上暗红渐变——保留附魔书主题，半透明色带叠加 =
         // 渐变（fill 走 ARGB，Alpha 叠加）
         int bandL = Math.max(4, cx - 300);
@@ -936,10 +952,10 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
                 12, 0xFF8B1A1A);
         if (this.view == VIEW_LIST) {
             g.drawCenteredString(this.font, Component.literal("\u00a7d\u00a7o排班表\u00a7r\u00a7c——选择女仆"), cx, TOP_TITLE_Y, 0xFFFFFF);
-            // 实测五十九/六十：副标题同步两页结构 + 列表页新能力（搜索/批量/集合）
+            // 早期内部五十九/六十：副标题同步两页结构 + 列表页新能力（搜索/批量/集合）
             g.drawCenteredString(this.font, Component.literal(
                             "\u00a77点女仆进详情（快捷/排班）；下方搜索·批量·集合"), cx, TOP_TITLE_Y + 12, 0xAAAAAA);
-            // 实测六十：空列表/无匹配提示（画在行区首行位置，不与任何控件重叠）
+            // 早期内部六十：空列表/无匹配提示（画在行区首行位置，不与任何控件重叠）
             if (this.lastFiltered == 0) {
                 String q = this.searchQuery == null ? "" : this.searchQuery.trim();
                 g.drawCenteredString(this.font, Component.literal(q.isEmpty()
@@ -950,14 +966,14 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
             int rowsPerPage = Math.max(1, Math.min(8, (h - 124) / LIST_ROW_H));
             int tp = Math.max(1, (this.lastFiltered + rowsPerPage - 1) / rowsPerPage);
             if (tp > 1) {
-                // 页码在 ◀ ▶ 中间（实测五十六：按钮外移到 cx±40~60——旧位置 ◀ 右沿
+                // 页码在 ◀ ▶ 中间（早期内部五十六：按钮外移到 cx±40~60——旧位置 ◀ 右沿
                 // cx-20 / ▶ 左沿 cx+20 会压住 ~60px 宽页码文字的两端各 10px）
                 g.drawCenteredString(this.font,
                         Component.literal("\u00a77第 " + (this.page + 1) + "/" + tp + " 页"),
                         cx, h - 41, 0xAAAAAA);
             }
         } else {
-            // 实测四百零七【整页独占渲染】：选择页只画自己的标题 + 提示，排班页
+            // 早期内部四百零七【整页独占渲染】：选择页只画自己的标题 + 提示，排班页
             // 的所有文字一概不画。旧 406 先画"XX 的排班"再在同一 y 叠"选择任务"
             // （标题重影），提示又画在 CONTENT_TOP+8 压住"空闲（清空）"按钮。
             if (this.pickSlot >= 0 || this.pickQuick) {
@@ -969,10 +985,12 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
                                 ? "\u00a77点击任务立即切换她的当前任务；左上返回快捷设置"
                                 : "\u00a77点击任务填入第 " + (this.pickSlot + 1) + " 时段；左上返回排班"),
                         cx, TOP_TITLE_Y + 12, 0xAAAAAA);
+                // 【R1538】地形警告已移入任务描述（task.maid_smart.mine.desc），
+                // 选择页不再单独挂两行红字；任务按钮上的红色 ⚠ 前缀保留。
             } else {
             g.drawCenteredString(this.font, Component.literal(
                             "\u00a7d\u00a7o" + this.selName + "\u00a7r\u00a7c 的排班"), cx, TOP_TITLE_Y, 0xFFFFFF);
-            // v1.2.0：快捷设置页显示她此刻的位置（每秒向服务端问一次——她一直在走动，
+            // 早期内部：快捷设置页显示她此刻的位置（每秒向服务端问一次——她一直在走动，
             // 打开排班表那一刻的快照不作数）。第 2 页排班不需要坐标，不画。
             // y 取 47：页签行下沿 46、内容区首行 58，正好塞进这条空档（不压页签/不压按钮）
             if (this.detailPage == 0 && !this.waiting) {
@@ -993,18 +1011,18 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
             if (this.waiting) {
                 g.drawCenteredString(this.font, Component.literal("\u00a77请求中…"), cx, CONTENT_TOP + 6, 0xAAAAAA);
             } else if (this.detailPage == 1) {
-                // 第 2 页排班：每槽时段标签（左侧，与任务按钮同行；实测五十一）
-                // 实测五十六：lx 用与 schedPage 相同的 LABEL_GAP 公式（旧 58 间距下
+                // 第 2 页排班：每槽时段标签（左侧，与任务按钮同行；早期内部五十一）
+                // 早期内部五十六：lx 用与 schedPage 相同的 LABEL_GAP 公式（旧 58 间距下
                 // "22:00~24:00"（58px）右沿与按钮左沿 0px 贴边）
-                // 实测五十九：纵向随 schedPage 压缩（行距 22、按钮高 18 → 标签 y+5 居中）
+                // 早期内部五十九：纵向随 schedPage 压缩（行距 22、按钮高 18 → 标签 y+5 居中）
                 int bw = Math.min(SLOT_W, w - 180);
                 int lx = cx - (bw + LABEL_GAP) / 2;
                 int y = CONTENT_TOP + 20;
-                // 实测四百零八【当前时段行高亮】：排班开启时按女仆世界当前时间算出
+                // 早期内部四百零八【当前时段行高亮】：排班开启时按女仆世界当前时间算出
                 // 命中的槽，该行标签/任务按钮变绿 + 整行绿色外框——一眼看到她现在
                 // 在干什么。时间源 = 客户端 level dayTime（与调度器 currentMinute 同
                 // 公式；女仆通常与主人同维度，跨维度时以主人时间近似）。
-                // v1.2.0 实测五百五十八：改走 ScheduleData（挂钟口径 + 晚班跨午夜），
+                // 早期内部五百五十八：改走 ScheduleData（挂钟口径 + 晚班跨午夜），
                 // 槽标签也用 slotWindow 生成——晚班下半段那三行显示 0:00~2:00 等。
                 int curRow = -1;
                 if (this.loadedOn && this.minecraft.level != null) {
@@ -1033,14 +1051,14 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
                         g.fill(gx1 - t - 1, gy0, gx1 - t, gy1, 0, 0xFF3CE03C);     // 右
                     }
                 }
-                // 提示在槽区（下沿 200）与底行（h-24）之间的空档居中（实测五十六口径）
+                // 提示在槽区（下沿 200）与底行（h-24）之间的空档居中（早期内部五十六口径）
                 g.drawCenteredString(this.font, Component.literal(
                                 "\u00a77选班次 → 每段点一个任务（可重复）→ 保存；休息按作息睡觉"),
                         cx, h - 38, 0xFFE5A0A0);
             } else {
                 // 第 1 页快捷设置：提示放同一条空档线（h-38），与两行按钮零重叠
-                // v1.1.0 实测七十：排班中的女仆任务锁定——硬性提示替代普通说明
-                // v1.1.0 实测七十七：措辞压到 30 字内——最小窗口宽度（320）下不出屏
+                // 早期内部七十：排班中的女仆任务锁定——硬性提示替代普通说明
+                // 早期内部七十七：措辞压到 30 字内——最小窗口宽度（320）下不出屏
                 g.drawCenteredString(this.font, Component.literal(this.loadedOn
                                 ? "\u00a7c⚠ 她有排班：任务与工作模式由日程管理——先关闭排班才能手动更改"
                                 : "\u00a77点击立即生效：遥控她现在的作息与任务；排一天班去第 2 页"),
@@ -1074,7 +1092,7 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
      * 任务 UID → 中文名（翻译键 task.<ns>.<path>；无翻译回退 path 段）。
      * Component.literal（= literal 字面量组件，javap 核实 LiteralContents）去
      * "查翻译"——getString() 永远返回键本身 → 恒等比对永远成立 → 永远走英文兜底，
-     * TLM/本模组语言文件里的中文（task.touhou_little_maid.farm=农场、
+     * 女仆框架/本模组语言文件里的中文（task.女仆框架.farm=农场、
      * task.maid_smart.mine=挖矿…）从来没被用过。改 translatable = translatable，
      * getString() 走客户端合并语言表解析；键缺失时 TranslatableContents 原样返回 键 → 恒等比对依旧能正确判"无翻译"。
      */
@@ -1100,12 +1118,12 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
         return cn.length() > 10 ? cn.substring(0, 9) + "…" : cn;
     }
 
-    /** 实测六十：女仆名截断（行内还要放血量/维度/排班状态，8 字符封顶） */
+    /** 早期内部六十：女仆名截断（行内还要放血量/维度/排班状态，8 字符封顶） */
     private static String fitName(String s) {
         return s != null && s.length() > 8 ? s.substring(0, 7) + "…" : s;
     }
 
-    /* ==================== 键盘转发（实测六十：搜索框/改名框） ==================== */
+    /* ==================== 键盘转发（早期内部六十：搜索框/改名框） ==================== */
 
     /** 点击输入框时记录 activeBox（键盘字符/按键直接转发，不依赖焦点链）；
      *  点空白处失焦——按钮点击不受输入框焦点影响 */
@@ -1146,10 +1164,10 @@ public void render(GuiGraphics g, int mx, int my, float pt) {
         }
     }
 
-    /* ==================== 坐标轮询（v1.2.0） ==================== */
+    /* ==================== 坐标轮询（早期内部） ==================== */
 
     /**
-     * v1.2.0：本界面不能暂停单人世界。
+     * 早期内部：本界面不能暂停单人世界。
      * Screen 默认 isPauseScreen()=true，而 Minecraft 的暂停判定是
      * 「有集成服务器 && 当前 Screen.isPauseScreen() && 没开局域网」→ 暂停整个世界；
      * 一旦暂停，集成服务器不再 tick 连接，于是本界面发出去的包（坐标轮询 / 改名 /

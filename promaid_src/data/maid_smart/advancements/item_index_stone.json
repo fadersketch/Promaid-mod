@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.maid_smart.item_index_stone.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "item": "maid_smart:index_stone"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.maid_smart.item_index_stone.title"
+    }
+  },
+  "parent": "maid_smart:root",
+  "requirements": [
+    [
+      "done"
+    ]
+  ],
+  "rewards": {
+    "experience": 15
+  },
+  "sends_telemetry_event": true
+}

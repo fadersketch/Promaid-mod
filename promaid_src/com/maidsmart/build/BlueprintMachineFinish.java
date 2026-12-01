@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 机器蓝图的收尾流程（v1.2.4 从 BlueprintLib 拆出）。
+ * 机器蓝图的收尾流程（早期内部 从 BlueprintLib 拆出）。
  * 
  * 机器族的判定、收尾顺序（矿车/水/点燃 TNT）、状态规范化与「安静完成」。
  */
@@ -35,7 +35,7 @@ public final class BlueprintMachineFinish {
             return null;
         }
         String low = id.toLowerCase(java.util.Locale.ROOT);
-        // v1.5.369：内置农场（机械类蓝图）——走机器专属搭建顺序 + 完工使用说明
+        // 早期内部：内置农场（机械类蓝图）——走机器专属搭建顺序 + 完工使用说明
         if (low.equals("maid_smart:farm_cactus")) {
             return "farm_cactus";
         }
@@ -106,7 +106,7 @@ public final class BlueprintMachineFinish {
         }
         switch (fam) {
             case "bomber":
-                // v1.5.320：动态提示由完工流程生成（已放置 X 辆 / 缺矿车未启动）
+                // 早期内部：动态提示由完工流程生成（已放置 X 辆 / 缺矿车未启动）
                 return "";
             case "never4get":
                 return "\u00a7e【机器】巨型红石结构已就位,未自动激活——请手动触发标靶/总开关";
@@ -124,7 +124,7 @@ public final class BlueprintMachineFinish {
                 return "\u00a7e【机器】铁砧机观察者时钟已就位——放入铁砧/原料自动运作";
             case "villager":
                 return "\u00a7e【机器】村民机已就位——放入村民与床后自动运作";
-            // v1.5.369：内置农场使用说明（完工系统消息附带）
+            // 早期内部：内置农场使用说明（完工系统消息附带）
             case "farm_cactus":
                 return "\u00a7e【使用】仙人掌长到 3 格会被断顶环碰碎，掉落物被四角水流冲进中央井，"
                         + "下井梯取箱内仙人掌即可；两层塔自动同时产";
@@ -170,8 +170,8 @@ public final class BlueprintMachineFinish {
             if (pa == null || pb == null) {
                 return 0;
             }
-            int pha = machinePhase(pa[3], family, cache);
-            int phb = machinePhase(pb[3], family, cache);
+            int pha = machinePhase(pa, family, cache);
+            int phb = machinePhase(pb, family, cache);
             if (pha != phb) {
                 return pha - phb;
             }
@@ -206,23 +206,30 @@ public final class BlueprintMachineFinish {
         return out;
     }
 
-    private static int machinePhase(String blockId, String family, Map<String, Integer> cache) {
-        Integer cached = cache.get(blockId);
+    private static int machinePhase(String[] parts, String family, Map<String, Integer> cache) {
+        String blockId = parts[3];
+        boolean wet = BlueprintStepMath.isWaterloggedStep(parts);
+        String key = wet ? blockId + "|w" : blockId;
+        Integer cached = cache.get(key);
         if (cached != null) {
             return cached;
         }
         int phase = 1;
-        Block block = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(blockId));
+        Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(blockId));
         if (block != null) {
             if (block instanceof net.minecraft.world.level.block.TntBlock) {
                 phase = 7;
             } else if (BlueprintStepMath.isFluid(block)) {
-                // v1.5.399：流体插在【动力源之前】——结构/机构/信号全部就位之后才放液体，
+                // 早期内部：流体插在【动力源之前】——结构/机构/信号全部就位之后才放液体，
                 // 但必须早于最后一批红石电源：机器是活放置（flag 3），电源一落下机器立刻运行，
                 // 此时水道/岩浆槽必须已经完整。放在结构相位里（旧相位 2）会先流水：
                 // 围壁没建起来水就流出去，冲散推人水道、漫过没砌好的槽，还会冲掉随后放下的
                 // 红石粉 / 火把 / 铁轨 / 作物——机器看着建好了却不工作。
                 phase = 5;
+            } else if (wet) {
+                // 【R1207】含水方块：结构（1/2/3）都立好之后、纯液体（5）之前落下，
+                // 它自带的那汪水才不会漏进还没建的格子。
+                phase = 4;
             } else if (block instanceof net.minecraft.world.level.block.RedStoneWireBlock
                     || block instanceof net.minecraft.world.level.block.RedstoneTorchBlock
                     || block instanceof net.minecraft.world.level.block.RedstoneWallTorchBlock
@@ -267,12 +274,12 @@ public final class BlueprintMachineFinish {
                 phase = 2;
             }
         }
-        cache.put(blockId, phase);
+        cache.put(key, phase);
         return phase;
     }
 
     /**
-     * 【实测九百八十五】发射器 / 投掷器的状态一律改成 {@code triggered=true}（“已经触发过”）——
+     * 【早期内部九百八十五】发射器 / 投掷器的状态一律改成 {@code triggered=true}（“已经触发过”）——
      * 蓝图导出态里它常常是 false，于是**红石一落位就带电**：邻居更新让它当场排上队，几拍后把
      * **盒子里存着的东西**吐出来，完工后掉一地（“红石重放的时候会产生掉落物”）。triggered=true
      * 正是原版“已触发、仍通电但不再重复触发”的稳态：通电期间不会再动，等信号掉一次再上来照常
@@ -304,7 +311,7 @@ public final class BlueprintMachineFinish {
         if ("minecraft:redstone_wire".equals(blockId)) {
             keys = "power|east|west|north|south|up|down";
         } else if (BlueprintStepMath.isFluidBlock(blockId)) {
-            // v1.5.317：流体只放源块（level 归一为 0）——蓝图导出的流动态 level>0
+            // 早期内部：流体只放源块（level 归一为 0）——蓝图导出的流动态 level>0
             // 不直接放置，流动由水源模拟产生（防串流/重复；气泡柱/冰道需要源块）
             keys = "level";
         } else if (blockId.contains("piston")) {
@@ -321,7 +328,7 @@ public final class BlueprintMachineFinish {
         } else if (blockId.contains("observer") || blockId.contains("daylight_detector")) {
             keys = "powered";
         } else if (blockId.contains("tnt")) {
-            // v1.5.328：TNT 归一 unstable=false——蓝图若导出"已点燃"的 TNT
+            // 早期内部：TNT 归一 unstable=false——蓝图若导出"已点燃"的 TNT
             //（unstable=true，结构文件在点燃瞬间保存），活建造下任意邻居更新
             // 都会点燃；建造期应放稳定 TNT，由机器运行时触发（neighborChanged）
             keys = "unstable";
@@ -361,7 +368,7 @@ public final class BlueprintMachineFinish {
                 if (!(level.m_8055_(pos).m_60734_() instanceof net.minecraft.world.level.block.DetectorRailBlock)) {
                     continue; // 探测铁轨未建成 → 跳过
                 }
-                // v1.5.320：消耗 1 辆矿车（没有矿车 → 不自动生成，调用方提示缺矿车）
+                // 早期内部：消耗 1 辆矿车（没有矿车 → 不自动生成，调用方提示缺矿车）
                 if (maid != null && !consumeMinecart(maid)) {
                     break;
                 }
@@ -381,7 +388,7 @@ public final class BlueprintMachineFinish {
 
     private static boolean consumeMinecart(EntityMaid maid) {
         Item minecart = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
-                net.minecraft.resources.ResourceLocation.parse("minecraft:minecart"));
+                new net.minecraft.resources.ResourceLocation("minecraft:minecart"));
         if (minecart == null) {
             return false;
         }
@@ -403,19 +410,23 @@ public final class BlueprintMachineFinish {
             }
         }
         // 女仆背包：取 1 辆矿车
-        net.minecraft.world.item.ItemStack taken = BlueprintMaterials.extractExact(maid.getAvailableBackpackInv(), minecart, 1);
+        net.minecraft.world.item.ItemStack taken = BlueprintMaterials.extractExact(maid.getAvailableInv(true), minecart, 1); // R1214 含双手
         return !taken.m_41619_();
     }
 
     public static void activateWater(net.minecraft.server.level.ServerLevel level,
                                      net.minecraft.core.BlockPos origin, List<String> plan) {
+        // 【R1214: never 不激活】流体保留 = never 时不重放流体（旧 plan 里残留的步骤也不动）
+        if ("never".equalsIgnoreCase(com.maidsmart.config.MaidSmartConfig.BUILD_KEEP_FLUIDS.get())) {
+            return;
+        }
         int n = 0;
         for (int i = 1; i < plan.size(); i++) {
             String[] parts = BlueprintStepMath.parseStep(plan.get(i));
             if (parts == null) {
                 continue;
             }
-            // 【实测九百六十八】完工"统一重放"的流体部分**按流体判**（不看名字里有没有 water/lava）：
+            // 【早期内部九百六十八】完工"统一重放"的流体部分**按流体判**（不看名字里有没有 water/lava）：
             // 水、岩浆与模组流体一并激活（调用点注释一直写着"批激活水/岩浆源"，旧实现只认水 → 只带
             // 岩浆的机器完工后岩浆不流：它自己那一 tick 早在建造期被冻结/消耗掉了）。
             if (!BlueprintStepMath.isFluidStep(parts)) {
@@ -473,56 +484,29 @@ public final class BlueprintMachineFinish {
         }
     }
 
-    /** 完工重放的计划步数上限：整片清空 + 整片重放都挤在完工这**一个 tick** 里，几十万步会把
-     *  服务端卡住好几秒——超限自动跳过（保持完工原样）并落一条日志。上限 2 万 → 5 万（实测九百六十九：
-     *  2 万对现代大工程太紧），并把清空/重放两趟各自的解析合并成一趟，压掉这一档的瞬时开销。 */
-    public static final int SNAP_MAX_STEPS = 50000;
-
     /**
-     * 完工「后门」（实测九百六十一）：完工瞬间把她建好的这一片【静默】推倒重来——
-     * 第一趟把蓝图占的每格清成空气（flag 2：无粒子、无音效、不触发邻居更新），第二趟
-     * 按计划顺序整片重放（机器活建造 flag 3，液体与 TNT 静默 + 护栏）。终态因此严格等于
-     * 蓝图本身：建造中被活塞推走 / 被信号误触 / 被水流冲散 / 补支撑多出的中间态全抹平。
-     * 只动蓝图自己的格子；重放不扣材料（材料建造时已付过）。开关 {@code build.snapFinish}
-     * 关闭、或计划步数超过 {@link #SNAP_MAX_STEPS} 时直接跳过（不重放）。
+     * 【R1215】完工校验：逐格比对终态，只修「和图纸不一致」的格子（不再整片清空重放）。
+     *
+     * <p>惰性放置 + 计划刻冻结之后，正常建造的终态本来就等于图纸；这一趟是安全网：兜住
+     * 被外力打断、onRemove 侧效、玩家中途改动这类漏网。用过等价替代的格子按 altUsed 放行
+     * （重启后没有记录时，非机器蓝图按等价族放行），不再「一有替代就整批放弃」。
+     * @return 实际修正的格子数
      */
-    public static boolean snapFinish(net.minecraft.server.level.ServerLevel level,
-                                     net.minecraft.core.BlockPos origin, List<String> plan, boolean live) {
-        return snapFinish(level, origin, plan, live, false);
-    }
-
-    /** 【实测九百八十五】带“这批材料用过等价替代”判据的重载——见 {@code altSubstituted}
-     *  与下面那段“等价材料替换检测”。 */
-    public static boolean snapFinish(net.minecraft.server.level.ServerLevel level,
-                                     net.minecraft.core.BlockPos origin, List<String> plan,
-                                     boolean live, boolean altSubstituted) {
+    public static int verifyFinish(net.minecraft.server.level.ServerLevel level,
+                                   net.minecraft.core.BlockPos origin, List<String> plan,
+                                   java.util.Map<Integer, String> altUsed, boolean machineBlueprint,
+                                   java.util.Set<Integer> skippedIdx) {
         if (!com.maidsmart.config.MaidSmartConfig.BUILD_SNAP_FINISH.get()) {
-            return false;
+            return 0;
         }
         if (level == null || origin == null || plan == null || plan.size() <= 1) {
-            return false;
+            return 0;
         }
-        if (plan.size() > SNAP_MAX_STEPS) {
-            BlueprintLib.LOGGER.info("snapFinish: 计划 {} 步超过上限 {} —— 跳过完工重放（保持完工原样）",
-                    plan.size(), SNAP_MAX_STEPS);
-            return false;
-        }
-        // 【实测九百八十五·点1】这批材料用过**等价替代**（她缺料时换成等价族里的别的
-        // 方块，记录在计划表的 altUsed 里）→ 整批放弃重放：「如果玩家使用了等价材料组
-        // 进行替换最终把东西建造了出来，那最后还是会被重新放置，导致整个建筑变了个样」。
-        // 重放的语义是“把这一片还原成图纸”，而替换过的这一片本来就不是图纸。
-        if (altSubstituted) {
-            BlueprintLib.LOGGER.info("snapFinish: 本次建造用过等价族替代材料 —— 跳过完工重放"
-                    + "（不把替代品换回图纸原材料，避免整栋建筑变样）");
-            return false;
-        }
-        // 一趟解析（实测九百六十九）：先把"能落地的步骤"收成（位置 + 步骤串），下面清空与重放两趟直接
-        // 复用——旧版两趟各解析一次（2×N 次 parseStep + 注册表查找）全挤在完工这一个 tick 里。
-        int total = plan.size();
-        net.minecraft.core.BlockPos[] poss = new net.minecraft.core.BlockPos[total];
-        String[][] parsedSteps = new String[total][];
-        int cursor = 0;
-        for (int i = 1; i < total; i++) {
+        int fixed = 0;
+        for (int i = 1; i < plan.size(); i++) {
+            if (skippedIdx != null && skippedIdx.contains(i)) {
+                continue; // 建造时判定“悬空放不上”永久跳过的格子，不在这里白送
+            }
             String[] parts = BlueprintStepMath.parseStep(plan.get(i));
             if (parts == null) {
                 continue;
@@ -531,102 +515,44 @@ public final class BlueprintMachineFinish {
             if (pos == null || !level.m_46749_(pos)) {
                 continue;
             }
-            poss[cursor] = pos;
-            parsedSteps[cursor] = parts;
-            cursor++;
-        }
-        // 【实测九百八十五·点2】再拿世界状态兜一层（防“替代记录只在内存里”：重启后继建的那一批
-        // altUsed 是空的）：普通建筑（!live）的完工终态**本来应该严格等于图纸**，所以任一格
-        // “现在放的不是图纸要的那种、却属于同一等价族”就说明这一片被等价材料替过 → 同样放弃重放。
-        // 机器不查（live）：机器建造期本来就会被活塞/水流推动，格子里出现的同族异种方块
-        //（被推进来的圆石 vs 图纸要的深板岩）是正常中间态，正是重放要抹平的东西；机器那一路只认
-        // altUsed 那份精确记录。地形等价（泥土↔草方块）不算——那档在建造的每一道检查里都按
-        // “已建”处理，重放它也符合预期。**必须在动任何格子之前**查完：发现即整批放弃。
-        if (!live) {
-            int altCells = 0;
-            String altSample = "";
-            for (int k = 0; k < cursor; k++) {
-                String[] parts = parsedSteps[k];
-                net.minecraft.world.level.block.Block want = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(parts[3]));
-                if (want == null || want == net.minecraft.world.level.block.Blocks.f_50016_) {
-                    continue; // 空气步骤没有“材料”可言
-                }
-                net.minecraft.world.level.block.state.BlockState now = level.m_8055_(poss[k]);
-                net.minecraft.world.level.block.Block actual = now.m_60734_();
-                if (actual == want || now.m_60795_()) {
-                    continue;
-                }
-                if (!BlueprintLib.isEquivalent(parts[3], actual)
-                        || BlueprintLib.isBuiltEquivalent(parts[3], actual)) {
-                    continue;
-                }
-                altCells++;
-                if (altCells <= 3) {
-                    altSample = altSample + " " + parts[3] + "→" + String.valueOf(ForgeRegistries.BLOCKS.getKey(actual));
-                }
-            }
-            if (altCells > 0) {
-                BlueprintLib.LOGGER.info("snapFinish: {} 格放的是等价族里的替代材料（{}）—— 跳过完工重放"
-                        + "（不把替代品换回图纸原材料，避免整栋建筑变样）", altCells, altSample.trim());
-                return false;
-            }
-        }
-        // 第一趟：清空蓝图占的格子（流体源一起清）。本来就是空气的格不必动。
-        int cleared = 0;
-        for (int k = 0; k < cursor; k++) {
-            net.minecraft.core.BlockPos pos = poss[k];
-            if (level.m_8055_(pos).m_60795_()) {
+            net.minecraft.world.level.block.Block want = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(parts[3]));
+            // 空气步骤是「挖掉」，不是「补回」；TNT 不白送（已消耗的材料不重复发放）
+            if (want == null || want == net.minecraft.world.level.block.Blocks.f_50016_ || want instanceof net.minecraft.world.level.block.TntBlock) {
                 continue;
             }
-            level.m_7731_(pos, net.minecraft.world.level.block.Blocks.f_50016_.m_49966_(), 2);
-            cleared++;
-        }
-        // 第二趟：按计划原顺序重放（机器已按红石拓扑排过：结构→机构→活动件→传感→
-        // 动力源→TNT）。液体照旧静默铺源块，由随后的完工 activateWater 统一激活
-        // （逐个活放会因邻水先流而跳过后面的源块 → 气泡柱/水道不完整）。
-        int placed = 0;
-        for (int k = 0; k < cursor; k++) {
-            net.minecraft.core.BlockPos pos = poss[k];
-            String[] parts = parsedSteps[k];
-            Block block = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(parts[3]));
-            if (block == null || block == net.minecraft.world.level.block.Blocks.f_50016_) {
-                continue; // 空气步骤：第一趟已经清过
-            }
-            // 【实测九百八十五】发射器/投掷器一律以“已触发”态重放（同建造口径，见
-            // safeDispenserState）：否则红石一通电它就往外吐盒子里的东西。
-            String stateSnbt = safeDispenserState(parts[3],
-                    live ? normalizeMachineState(parts[3], parts[4]) : parts[4]);
-            net.minecraft.world.level.block.state.BlockState state = block.m_49966_();
-            if (stateSnbt != null) {
+            net.minecraft.world.level.block.state.BlockState expected = want.m_49966_();
+            if (parts[4] != null) {
                 net.minecraft.world.level.block.state.BlockState parsed =
-                        BlueprintLib.parseStepState(level, block, stateSnbt);
+                        BlueprintLib.parseStepState(level, want, parts[4]);
                 if (parsed != null) {
-                    state = parsed;
+                    expected = parsed;
                 }
             }
-            boolean tnt = block instanceof net.minecraft.world.level.block.TntBlock;
-            boolean fluid = BlueprintStepMath.isFluid(block);
-            // 与建造同口径：机器活放 flag 3，液体/TNT/静默建筑 flag 2
-            int flag = (live && !tnt && !fluid) ? 3 : 2;
-            if (tnt) {
-                BuildTntGuard.setSuppress(true);
-                try {
-                    level.m_7731_(pos, state, flag);
-                } finally {
-                    BuildTntGuard.setSuppress(false);
-                }
-            } else {
-                level.m_7731_(pos, state, flag);
+            net.minecraft.world.level.block.state.BlockState cur = level.m_8055_(pos);
+            if (cur == expected) {
+                continue;
             }
+            String alt = altUsed == null ? null : altUsed.get(i);
+            if (alt != null) {
+                net.minecraft.world.level.block.Block altBlock = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(alt));
+                if (altBlock != null && cur.m_60734_() == altBlock) {
+                    continue; // 这一格本来就该是替代品
+                }
+            } else if (!machineBlueprint) {
+                // 重启后 altUsed 是空的：非机器蓝图按等价族放行，别把选好的材料换回图纸
+                java.util.Set<String> group = BlueprintLooseMatching.equivalentGroup(parts[3]);
+                net.minecraft.resources.ResourceLocation curId = ForgeRegistries.BLOCKS.getKey(cur.m_60734_());
+                if (group != null && curId != null && group.contains(curId.toString())) {
+                    continue;
+                }
+            }
+            level.m_7731_(pos, expected, BlueprintLib.buildFlag(2));;
             snapApplyBe(level, pos, parts[5]);
-            placed++;
+            fixed++;
         }
-        BlueprintLib.LOGGER.info("snapFinish: 完工重放——静默清 {} 格 / 按蓝图重放 {} 格（活建造={}）",
-                cleared, placed, live);
-        return true;
+        return fixed;
     }
 
-    /** 步骤坐标 + 原点（解析不出坐标返回 null）。 */
     private static net.minecraft.core.BlockPos snapStepPos(net.minecraft.core.BlockPos origin, String[] parts) {
         try {
             return new net.minecraft.core.BlockPos(origin.m_123341_() + Integer.parseInt(parts[0]),
@@ -651,6 +577,40 @@ public final class BlueprintMachineFinish {
                 be.m_7651_();
             }
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintMachineFinish", ignored);
+        }
+    }
+    /** 【R1217】完工后统一写回方块实体数据（容器内容/告示牌）；漏斗在建造期不写，防搬物品。 */
+    public static void applyBlockEntities(net.minecraft.server.level.ServerLevel level,
+                                          net.minecraft.core.BlockPos origin, List<String> plan) {
+        if (level == null || origin == null || plan == null) {
+            return;
+        }
+        int n = 0;
+        for (int i = 1; i < plan.size(); i++) {
+            String[] parts = BlueprintStepMath.parseStep(plan.get(i));
+            if (parts == null || parts[5] == null) {
+                continue;
+            }
+            net.minecraft.core.BlockPos pos = snapStepPos(origin, parts);
+            if (pos == null || !level.m_46749_(pos)) {
+                continue;
+            }
+            net.minecraft.world.level.block.entity.BlockEntity be = level.m_7702_(pos);
+            if (be == null) {
+                continue;
+            }
+            try {
+                net.minecraft.nbt.CompoundTag tag =
+                        net.minecraft.nbt.NbtUtils.m_178024_(parts[5]);
+                be.m_142466_(BlueprintEntities.sanitize(tag, false));
+                be.m_7651_();
+                n++;
+            } catch (Exception ignored) {
+                com.maidsmart.diag.Diag.swallow("BlueprintMachineFinish", ignored);
+            }
+        }
+        if (n > 0) {
+            BlueprintLib.LOGGER.info("applyBlockEntities: 写回 {} 个方块实体", n);
         }
     }
 }

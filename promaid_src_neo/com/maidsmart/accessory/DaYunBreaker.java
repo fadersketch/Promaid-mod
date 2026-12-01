@@ -23,7 +23,7 @@ import java.util.List;
  *   <li><b>触发条件</b>：真的在滑翔（{@code isFallFlying()}，即滑翔位为真）——站立/坐骑/
  *       扫帚悬停都不算。女仆侧另有"必须是空袭模式"的要求（见 {@code DaYunBauble}）。</li>
  *   <li><b>范围</b>：以她所站格为中心、前后左右上下各 {@code (边长-1)/2} 格。
- *       边长默认 5（= 5×5×5，125 格），实测八百一十三 起由配置项
+ *       边长默认 5（= 5×5×5，125 格），早期内部八百一十三 起由配置项
  *       {@code accessory.daYunRange} 可调（1~15，偶数自动进一位取奇数保对称）。</li>
  *   <li><b>硬度门槛</b>：只清 {@code 0 <= getDestroySpeed < 50}。黑曜石正好 50 → 被排除；
  *       基岩/屏障/命令方块等为 -1 → 被排除；石头 1.5、深板岩 3、铁块 5 都照清。</li>
@@ -41,7 +41,7 @@ public final class DaYunBreaker {
     /** 半边长默认值：2 → 5×5×5（前后左右上下各 2 格）。等价于 {@link #RANGE_DEFAULT} 的边长。 */
     public static final int HALF = 2;
 
-    /** v1.5.398 实测八百一十三：破坏范围（立方体**边长**）的默认值与可调区间。 */
+    /** 早期内部八百一十三：破坏范围（立方体**边长**）的默认值与可调区间。 */
     public static final int RANGE_DEFAULT = 5;
     public static final int RANGE_MIN = 1;
     public static final int RANGE_MAX = 15;
@@ -53,27 +53,27 @@ public final class DaYunBreaker {
     public static final int BLOCK_BREAK_EVENT = 2001;
 
     /**
-     * 前瞻系数：把这一 tick 的速度乘上它当"要看多远"（实测八百一十）。
-     * v1.3.2 实测八百五十八：3.0 → 4.0（鞘翅带烟花/俯冲时速度明显超平飞，系数太小会算近）。
+     * 前瞻系数：把这一 tick 的速度乘上它当"要看多远"（早期内部八百一十）。
+     * 早期内部八百五十八：3.0 → 4.0（鞘翅带烟花/俯冲时速度明显超平飞，系数太小会算近）。
      */
     private static final double AHEAD_FACTOR = 4.0D;
 
     /**
-     * 前瞻距离上限（格）。v1.3.2 实测八百五十八：3.0 → 8.0——旧上限只按"平飞 0.6~1.2 格/tick"
+     * 前瞻距离上限（格）。早期内部八百五十八：3.0 → 8.0——旧上限只按"平飞 0.6~1.2 格/tick"
      * 定的，高速（烟花加速/俯冲）时"这一 tick 会走到哪"算得比实际近，墙还是撞上才清。
      * 8 格足以覆盖现实里鞘翅能到的速度；再快也是 8 格前瞻 + 立方体半宽，实际覆盖更远。
      */
     private static final double AHEAD_MAX = 8.0D;
 
     /**
-     * 前瞻距离下限（格）。v1.3.2 实测八百五十八：速度被墙撞没（已经贴墙/卡住）时旧版前瞻整段跳过
+     * 前瞻距离下限（格）。早期内部八百五十八：速度被墙撞没（已经贴墙/卡住）时旧版前瞻整段跳过
      * （reach=0），只能等下一 tick 中心段救，观感是"贴墙愣一下"。给个最小前瞻，配上"贴着墙就沿
      * 视线方向清"，能立刻把自己顶出来。
      */
     private static final double AHEAD_MIN = 2.5D;
 
     /**
-     * v1.5.398 实测八百一十三：把配置里的「边长」规整成合法值——
+     * 早期内部八百一十三：把配置里的「边长」规整成合法值——
      * 偶数进一位（{@code 4 → 5}，保证以她所站格为中心时上下左右对称）、再夹进
      * {@code [RANGE_MIN, RANGE_MAX]}。这样界面上只填一个数，效果就是那个数乘自己乘自己。
      */
@@ -95,13 +95,49 @@ public final class DaYunBreaker {
         return normalizeSide(side) / 2;
     }
 
+    /** 【R1247】速度倍数：以原版鞘翅巡航 1.5 格/tick 为 1 倍，封顶 3 倍（与飞行提速同一基准）。 */
+    public static double speedMult(double speed) {
+        return Math.min(3.0D, Math.max(1.0D, speed / 1.5D));
+    }
+
+    /** 【R1247】随速度放大的破坏边长：配置值 × 倍数，保持奇数，封顶 31。 */
+    public static int speedSide(int side, double speed) {
+        int base = normalizeSide(side);
+        double mult = speedMult(speed);
+        if (mult <= 1.05D) {
+            return base;
+        }
+        int grown = (int) Math.ceil(base * mult);
+        if ((grown & 1) == 0) {
+            grown--;
+        }
+        return Math.min(31, Math.max(base, grown));
+    }
+
+    /** 【R1247】随速度放大的每 tick 预算：要清的横截面是边长的平方，所以按倍数的平方放大。 */
+    public static int speedBudget(int configured, double speed) {
+        double mult = speedMult(speed);
+        return (int) Math.min(4096L, Math.round(configured * mult * mult));
+    }
+
+    /** 【R1247】速度标量；{@code motion} 为 null 时按 0 算（只清自身那一格）。 */
+    private static double speedOf(net.minecraft.world.phys.Vec3 motion) {
+        if (motion == null) {
+            return 0.0D;
+        }
+        double x = motion.x;
+        double y = motion.y;
+        double z = motion.z;
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
     /**
      * 对一只正在滑翔的实体执行一次破坏（用默认范围，等价于旧的 5×5×5）。
      * @param level            服务端世界
      * @param entity           执行者（女仆或玩家）
      * @param maxHardness      硬度上限（&lt; 此值才清；配置项，默认 {@link #OBSIDIAN_HARDNESS}）
      * @param skipContainers   true = 带方块实体的一律跳过（容器安全）
-     * @param dropItems        true = 按战利品表掉落；false = 直接消失 @param breakParticles   true = 喷原版「方块被破坏」粒子+音效（实测八百一十的开关） @param maxBlocksPerTick 单 tick 上限（性能闸） @return 实际清掉的方块数
+     * @param dropItems        true = 按战利品表掉落；false = 直接消失 @param breakParticles   true = 喷原版「方块被破坏」粒子+音效（早期内部八百一十的开关） @param maxBlocksPerTick 单 tick 上限（性能闸） @return 实际清掉的方块数
      */
     public static int sweep(ServerLevel level, LivingEntity entity,
                             float maxHardness, boolean skipContainers,
@@ -116,7 +152,7 @@ public final class DaYunBreaker {
      * 他已经被挡住了，下一 tick 墙才消失。观感就是"一顿一顿地撞过去"。
      * <p>（女仆侧不明显，是因为空袭本来是上下翻飞的打法，而且她常从高处掠过；玩家一路
      * 平飞赶路时才觉得别扭。）
-     * <p>现在在**同一个 tick 内**先沿速度方向把前方一段的方块清掉，再让移动照常结算： 用他的速度反推"这一 tick 会走到哪"（{@code 速度 × 前瞻系数}），沿途按每 1 格采样， 对每个采样点做一次 N×N×N 的 {@link #clearAround}。于是墙在他撞上之前就没了， 移动不会被挡、也就没有顿挫。 @param motion 本 tick 的速度矢量；null = 不前瞻（等价于旧行为） @param side   破坏立方体的**边长**（实测八百一十三 起可调；偶数自动进一位）
+     * <p>现在在**同一个 tick 内**先沿速度方向把前方一段的方块清掉，再让移动照常结算： 用他的速度反推"这一 tick 会走到哪"（{@code 速度 × 前瞻系数}），沿途按每 1 格采样， 对每个采样点做一次 N×N×N 的 {@link #clearAround}。于是墙在他撞上之前就没了， 移动不会被挡、也就没有顿挫。 @param motion 本 tick 的速度矢量；null = 不前瞻（等价于旧行为） @param side   破坏立方体的**边长**（早期内部八百一十三 起可调；偶数自动进一位）
      */
     public static int sweepAhead(ServerLevel level, LivingEntity entity,
                                  float maxHardness, boolean skipContainers,
@@ -174,7 +210,7 @@ public final class DaYunBreaker {
                 dz = vz / speed;
                 reach = Math.min(Math.max(speed * AHEAD_FACTOR, AHEAD_MIN), AHEAD_MAX);
             } else {
-                // 【v1.3.2】速度被墙撞没了（已经贴墙/卡住）：改沿**视线方向**清一段把自己顶出来。
+                // 【早期内部】速度被墙撞没了（已经贴墙/卡住）：改沿**视线方向**清一段把自己顶出来。
                 // 旧版这里 speed≈0 → 前瞻整段跳过，只能等中心段救 —— 观感是"贴墙愣一下"。
                 net.minecraft.world.phys.Vec3 look = entity.getLookAngle(); // getLookAngle
                 double lx = look.x;
@@ -218,7 +254,10 @@ public final class DaYunBreaker {
         if (!entity.isFallFlying() && !allowNonGliding) {
             return 0;
         }
-        final int half = halfOf(side);
+        // 【R1247】范围与预算随速度放大：飞得越快，同一 tick 要清的横截面越大
+        final double speedNow = speedOf(motion);
+        final int half = halfOf(speedSide(side, speedNow));
+        final int budget = speedBudget(maxBlocksPerTick, speedNow);
         int cleared = 0;
         // 【R1105】每 tick 破坏粒子/音效配额：只给前 N 格发 levelEvent（方块照破、掉落照给）。
         // 用一个单元素数组在"多个中心段"之间共享，避免每段都重新起算。
@@ -227,15 +266,15 @@ public final class DaYunBreaker {
         List<BlockPos> removed = new ArrayList<>();
         List<BlockState> removedStates = new ArrayList<>();
 
-        // 【v1.3.2 实测八百五十八：前瞻段【先跑】】——高速时"这一 tick 要撞上的墙"优先于"脚边"，
+        // 【早期内部八百五十八：前瞻段【先跑】】——高速时"这一 tick 要撞上的墙"优先于"脚边"，
         // 且旧版中心段先跑可能吃光 maxBlocksPerTick 预算、恰好在最需要前瞻的时候把前瞻饿死。
         // 范围口径统一收在 coveredCenters（前瞻采样点在前、自身那一格在后）——撞击（DaYunSmash）共用同一份。
         for (BlockPos center : coveredCenters(entity, motion)) {
-            if (cleared >= maxBlocksPerTick) {
+            if (cleared >= budget) {
                 break;
             }
             cleared += clearAround(level, entity, center, maxHardness, skipContainers,
-                    breakParticles, half, maxBlocksPerTick - cleared, fxLeft, removed, removedStates);
+                    breakParticles, half, budget - cleared, fxLeft, removed, removedStates);
         }
 
         if (dropItems) {
@@ -289,8 +328,8 @@ public final class DaYunBreaker {
                     removedStates.add(state);
                     if (level.removeBlock(pos, false)) {
                         cleared++;
-                        // 【v1.5.395 实测八百零九：破坏要有挖掘同款粒子，不能凭空消失】
-                        // levelEvent 2001 = 原版「方块被破坏」的粒子+音效事件；实测八百一十
+                        // 【早期内部八百零九：破坏要有挖掘同款粒子，不能凭空消失】
+                        // levelEvent 2001 = 原版「方块被破坏」的粒子+音效事件；早期内部八百一十
                         // 起由配置项 breakParticles 控制（默认开，关掉则静静消失）。
                         if (breakParticles && fxLeft[0] > 0) {
                             fxLeft[0]--; // 【R1105】每 tick 粒子/音效配额，超出的只破坏不喷

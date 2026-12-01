@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * 角色包（v1.1.0，借鉴 maidsoulcore CharacterPackage 精简版）。
+ * 角色包（早期内部，借鉴 maidsoulcore CharacterPackage 精简版）。
  *
  * 每女仆一份、位于女仆记忆目录（与 AiMemoryStore 同目录）：
  * - persona.properties   稳定人格种子（id/name/role/coreDrive/coreFear/attachmentStyle/
@@ -142,7 +142,7 @@ public final class PersonaPackage {
     }
 
     /**
-     * v1.2.1：重大关系事件沉淀进角色包核心记忆（core_memories.jsonl，宪法级，
+     * 早期内部：重大关系事件沉淀进角色包核心记忆（core_memories.jsonl，宪法级，
      * 随投影每轮注入）——人设"自我认知"随时间成长，不一成不变。
      * 去重：与现有条目 normalize 内容相同则跳过；上限 MAX_CORE_MEMORIES 条，
      * 超出删 salience 最低。IO 异常静默（记忆系统不能影响游戏运行）。
@@ -208,11 +208,11 @@ public final class PersonaPackage {
     }
 
     /**
-     * v1.2.1：supplement=true（TLM 原版已有人设）→ 跳过身份字段（name/role/
+     * 早期内部：supplement=true（女仆框架 原版已有人设）→ 跳过身份字段（name/role/
      * coreDrive/coreFear/attachmentStyle/hurtStyle/affectionStyle/boundaryStyle/
-     * speechPrinciple——身份归属 TLM `## Character Setting`），只渲染
+     * speechPrinciple——身份归属 女仆框架 `## Character Setting`），只渲染
      * [人格参数] + [核心记忆]，块首带补充声明，避免双人设并存冲突；
-     * false = 完整渲染（默认，TLM 无人设时用）。
+     * false = 完整渲染（默认，女仆框架 无人设时用）。
      */
     public static String renderPromptBlock(Path maidDir, int coreLimit, int maxChars, boolean supplement) {
         if (maidDir == null) {
@@ -238,7 +238,7 @@ public final class PersonaPackage {
             appendProp(sb, "依恋方式", props.getProperty("attachmentStyle"));
             appendProp(sb, "说话原则", props.getProperty("speechPrinciple"));
         } else {
-            // v1.2.1：补充声明——TLM 人设是身份本体，本块只补 TLM 没有的参数/核心记忆
+            // 早期内部：补充声明——女仆框架 人设是身份本体，本块只补 女仆框架 没有的参数/核心记忆
             sb.append("[角色设定补充]（TLM 角色设定已存在，本块为补充，冲突时以 TLM 设定为准）");
         }
         // 人格参数（紧凑，取自 traits.properties）

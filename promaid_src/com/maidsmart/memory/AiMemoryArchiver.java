@@ -22,12 +22,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 记忆自动归档器（移植自 Sphantosis computing_engines/memory_archiver.py，
+ * 记忆自动归档器（移植自 法术类 computing_engines/memory_archiver.py，
  * - 【触发】索引生成只发生在【真实睡眠收尾】（SleepFinishedTimeEvent——
  *   全员睡过夜、时间被跳到清晨才触发），熬夜过夜/未入睡不再触发归档；
  *   周期调度退化为纯 pending 重试（每 scanInterval 秒，O(pending) 轻量）
- * - 【转移】移除 v1.5.378 的 ngram-Jaccard 伪图聚簇——promaid 段落是扁平
- *   线性列表、单一存储，Sphantosis 的"图连通分量整簇转移"（保住 LLM 建立
+ * - 【转移】移除 早期内部 的 ngram-Jaccard 伪图聚簇——promaid 段落是扁平
+ *   线性列表、单一存储，法术类 的"图连通分量整簇转移"（保住 LLM 建立
  *   的因果边簇 + 双存储迁移）在此没有对应物，伪图聚簇是 O(n²) 常驻开销的
  *   负优化。改为与线性架构匹配的单遍规则：短期层段落年龄 ≥ shortTermDays
  *   且重要度 ≥ 衰减保留线 → 打 long_term 标记（豁免衰减遗忘）
@@ -62,7 +62,7 @@ public final class AiMemoryArchiver {
 
     /**
      * 周期调度入口（AiMemoryManager 每 scanInterval 秒调用）。
-     * v1.5.379 起只做失败索引的 pending 重试——索引生成收敛到真实睡眠收尾
+     * 早期内部 起只做失败索引的 pending 重试——索引生成收敛到真实睡眠收尾
      * （sleepWrapUp），熬夜过夜不再触发归档。无 pending 时零 LLM、零遍历。
      */
     public static void tick(EntityMaid maid, ServerLevel level) {
@@ -91,7 +91,7 @@ public final class AiMemoryArchiver {
     // ========== 睡眠收尾入口（叙事日维度） ==========
 
     /**
-     * 睡一觉自动处理（移植 Sphantosis 的 start_role_sleep → wrap-up →
+     * 睡一觉自动处理（移植 法术类 的 start_role_sleep → wrap-up →
      * archiver.tick(force_day_index=True) 链路；由 SleepFinishedTimeEvent
      * 调用——全员真实睡过夜、时间跳到清晨，排除熬夜/未入睡的假触发）。
      * - 首次调用对齐边界标记（不追溯历史跨度，但仍执行转移）
@@ -110,7 +110,7 @@ public final class AiMemoryArchiver {
 
         ArchiverState state = loadState(store);
         if (state.lastDay() < 0) {
-            // 首次：对齐边界，不批量回溯（对齐 Sphantosis 行为）
+            // 首次：对齐边界，不批量回溯（对齐 法术类 行为）
             saveState(store, new ArchiverState(day, week, month, state.pending()));
             runTransfer(store, gameTime);
             return;
@@ -163,10 +163,10 @@ public final class AiMemoryArchiver {
         runTransfer(store, gameTime);
     }
 
-    // ========== 会话收尾入口（真人日维度，v1.5.380） ==========
+    // ========== 会话收尾入口（真人日维度，早期内部） ==========
 
     /**
-     * 会话收尾（玩家登出/退出游戏）——补齐 Sphantosis 睡眠语义中被漏掉的
+     * 会话收尾（玩家登出/退出游戏）——补齐 法术类 睡眠语义中被漏掉的
      * 【真人玩家】维度：原项目的 wrap-up 不只覆盖角色入睡，也覆盖真人玩家
      * 结束一天的聊天下线（状态机 active/sleeping/offline）。MC 里真人
      * 睡觉 = 退出游戏：登出时把当日（部分天）「日」级日记边界【先持久化进
@@ -178,7 +178,7 @@ public final class AiMemoryArchiver {
                 || !com.maidsmart.config.MaidSmartConfig.MEMORY_INDEX_ON_LOGOUT.get()) {
             return;
         }
-        // v1.5.381：服务器/单机区别——只有【服务器】(剧情时间持续推进,玩家登出后
+        // 早期内部：服务器/单机区别——只有【服务器】(剧情时间持续推进,玩家登出后
         // 世界照常运转)才需要登出收尾;【单机集成服】玩家退出即关服、剧情时间停滞,
         // 登出处理无意义——记忆原地不动,下次游戏内睡眠收尾会以"完整一天"的日级
         // 索引自然覆盖,无需在关服竞态里抢跑
@@ -256,7 +256,7 @@ public final class AiMemoryArchiver {
         if (!com.maidsmart.config.MaidSmartConfig.MEMORY_INDEX_ENABLE.get()) {
             return false;
         }
-        // 与提取器同口径：TLM 全局 LLM / 单女仆 LLM / 记忆开关任一关闭都不发请求
+        // 与提取器同口径：女仆框架 全局 LLM / 单女仆 LLM / 记忆开关任一关闭都不发请求
         if (!com.maidsmart.memory.AiMemoryManager.isEnabled(maid)
                 || !com.github.tartaricacid.touhoulittlemaid.config.subconfig.AIConfig.LLM_ENABLED.get()
                 || !com.maidsmart.memory.LlmEnableManager.isEnabled(maid)) {
@@ -269,7 +269,7 @@ public final class AiMemoryArchiver {
         if (eventBlock.isBlank()) {
             return true; // 无事件节点，跳过（不生成空索引）
         }
-        // LLM 站点（复用 TLM 女仆站点配置，与提取器一致；无站点静默跳过挂重试）
+        // LLM 站点（复用 女仆框架 女仆站点配置，与提取器一致；无站点静默跳过挂重试）
         MaidAIChatManager cm = maid.getAiChatManager();
         if (cm == null) {
             return false;
@@ -327,7 +327,7 @@ public final class AiMemoryArchiver {
                 continue;
             }
             // 摘要段落本身是压缩产物（含旧版每日回顾），不作为事件节点索引——
-            // 对齐 Sphantosis 只索引事件节点
+            // 对齐 法术类 只索引事件节点
             if (p.sourceType().equals("summary") || p.tags().contains("daily")) {
                 continue;
             }
@@ -390,7 +390,7 @@ public final class AiMemoryArchiver {
                 + "```";
     }
 
-    /** 异步请求（与 AiMemoryExtractor 同款直连方式：不经 TLM 回调、无副作用） */
+    /** 异步请求（与 AiMemoryExtractor 同款直连方式：不经 女仆框架 回调、无副作用） */
     private static void sendIndexRequest(EntityMaid maid, ServerLevel level, LLMOpenAISite site,
                                          String model, String prompt, AiMemoryStore store,
                                          String lv, long startTick, long endTick) {
@@ -445,7 +445,7 @@ public final class AiMemoryArchiver {
                             handleIndexResponse(store, content, lv, startTick, endTick);
                         } catch (Exception e) {
                              com.maidsmart.diag.Diag.swallow("AiMemoryArchiver", e); // 审计S2修复：解析异常（LLM偶发坏JSON）不再静默丢边界——
-                            // 挂入 pending 由周期 tick 重试（对齐 Sphantosis 重试语义）
+                            // 挂入 pending 由周期 tick 重试（对齐 法术类 重试语义）
                             LOGGER.info("AiMemoryArchiver: {}索引解析异常 {}（待重试）", lv, id, e);
                             addPending(store, lv, startTick, endTick);
                         } finally {
@@ -502,8 +502,8 @@ public final class AiMemoryArchiver {
     // ========== 短期→长期提升（线性架构适配版） ==========
 
     /**
-     * 短期→长期提升（v1.5.379 重写）。
-     * promaid 段落是扁平线性列表（无图边、单一存储），Sphantosis 的
+     * 短期→长期提升（早期内部 重写）。
+     * promaid 段落是扁平线性列表（无图边、单一存储），法术类 的
      * "图连通分量整簇转移"没有对应物，也不再做内容相似度伪聚簇——
      * 与线性架构匹配的单遍规则：
      *   短期层（short_context）段落，年龄 ≥ shortTermDays 游戏日

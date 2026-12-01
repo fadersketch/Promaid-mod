@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * query_memory_index（移植自 Sphantosis recaller/workflows.query_memory_index）：
+ * query_memory_index（移植自 法术类 recaller/workflows.query_memory_index）：
  * 多级记忆索引（日记式摘要）查询工具——LLM 对话中按需调用。
  *
  * 记忆索引按游戏日组织为四个压缩级别："日"（当天详细日记）、"3日"（最近3天）、

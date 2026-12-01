@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 身怀百技 · 详细介绍界面（v1.5.252h 收官功能）。
+ * 身怀百技 · 详细介绍界面（早期内部h 收官功能）。
  *
  * 结构与 身怀百技手册的"建筑页面"一致：章节目录（按钮列表，翻页）→
  * 点章节 → 正文分页阅读（< 上一页 / 下一页 > + 页码）。
@@ -49,16 +49,16 @@ public class GuideScreen extends Screen {
      * 当前章节的**渲染元素**列表（换行后）。
      * <p>元素只有两种：{@link String}（一行正文，高 {@link #LINE_H}）与
      * {@link Recipe}（一整块合成表，高 {@link Recipe#height()}）。
-     * 实测八百一十三之前这里只有 {@code List<String>}、分页按「每页几行」算；
+     * 早期内部八百一十三之前这里只有 {@code List<String>}、分页按「每页几行」算；
      * 加入合成表这种**比一行高**的元素后，分页必须按**累计像素高**算（见
      * {@link #pageStart}）——否则合成表会被页边界劈开、或把最后一行的位置算错。
      */
     private List<Object> elements = new ArrayList<>();
-    /** 实测四百二十四：手册内可点击的配置链接——[[@大类:小类:行标签|显示文字]]。 */
+    /** 早期内部四百二十四：手册内可点击的配置链接——[[@大类:小类:行标签|显示文字]]。 */
     private static final String LINK_OPEN = "[[@";
-    /** 实测八百一十三：行内物品图标——[[i:物品id|说明文字]]（说明文字可省）。 */
+    /** 早期内部八百一十三：行内物品图标——[[i:物品id|说明文字]]（说明文字可省）。 */
     private static final String ICON_OPEN = "[[i:";
-    /** 实测八百一十三：整块合成表——[[#shaped;行;行;行;K=物品id;>产物id;@说明]]。 */
+    /** 早期内部八百一十三：整块合成表——[[#shaped;行;行;行;K=物品id;>产物id;@说明]]。 */
     private static final String RECIPE_OPEN = "[[#";
     private static final String LINK_CLOSE = "]]";
     private final java.util.List<int[]> linkBoxes = new java.util.ArrayList<>();
@@ -85,7 +85,7 @@ public class GuideScreen extends Screen {
     /**
      * 行内元素：一段文字、或一枚物品图标。
      *
-     * <p>实测八百一十三：原文是整行 {@link String}，图标要插在行中间，所以把"一行"拆成
+     * <p>早期内部八百一十三：原文是整行 {@link String}，图标要插在行中间，所以把"一行"拆成
      * 若干段（文字与图标混排），再整行居中画出来。
      */
     private static final class Seg {
@@ -133,7 +133,7 @@ public class GuideScreen extends Screen {
     }
 
     /**
-     * 整块合成表（实测八百一十三）。
+     * 整块合成表（早期内部八百一十三）。
      *
      * <p>【支持的形状】
      * <ul>
@@ -349,7 +349,7 @@ public class GuideScreen extends Screen {
         this.addRenderableWidget(Button.builder(Component.literal("← 返回"),
                         b -> this.onClose())
                 .bounds(8, 8, 70, 16).build());
-        // 实测四百二十三：手册内的开关页（自动复活设置 / 日语语音包设置）已移除——
+        // 早期内部四百二十三：手册内的开关页（自动复活设置 / 日语语音包设置）已移除——
         // 要求「所有开关统一扔进模组详细配置界面，不得出现在其它地方」。
         // 对应参数现在只在 模组详细配置 里调整：
         //   自动复活 / 回魂符 → 生存与复活 · 死亡与复活
@@ -368,7 +368,7 @@ public class GuideScreen extends Screen {
             return;
         }
         int contentBottom = h - 56;
-        // 实测八百一十三：分页由「每页几行」改为「每页几像素高」——合成表比一行高，
+        // 早期内部八百一十三：分页由「每页几行」改为「每页几像素高」——合成表比一行高，
         // 必须按元素自己的高度累加（见 pageRanges），否则会被页边界劈成两半。
         java.util.List<int[]> pages = this.pageRanges(contentBottom);
         int totalPages = pages.size();
@@ -383,9 +383,9 @@ public class GuideScreen extends Screen {
                 .bounds(8, 8, 90, 16).build());
     }
 
-    /** 底部翻页按钮（v1.1.0 实测二十五：80 宽"上一页/下一页"会盖住正文末行——
+    /** 底部翻页按钮（早期内部二十五：80 宽"上一页/下一页"会盖住正文末行——
      *  改 20 宽纯箭头，页码画在两箭头之间不重叠。
-     *  v1.1.0 实测一百七十八：箭头外移 12px（◀ cx-52 / ▶ cx+32）——页码
+     *  早期内部一百七十八：箭头外移 12px（◀ cx-52 / ▶ cx+32）——页码
      *  "第 10/10 页"约 56px 宽，旧版两箭头内净宽仅 40px（cx±20），多页数时
      *  页码两端压进箭头；外移后内净宽 64px 任意页码都不接触 */
     private void pageButtons(int totalPages, int page, int cx, int h, boolean isRead) {
@@ -431,7 +431,7 @@ public class GuideScreen extends Screen {
         List<Object> out = new ArrayList<>();
         com.maidsmart.guide.GuideContent.Chapter ch = com.maidsmart.guide.GuideContent.chapters()[idx];
         int maxWidth = this.width - 24;
-        // 【v1.5.395 实测八百零七：手册改英文后正文仍中文的根因】
+        // 【早期内部八百零七：手册改英文后正文仍中文的根因】
         // 旧流程是「先按像素折行、再交给绘制出口翻译」——而翻译表里存的是**整段原文**
         // （段落命中率 99.2%），折行后的每一片都不等于任何一个整段键，于是整篇一个词都换不掉。
         // 现在改成「先整段翻译、再折行」：译文按英文宽度折行，宽度也才对得上。
@@ -444,7 +444,7 @@ public class GuideScreen extends Screen {
             this.appendParagraph(out, translateParagraph(p), maxWidth);
             out.add(blankLine()); // 段间空行
         }
-        // 实测四百二十四：每章正文末尾自动附一行可点击的「配置入口」链接
+        // 早期内部四百二十四：每章正文末尾自动附一行可点击的「配置入口」链接
         if (ch.paras.length > 0) {
             String cfgLink = com.maidsmart.guide.GuideContent.configLinkFor(ch.title);
             if (cfgLink != null) {
@@ -455,7 +455,7 @@ public class GuideScreen extends Screen {
                 out.addAll(w);
             }
         }
-        // v1.5.252h：去掉末尾空行——段落后追加的空行若落在分页边界，
+        // 早期内部h：去掉末尾空行——段落后追加的空行若落在分页边界，
         // 最后一页只剩空白行（反馈"贴身辅助第 2 页完全空白"）
         while (!out.isEmpty() && out.get(out.size() - 1) instanceof RLine
                 && ((RLine) out.get(out.size() - 1)).segs.isEmpty()) {
@@ -508,7 +508,7 @@ public class GuideScreen extends Screen {
      * <p>先按 {@code [[@目标|文字]]} 把链接**拆出来**，只翻译目标之外的普通文字，再按原样
      * 拼回去——这样 {@code @WORK:BUILD:指标石} 这种含中文小类名的定位目标不会被译坏
      * （译了它 {@code PromaidConfigScreen} 就找不到对应页了），而链接两侧的中文照译。
-     * <p>实测八百一十三：{@code [[i:物品id|说明]]} 与 {@code [[#…合成表…]]} 两种 token
+     * <p>早期内部八百一十三：{@code [[i:物品id|说明]]} 与 {@code [[#…合成表…]]} 两种 token
      * **整块原样保留**（绝不送进译表）——合成表里含中文的 {@code @说明} 段若被逐段
      * 贪心匹配，token 结构会被译坏；说明文字由 {@code drawRecipe} 单独翻译。
      */
@@ -569,8 +569,8 @@ public class GuideScreen extends Screen {
     /**
      * 按像素宽度逐字符换行（中英文混排），换行时延续 § 颜色样式——
      * 旧式折行会在换行处丢掉颜色码，强调文字后半段变白。
-     * <p>实测四百二十四：{@code [[@目标|文字]]} 当【原子 token】——按标签宽度计量、整块不拆行。
-     * <p>实测八百一十三：再支持行内图标 {@code [[i:物品id|说明]]}——同样原子，
+     * <p>早期内部四百二十四：{@code [[@目标|文字]]} 当【原子 token】——按标签宽度计量、整块不拆行。
+     * <p>早期内部八百一十三：再支持行内图标 {@code [[i:物品id|说明]]}——同样原子，
      * 按 {@link #ICON} + {@link #ICON_GAP} 计宽，不拆行。所以本方法产出的是
      * {@link RLine}（一行 = 若干段），不再是纯字符串。
      */
@@ -708,7 +708,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
         } else {
             super.renderBackground(graphics, 0, 0, 0);
         }
-        // v1.1.0 实测三百一十七（反馈："UI 美化仅更改了手册第一主界面，其他子界面
+        // 早期内部三百一十七（反馈："UI 美化仅更改了手册第一主界面，其他子界面
         // 一点都没变"）：身怀百技 · 详细介绍（手册子界面）补上蓝金品牌渐变——与手册
         // 主界面同款（半透明色带叠加 = 渐变，fill 走 ARGB）
         int w = this.width;
@@ -730,9 +730,9 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
             }
         } else {
             this.drawCentered(graphics, "\u00a7e身怀百技 · 详细介绍 · 章节目录", 36, 0xFFFFFF);
-            // v1.5.252h：目录页不再显示章节总数说明（要求"不要再有字"）
+            // 早期内部h：目录页不再显示章节总数说明（要求"不要再有字"）
         }
-        // 页码（v1.1.0 实测二十五：画在两箭头中间 h-26 行——箭头 20px 在两侧，
+        // 页码（早期内部二十五：画在两箭头中间 h-26 行——箭头 20px 在两侧，
         // 页码居中，任意文本长度不与按钮重叠）；设置页无分页，不画
         int totalPages = this.currentPages();
         if (totalPages > 1) {
@@ -746,7 +746,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
     }
 
     /**
-     * 实测八百一十三：按**累计像素高**切页——返回每页的元素区间 {@code {from, to}}。
+     * 早期内部八百一十三：按**累计像素高**切页——返回每页的元素区间 {@code {from, to}}。
      *
      * <p>为什么不再按"每页几行"：合成表元素高 {@code Recipe.height()}（约 80px），
      * 比一行 10px 高一个数量级。仍按行数切，一张合成表就会被页边界劈开、下半截跑到下一页。
@@ -825,7 +825,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
     }
 
     /**
-     * 渲染一行（实测八百一十三：文字与图标混排；整行**居中**——图标行单靠左对齐会显得很偏）。
+     * 渲染一行（早期内部八百一十三：文字与图标混排；整行**居中**——图标行单靠左对齐会显得很偏）。
      */
     private void drawRLine(net.minecraft.client.gui.GuiGraphics graphics, RLine line, int y) {
         int total = lineWidth(line);
@@ -908,7 +908,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
     }
 
     /**
-     * 整块合成表（实测八百一十三）。
+     * 整块合成表（早期内部八百一十三）。
      *
      * <p>画法：深色底 + 每个格子一个凹槽，物品图标按格子画；右侧接一个箭头和产物图标；
      * 最下面一行是说明文字（材料清单 / 备注）。整块**居中**。
@@ -971,7 +971,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
 
         @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // 实测四百二十四：先判链接命中（最近一次渲染记下的框）
+        // 早期内部四百二十四：先判链接命中（最近一次渲染记下的框）
         if (button == 0 && this.view == VIEW_READ) {
             for (int i = 0; i < this.linkBoxes.size(); i++) {
                 int[] bx = this.linkBoxes.get(i);

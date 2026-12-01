@@ -29,11 +29,11 @@ import java.util.UUID;
  *   ARRIVE  ／goety_fly      —— 飞坐标：巡航 → 下降 → 落地收手（一次性，必然终止）
  *   FOLLOW  ／goety_follow   —— 跟实体：远了直追、近了绕圈伴飞
  *   COMBAT  ／goety_combat   —— 打盘旋：**每 tick 取上游算好的盘旋点**（见下），绕着打
- * </pre> <h2>为什么战斗档能直接复用上游的"接敌机动"</h2> 上游把接敌机动抽成了可插的两层：{@code CombatOrbit}（圆：半径/旋向/相位随机）+ {@code CombatManeuver}（五种打法：环绕/蛇形/高悠悠/脱离再进/8 字）。消费它们的是**飞行后端**—— 现在只有鞘翅空战与扫帚两个。而 {@code MaidBroomDrive.combatPoint(maid, target)} 是**公开静态**、 一次调用就把半径/旋向/相位/高度基准/最近距离/回家夹取全折好 ⇒ 我们**只调它、不改它**， 于是 Goety 推进等于零改动地成了**第三个后端**，五种机动照跑。 <h2>实测教训（都写在注释里，别再踩）</h2> <ol> <li><b>G-1 恒定速度是真的</b>：每 tick 放一发，速度恒为 0.500 格/tick、高度零漂移、 {@code NoGravity} 始终 false；停手立刻 (0,-0.078,0.455)（重力 + 0.91 阻力） ⇒ 必须每 tick 续放，且**落地前那一下要提前收手**。</li> <li><b>G-1 落体伤害不用管</b>：{@code FlyingSpell.SpellResult} 里有 {@code fallDistance = 0}， 施法期间坠落距离永远归零 ⇒ 可以"硬着陆"（不像仿创造飞行那样必须写软着陆）。</li> <li><b>G-2 方向必须我们说了算</b>：飞行聚晶取的是 {@code caster.getLookAngle()}，而 **有主人的女仆**会被 TLM 的跟随/闲逛持续下行走目标 ⇒ 原版 {@code MoveControl} 每 tick 把她的 yaw 掰向那个目标 ⇒ 她绕着主人画圈（实机撞到过）。所以：①新增 {@code MaidGoetyMoveSuppressMixin} 在推进期间从源头掐掉走路目标；②放完法术后**再按我们 算出来的瞄准方向重写一遍速度**（大小仍取自聚晶）。</li> <li><b>G-2 推力器会卡在坑里</b>：贴地/撞墙时水平推力全被碰撞吃掉，判据命中就短暂抬头拔高。</li> </ol>
+ * </pre> <h2>为什么战斗档能直接复用上游的"接敌机动"</h2> 上游把接敌机动抽成了可插的两层：{@code CombatOrbit}（圆：半径/旋向/相位随机）+ {@code CombatManeuver}（五种打法：环绕/蛇形/高悠悠/脱离再进/8 字）。消费它们的是**飞行后端**—— 现在只有鞘翅空战与扫帚两个。而 {@code MaidBroomDrive.combatPoint(maid, target)} 是**公开静态**、 一次调用就把半径/旋向/相位/高度基准/最近距离/回家夹取全折好 ⇒ 我们**只调它、不改它**， 于是 召唤术外模 推进等于零改动地成了**第三个后端**，五种机动照跑。 <h2>实测教训（都写在注释里，别再踩）</h2> <ol> <li><b>G-1 恒定速度是真的</b>：每 tick 放一发，速度恒为 0.500 格/tick、高度零漂移、 {@code NoGravity} 始终 false；停手立刻 (0,-0.078,0.455)（重力 + 0.91 阻力） ⇒ 必须每 tick 续放，且**落地前那一下要提前收手**。</li> <li><b>G-1 落体伤害不用管</b>：{@code FlyingSpell.SpellResult} 里有 {@code fallDistance = 0}， 施法期间坠落距离永远归零 ⇒ 可以"硬着陆"（不像仿创造飞行那样必须写软着陆）。</li> <li><b>G-2 方向必须我们说了算</b>：飞行聚晶取的是 {@code caster.getLookAngle()}，而 **有主人的女仆**会被 女仆框架 的跟随/闲逛持续下行走目标 ⇒ 原版 {@code MoveControl} 每 tick 把她的 yaw 掰向那个目标 ⇒ 她绕着主人画圈（实机撞到过）。所以：①新增 {@code Maid召唤术外模MoveSuppressMixin} 在推进期间从源头掐掉走路目标；②放完法术后**再按我们 算出来的瞄准方向重写一遍速度**（大小仍取自聚晶）。</li> <li><b>G-2 推力器会卡在坑里</b>：贴地/撞墙时水平推力全被碰撞吃掉，判据命中就短暂抬头拔高。</li> </ol>
  */
 public final class MaidGoetyFlight {
 
-    /** 发射所用法术键（{@link MaidGoetyCompat#cast} 的口径）。 */
+    /** 发射所用法术键（{@link Maid召唤术外模Compat#cast} 的口径）。 */
     private static final String SPELL_FLYING = "flying";
     /** 加力所用法术键（发射聚晶：一次性冲量）。 */
     private static final String SPELL_LAUNCH = "launch";
@@ -59,7 +59,7 @@ public final class MaidGoetyFlight {
     /** 战斗档的最长时长（tick）——5 分钟（一场遭遇的上限，正常由"丢目标"结束）。 */
     private static final long MAX_TICKS_COMBAT = 6000L;
 
-    /** 加力的自管冷却（tick）：Goety 的发射聚晶是 20 tick，但**怪物施法路径不进冷却**，
+    /** 加力的自管冷却（tick）：召唤术外模 的发射聚晶是 20 tick，但**怪物施法路径不进冷却**，
      *  所以冷却必须我们自己管，否则会变成无限连发。 */
     private static final long BOOST_COOLDOWN = 20L;
     /** 加力的抬升角（度）：脱离时略微上扬，顺带脱离近战怪的攻击面。 */
@@ -126,7 +126,7 @@ public final class MaidGoetyFlight {
     }
 
     /**
-     * 【有没有正在推进的任务】——{@code MaidGoetyMoveSuppressMixin} 每 tick 问它来决定
+     * 【有没有正在推进的任务】——{@code Maid召唤术外模MoveSuppressMixin} 每 tick 问它来决定
      * 要不要取消 {@code MoveToTargetSink}。
      * <p>【为什么这里要带"过期即失效"的兜底】mixin 取消的是**移动 sink**：只要 {@code isActive}
      * 为真，她的走路就被从源头掐掉。而任务的回收原本只在 {@code tick} 里做——万一
@@ -237,7 +237,7 @@ public final class MaidGoetyFlight {
     /**
      * 【G-3 加力档】放一发**发射聚晶**（一次性冲量：基准 1.5、风之魔杖 2.5 格/tick ≈ 50 格/秒）。
      * 方向：给了 {@code awayFrom} 就**朝背离它**的方向并略抬 20°（脱离用）；否则用她当前视线。
-     * 冷却由我们自己管（怪物施法路径不进 Goety 冷却表）。返回 null 表示已放，否则是拒绝原因。
+     * 冷却由我们自己管（怪物施法路径不进 召唤术外模 冷却表）。返回 null 表示已放，否则是拒绝原因。
      */
     public static String boost(EntityMaid maid, Entity awayFrom) {
         String bad = requireFocus(maid, MaidGoetyCompat.FOCUS_LAUNCH, "发射聚晶");
@@ -398,7 +398,7 @@ public final class MaidGoetyFlight {
 
         steer(maid, aim, phase);
         // 她自己写的走路目标与导航会跟"每 tick 覆盖速度"抢方向盘——从源头掐掉
-        // （同口径的 mixin 还有 MaidGoetyMoveSuppressMixin，那道更彻底）
+        // （同口径的 mixin 还有 Maid召唤术外模MoveSuppressMixin，那道更彻底）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         try {
             maid.getNavigation().stop();
@@ -482,7 +482,7 @@ public final class MaidGoetyFlight {
 
     /**
      * 转向：限速把她的 yaw/pitch 转过去。
-     * 同时写 {@code setLookAt}——TLM 的 {@code LookControl.tick()} 每 tick 都会把俯仰掰回去，
+     * 同时写 {@code setLookAt}——女仆框架 的 {@code LookControl.tick()} 每 tick 都会把俯仰掰回去，
      * 只写旋转会被它吃掉（这是本工程做鞘翅赶路时踩过的坑：单写 rotation 无效）。
      */
     private static void steer(EntityMaid maid, Vec3 aim, Phase phase) {

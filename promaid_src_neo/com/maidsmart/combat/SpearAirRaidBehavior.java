@@ -59,8 +59,12 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         boolean handoff;
         /** 本轮俯冲是否已经吃过"冲锋前烟花加速" */
         boolean boosted;
+        /** R1507：本轮俯冲是否已留过「受击容忍」日志——每次俯冲只留一条 */
+        boolean hurtTolerated;
         /** 进入幻翼态时写入的速度（格/tick） */
         double speed;
+        /** 【R1229】起飞窗口内见过的最高速度：幻翼态按它定速，而不是取 0.5 秒那一瞬 */
+        double peakSpeed;
         /** 速度下限 = 进入时的速度 × (1 - 最大衰减) */
         double speedFloor;
         int lastHurtStamp;
@@ -85,6 +89,11 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
 
     /** 等待离地的兜底（tick）：起飞窗通常 30 tick，留足余量 */
     private static final int TAKEOFF_WAIT_MAX = 60;
+    /** 【R1229】幻翼态速度的下限 / 上限（格/tick）——上限就是烟花那一档的实测值 */
+    private static final double PHANTOM_SPEED_MIN = 1.2;
+    private static final double PHANTOM_SPEED_MAX = 2.8;
+    /** 起飞窗口内的最高速度低于它 = 这一腿根本没推动她，交还通用空袭而不是悬空慢飞 */
+    private static final double MIN_PHANTOM_SPEED = 0.8;
     /** 幻翼环绕：锚点高于目标 16~32 格（R1083 压低：俯冲距离短一点、轮次更快） */
     private static final int CIRCLE_ANCHOR_MIN = 16;
     private static final int CIRCLE_ANCHOR_SPAN = 16;
@@ -107,6 +116,8 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
     private static final double SWEEP_INFLATE = 0.2;
     /** 路径碰撞补判外扩（格）：机体路径及周边 3×3×3 */
     private static final double PATH_HIT_INFLATE = 1.0;
+    /** R1509：长矛「命中」归因的最大距离——龙卷风帧伤/炮弹也记在天使名下，远于此一律不算。 */
+    private static final double SPEAR_HIT_RANGE = 6.0;
     /** 目标保持半径（格）：与通用近战空袭同口径 */
     private static final double TARGET_RANGE = 128.0;
 
@@ -146,6 +157,9 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        if (!com.maidsmart.ProMaidExtension.combatTacticsAllowed(maid)) {
+            return false;
+        }
         if (!isConfigured(maid) || maid.isSleeping() || maid.isPassenger()
                 || ACTIVE.contains(maid.getUUID()) || STATES.containsKey(maid.getUUID())) {
             return false;
@@ -167,6 +181,9 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (!com.maidsmart.ProMaidExtension.combatTacticsAllowed(maid)) {
+            return false;
+        }
         State state = STATES.get(maid.getUUID());
         if (!isConfigured(maid) || maid.isSleeping() || maid.isPassenger() || state == null || state.done) {
             markReason(maid, "配置/任务/装备失效");
@@ -205,6 +222,10 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
             return;
         }
         state.age++;
+        // 【R1229】起飞这 0.5 秒里记最高速度：不同推进物的推力形状差别很大——烟花是持续递推、
+        // 激流三叉戟是"点火一记然后按 0.8/tick 衰减"，取 0.5 秒那一瞬会只剩 0.5 格/tick，
+        // 幻翼态于是按 0.5 的速度飞，看着就是"悬空慢慢挪"。
+        state.peakSpeed = Math.max(state.peakSpeed, maid.getDeltaMovement().length());
         if (!state.active) {
             tickWaitTakeoff(level, maid, state);
             return;
@@ -217,7 +238,7 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
             fail(state, "目标丢失或超出 " + (int) TARGET_RANGE + " 格");
             return;
         }
-        // 长矛是唯一攻击：TLM 的平A整条按住，蓄力/伤害由 spearcore 的 onUseTick 结算
+        // 长矛是唯一攻击：女仆框架 的平A整条按住，蓄力/伤害由 长矛外模 的 onUseTick 结算
         MaidFlightCombatBehavior.suppressVanillaMelee(maid);
         maid.setSwingingArms(false);
         MaidFlightKit.equip(maid);
@@ -225,6 +246,18 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         SpearCoreCompat.claimCharge(maid);
         SpearCoreCompat.holdMaxCharge(maid);
         MaidFlightKit.setGliding(maid, true);
+        // R1507：天使在链路上时掐掉地面驱动——女仆框架 攻击/走位 goal 每拍重新寻路（风里
+        // 换目标尤其勤），导航/女仆移动控制 顺着它写水平位移，会把俯冲/环绕的姿态
+        // 摊平（「头压不下去、平飞过去」的主嫌疑）。kickOffGround 同一套口径。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            try {
+                maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+                maid.getNavigation().stop();
+            } catch (Throwable ignored) {
+                com.maidsmart.diag.Diag.swallow("SpearAirRaidBehavior", ignored);
+            }
+            logTargetSwitch(maid, target, gameTime);
+        }
         // 冲锋前补的那一枚烟花仍然按原版挂载烟花的递推施加；没有窗口时只是一次查表
         MaidVirtualFirework.tick(maid);
 
@@ -254,6 +287,8 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
             MaidFlightKit.setGliding(maid, false);
             MaidRiptideBoost.clear(maid);
             MaidSelfPropelledWings.clear(maid);
+            // R1774：冲锋前补的那枚隐形烟花不能在落地后继续空转，否则会误触 3 秒禁点
+            MaidVirtualFirework.forget(maid.getUUID());
             // 交还通用链路重新起飞时不能清 WAIT_LAUNCH，否则循环断在这里
             if (state != null && !state.handoff) {
                 MaidFlightCombatBehavior.pauseRound(id);
@@ -291,8 +326,15 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         state.swoopTicks = 0;
         state.boosted = false;
         state.pathHits.clear();
-        // 【R1080】进入幻翼态这一拍：写入"起飞后 0.5 秒的实际速度"，之后只减不增
-        state.speed = Math.max(0.12, maid.getDeltaMovement().length());
+        // 【R1229】幻翼态速度 = 起飞窗口内的**最高**速度，夹在 [1.2, 2.8]：烟花那一档实测 1.67~2.80，
+        // 下限保证羽扇 / 自推鞘翅这类"推力形状不同"的腿不会一进幻翼态就慢到悬停；
+        // 上限就是烟花那一档，激流的 3.9 峰值不会让她冲出战场。
+        double peak = Math.max(state.peakSpeed, maid.getDeltaMovement().length());
+        if (peak < MIN_PHANTOM_SPEED) {
+            fail(state, "起飞推力不足（最高 " + fmt2(peak) + " 格/tick）→ 交还通用空袭继续补推");
+            return;
+        }
+        state.speed = Math.min(PHANTOM_SPEED_MAX, Math.max(PHANTOM_SPEED_MIN, peak));
         state.speedFloor = state.speed * (1.0 - maxDecay());
         state.lastHurtStamp = target.getLastHurtByMobTimestamp();
         // 通用链路的起飞推力窗/旧相位（含 SMASH）到此为止：幻翼态速度由本链路维持
@@ -358,7 +400,10 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         state.ticks = 0;
         state.swoopTicks = 0;
         state.boosted = false;
+        state.hurtTolerated = false;
         state.pathHits.clear();
+        // R1509：进俯冲时同步一次时间戳——环绕阶段吃到的远程伤害不算这一趟的开始点
+        state.lastHurtStamp = target.getLastHurtByMobTimestamp();
         setAnchorAboveTarget(level, target, state);
         log(maid, "幻翼态：环绕结束 → 俯冲（距敌 "
                 + fmt(Math.sqrt(maid.distanceToSqr(target))) + " 格）");
@@ -405,12 +450,19 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         // 俯冲全程盯住，不再沿用环绕阶段留下的旧点。
         state.moveTarget = new Vec3(target.getX(), target.getY(0.5), target.getZ());
         double dist = Math.sqrt(maid.distanceToSqr(target));
+        // R1507：俯冲姿态遥测（每 10 拍）——「头低不下去 / 平飞过去」对着这几行对账
+        if (state.swoopTicks % 10 == 0) {
+            log(maid, "俯冲 #" + state.swoopTicks + " 距敌 " + fmt(dist)
+                    + " dy=" + fmt2(target.getY() - maid.getY())
+                    + " pitch=" + fmt2(maid.getXRot())
+                    + " speed=" + fmt2(maid.getDeltaMovement().length()));
+        }
         // 幻翼的平A位置：冲锋前若还有烟花，消耗 1 枚再补一次加速
         if (!state.boosted && dist <= boostRange()) {
             state.boosted = true;
             boostBeforeCharge(level, maid, state, gameTime);
         }
-        // 撞上目标 = 幻翼的 doHurtTarget；伤害主体由 spearcore 的矛线结算
+        // 撞上目标 = 幻翼的 doHurtTarget；伤害主体由 长矛外模 的矛线结算
         if (tookSpearHit(maid, target, state) || sweepHits(maid, target)) {
             ensureContactDamage(level, maid, target);
             enterPost(level, maid, target, state, "长矛命中");
@@ -421,9 +473,23 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
             return;
         }
         // 【R1083】撞墙/受击不再"直接开惯性"：惯性只在命中后开放；这里退回环绕重新找角度
-        if (maid.horizontalCollision || maid.hurtTime > 0) {
-            abortDive(level, maid, target, state, "俯冲擦墙/受击");
+        // R1507：受击弃冲只对普通女仆保留——风眼里敌人扎堆，天使一受击就弃冲等于
+        // 永远戳不到人（龙卷风人多时俯冲全灭的根因）；撞墙弃冲照旧。容忍频次留日志对账。
+        if (maid.horizontalCollision) {
+            abortDive(level, maid, target, state, "俯冲擦墙");
             return;
+        }
+        if (maid.hurtTime > 0) {
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+                if (!state.hurtTolerated) {
+                    state.hurtTolerated = true;
+                    log(maid, "俯冲受击——容忍继续冲（距敌 "
+                            + fmt(Math.sqrt(maid.distanceToSqr(target))) + " 格）");
+                }
+            } else {
+                abortDive(level, maid, target, state, "俯冲受击");
+                return;
+            }
         }
         // 【R1083】俯冲用直瞄转向（不再套幻翼的 shrink/4°/0.2 缓动）：
         // 目标每 tick 都在动，旧的缓动在近距离会明显滞后，对单命中率就是这么掉的。
@@ -545,8 +611,10 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
     private static void finish(EntityMaid maid, LivingEntity target, State state, String reason) {
         state.done = true;
         state.reason = reason;
-        if (target != null && resolveTarget(maid) != null && MaidFlightKit.isModeActive(maid)) {
-            // 还有敌人：交回通用链路重新点火，0.5 秒后本链路会再次接管
+        if (target != null && resolveTarget(maid) != null) {
+            // 还有敌人：交回通用链路重新点火，0.5 秒后本链路会再次接管。
+            // R1774：不再要求 isModeActive——模式缺件由补给/重装恢复，若这里清掉 WAIT_LAUNCH，
+            // 通用链路就会退回 20 格地面门槛，表现为落地后走回来、数秒才再起飞。
             state.handoff = true;
             MaidFlightCombatBehavior.requestRelaunch(maid.getUUID());
             log(maid, reason + " → 交回通用空袭重新起飞（链路循环）");
@@ -644,9 +712,12 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
     /** 幻翼"撞上目标"：本 tick 的碰撞箱（含速度前伸）与目标相交。 */
     private static boolean sweepHits(EntityMaid maid, LivingEntity target) {
         try {
+            // R1666：切磋保护——第 5 段长矛的擦碰判定收窄，目标有机会从身侧掠过
+            double scale = maid instanceof com.maidsmart.angel.EntityBulletAngel a
+                    ? com.maidsmart.angel.AngelRules.duelMeleeRangeScale(a) : 1.0F;
             AABB box = maid.getBoundingBox()
                     .expandTowards(maid.getDeltaMovement())
-                    .inflate(SWEEP_INFLATE + 0.3);
+                    .inflate((SWEEP_INFLATE + 0.3) * scale);
             return box.intersects(target.getBoundingBox());
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("SpearAirRaidBehavior", ignored);
@@ -654,7 +725,7 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 撞上目标但 spearcore 这一拍没结算（高速掠过/矛线差半格）时补一记长矛武器伤害。 */
+    /** 撞上目标但 长矛外模 这一拍没结算（高速掠过/矛线差半格）时补一记长矛武器伤害。 */
     private static void ensureContactDamage(ServerLevel level, EntityMaid maid, LivingEntity target) {
         if (target.getLastHurtByMob() == maid && target.hurtTime > 0) {
             return;
@@ -662,17 +733,20 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         MaidFlightCombatBehavior.spearPathHit(level, maid, target);
     }
 
-    /** 这一 tick 目标是否又吃了她的长矛（spearcore 的伤害源归因给她）。 */
+    /** 这一 tick 目标是否又吃了她的长矛（长矛外模 的伤害源归因给她）。 */
     private static boolean tookSpearHit(EntityMaid maid, LivingEntity target, State state) {
         int stamp = target.getLastHurtByMobTimestamp();
         boolean hit = stamp != state.lastHurtStamp && target.getLastHurtByMob() == maid;
         state.lastHurtStamp = stamp;
-        return hit;
+        // R1509：龙卷风漏斗帧伤（AngelVfx.tornadoSpinDot）与炮弹/雷/陨石的 AOE 都把
+        // 伤害记在天使名下——目标在风里被蹭一下就会被当成「长矛命中」，
+        // 二三十格外提前 enterPost → 平飞过去。长矛本体只可能在贴脸距离结算。
+        return hit && maid.distanceToSqr(target) <= SPEAR_HIT_RANGE * SPEAR_HIT_RANGE;
     }
 
     /**
      * 路径碰撞补判：上一 tick 与本 tick 的碰撞箱组成扫掠盒，外扩 1 格内的合法敌对目标
-     * 各补一次长矛武器结算（与 spearcore 同口径的速度增伤）。每趟每目标最多一次。
+     * 各补一次长矛武器结算（与 长矛外模 同口径的速度增伤）。每趟每目标最多一次。
      */
     private static boolean detectPathHit(ServerLevel level, EntityMaid maid,
                                          LivingEntity target, State state) {
@@ -683,14 +757,17 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
             AABB box = maid.getBoundingBox();
             double halfW = (box.maxX - box.minX) * 0.5;
             double height = box.maxY - box.minY;
+            // R1666：切磋保护——第 5 段路径碰撞的外扩量按收窄系数缩回去
+            double pathInflate = PATH_HIT_INFLATE * (maid instanceof com.maidsmart.angel.EntityBulletAngel a
+                    ? com.maidsmart.angel.AngelRules.duelMeleeRangeScale(a) : 1.0F);
             AABB swept = new AABB(
                     Math.min(state.prevX - halfW, box.minX),
                     Math.min(state.prevY, box.minY),
                     Math.min(state.prevZ - halfW, box.minZ),
                     Math.max(state.prevX + halfW, box.maxX),
                     Math.max(state.prevY + height, box.maxY),
-                    Math.max(state.prevZ + halfW, box.maxZ)).inflate(PATH_HIT_INFLATE);
-            if (!(maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask attackTask)) {
+                    Math.max(state.prevZ + halfW, box.maxZ)).inflate(pathInflate);
+            if (!(maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask)) {
                 return false;
             }
             for (LivingEntity other : level.getEntitiesOfClass(LivingEntity.class, swept)) {
@@ -698,16 +775,23 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
                         || other.level() != level) {
                     continue;
                 }
-                if (FriendlyFireGuard.isFriendly(maid, other) || !attackTask.canAttack(maid, other)) {
+                if (FriendlyFireGuard.isFriendly(maid, other) || !MaidTargetRules.canAttack(maid, other)) {
                     continue;
                 }
                 if (other.getLastHurtByMob() == maid && other.hurtTime > 0) {
-                    continue; // 这一拍 spearcore 已经打到了
+                    continue; // 这一拍 长矛外模 已经打到了
                 }
                 if (!state.pathHits.add(other.getUUID())) {
                     continue;
                 }
                 if (MaidFlightCombatBehavior.spearPathHit(level, maid, other)) {
+                    // 【R1231】这一趟的推进物若是激流三叉戟：同一撞再吃一记三叉戟伤害
+                    //（长矛 + 三叉戟，与"长矛 + 烟花推进"并列的那一档）。
+                    if (com.maidsmart.combat.MaidRiptideBoost.isThrusting(maid)
+                            && com.maidsmart.combat.MaidTridentSpinBehavior.propellantHit(maid, other)) {
+                        log(maid, "三叉戟横扫命中（激流推进）距敌 "
+                                + fmt(Math.sqrt(maid.distanceToSqr(other))) + " 格");
+                    }
                     log(maid, "长矛碰撞命中（路径）距敌 "
                             + fmt(Math.sqrt(maid.distanceToSqr(other))) + " 格");
                     if (other == target) {
@@ -725,7 +809,7 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
 
     /**
      * 目标解析：先用共用空袭索敌器；它因活动范围/排班等原因暂时返回 null 时，
-     * 回退到 TLM 的 brain 目标（与通用近战空袭同口径）。
+     * 回退到 女仆框架 的 brain 目标（与通用近战空袭同口径）。
      */
     private static LivingEntity resolveTarget(EntityMaid maid) {
         LivingEntity target = null;
@@ -796,11 +880,39 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
     }
 
     private static double decayPerTick() {
-        return Mth.clamp(MaidSmartConfig.AIR_RAID_SPEAR_DECAY_PER_TICK.get(), 0.0, 0.1);
+        return Mth.clamp(MaidSmartConfig.AIR_RAID_SPEAR_DECAY_PER_TICK_MIGRATED.get(), 0.0, 0.1);
     }
 
     private static double maxDecay() {
         return Mth.clamp(MaidSmartConfig.AIR_RAID_SPEAR_MAX_DECAY.get(), 0.0, 0.9);
+    }
+
+    /** R1507：目标切换留痕（风里人多时俯冲失准的对照数据）——10 拍限频。 */
+    private static final Map<UUID, Integer> TARGET_LAST = new HashMap<>();
+    private static final Map<UUID, Long> TARGET_LOG = new HashMap<>();
+
+    private static void logTargetSwitch(EntityMaid maid, LivingEntity target, long gameTime) {
+        try {
+            UUID id = maid.getUUID();
+            boolean switched = false;
+            int tid = target.getId();
+            Integer last = TARGET_LAST.get(id);
+            if (last == null || last != tid) {
+                switched = last != null;
+                TARGET_LAST.put(id, tid);
+            }
+            if (!switched
+                    && gameTime - TARGET_LOG.getOrDefault(id, Long.MIN_VALUE / 2) < 10L) {
+                return;
+            }
+            if (TARGET_LOG.size() > 512) {
+                TARGET_LOG.clear();
+            }
+            TARGET_LOG.put(id, gameTime);
+            log(maid, (switched ? "目标切换→" + tid : "目标=" + tid));
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("SpearAirRaidBehavior", ignored);
+        }
     }
 
     private static void log(EntityMaid maid, String message) {
@@ -827,10 +939,14 @@ public final class SpearAirRaidBehavior extends Behavior<EntityMaid> {
         }
         STATES.remove(maidId);
         ACTIVE.remove(maidId);
+        TARGET_LAST.remove(maidId);
+        TARGET_LOG.remove(maidId);
     }
 
     public static void clearAll() {
         STATES.clear();
         ACTIVE.clear();
+        TARGET_LAST.clear();
+        TARGET_LOG.clear();
     }
 }

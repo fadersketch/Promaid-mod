@@ -15,13 +15,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * v1.5.142：饰品栏里的不死图腾也能触发复活。
- * v1.5.189：扩展——【共享不死图腾】主人致命伤时，女仆背包/饰品栏的不死图腾
+ * 早期内部：饰品栏里的不死图腾也能触发复活。
+ * 早期内部：扩展——【共享不死图腾】主人致命伤时，女仆背包/饰品栏的不死图腾
  * 优先救主人（combat.totemShareEnable，默认开；特效同原版 levelEvent 35）。
  *
  * 原版 LivingEntity.m_21262_（checkTotemDeathProtection，SRG 名）只在【双手】里找
  * 不死图腾：生命 1 + 清除效果 + 再生/吸收/抗火 + 图腾粒子事件。自保机制会把图腾
- * 提前放进 TLM 饰品栏（BaubleItemHandler），这里补上"手里没有、饰品栏有"的判定，
+ * 提前放进 女仆框架 饰品栏（BaubleItemHandler），这里补上"手里没有、饰品栏有"的判定，
  * 效果与原版逐条一致（字节码实证：m_21153_=setHealth、m_21219_=removeAllEffects、
  * MobEffects f_19605_=再生 / f_19617_=吸收 / f_19607_=抗火、m_7605_(Entity,byte)=
  * 图腾 levelEvent）。
@@ -35,7 +35,7 @@ public abstract class MaidBaubleTotemMixin {
         try {
             maidsmart$baubleTotemInner(source, cir);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidBaubleTotemMixin", ignored);
-            // v1.1.0 实测十六（审查 P2）：致命伤路径整体异常保护——本注入点跑在
+            // 早期内部十六（审查 P2）：致命伤路径整体异常保护——本注入点跑在
             // 原版 hurt/die 调用链里，handler 任一异常（聊天管理器/实体扫描等）
             // 都会抛穿伤害结算最坏崩服。其他注入（HomingPotionMixin）同款标准：
             // 出错时静默放行原版逻辑（不用图腾 = 正常死亡，不比原版差）。
@@ -46,7 +46,7 @@ public abstract class MaidBaubleTotemMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         if (self instanceof EntityMaid maid) {
             if (!com.maidsmart.config.MaidSmartConfig.MISC_BAUBLE_TOTEM.get()) {
-                return; // v1.3.2 实测八百五十九：关 = 回原版（只有手里拿着图腾才触发）
+                return; // 早期内部八百五十九：关 = 回原版（只有手里拿着图腾才触发）
             }
             // 女仆自己：手里已有图腾 → 原版路径处理，不双份触发
             for (InteractionHand hand : InteractionHand.values()) {
@@ -61,22 +61,23 @@ public abstract class MaidBaubleTotemMixin {
                     continue;
                 }
                 revive(maid, stack);
-                // v1.5.277→v1.1.0 实测十六（审查 P2）：图腾触发特效。旧版播
+                // 早期内部→早期内部十六（审查 P2）：图腾触发特效。旧版播
                 // levelEvent 35——但客户端处理 35 要求实体【双手拿着图腾】，从
                 // 饰品栏/背包消耗时手上没有 → 什么都不渲染（"没有明显特效"的
                 // 真根因）。改播 levelEvent 2007（图腾激活粒子事件，按实体位置
                 // 广播，不检查手持）+ 补一声图腾使用音效，任何消耗路径都有反馈。
                 playTotemFeedback(maid);
-                // v1.5.204：图腾必须真实消耗——旧版只 revive 不扣减 → 女仆无限
+                // 早期内部：图腾必须真实消耗——旧版只 revive 不扣减 → 女仆无限
                 // 复活（"不死图腾不消耗直接无敌"）。BaubleItemHandler 继承
                 // ItemStackHandler，extractItem 直接扣存储
                 consumeTotem(bauble, i);
-                // v1.5.217：触发反馈——聊天气泡（主人身边可见）
+                // 早期内部：触发反馈——聊天气泡（主人身边可见）
                 maid.getChatBubbleManager().addTextChatBubble("不死图腾救了我一命！");
                 cir.setReturnValue(true);
+                com.maidsmart.PromaidAdvancements.awardToOwner(maid, "totem_bless");
                 return;
             }
-            // v1.5.286：背包里的图腾也触发（反馈："一击秒杀时背包内不死图腾不会
+            // 早期内部：背包里的图腾也触发（反馈："一击秒杀时背包内不死图腾不会
             // 触发"）——旧版只认"手 + 饰品栏"：自保机制平时会把图腾提前放进饰品栏，
             // 但饰品栏满/未转移时背包里的图腾被白白浪费 → 秒杀直接死。致死伤害
             //（含秒杀）原版都会先走 checkTotemDeathProtection（m_21262_），这里补
@@ -89,16 +90,17 @@ public abstract class MaidBaubleTotemMixin {
                 consumeTotem(maid.getAvailableBackpackInv(), invSlot);
                 maid.getChatBubbleManager().addTextChatBubble("不死图腾救了我一命！");
                 cir.setReturnValue(true);
+                com.maidsmart.PromaidAdvancements.awardToOwner(maid, "totem_bless");
             }
-            // v1.1.0 实测六【女仆互相救】：她自己的图腾（手/饰品/背包）全用完仍是
+            // 早期内部六【女仆互相救】：她自己的图腾（手/饰品/背包）全用完仍是
             // 致命伤 → 找附近【同一主人的其他女仆】共享图腾救她（与救主人同机制：
             // 背包优先再饰品栏，真实消耗，特效+气泡）。找不到才真死。
             if (cir.getReturnValue() == null || !cir.getReturnValue()) {
-                if (com.maidsmart.config.MaidSmartConfig.TOTEM_SHARE_ENABLE.get()
+                if (com.maidsmart.config.MaidSmartConfig.TOTEM_SHARE_MAID.get()
                         && maid.m_9236_() instanceof net.minecraft.server.level.ServerLevel sl) {
                     for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid m :
                             sl.m_45976_(com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid.class,
-                                    maid.m_20191_().m_82400_(16.0))) {
+                                    maid.m_20191_().m_82400_(com.maidsmart.config.MaidSmartConfig.TOTEM_SHARE_MAID_DIST.get()))) {
                         if (m == maid || !m.m_6084_() || m.m_269323_() != maid.m_269323_()) {
                             continue; // 自己/死了/不是同主人的女仆都不算
                         }
@@ -124,6 +126,7 @@ public abstract class MaidBaubleTotemMixin {
                         maid.getChatBubbleManager().addTextChatBubble("同伴的不死图腾救了我一命！");
                         m.getChatBubbleManager().addTextChatBubble("别倒下！我的不死图腾给你用！");
                         cir.setReturnValue(true);
+                        com.maidsmart.PromaidAdvancements.awardToOwner(maid, "totem_bless");
                         return;
                     }
                 }
@@ -133,14 +136,14 @@ public abstract class MaidBaubleTotemMixin {
         if (!(self instanceof net.minecraft.server.level.ServerPlayer owner)) {
             return;
         }
-        // v1.5.189：主人自己手里有图腾 → 原版路径会触发图腾 → 原版处理（不抢）。
+        // 早期内部：主人自己手里有图腾 → 原版路径会触发图腾 → 原版处理（不抢）。
         for (InteractionHand hand : InteractionHand.values()) {
             if (owner.m_21120_(hand).m_150930_(Items.f_42747_)) {
                 return;
             }
         }
-        // v1.5.189：主人致命伤 → 女仆共享不死图腾（背包/饰品栏优先救主人）
-        if (!com.maidsmart.config.MaidSmartConfig.TOTEM_SHARE_ENABLE.get()) {
+        // 早期内部：主人致命伤 → 女仆共享不死图腾（背包/饰品栏优先救主人）
+        if (!com.maidsmart.config.MaidSmartConfig.TOTEM_SHARE_OWNER.get()) {
             return;
         }
         if (!(owner.m_9236_() instanceof net.minecraft.server.level.ServerLevel sl)) {
@@ -148,7 +151,7 @@ public abstract class MaidBaubleTotemMixin {
         }
         for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid m :
                 sl.m_45976_(com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid.class,
-                        owner.m_20191_().m_82400_(32.0))) {
+                        owner.m_20191_().m_82400_(com.maidsmart.config.MaidSmartConfig.TOTEM_SHARE_OWNER_DIST.get()))) {
             if (!m.m_6084_() || m.m_269323_() != owner) {
                 continue; // 必须是主人的女仆
             }
@@ -163,7 +166,7 @@ public abstract class MaidBaubleTotemMixin {
             if (totem.m_41619_()) {
                 continue;
             }
-            // v1.5.204：真实消耗——旧版对 getStackInSlot 返回的栈 m_41764_(1)：
+            // 早期内部：真实消耗——旧版对 getStackInSlot 返回的栈 m_41764_(1)：
             // 封装 handler 若返回副本则扣不掉 → 主人无限复活。extractItem 直接
             // 操作存储，必定扣减
             if (invSlot >= 0) {
@@ -173,21 +176,22 @@ public abstract class MaidBaubleTotemMixin {
             }
             revive(owner, totem);
             playTotemFeedback(owner);
-            // v1.5.217：共享图腾触发反馈——主人系统消息 + 女仆聊天气泡
-            // v1.1.0 实测二百七十四：建造女仆静默非建造消息（气泡已由 mixin 拦）
+            // 早期内部：共享图腾触发反馈——主人系统消息 + 女仆聊天气泡
+            // 早期内部二百七十四：建造女仆静默非建造消息（气泡已由 mixin 拦）
             if (!com.maidsmart.combat.BuildShieldGuard.shouldMute(m)) {
                 owner.m_213846_(net.minecraft.network.chat.Component.m_237113_(
                         "\u00a7a[maid_smart] 女仆的不死图腾救了你一命！"));
                 m.getChatBubbleManager().addTextChatBubble("主人挺住！我的不死图腾给你用！");
             }
             cir.setReturnValue(true);
+            com.maidsmart.PromaidAdvancements.award(owner, "totem_bless");
             return;
         }
     }
 
-    /** v1.5.204：从槽位真实扣掉 1 个图腾（ItemStackHandler.extractItem 直接操作
+    /** 早期内部：从槽位真实扣掉 1 个图腾（ItemStackHandler.extractItem 直接操作
      *  存储；返回空 = 提取被拒 → 对存储内实例 shrink 兜底再清空槽位）。
-     *  v1.5.205：兜底用 m_41774_（= shrink）——旧代码用 m_41764_ 是 setCount(1)，
+     *  早期内部：兜底用 m_41774_（= shrink）——旧代码用 m_41764_ 是 setCount(1)，
      *  count=1 的图腾永远扣不掉（"图腾不消耗"的另一半根因） */
     private static void consumeTotem(net.minecraftforge.items.IItemHandler handler, int slot) {
         try {
@@ -218,7 +222,7 @@ public abstract class MaidBaubleTotemMixin {
     }
 
     /**
-     * v1.1.0 实测十六（审查 P2）：图腾触发反馈。旧版只播 levelEvent 35——但客户端
+     * 早期内部十六（审查 P2）：图腾触发反馈。旧版只播 levelEvent 35——但客户端
      * 处理 35 的粒子路径要求实体【双手拿着图腾】，从饰品栏/背包/同伴消耗时手上
      * 没有 → 客户端什么都不渲染（"女仆触发不死图腾没有明显特效"的真根因，四个
      * 分支全部中招）。现补 levelEvent 2007（图腾激活粒子事件，客户端在实体位置喷
@@ -237,7 +241,7 @@ public abstract class MaidBaubleTotemMixin {
         }
     }
 
-    /** v1.5.204：女仆背包（getMaidInv）里第一个不死图腾的槽位；无则 -1 */
+    /** 早期内部：女仆背包（getMaidInv）里第一个不死图腾的槽位；无则 -1 */
     private static int findTotemSlotInInv(EntityMaid maid) {
         try {
             net.minecraftforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
@@ -252,7 +256,7 @@ public abstract class MaidBaubleTotemMixin {
         return -1;
     }
 
-    /** v1.5.204：女仆饰品栏（BaubleItemHandler）里第一个不死图腾的槽位；无则 -1 */
+    /** 早期内部：女仆饰品栏（BaubleItemHandler）里第一个不死图腾的槽位；无则 -1 */
     private static int findTotemSlotInBauble(EntityMaid maid) {
         try {
             BaubleItemHandler bauble = maid.getMaidBauble();

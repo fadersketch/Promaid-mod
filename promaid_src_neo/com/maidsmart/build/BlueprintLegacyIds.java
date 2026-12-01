@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 旧版结构文件兼容层（v1.2.4 从 BlueprintLib 拆出）。
+ * 旧版结构文件兼容层（早期内部 从 BlueprintLib 拆出）。
  * 
  * ① 1.12 及更早的「数字 id + meta」方块表（legacyBlockState / mapSchematicBlock /
  *    applyLegacyData）与 .schematic / 老 .schem 的调色板映射；
@@ -208,7 +208,7 @@ public final class BlueprintLegacyIds {
             case 25:
                 return "minecraft:note_block";
             case 26:
-                // v1.3.0 实测八百一十五【床只剩半张、挖了不掉】：旧版"跳过上半（床头）"、
+                // 早期内部八百一十五【床只剩半张、挖了不掉】：旧版"跳过上半（床头）"、
                 // 只留下床脚，而且连 part/facing 都没带 —— 落地的床脚是默认态（facing=north），
                 // 既没配对的床头、也没有正确的朝向，于是挖了什么都不掉。
                 // 现在保留【床脚】（foot 的 facing 在 1.12/1.13 语义一致 = 脚→头方向），
@@ -735,7 +735,7 @@ public final class BlueprintLegacyIds {
                 st.putString("facing", new String[]{"west", "north", "east", "south"}[d & 3]);
             }
             case 26 -> { // 床（脚）：&3 朝向（0=south,1=west,2=north,3=east，与 1.13 语义一致，见 LEGACY_FACINGS）
-                // v1.3.0 实测八百一十五：床必须带 part/facing——否则落地是"无朝向的孤零床脚"，
+                // 早期内部八百一十五：床必须带 part/facing——否则落地是"无朝向的孤零床脚"，
                 // 既无配对床头、挖了也不掉（原版掉落表只在 part=head 时给物品）。
                 // 床头由放置侧 ensureBedHalf 按 facing 补全。
                 st.putString("part", "foot");
@@ -780,10 +780,10 @@ public final class BlueprintLegacyIds {
             case 19: return "minecraft:sponge";
             case 20: return "minecraft:glass";
             case 21: return "minecraft:lapis_ore";
-            case 23: return "minecraft:dispenser"; // v1.5.39：现代红石住宅缺失映射补全
+            case 23: return "minecraft:dispenser"; // 早期内部：现代红石住宅缺失映射补全
             case 24: return "minecraft:sandstone";
             case 25: return "minecraft:note_block";
-            case 26: return (data & 8) != 0 ? null : "minecraft:red_bed"; // v1.3.0 实测八百一十五：床头跳过，床脚保留（part/facing 见 applyLegacyData）
+            case 26: return (data & 8) != 0 ? null : "minecraft:red_bed"; // 早期内部八百一十五：床头跳过，床脚保留（part/facing 见 applyLegacyData）
             case 29: return "minecraft:sticky_piston";
             case 30: return "minecraft:cobweb";
             case 31: return new String[]{"minecraft:dead_bush", "minecraft:tall_grass", "minecraft:fern"}[Math.min(2, data)];
@@ -807,7 +807,7 @@ public final class BlueprintLegacyIds {
             case 50: return "minecraft:torch";
             case 53: return "minecraft:oak_stairs";
             case 54: return "minecraft:chest";
-            case 55: return "minecraft:redstone_wire"; // v1.5.39 补全
+            case 55: return "minecraft:redstone_wire"; // 早期内部 补全
             case 56: return "minecraft:diamond_ore";
             case 57: return "minecraft:diamond_block";
             case 58: return "minecraft:crafting_table";
@@ -821,18 +821,18 @@ public final class BlueprintLegacyIds {
             case 67: return "minecraft:cobblestone_stairs";
             case 68: return "minecraft:oak_sign";
             case 69: return "minecraft:lever";
-            case 70: return "minecraft:stone_pressure_plate"; // v1.5.39 补全
-            case 72: return "minecraft:oak_pressure_plate"; // v1.5.39 补全
+            case 70: return "minecraft:stone_pressure_plate"; // 早期内部 补全
+            case 72: return "minecraft:oak_pressure_plate"; // 早期内部 补全
             case 73:
             case 74: return "minecraft:redstone_ore";
-            case 75: return "minecraft:redstone_torch"; // v1.5.39 补全（熄灭态火把按火把放）
+            case 75: return "minecraft:redstone_torch"; // 早期内部 补全（熄灭态火把按火把放）
             case 76: return "minecraft:redstone_torch";
             case 77: return "minecraft:stone_button";
             case 78: return "minecraft:snow";
             case 79: return "minecraft:ice";
             case 80: return "minecraft:snow_block";
             case 81: return "minecraft:cactus";
-            case 82: return "minecraft:clay"; // v1.5.39 修正：82 是泥块不是陶瓦
+            case 82: return "minecraft:clay"; // 早期内部 修正：82 是泥块不是陶瓦
             case 83: return "minecraft:sugar_cane";
             case 84: return "minecraft:jukebox";
             case 85: return "minecraft:oak_fence";
@@ -842,7 +842,7 @@ public final class BlueprintLegacyIds {
             case 89: return "minecraft:glowstone";
             case 91: return "minecraft:jack_o_lantern";
             case 93:
-            case 94: return "minecraft:redstone_repeater"; // v1.5.39 补全（亮/灭态统一）
+            case 94: return "minecraft:redstone_repeater"; // 早期内部 补全（亮/灭态统一）
             case 95: return "minecraft:" + COLORS[data & 15] + "_stained_glass";
             case 96: return "minecraft:oak_trapdoor";
             case 97: return "minecraft:stone";
@@ -859,8 +859,8 @@ public final class BlueprintLegacyIds {
             case 112: return "minecraft:nether_brick";
             case 113: return "minecraft:nether_brick_fence";
             case 114: return "minecraft:nether_brick_stairs";
-            case 117: return "minecraft:brewing_stand"; // v1.5.39 补全
-            case 118: return "minecraft:cauldron"; // v1.5.39 补全
+            case 117: return "minecraft:brewing_stand"; // 早期内部 补全
+            case 118: return "minecraft:cauldron"; // 早期内部 补全
             case 121: return "minecraft:end_stone";
             case 122: return "minecraft:end_stone_bricks";
             case 123:
@@ -870,7 +870,7 @@ public final class BlueprintLegacyIds {
             case 128: return "minecraft:sandstone_stairs";
             case 129: return "minecraft:emerald_block";
             case 130: return "minecraft:emerald_ore";
-            case 131: return "minecraft:tripwire_hook"; // v1.5.39 补全
+            case 131: return "minecraft:tripwire_hook"; // 早期内部 补全
             case 132: return null; // tripwire（无物品方块，绊线由钩子生成）
             case 133: return null; // command block
             case 134: return "minecraft:spruce_stairs";
@@ -878,20 +878,20 @@ public final class BlueprintLegacyIds {
             case 136: return "minecraft:jungle_stairs";
             case 138: return "minecraft:beacon";
             case 139: return "minecraft:cobblestone_wall";
-            case 140: return "minecraft:flower_pot"; // v1.5.39 补全
+            case 140: return "minecraft:flower_pot"; // 早期内部 补全
             case 141: return "minecraft:carrots";
             case 142: return "minecraft:potatoes";
             case 143: return "minecraft:oak_button";
             case 145: return "minecraft:anvil";
             case 146: return "minecraft:trapped_chest";
-            case 148: return "minecraft:light_weighted_pressure_plate"; // v1.5.39 补全
-            case 149: return "minecraft:detector_rail"; // v1.5.39 补全
-            case 151: return "minecraft:daylight_detector"; // v1.5.39 补全
+            case 148: return "minecraft:light_weighted_pressure_plate"; // 早期内部 补全
+            case 149: return "minecraft:detector_rail"; // 早期内部 补全
+            case 151: return "minecraft:daylight_detector"; // 早期内部 补全
             case 152: return "minecraft:redstone_block";
             case 153: return new String[]{"minecraft:quartz_block", "minecraft:chiseled_quartz_block", "minecraft:quartz_pillar"}[data & 3];
-            case 154: return "minecraft:hopper"; // v1.5.39 补全
-            case 155: return new String[]{"minecraft:quartz_block", "minecraft:chiseled_quartz_block", "minecraft:quartz_pillar"}[data & 3]; // v1.5.39 修正：155 是石英块
-            case 156: return "minecraft:quartz_stairs"; // v1.5.39 补全
+            case 154: return "minecraft:hopper"; // 早期内部 补全
+            case 155: return new String[]{"minecraft:quartz_block", "minecraft:chiseled_quartz_block", "minecraft:quartz_pillar"}[data & 3]; // 早期内部 修正：155 是石英块
+            case 156: return "minecraft:quartz_stairs"; // 早期内部 补全
             case 158: return "minecraft:dropper";
             case 159: return "minecraft:" + COLORS[data & 15] + "_terracotta";
             case 160: return "minecraft:" + COLORS[data & 15] + "_stained_glass_pane";
@@ -902,8 +902,8 @@ public final class BlueprintLegacyIds {
             case 165: return "minecraft:dark_oak_log";
             case 166: return "minecraft:dark_oak_leaves";
             case 167: return "minecraft:iron_trapdoor";
-            case 168: return new String[]{"minecraft:prismarine", "minecraft:prismarine_bricks", "minecraft:dark_prismarine"}[data & 3]; // v1.5.39 补全
-            case 169: return "minecraft:sea_lantern"; // v1.5.39 补全
+            case 168: return new String[]{"minecraft:prismarine", "minecraft:prismarine_bricks", "minecraft:dark_prismarine"}[data & 3]; // 早期内部 补全
+            case 169: return "minecraft:sea_lantern"; // 早期内部 补全
             case 170: return "minecraft:hay_block";
             case 171: return "minecraft:" + COLORS[data & 15] + "_carpet";
             case 172: return "minecraft:terracotta";

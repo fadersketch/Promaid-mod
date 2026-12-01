@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * **第一乘客是 Player**（猪/炽足兽还要钓竿）→ **女仆当乘客时它恒为 null**，于是载具自己的
  * 随机闲逛仍会跑、跟我们喂的导航抢方向。这一条补上那一格。
  * <p>判据 = {@link com.maidsmart.combat.MaidRideKit#isDriven}，但**模组仆从坐骑（无鞍可骑仆从）
- * 要排除**：实测七百七十起，那一类走的是"单独一个区间"——行动逻辑全归它自己的 AI（含它自己的
+ * 要排除**：早期内部七百七十起，那一类走的是"单独一个区间"——行动逻辑全归它自己的 AI（含它自己的
  * 闲逛 goal {@code Summoned.WanderGoal}，它继承自 {@code RandomStrollGoal}），我们只赋速度。
  * 若这里仍按 {@code isDriven} 拦，就会把它的闲逛一并掐掉、与"全换成仆从自己的"相悖。
  * 不满足判据 → 原版行为一个字节不动。
@@ -35,11 +35,11 @@ public abstract class RandomStrollGoalRiddenMixin {
     @Inject(method = "canUse", at = @At("HEAD"), cancellable = true)
     private void promaid$noStrollWhileMaidDriven(CallbackInfoReturnable<Boolean> cir) {
         if (!com.maidsmart.config.MaidSmartConfig.MISC_DRIVEN_NO_STROLL.get()) {
-            return; // v1.3.2 实测八百五十九：关 = 回原版（女仆驾驶时坐骑仍会自己溜达）
+            return; // 早期内部八百五十九：关 = 回原版（女仆驾驶时坐骑仍会自己溜达）
         }
         try {
             if (com.maidsmart.combat.MaidRideKit.isNoSaddleRideable(this.mob)) {
-                return; // 实测七百七十：模组仆从坐骑的闲逛归它自己，不拦
+                return; // 早期内部七百七十：模组仆从坐骑的闲逛归它自己，不拦
             }
             if (com.maidsmart.combat.MaidRideKit.isDriven(this.mob)) {
                 cir.setReturnValue(false);

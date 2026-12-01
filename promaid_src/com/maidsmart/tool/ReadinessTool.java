@@ -12,7 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * v1.2.2 实测五百七十八：smart_readiness —— 「她现在到底能不能干这件事」的自检工具。
+ * 早期内部五百七十八：smart_readiness —— 「她现在到底能不能干这件事」的自检工具。
  *
  * ── 为什么需要 ──
  * 既有 smart_report 只报"血/好感/任务/日程/拾取"，而本模组这几年长出来的东西全都不在里面：
@@ -123,7 +123,7 @@ public class ReadinessTool implements ITool<ReadinessTool.Result> {
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("ReadinessTool", ignored);
         }
 
-        // ---- v1.3.0 扫帚模式（同样复用她自己的判定口径，不另写一份）----
+        // ---- 早期内部 扫帚模式（同样复用她自己的判定口径，不另写一份）----
         try {
             if (com.maidsmart.combat.MaidBroomKit.isBroomTask(maid)) {
                 sb.append("\n扫帚模式：骑扫帚=").append(yn(com.maidsmart.combat.MaidBroomKit.isRidingBroom(maid)))

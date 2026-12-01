@@ -7,9 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 灵魂记忆路由（v1.5.251 灵魂共享存储的残留部分）。
+ * 灵魂记忆路由（早期内部 灵魂共享存储的残留部分）。
  *
- * v1.5.251e【灵魂核心功能移除】：制作成本高、暂不考虑跨存档——灵魂核心物品/
+ * 早期内部e【灵魂核心功能移除】：制作成本高、暂不考虑跨存档——灵魂核心物品/
  * 开局赠送/绑定/迁移/双分身防护全部删除。此处【只保留路由兼容】：
  * - 旧版本已绑定过灵魂的女仆（persistentData 里仍有 maid_smart_soul_id），
  *   记忆继续读写全局灵魂目录（config/maid_smart/souls/<soulId>/memory/），

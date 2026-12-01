@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 外部蓝图文件的扫描 / 导入 / 持久化（v1.2.4 从 BlueprintLib 拆出）。
+ * 外部蓝图文件的扫描 / 导入 / 持久化（早期内部 从 BlueprintLib 拆出）。
  * 
  * config/maid_smart/blueprints 与存档 schematics 的增量扫描、文件导入
  * （json/nbt/snbt/litematic/schem/schematic/zip）、内置蓝图释放、增删。
@@ -37,10 +37,10 @@ public final class BlueprintFileIo {
     static final Map<String, String> EXTERNAL_NAMES = new HashMap<>();
 
     /** 登记项版本（材料/描述/尺寸缓存拿它当哨兵）：**只在内容真的变了时**才更新。
-     *  实测九百一十 起不再拿它判“文件变了没”——那是同名文件互相顶 mtime 的老根因。 */
+     *  早期内部九百一十 起不再拿它判“文件变了没”——那是同名文件互相顶 mtime 的老根因。 */
     static final Map<String, Long> EXTERNAL_MTIMES = new HashMap<>();
 
-    /** 实测九百一十：扫描的“变了没”按**绝对路径**记（旧版按 id＝去扩展名的文件名记，
+    /** 早期内部九百一十：扫描的“变了没”按**绝对路径**记（旧版按 id＝去扩展名的文件名记，
      *  两个不同文件同名时共用一格 → 互相把对方的 mtime 顶掉 → 每趟重解析 + 重算材料）。
      *  成功/失败都记，所以损坏文件也不再反复重扫。 */
     private static final Map<String, Long> FILE_MTIMES = new HashMap<>();
@@ -49,11 +49,11 @@ public final class BlueprintFileIo {
 
     private static final long EXTERNAL_SCAN_INTERVAL_MS = 3000L;
 
-    /** 实测九百一十：一趟扫描最多占服务端线程多少毫秒。到点就停、下一跳自己接上
+    /** 早期内部九百一十：一趟扫描最多占服务端线程多少毫秒。到点就停、下一跳自己接上
      *  （每趟至少真解析一个，保证有进展、不会空转）。 */
     private static final long SCAN_BUDGET_MS = 40L;
 
-    /** 实测九百一十：同一个 id 被两个文件争用时只提示一次（`config/blueprints` 与
+    /** 早期内部九百一十：同一个 id 被两个文件争用时只提示一次（`config/blueprints` 与
      *  `<存档>/schematics` 同名，或 zip 解出的内层文件与已有蓝图同名）。 */
     private static final Set<String> WARNED_ID_CLASH =
             java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
@@ -75,14 +75,14 @@ public final class BlueprintFileIo {
         BlueprintCatalog.DESCRIBE_CACHE.clear();
         BlueprintStepMath.SIZE_CACHE.clear();
         if (server != null) {
-            // v1.5.387：不再自动复制内置预制蓝图（原 8 个大 snbt）——要求手册
+            // 早期内部：不再自动复制内置预制蓝图（原 8 个大 snbt）——要求手册
             // 建造目录只保留玩家导入/生成的内容。已在 blueprints 目录的残留副本
             // 由 cleanupLegacyBuiltinFiles() 删除（mod 自动生成的，非玩家内容）。
             cleanupLegacyBuiltinFiles();
-            // v1.5.391：首次运行自动解压内置玩家蓝图包到 config/maid_smart/blueprints/，
+            // 早期内部：首次运行自动解压内置玩家蓝图包到 config/maid_smart/blueprints/，
             // 让玩家开箱即见（干净安装也能在手册建造目录看到默认蓝图）。
             ensureBundledBlueprints();
-            // v1.5.25g：服务端启动时预热外部蓝图需求缓存——手册右击不再首次卡 5 秒
+            // 早期内部g：服务端启动时预热外部蓝图需求缓存——手册右击不再首次卡 5 秒
             // （countNeeds 对每个蓝图遍历上万步骤在启动时完成，右击只读缓存）
             warmupNeedsCache();
         }
@@ -92,14 +92,14 @@ public final class BlueprintFileIo {
         scanExternalBlueprints();
         for (Map.Entry<String, List<String>> e : EXTERNAL.entrySet()) {
             BlueprintMaterials.countNeedsCached(e.getKey(), e.getValue());
-            // v1.5.375：一并预热摘要与占地尺寸——手册打开时 buildCatalogEntries 对
+            // 早期内部：一并预热摘要与占地尺寸——手册打开时 buildCatalogEntries 对
             // 每个外部蓝图调 describe、openFor 对每个调 blueprintSize，旧版只在
             // 首次打开时现算（8000+ 蓝图 × 遍历全部步骤 = 主线程卡死）；这里在
             // 服务端启动（读世界阶段）预热完，打开手册纯读缓存
             BlueprintCatalog.describe(e.getKey(), e.getValue());
             BlueprintStepMath.blueprintSizeCached(e.getKey(), e.getValue());
         }
-        // v1.5.375：内置预设同样预热（小屋/农场/别墅，量小但一并覆盖）
+        // 早期内部：内置预设同样预热（小屋/农场/别墅，量小但一并覆盖）
         for (String id : BlueprintCatalog.BUILT_IN_NAMES.keySet()) {
             List<String> steps = BlueprintCatalog.getBuiltIn(id);
             if (steps != null && !steps.isEmpty()) {
@@ -188,7 +188,7 @@ public final class BlueprintFileIo {
         "雕像__巨型坦克.litematic",
         "雕像__无限手套.litematic",
         "雕像__暴虐霸王龙.litematic",
-        // 实测九百八十四：玩家自用的两张，一并随包附赠
+        // 早期内部九百八十四：玩家自用的两张，一并随包附赠
         "唯一.litematic",
         "《Mistry Memory》.litematic"
     };
@@ -199,7 +199,7 @@ public final class BlueprintFileIo {
                 "tabby_cat_statue.snbt",
                 "mega_castle.snbt", "mega_pyramid.snbt", "mega_colosseum.snbt",
                 "mega_knight_statue.snbt",
-                // 实测九百八十五：三张从默认蓝图包里下架——已经在 config/maid_smart/
+                // 早期内部九百八十五：三张从默认蓝图包里下架——已经在 config/maid_smart/
                 // blueprints/ 落过地的副本一并删（模组自己解压的，不是玩家导入的内容）
                 "水__圆形水族箱.litematic", "水__水立方.litematic",
                 "红石__中世纪刷石机.litematic"
@@ -411,7 +411,7 @@ public final class BlueprintFileIo {
         scanExternalBlueprints(force, !force);
     }
 
-    /** 实测九百一十：预算到点后的续跑（不节流、仍按预算），由服务端线程下一跳自己接上。 */
+    /** 早期内部九百一十：预算到点后的续跑（不节流、仍按预算），由服务端线程下一跳自己接上。 */
     private static void scanExternalBlueprintsContinue() {
         scanExternalBlueprints(true, true);
     }
@@ -440,15 +440,15 @@ public final class BlueprintFileIo {
             } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintFileIo", ignored);
             }
         }
-        // v1.5.25 诊断日志：确认扫描到的目录与文件数（帮助排查"手册看不到蓝图"）
+        // 早期内部 诊断日志：确认扫描到的目录与文件数（帮助排查"手册看不到蓝图"）
         int[] registered = {0};
-        // 实测九百一十：本趟预算的状态（lambda 里改不了局部变量，用一格数组兜）
+        // 早期内部九百一十：本趟预算的状态（lambda 里改不了局部变量，用一格数组兜）
         int[] parsedThisCall = {0};
         boolean[] reachedBudget = {false};
         long deadline = nowMs + SCAN_BUDGET_MS;
         // 已扫描文件集合（用于删除检测）
         Set<String> seen = new HashSet<>();
-        // 实测九百一十：另记一份**路径**集合——FILE_MTIMES 按路径存，陈旧项也按路径清
+        // 早期内部九百一十：另记一份**路径**集合——FILE_MTIMES 按路径存，陈旧项也按路径清
         Set<String> seenPaths = new HashSet<>();
         for (java.nio.file.Path dir : dirs) {
             try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(dir)) {
@@ -480,18 +480,18 @@ public final class BlueprintFileIo {
                         if (mtime == FILE_MTIMES.getOrDefault(p.toString(), -1L)) {
                             return; // 未变化（按**路径**判——同名文件不再互相顶 mtime）
                         }
-                        // 实测九百一十：至少真解析一个才允许停（保证有进展，不会空转）
+                        // 早期内部九百一十：至少真解析一个才允许停（保证有进展，不会空转）
                         if (budget && parsedThisCall[0] > 0 && System.currentTimeMillis() > deadline) {
                             reachedBudget[0] = true;
                             return;
                         }
                         parsedThisCall[0]++;
                         List<String> steps = loadExternalFile(p, ext);
-                        // 实测九百一十：成功/失败都按路径记 mtime —— 本会话不再反复重解析
+                        // 早期内部九百一十：成功/失败都按路径记 mtime —— 本会话不再反复重解析
                         // （含损坏 zip / 世界 zip 提取失败那类 0.5s+ 的坑）
                         FILE_MTIMES.put(p.toString(), mtime);
                         if (steps != null && !steps.isEmpty()) {
-                            // 实测九百一十：同名撞车（config/blueprints 与 <存档>/schematics 同名，
+                            // 早期内部九百一十：同名撞车（config/blueprints 与 <存档>/schematics 同名，
                             // 或 zip 解出的内层文件与已有蓝图同名）→ **先到者胜**、不再来回覆盖。
                             // 旧版这一对共享同一格 mtime，每趟互相顶掉 → 重解析 + 重算 → 卡死主线程。
                             java.nio.file.Path owner = EXTERNAL_PATHS.get(id);
@@ -505,25 +505,25 @@ public final class BlueprintFileIo {
                             }
                             List<String> prev = EXTERNAL.get(id);
                             if (prev != null && prev.equals(steps)) {
-                                // 实测九百一十：解析结果与已登记内容**逐字相同**（文件被外部 touch /
+                                // 早期内部九百一十：解析结果与已登记内容**逐字相同**（文件被外部 touch /
                                 // 被自己解压重写）→ 不重登记、不失效四个缓存。旧版每次都清缓存，
                                 // 于是开手册时把 234 张的材料重算一遍（spark 快照里 itemForBlock
                                 // "疯狂拼方块 ID" 就是这一半）。
                                 return;
                             }
-                            // v1.5.25g：不再在扫描阶段跳过超大蓝图——LLM smart_build 走
+                            // 早期内部g：不再在扫描阶段跳过超大蓝图——LLM smart_build 走
                             // getBlueprint/EXTERNAL 也需要大建筑（之前 5000 限制导致 LLM
                             // 也建不了）。大小限制只作用于手册目录显示（buildCatalogEntries）。
                             EXTERNAL.put(id, steps);
                             EXTERNAL_NAMES.put(id, externalName(p, ext, steps));
                             EXTERNAL_PATHS.put(id, p);
                             EXTERNAL_MTIMES.put(id, mtime);
-                            // v1.5.25d：文件变化 → 清材料需求缓存
+                            // 早期内部d：文件变化 → 清材料需求缓存
                             BlueprintMaterials.NEEDS_CACHE.remove(id);
                             BlueprintMaterials.NEEDS_MTIME.remove(id);
                             BlueprintCatalog.DESCRIBE_CACHE.remove(id);
                             BlueprintStepMath.SIZE_CACHE.remove(id);
-                            // 实测九百一十：当场把这三样预热回来——把「开手册时重算材料 / 现算尺寸」
+                            // 早期内部九百一十：当场把这三样预热回来——把「开手册时重算材料 / 现算尺寸」
                             // 挪到扫描这一趟（受预算约束），开手册就只剩纯读缓存。
                             BlueprintMaterials.countNeedsCached(id, steps);
                             BlueprintCatalog.describe(id, steps);
@@ -536,9 +536,9 @@ public final class BlueprintFileIo {
                             EXTERNAL.remove(id);
                             EXTERNAL_NAMES.remove(id);
                             EXTERNAL_PATHS.remove(id);
-                            // v1.5.312：失败也记 mtime → 本次会话不再反复重扫（损坏 zip /
+                            // 早期内部：失败也记 mtime → 本次会话不再反复重扫（损坏 zip /
                             // 世界 zip 提取失败每次 0.5s+，目录循环重扫会卡死服务端主线程）；
-                            // 文件被替换后 mtime 变化才会重新尝试解析。（实测九百一十：改由
+                            // 文件被替换后 mtime 变化才会重新尝试解析。（早期内部九百一十：改由
                             // FILE_MTIMES 按路径记，这里只把登记项版本一并清掉。）
                             EXTERNAL_MTIMES.remove(id);
                             BlueprintMaterials.NEEDS_CACHE.remove(id);
@@ -566,11 +566,11 @@ public final class BlueprintFileIo {
             FILE_MTIMES.keySet().removeIf(k -> !seenPaths.contains(k));
         }
         if (registered[0] > 0) {
-            // v1.5.25 诊断日志（LogUtils → 进 latest.log）
+            // 早期内部 诊断日志（LogUtils → 进 latest.log）
             BlueprintLib.LOGGER.info("scanExternalBlueprints: 新注册 {} 个外部蓝图，共 {} 个", registered[0], EXTERNAL.size());
         }
         if (reachedBudget[0] && SERVER != null) {
-            // 实测九百一十：剩下的下一跳自己接上（不节流、仍按预算），
+            // 早期内部九百一十：剩下的下一跳自己接上（不节流、仍按预算），
             // 把一次性灌进来的大批蓝图摊到多个 tick，而不是在主线程上一刀切跑完
             SERVER.execute(BlueprintFileIo::scanExternalBlueprintsContinue);
         }
@@ -594,7 +594,7 @@ public final class BlueprintFileIo {
                 try {
                     zf0 = new java.util.zip.ZipFile(p.toFile());
                 } catch (Exception utf8Fail) {
-                     com.maidsmart.diag.Diag.swallow("BlueprintFileIo", utf8Fail); // v1.5.313：中文 Windows 工具/百度网盘压缩的 zip 条目名是 GBK 编码，
+                     com.maidsmart.diag.Diag.swallow("BlueprintFileIo", utf8Fail); // 早期内部：中文 Windows 工具/百度网盘压缩的 zip 条目名是 GBK 编码，
                     // Java 默认按 UTF-8 解码 → "invalid CEN header (bad entry name or
                     // comment)" 打不开（豪华大别墅.zip 实测）；GBK 兜底重试。
                     try {
@@ -659,8 +659,8 @@ public final class BlueprintFileIo {
                         BlueprintLib.LOGGER.warn("loadExternalFile: zip {} 异常 -> {}", p.getFileName(), e.toString());
                     }
                 }
-                // v1.5.223：世界存档 zip → 提取完整建筑优先
-                // v1.5.252i：先递归定位世界根目录——网上下载的世界 zip 几乎都带
+                // 早期内部：世界存档 zip → 提取完整建筑优先
+                // 早期内部i：先递归定位世界根目录——网上下载的世界 zip 几乎都带
                 // 一层顶层目录（<zip名>/<世界名>/level.dat），直接扫只查直接子层
                 // 会"找不到锚点/没有 mca" → 误报导入失败
                 if (worldDir != null) {
@@ -673,6 +673,9 @@ public final class BlueprintFileIo {
                     }
                     List<String> worldSteps = BlueprintWorldExtract.extractFromWorldZip(worldRoot);
                     if (worldSteps != null && !worldSteps.isEmpty()) {
+                        // 【R1217】世界提取路径的实体随 zip 蓝图一起登记
+                        BlueprintEntities.captureExtracted("maid_smart_ext:" + zipBase,
+                                BlueprintEntities.takeWorld());
                         return worldSteps;
                     }
                 }
@@ -689,7 +692,7 @@ public final class BlueprintFileIo {
             }
             net.minecraft.nbt.CompoundTag tag;
             if (".snbt".equals(ext)) {
-                // v1.5.27 根因修复：NbtUtils.snbtToStructure 内部会做 BlockState 转换
+                // 早期内部 根因修复：NbtUtils.snbtToStructure 内部会做 BlockState 转换
                 // （unpackStructureTemplate：palette 元素 → BlockStateParser 字符串格式），NBT 形式的
                 // palette（{Name:..,Properties:..}）全部转换失败被清空 → 结构解析必失败。
                 // 用 TagParser 纯解析（SNBT→NBT，完整保留结构，已独立验证 47 个文件全通过）。
@@ -697,40 +700,44 @@ public final class BlueprintFileIo {
             } else {
                 tag = net.minecraft.nbt.NbtIo.readCompressed(p, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             }
+            // 【R1214】实体（矿车等）在转换器里会被丢掉——留着原始 tag，等下单独采集
+            net.minecraft.nbt.CompoundTag rawTag = tag;
             // 非标准结构格式 → 先转换为标准结构格式（numen 同款转换器）
             if (".litematic".equals(ext)) {
                 tag = BlueprintStructureCodec.fromLitematic(tag);
             } else if (".schem".equals(ext)) {
                 tag = BlueprintStructureCodec.fromSchem(tag);
             } else if (".schematic".equals(ext)) {
-                // v1.5.37：Planet Minecraft 标准格式（MCEdit 老格式：旧方块 ID + Data）
+                // 早期内部：Planet Minecraft 标准格式（MCEdit 老格式：旧方块 ID + Data）
                 tag = BlueprintStructureCodec.fromSchematic(tag);
             }
-            // v1.5.317：机器蓝图（文件名匹配机器家族）保留水/岩浆步骤——机器水道/
+            // 早期内部：机器蓝图（文件名匹配机器家族）保留水/岩浆步骤——机器水道/
             // 气泡柱/岩浆焚烧口需要；普通建筑维持剥离（防洪水/岩浆事故）
-            // v1.2.2 实测五百八十五（issue #15）：判据改为可配置，且 auto 档除文件名
+            // 早期内部五百八十五（issue #15）：判据改为可配置，且 auto 档除文件名
             // 关键词外还【看图内容】（红石机器件）——"川川12w刷石机"这类名字里不含关键词
             // 的机器不再被静默剥掉水/岩浆，导致"建好了机器一动不动、毫无线索"。
             String bpFile = p.getFileName() != null ? p.getFileName().toString() : "";
             int dot = bpFile.lastIndexOf('.');
             String stem = dot > 0 ? bpFile.substring(0, dot) : bpFile;
             boolean keepFluids = BlueprintMachineDetect.keepFluidsFor(tag, stem);
-            // v1.2.2 实测五百九十八（issue #14）：把内容判据的结果记在这份图纸 id 下——
+            // 早期内部五百九十八（issue #14）：把内容判据的结果记在这份图纸 id 下——
             // "缺料同类宽松（machine 档）"要与流体判据用同一把尺子（见 isMachineForMaterials）
             BlueprintMachineDetect.recordMachineByContent("maid_smart_ext:" + stem, tag);
+            // 【R1214】实体单独采一份（转换器不搬 Entities），完工时按图落位
+            BlueprintEntities.capture("maid_smart_ext:" + stem, rawTag, ext);
             List<String> steps = BlueprintLib.parseStructure(tag, 0, null, keepFluids);
             if (!keepFluids) {
                 BlueprintMachineDetect.recordFluidStrip("maid_smart_ext:" + stem, tag, bpFile);
             }
-            // v1.2.2 实测五百九十八（issue #12）：解析期跳过了哪些"没有对应物品"的方块——旧版静默
+            // 早期内部五百九十八（issue #12）：解析期跳过了哪些"没有对应物品"的方块——旧版静默
             if (BlueprintStructureCodec.noItemCells > 0 && BlueprintLib.NO_ITEM_SKIP_LOGGED.add(stem)) {
                 BlueprintLib.LOGGER.info("loadExternalFile: {} 有 {} 格方块在游戏里没有对应物品（火/传送门/活塞头这类"
                                 + "不可获取方块）→ 已跳过（同一种方块全图纸只提示一次）",
                         bpFile, BlueprintStructureCodec.noItemCells);
             }
             if (steps == null) {
-                // v1.5.25f 诊断：解析失败原因（LogUtils → 进 latest.log）
-                // v1.5.227：同一文件只 WARN 一次——目录每 2 秒重扫一次外部文件，
+                // 早期内部f 诊断：解析失败原因（LogUtils → 进 latest.log）
+                // 早期内部：同一文件只 WARN 一次——目录每 2 秒重扫一次外部文件，
                 // 失败文件每次重扫都打 WARN → 日志被刷屏（实测 www/qqq/aaa.nbt 每秒
                 // 几十条）
                 String fname = p.getFileName() != null ? p.getFileName().toString() : p.toString();
@@ -740,7 +747,7 @@ public final class BlueprintFileIo {
             }
             return steps;
         } catch (Exception e) {
-             com.maidsmart.diag.Diag.swallow("BlueprintFileIo", e); // v1.5.25f 诊断：记录具体异常（LogUtils → 进 latest.log）
+             com.maidsmart.diag.Diag.swallow("BlueprintFileIo", e); // 早期内部f 诊断：记录具体异常（LogUtils → 进 latest.log）
             String fname = p.getFileName() != null ? p.getFileName().toString() : p.toString();
             if (BlueprintLib.WARNED_PARSE_FAIL.add(fname)) {
                 BlueprintLib.LOGGER.warn("loadExternalFile: {} 异常 -> {}（仅提示一次）", fname, e.toString());
@@ -760,7 +767,7 @@ public final class BlueprintFileIo {
             } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintFileIo", ignored);
             }
         }
-        // v1.5.28：.snbt 文件名 → 中文显示名（litematic/schem 文件名本身多为中文，直接返回原名）
+        // 早期内部：.snbt 文件名 → 中文显示名（litematic/schem 文件名本身多为中文，直接返回原名）
         String base = p.getFileName().toString().replace(ext, "");
         String cn = BlueprintCatalog.EXT_CN_NAMES.get(base);
         return cn != null ? cn : base;
@@ -784,7 +791,7 @@ public final class BlueprintFileIo {
             java.nio.file.Path path = EXTERNAL_PATHS.get(id);
             String base = id.startsWith("maid_smart_ext:")
                     ? id.substring("maid_smart_ext:".length()) : id;
-            // v1.5.252ad：删除诊断（latest.log 搜 "deleteBlueprint"）
+            // 早期内部ad：删除诊断（latest.log 搜 "deleteBlueprint"）
             BlueprintLib.LOGGER.info("deleteBlueprint: 请求删除 id={} path={}", id,
                     path == null ? "(无注册路径!)" : path.toString());
             boolean deletedAny = false;

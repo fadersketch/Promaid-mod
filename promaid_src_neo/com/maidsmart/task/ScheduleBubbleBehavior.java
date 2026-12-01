@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 排班贴身气泡（v1.1.0 实测四百一十，情绪价值彩蛋）——core 行为，任何任务都运行。
+ * 排班贴身气泡（早期内部四百一十，情绪价值彩蛋）——core 行为，任何任务都运行。
  *
  * 主人靠近\u00a7e排班中\u00a7r（ScheduleData.isOn）的女仆（水平距离 < scheduleBubbleDist，
  * 默认 3.5 格）时，她随机冒出一条贴身气泡对话——30 条文本池（工作吐槽/撒娇/报备
@@ -110,7 +110,7 @@ public class ScheduleBubbleBehavior extends Behavior<EntityMaid> {
         if (maid.isMaidInSittingPose() || maid.getVehicle() != null) {
             return false;
         }
-        // 实测四百二十九：睡觉中不聊（LivingEntity.isSleeping）
+        // 早期内部四百二十九：睡觉中不聊（LivingEntity.isSleeping）
         if (maid.isSleeping()) {
             return false;
         }
@@ -154,7 +154,7 @@ public class ScheduleBubbleBehavior extends Behavior<EntityMaid> {
             maid.getChatBubbleManager().addTextChatBubble(text);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("ScheduleBubbleBehavior", ignored);
         }
-        // 实测四百二十八：排班气泡也接入语音（内置日语语音包命中即播放并压制原生；
+        // 早期内部四百二十八：排班气泡也接入语音（内置日语语音包命中即播放并压制原生；
         // 未命中则按 SystemTTSManager 原有链路走磁盘包/缓存/TTS 合成）
         try {
             com.maidsmart.voice.SystemTTSManager.speak(maid, text);

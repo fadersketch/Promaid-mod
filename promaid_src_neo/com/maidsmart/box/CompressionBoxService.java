@@ -13,19 +13,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 压缩盒的取放服务（v1.2.2 实测六百一十六；六百一十八改成箱子式鼠标取放）。
+ * 压缩盒的取放服务（早期内部六百一十六；六百一十八改成箱子式鼠标取放）。
  * 玩家打开界面时手上那件压缩盒就是「打开的这一个」：每次操作都**重新确认那只手
  * 里还是压缩盒**（{@link #handle}），换了东西/丢掉了就直接拒绝——不需要追踪
  * 会话，也不存在「界面开着、物品已经不在」的错位。
  * 为什么是「服务端说了算」：这个界面**不是原版容器界面**（没有 Menu），客户端只发
  * 「我在第几格点了哪个键」，搬多少、搬到哪、剩不剩，全在这里算。客户端伪造包最多
  * 只能让自己多搬几次，搬不出合同以外的东西（每次操作都要真实存在的东西才动）。
- * ── 六百一十八：鼠标上那一叠（{@link #carryOf}） ──
- * 用户要的是「像往箱子里存东西一样，用鼠标把物品拖进去」。原版是「左键拿起、
- * 再左键放下」，光标上一直挂着那一叠——这需要**服务端也有一份**，否则关界面/掉线
- * 时那一叠就凭空没了（客户端自己记账 = 想变多少变多少，等于送物品）。
- * 所以这里的口径是：
- * <ul> <li>那一叠存在服务端（{@link #CARRIES}），客户端看到的只是服务端告诉它的样子；</li> <li>**任何路径都不许把它弄丢**：关界面（{@link #CARRY_DROP}）、换手、掉线、 每 tick 的兜底（{@link #tickPlayer}）都会把它**放回背包，装不下才掉在脚边**；</li> <li>一次点击只走一条路（盒子格或背包格），而且**先在副本上把账算完再动真东西** （{@link CompressionBoxData#duplicate}）——见下面 {@link #clickBox} 的说明。</li> </ul> 动作清单（与 {@link CompressionBoxNetworking} 的常量一一对应）： <ul> <li>{@link #TAKE_ONE} / {@link #TAKE_STACK} / {@link #TAKE_ALL}：旧口径的取（直接进背包）。 **界面已经不用它们**，保留是因为自检与老客户端都要走；（六百一十八起界面走 {@link #SLOT_CLICK}）</li> <li>{@link #DEPOSIT_STACK} / {@link #DEPOSIT_ONE}：旧口径的存（Shift+点背包格）；</li> <li>{@link #SLOT_CLICK}：**箱子式**——index = 槽位号（{@code < SLOTS} 是盒子格， {@code >= SLOTS} 是背包格，减 SLOTS 就是背包槽位），button = 0 左 / 1 右，shift = 快速移动；</li> <li>{@link #CARRY_DROP}：把手上的东西还回去（关界面/ESC 时发）。</li> </ul> 背包满时多出来的部分**掉在玩家脚边**（与原版拿取习惯一致），提示写在界面里。 压缩盒本身**永远不往下存**（见 {@link #deposit}）——盒子装盒子既看不见里面， 又是「把自己装进去就整盒消失」那个 bug 的入口。
  */
 public final class CompressionBoxService {
 
@@ -48,7 +42,7 @@ public final class CompressionBoxService {
     private static final Map<UUID, Carry> CARRIES = new HashMap<>();
 
     /**
-     * 「这一下为什么没成」——最近一次被拒的原因文案（v1.2.2 实测六百二十）。
+     * 「这一下为什么没成」——最近一次被拒的原因文案（早期内部六百二十）。
      * 【为什么要有】六百一十八起界面点击的裁决在服务端，而服务端拒了就什么都不发生：
      * 玩家只看得到「点了没反应」。界面上那几条红字是**客户端自己算的**（压缩盒/附魔
      * 这两条写死的判据，客户端读得到同一份 {@link CompressionBoxFilter}）；但真正的
@@ -191,10 +185,14 @@ public final class CompressionBoxService {
             notice(player, null);
             if (action <= DEPOSIT_ONE) {
                 // 旧口径（自检一直在跑这几条，保留）
-                return action <= TAKE_ALL
+                boolean changed = action <= TAKE_ALL
                         ? take(player, inv, box, items, index, action)
                         : deposit(player, inv, box, items, index,
                         action == DEPOSIT_ONE ? 1 : Integer.MAX_VALUE);
+                if (changed && action >= DEPOSIT_STACK) {
+                    com.maidsmart.PromaidAdvancements.award(player, "item_compression_box");
+                }
+                return changed;
             }
             if (action == SLOT_CLICK) {
                 return click(player, inv, box, items, handOrdinal, index, button, shift);
@@ -273,7 +271,7 @@ public final class CompressionBoxService {
 
     /**
      * 把玩家背包第 slot 格存进盒子（旧入口：Shift+点背包格）。
-     * <b>压缩盒一律不存</b>（v1.2.2 实测六百一十七修的 bug）：先取出来再发现塞不进去、
+     * <b>压缩盒一律不存</b>（早期内部六百一十七修的 bug）：先取出来再发现塞不进去、
      * 或者干脆把自己装进自己——界面开着时 Shift+点手上那一格就是这个动作，而那时
      * 取出来的正好是「打开着的这个盒子」，写数据组件的对象已经不在背包里，整盒东西就没了。
      * 所以在**动手取之前**就拒掉（{@link CompressionBoxData#mergeInto} 里还有一道，

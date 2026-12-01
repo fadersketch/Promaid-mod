@@ -8,19 +8,19 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 /**
- * 《车万女仆：万法皆通》（Touhou Little Maid: Spell，modid = touhou_little_maid_spell，
- * 作者 yimeng261）的**软兼容层**——让女仆在空袭过程中顺带释放法术。
+ * 《女仆框架：权威血量》（女仆框架法术外模，modid = 女仆框架_spell，
+ * 作者 对方作者）的**软兼容层**——让女仆在空袭过程中顺带释放法术。
  * 【为什么走反射，不编译期依赖】本模组的既定口径是"只保留通用武器联动、不做第三方专属
  * 硬联动"（见 CHANGELOG 里删软联动那两条），已有先例 {@link GunCompat}（枪械）、
  * {@link SlashBladeCompat}（拔刀剑）都是"能调就调、调不到就当没有"。法术模组同理：
  * 没装 / 换版本 / 内部改名都不该让 Promaid 起不来。
  * 【法术模组的施法链路（社区 1.8.4-neoforge 源码级实证）】
  * <pre>
- *   {任务行为}.tick → SpellBookManager#castSpell(EntityMaid)          ← 我们接的就是这一层
+ *   {任务行为}.tick → 法术管理器#castSpell(女仆基类)          ← 我们接的就是这一层
  *        → ISpellBookProvider#castSpell(maid)
- *        → IronsSpellbooksProvider.initiateCasting → actualCasting
+ *        → 法术外模法术外模Provider.initiateCasting → actualCasting
  *              forceLookAtTarget → setupSpellTargetData → checkPreCastConditions
- *              → magicData.initiateCast(...) → onServerPreCast → setCasting(true) </pre> 我们反射调用的六个方法全部是**公开 API**： {@code SpellBookManager#getOrCreateManager(EntityMaid)} / {@code #getProviders()} / {@code #stopAllCasting()}；{@code ISpellBookProvider#setTarget(EntityMaid, LivingEntity)} / {@code #castSpell(EntityMaid)} / {@code #isCasting(EntityMaid)}。 {@code castSpell} 的内部口径：**先滤掉冷却中与黑名单里的法术，再从剩下的里随机挑一个** ——没有距离判定，所以"施法距离"这一道闸必须由调用方自己把关。 续施法（吟唱推进 / 连续施法 / 冷却恢复）**不依赖任务**：法术模组自己挂在 TLM 的 {@code MaidTickEvent} 上每 tick 调 {@code SpellBookManager#tick()}， 所以"她的任务是不是法术任务"对施法链路没有影响——我们在自己的空袭任务里调 {@code castSpell} 是完整合法用法。 【已实证的三条关键事实】 <ol> <li>**空中无门槛**：整个施法链路没有任何 isFallFlying / onGround / isPassenger 判定——鞘翅滑翔中照样能放；</li> <li>**不看主手**：ISS 路径只要求女仆身上（背包 / curios 饰品栏 / 主手任一）有 {@code ISpellContainer.isSpellContainer(item)} 为真的物品，法术书放在**饰品栏** 完全没问题（这也是需求方的口径：法术书不是武器、不进武器位）；</li> <li>**没有法力**：女仆走的是自有 MagicData(false)，ISS 的查蓝与扣蓝都不在这条 链路上；她只剩"法术冷却 + 黑名单"两道闸。</li> </ol> 【我们负责什么、不负责什么】 - 不负责：选哪个法术（法术模组从她所有法术书里随机挑一个不在冷却、不在黑名单的）、 吟唱推进、冷却计时、目标数据——全交给它； - 负责：**什么时候发起一次施法**（空袭的相位 + 间隔 + 距离），以及把当前空袭目标 同步给法术模组（{@code setTarget}，它的朝向钉定与目标数据都读这份数据）。 【一个必须知道的副作用】法术模组在吟唱期间**每 tick** 把女仆的朝向拧向目标。 原版鞘翅滑翔的转向力来自视线方向，而 TLM 的 MaidTickEvent 早于 brain tick 发出， 所以**吟唱期间我们的盘旋/爬升朝向会被它覆盖**。空袭这边因此只在"本来就该面向目标" 的相位发起施法（见 {@link MaidFlightCombatBehavior#tryCastSpell}），把这份副作用压到最小。
+ *              → magicData.initiateCast(...) → onServerPreCast → setCasting(true) </pre> 我们反射调用的六个方法全部是**公开 API**： {@code 法术管理器#getOrCreateManager(女仆基类)} / {@code #getProviders()} / {@code #stopAllCasting()}；{@code ISpellBookProvider#setTarget(女仆基类, LivingEntity)} / {@code #castSpell(女仆基类)} / {@code #isCasting(女仆基类)}。 {@code castSpell} 的内部口径：**先滤掉冷却中与黑名单里的法术，再从剩下的里随机挑一个** ——没有距离判定，所以"施法距离"这一道闸必须由调用方自己把关。 续施法（吟唱推进 / 连续施法 / 冷却恢复）**不依赖任务**：法术模组自己挂在 女仆框架 的 {@code 女仆 tick 事件} 上每 tick 调 {@code 法术管理器#tick()}， 所以"她的任务是不是法术任务"对施法链路没有影响——我们在自己的空袭任务里调 {@code castSpell} 是完整合法用法。 【已实证的三条关键事实】 <ol> <li>**空中无门槛**：整个施法链路没有任何 isFallFlying / onGround / isPassenger 判定——鞘翅滑翔中照样能放；</li> <li>**不看主手**：ISS 路径只要求女仆身上（背包 / curios 饰品栏 / 主手任一）有 {@code ISpellContainer.isSpellContainer(item)} 为真的物品，法术书放在**饰品栏** 完全没问题（这也是需求方的口径：法术书不是武器、不进武器位）；</li> <li>**没有法力**：女仆走的是自有 MagicData(false)，ISS 的查蓝与扣蓝都不在这条 链路上；她只剩"法术冷却 + 黑名单"两道闸。</li> </ol> 【我们负责什么、不负责什么】 - 不负责：选哪个法术（法术模组从她所有法术书里随机挑一个不在冷却、不在黑名单的）、 吟唱推进、冷却计时、目标数据——全交给它； - 负责：**什么时候发起一次施法**（空袭的相位 + 间隔 + 距离），以及把当前空袭目标 同步给法术模组（{@code setTarget}，它的朝向钉定与目标数据都读这份数据）。 【一个必须知道的副作用】法术模组在吟唱期间**每 tick** 把女仆的朝向拧向目标。 原版鞘翅滑翔的转向力来自视线方向，而 女仆框架 的 女仆 tick 事件 早于 brain tick 发出， 所以**吟唱期间我们的盘旋/爬升朝向会被它覆盖**。空袭这边因此只在"本来就该面向目标" 的相位发起施法（见 {@link MaidFlightCombatBehavior#tryCastSpell}），把这份副作用压到最小。
  */
 public final class MaidSpellCastCompat {
 
@@ -59,11 +59,11 @@ public final class MaidSpellCastCompat {
             }
             Class<?> manager = Class.forName(MANAGER_CLASS);
             Class<?> provider = Class.forName(PROVIDER_CLASS);
-            // 参数类型都用编译期就有的 TLM/MC 类，反射拿到的 Method 可直接 invoke 任意子类实例
+            // 参数类型都用编译期就有的 女仆框架/MC 类，反射拿到的 Method 可直接 invoke 任意子类实例
             mGetOrCreateManager = manager.getMethod("getOrCreateManager", EntityMaid.class);
             mGetProviders = manager.getMethod("getProviders");
-            // 实测五百七十五【版本差异兜底，必须放在 try 里单独吞】：插件包 1.21.1-1.8.4 是
-            // `stopAllCasting()`（无参），1.20.1-1.8.2 是 `stopAllCasting(EntityMaid)`。
+            // 早期内部五百七十五【版本差异兜底，必须放在 try 里单独吞】：插件包 1.21.1-1.8.4 是
+            // `stopAllCasting()`（无参），1.20.1-1.8.2 是 `stopAllCasting(女仆基类)`。
             // 旧版探针写死无参 → 1.20.1 上直接 NoSuchMethodException → **整层（顺带施法 +
             // 位移法术）被一起关掉**（用户实测现场："饰品栏装着烈焰冲锋的书也不起飞"，
             // 日志里就一行「探针失败，空袭法术层关闭」）。现在两种签名都认；都没有时
@@ -118,6 +118,8 @@ public final class MaidSpellCastCompat {
                     // 目标必须先同步：它的 forceLookAtTarget / setupSpellTargetData 读的都是这份
                     mSetTarget.invoke(provider, maid, target);
                     mCastSpell.invoke(provider, maid);
+                    // R1729：这一发允许锁定玩家（默认只有白名单法术可以）
+                    allowPlayerTarget(maid);
                 }
                 return true;
             }
@@ -125,6 +127,91 @@ public final class MaidSpellCastCompat {
         } catch (Throwable t) {
              com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", t); return false;
         }
+    }
+
+    // ================= R1666：她到底有没有书 =================
+
+    /**
+     * R1666：她身上（背包 / 饰品栏 / 主手）到底有没有法术书。
+     * 法术模组 {@code initiateCasting} 的第一道早退就是书单为空——它会静默拒收，
+     * 而 {@link #castSpell} 只要拿到 provider 就返回 true。于是"指令已下达"被当成
+     * "她施法了"：日志照打、魔法补伤照算，玩家看到没施法却掉血（第 4 段天启羽化
+     * 本来没配法术书，实机就是这样掉的血）。读不到书单时返回 true，保持旧行为。
+     */
+    public static boolean hasSpellBook(EntityMaid maid) {
+        // 书单句柄由位移法术探针一并拿到（不另开新探针）；探针没就绪 → 按旧口径放行
+        if (maid == null || !dashAvailable()) {
+            return true;
+        }
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            Object books = data == null ? null : mGetSpellBooks.invoke(data);
+            if (!(books instanceof List<?> list)) {
+                return true;
+            }
+            for (Object book : list) {
+                if (book instanceof net.minecraft.world.item.ItemStack stack && !stack.m_41619_()) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", t);
+            return true;
+        }
+    }
+
+    // ================= R1634：扫帚模式的骑乘施法 =================
+
+    /** R1634：每只女仆下一次可发起施法的时刻（扫帚与空袭各一张表，两边的节奏互不干扰）。 */
+    private static final java.util.Map<java.util.UUID, Long> RIDE_NEXT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** R1634：扫帚施法日志限频。 */
+    private static final java.util.Map<java.util.UUID, Long> RIDE_LAST_LOG =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long RIDE_LOG_INTERVAL = 100L;
+
+    /**
+     * R1634：扫帚模式里顺带施法——走与空袭**同一条**通道（{@link #castSpell}），闸门也同款：
+     * 总开关 / 间隔 / 3D 距离 / 视线。**不看任务、不看坐骑**：附属的 castSpell 只读它自己那份
+     * 法术书数据（javap 实证：{@code getSpellBooks().isEmpty()} 就直接 return，没有
+     * isPassenger 与主手门槛），所以在扫帚上施法本身就是合法用法。
+     * @return true = 这一拍向她下达了施法指令（成不成立由附属按冷却/黑名单自己决定）
+     */
+    public static boolean tryCastInRide(EntityMaid maid, LivingEntity target, long gameTime) {
+        // R1635：骑乘施法只在「带法术射表 + 专属槽位有书」时成立——没有射表就不认，
+        // 与附属自己 isRidePoseSpellcastingEnabled 的口径一致（扫帚上也不能例外）。
+        if (maid == null || target == null || !target.m_6084_() || !available()
+                || !MaidBroomKit.isSpellCaster(maid)) {
+            return false;
+        }
+        if (!com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST.get()) {
+            return false;
+        }
+        java.util.UUID id = maid.m_20148_();
+        if (gameTime < RIDE_NEXT.getOrDefault(id, 0L)) {
+            return false;
+        }
+        double range = com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_RANGE.get();
+        if (maid.m_20270_(target) > range * range) {
+            return false;
+        }
+        if (!SelfPreservationBehavior.hasSight(maid, target)) {
+            return false;
+        }
+        if (!castSpell(maid, target)) {
+            return false;
+        }
+        RIDE_NEXT.put(id, gameTime
+                + com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_INTERVAL.get());
+        if (gameTime - RIDE_LAST_LOG.getOrDefault(id, Long.MIN_VALUE / 2) >= RIDE_LOG_INTERVAL) {
+            RIDE_LAST_LOG.put(id, gameTime);
+            com.maidsmart.tool.PromaidLog.log("扫帚·法术",
+                    com.maidsmart.tool.PromaidLog.nameOf(maid) + " 骑乘施法（目标 "
+                            + String.format(java.util.Locale.ROOT, "%.1f",
+                                    Math.sqrt(maid.m_20270_(target))) + " 格）");
+        }
+        return true;
     }
 
     /** 她是不是正在吟唱/施法（空袭据此决定"这轮先别俯冲，让她把法术放完"） */
@@ -147,16 +234,16 @@ public final class MaidSpellCastCompat {
         return false;
     }
 
-    // ================= v1.2.0 实测五百七十二：位移类法术（冲刺加速 / 平地起飞） =================
-    // 【需求】位移类法术（如铁魔法的 `irons_spellbooks:burning_dash`「烈焰冲锋」）也用起来：
+    // ================= 早期内部五百七十二：位移类法术（冲刺加速 / 平地起飞） =================
+    // 【需求】位移类法术（如法术外模的 `法术外模:burning_dash`「烈焰冲锋」）也用起来：
     // ① **飞行途中加速**；② **平地起飞**（没有烟花也能上天）。
     // 【机制（ISS 源码实证，两条都是 CastType.INSTANT，直接改施法者速度）】
     // - `BurningDashSpell#onCast`：`entity.setDeltaMovement(旧速度 + 前向脉冲)`——**沿视线方向**冲刺；
     // - `AscensionSpell#onCast`：`motion = 视线水平分量 + (0,5,0)`（再 ×0.125）加进速度——**给向上初速**。
     // 也就是说：法术自己会推她，我们只负责"什么时候放、放之前把朝向摆对"。
-    // 【为什么不用 castSpell（随机法术）】那条路径从她书里**随机**挑一个不在冷却的法术， 拿来当"冲刺"用不成立（可能放出一个火球）。所以这里走**指定法术**的施法路径—— 与法术模组自己的 `/maidspell iron_cast <spell> [level]` 命令同一套序列（见 `MaidSpellCommand#castSpellOnMaid`），只是我们全程走反射保持软依赖。 【一个必须知道的坑】法术模组的 `actualCasting` 会先 `forceLookAtTarget`（把朝向拧向 它的 data.target）再施法。**起飞那一枪会因此被掰平**（`AscensionSpell` 取的是 `getLookAngle()`，朝向一平就变成了"向前扑"而不是"窜上天"）。所以起飞前我们 **把它的目标清空**（`setTarget(maid, null)` → `forceLookAtTarget` 里 target==null 直接跳过）， 自己把俯仰角摆到抬头；冲刺那一枪则照常让它对着目标（方向一致，不冲突）。
+    // 【为什么不用 castSpell（随机法术）】那条路径从她书里**随机**挑一个不在冷却的法术， 拿来当"冲刺"用不成立（可能放出一个火球）。所以这里走**指定法术**的施法路径—— 与法术模组自己的 `/权威血量模组 iron_cast <spell> [level]` 命令同一套序列（见 `MaidSpellCommand#castSpellOnMaid`），只是我们全程走反射保持软依赖。 【一个必须知道的坑】法术模组的 `actualCasting` 会先 `forceLookAtTarget`（把朝向拧向 它的 data.target）再施法。**起飞那一枪会因此被掰平**（`AscensionSpell` 取的是 `getLookAngle()`，朝向一平就变成了"向前扑"而不是"窜上天"）。所以起飞前我们 **把它的目标清空**（`setTarget(maid, null)` → `forceLookAtTarget` 里 target==null 直接跳过）， 自己把俯仰角摆到抬头；冲刺那一枪则照常让它对着目标（方向一致，不冲突）。
 
-    /** v1.2.0 实测五百七十二：「提供高度」的位移法术默认表——用于**起飞**与**补高**。
+    /** 早期内部五百七十二：「提供高度」的位移法术默认表——用于**起飞**与**补高**。
      *  ascension（升腾）自带 80 tick 悬浮效果，是"平地起飞并爬上去"的主力；
      *  burning_dash（烈焰冲锋）沿视线冲刺且垂直分量保留、站地上时还会先抬高 1.5 格，
      *  所以**抬头瞄着放也能顶一下**（但只跳得动一下，没有持续升力）——放进来是为了
@@ -165,7 +252,7 @@ public final class MaidSpellCastCompat {
             "irons_spellbooks:ascension",
             "irons_spellbooks:burning_dash",
     };
-    /** v1.2.0 实测五百七十二：「提供速度」的位移法术默认表——用于**飞行加速**（沿视线冲刺） */
+    /** 早期内部五百七十二：「提供速度」的位移法术默认表——用于**飞行加速**（沿视线冲刺） */
     public static final String[] DEFAULT_BOOST_SPELLS = {
             "irons_spellbooks:burning_dash",
     };
@@ -187,7 +274,7 @@ public final class MaidSpellCastCompat {
     }
 
     /**
-     * v1.2.2 实测六百一十三：按她书里**铭刻的等级**施法，读不到就用
+     * 早期内部六百一十三：按她书里**铭刻的等级**施法，读不到就用
      * {@link #DASH_SPELL_FALLBACK_LEVEL}（与空袭 {@code dashSpellLevel} 完全同口径——
      * 冲量随等级走，见 {@link #spellLevelInBooks} 的注释）。
      */
@@ -197,7 +284,7 @@ public final class MaidSpellCastCompat {
     }
 
     /**
-     * v1.2.2 实测六百一十四【取自粉丝 Roderick32 的「鞘翅赶路」分支】：取「提供速度」的法术 id 表。
+     * 早期内部六百一十四【取自粉丝 外模作者 的「鞘翅赶路」分支】：取「提供速度」的法术 id 表。
      *
      * 【为什么提到这里（与 {@link #climbSpellIds} 同一理由）】原先这张表只写在
      * {@code MaidFlightCombatBehavior.boostSpellIds} 里；本批要给两张表都做"id 认不出来"的诊断
@@ -250,7 +337,7 @@ public final class MaidSpellCastCompat {
     }
 
     /**
-     * v1.2.2 实测六百一十四：给**两张法术表**都跑一遍 {@link #warnUnknownSpellIds}。
+     * 早期内部六百一十四：给**两张法术表**都跑一遍 {@link #warnUnknownSpellIds}。
      *
      * 调用点就是"要挑法术"的那几处（空袭的起飞/补高、飞行跟随的补推）：一共两处出口，
      * 每次都是常数级开销（{@link #WARNED_IDS} 命中即返回），比在配置加载时挂钩子稳当
@@ -281,6 +368,9 @@ public final class MaidSpellCastCompat {
     private static Method mDataSetCachedCastSource;
     private static Method mDataResetCastingState;
     private static Method mDataGetMagicData;
+    /** R1729：当前的吟唱 + 「这一发可以锁定玩家」（女仆法术默认只对白名单生效） */
+    private static Method mDataGetCurrentCastingSpell;
+    private static Method mDataSetCanTargetPlayer;
     private static Method mSpellRegistryGetSpell;
     private static Method mContainerGet;
     private static Method mContainerGetActiveSpells;
@@ -326,7 +416,7 @@ public final class MaidSpellCastCompat {
             mDataSetSpellCooldown = cData.getMethod("setSpellCooldown", String.class, int.class, EntityMaid.class);
             mDataIsSpellOnCooldown = cData.getMethod("isSpellOnCooldown", String.class);
             mDataGetMagicData = cMaidData.getMethod("getMagicData");
-            // 实测五百七十五【同款版本差异】：1.21.1-1.8.4 是
+            // 早期内部五百七十五【同款版本差异】：1.21.1-1.8.4 是
             // `setCurrentCastingSpell(SpellSlot)`，1.20.1-1.8.2 是
             // `setCurrentCastingSpell(SpellData)`——两种都认（调用侧按形参类型传对对象，
             // 见 castSpecific；SpellSlot 在 1.20.1 依旧存在，读她书单槽位还要用）。
@@ -336,6 +426,11 @@ public final class MaidSpellCastCompat {
                 mDataSetCurrentCastingSpell = cMaidData.getMethod("setCurrentCastingSpell", spellDataCls);
             }
             mDataSetCachedCastSource = cMaidData.getMethod("setCachedCastSource", cCastSource);
+            // R1729：女仆法术默认不允许把玩家当目标（法术外模 UtilsMixin 判
+            // canCurrentSpellTargetPlayer）；她是对手 Boss，只对「当前这一发」放行。
+            mDataGetCurrentCastingSpell = cMaidData.getMethod("getCurrentCastingSpell");
+            mDataSetCanTargetPlayer = cMaidData.getMethod(
+                    "setCurrentSpellCanTargetPlayer", String.class, boolean.class);
             mDataResetCastingState = cMaidData.getMethod("resetCastingState");
             mSpellRegistryGetSpell = cRegistry.getMethod("getSpell", net.minecraft.resources.ResourceLocation.class);
             mContainerGet = cContainer.getMethod("get", net.minecraft.world.item.ItemStack.class);
@@ -367,7 +462,7 @@ public final class MaidSpellCastCompat {
     }
 
 
-    // ── v1.2.0 实测五百七十二：法术自身冷却 + 书里铭刻的等级 ──
+    // ── 早期内部五百七十二：法术自身冷却 + 书里铭刻的等级 ──
 
     private static Method mSpellGetCooldown;
 
@@ -393,7 +488,7 @@ public final class MaidSpellCastCompat {
             if (spell == null) {
                 return 0;
             }
-            Object ticks = mSpellGetCooldown.invoke(spell); // 已经是 tick（见方法头 实测五百九十七）
+            Object ticks = mSpellGetCooldown.invoke(spell); // 已经是 tick（见方法头 早期内部五百九十七）
             if (ticks instanceof Integer i) {
                 return Math.max(0, i);
             }
@@ -463,7 +558,7 @@ public final class MaidSpellCastCompat {
     }
 
     /**
-     * v1.2.0 实测五百七十二【起飞/补高专用】：找"提供高度"里能用的法术，**不看它的冷却**。
+     * 早期内部五百七十二【起飞/补高专用】：找"提供高度"里能用的法术，**不看它的冷却**。
      *
      * 依据：本模组对位移手段一向让女仆比玩家宽松——激流三叉戟那一套就是忽略原版
      * "必须在水中/雨中"的限制；而"平地起飞"要求她没烟花也能持续飞（若卡 15 秒冷却，
@@ -474,7 +569,7 @@ public final class MaidSpellCastCompat {
     }
 
     /**
-     * v1.2.0 实测五百七十二【套件判定专用】：她书里**有没有**起飞法术——**不看冷却**。
+     * 早期内部五百七十二【套件判定专用】：她书里**有没有**起飞法术——**不看冷却**。
      *
      * 【为什么必须分开】"有没有这件装备"与"现在能不能放"是两件事：
      * 套件判定若把冷却中的法术算作"缺件"，那么每次冲刺（写回 2 秒冷却）之后模式都会
@@ -541,7 +636,7 @@ public final class MaidSpellCastCompat {
     }
 
     /**
-     * 放一个**指定**法术（瞬发路径）——与法术模组的 `/maidspell iron_cast` 同一序列。
+     * 放一个**指定**法术（瞬发路径）——与法术模组的 `/权威血量模组 iron_cast` 同一序列。
      * 不在施法前设目标（`IMaidSpellData#setTarget` 由调用方决定）：起飞那一枪必须让她的
      * 视线朝上，一旦有目标，它施法前会把朝向拧平（见类注释里那个坑）。
      * @param cooldownTicks 写回它自己的冷却表（避免与我们这边节流打架；失败忽略）
@@ -568,7 +663,7 @@ public final class MaidSpellCastCompat {
             mMagicInitiateCast.invoke(magic, spell, level, castTime, oCastSourceCommand, "offhand");
             mSpellOnServerPreCast.invoke(spell, maid.m_9236_(), level, maid, magic);
             Object spellData = cSpellData.newInstance(spell, level);
-            // 实测五百七十五：按目标方法的形参类型决定传什么——1.21.1 要 SpellSlot(spellData, 0)，
+            // 早期内部五百七十五：按目标方法的形参类型决定传什么——1.21.1 要 SpellSlot(spellData, 0)，
             // 1.20.1 要裸 SpellData（它的 setter 就收这个）。
             Object slotArg = mDataSetCurrentCastingSpell.getParameterTypes()[0].isInstance(spellData)
                     ? spellData : cSpellSlot.newInstance(spellData, 0);
@@ -586,6 +681,36 @@ public final class MaidSpellCastCompat {
             return true;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", ignored);
             return false;
+        }
+    }
+
+    /**
+     * R1729：放行「这一发法术可以锁定玩家」。
+     * <p>女仆法术默认只有装了白名单饰品、且法术在白名单里的才能以玩家为目标（法术外模
+     * {@code UtilsMixin.preCastTargetHelper} 会问 {@code canCurrentSpellTargetPlayer}）。
+     * 她是对手 Boss、施法目标就是挑战者，这条闸门必须放开——只标她**当前正在唱的这一发**，
+     * 不动书单、不动冷却，也不影响别的女仆。
+     */
+    public static void allowPlayerTarget(EntityMaid maid) {
+        if (maid == null || !dashAvailable() || mDataGetCurrentCastingSpell == null
+                || mDataSetCanTargetPlayer == null) {
+            return;
+        }
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            if (data == null) {
+                return;
+            }
+            Object slot = mDataGetCurrentCastingSpell.invoke(data);
+            if (slot == null) {
+                return; // 还没开始吟唱 / 瞬发法术已结算完
+            }
+            Object spell = mSlotGetSpell.invoke(slot);
+            if (spell == null) {
+                return;
+            }
+            mDataSetCanTargetPlayer.invoke(data, String.valueOf(mSpellGetId.invoke(spell)), true);
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", ignored);
         }
     }
 
@@ -632,6 +757,1373 @@ public final class MaidSpellCastCompat {
                 }
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", ignored);
+        }
+    }
+
+    // ---------------------------------------------------------------- R1738：她的技能——玩家的法术卷轴
+
+    /**
+     * R1738：ISS 在场时由 ProMaidMod 调用——注册她自己的四门技能（龙卷风 / 天降火焰 /
+     * 随机落雷 / 风灵），并挂上推进这些技能的世界 tick。
+     * <p>ISS 类型全部关在 {@link IssSpellKit} 里：没装铁魔法的整合包不会加载这个嵌套类，
+     * 启动期碰不到缺失的类。
+     */
+    public static void registerIssSpells(net.minecraftforge.eventbus.api.IEventBus bus) {
+        IssSpellKit.register(bus);
+        // R1738：玩家放出去的龙卷风 / 天火 / 落雷 / 风灵每拍推进
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.event.TickEvent.LevelTickEvent event) -> {
+                    if (event.phase == net.minecraftforge.event.TickEvent.Phase.END
+                            && event.level instanceof net.minecraft.server.level.ServerLevel server) {
+                        tickSkillFields(server);
+                    }
+                });
+        // R1738：关服 / 换世界时丢掉场上残留的场，别把旧世界的实体引用留在静态表里
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.event.server.ServerStoppedEvent event) -> {
+                    SKILL_FIELDS.clear();
+                    com.maidsmart.angel.AngelRules.clearPlayerCastSpirits();
+                });
+    }
+
+    /** R1738：四张「她的技能」卷轴（1 级）。调用方必须先用 ModList 判定 ISS 在场。 */
+    public static java.util.List<net.minecraft.world.item.ItemStack> issScrolls() {
+        return IssSpellKit.scrolls();
+    }
+
+    /** R1738：铁魔法的注册与卷轴——所有 ISS 类型都收在这里，按需加载。 */
+    private static final class IssSpellKit {
+        private static final net.minecraftforge.registries.DeferredRegister<
+                io.redspace.ironsspellbooks.api.spells.AbstractSpell> SPELLS =
+                net.minecraftforge.registries.DeferredRegister.create(
+                        io.redspace.ironsspellbooks.api.registry.SpellRegistry.SPELL_REGISTRY_KEY,
+                        "maid_smart");
+
+        private IssSpellKit() {
+        }
+
+        static void register(net.minecraftforge.eventbus.api.IEventBus bus) {
+            SPELLS.register("tornado", TornadoSpell::new);
+            SPELLS.register("sky_fire", SkyFireSpell::new);
+            SPELLS.register("sky_lightning", SkyLightningSpell::new);
+            SPELLS.register("wind_spirit", WindSpiritSpell::new);
+            SPELLS.register(bus);
+        }
+
+        /** R1738：四张卷轴——铁魔法卷轴本体 + 写进 1 级法术。 */
+        static java.util.List<net.minecraft.world.item.ItemStack> scrolls() {
+            java.util.List<net.minecraft.world.item.ItemStack> out = new java.util.ArrayList<>(4);
+            addScroll(out, TornadoSpell.SPELL_ID);
+            addScroll(out, SkyFireSpell.SPELL_ID);
+            addScroll(out, SkyLightningSpell.SPELL_ID);
+            addScroll(out, WindSpiritSpell.SPELL_ID);
+            return out;
+        }
+
+        private static void addScroll(java.util.List<net.minecraft.world.item.ItemStack> out,
+                                      net.minecraft.resources.ResourceLocation id) {
+            net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(
+                    io.redspace.ironsspellbooks.registries.ItemRegistry.SCROLL.get());
+            io.redspace.ironsspellbooks.api.spells.AbstractSpell spell =
+                    io.redspace.ironsspellbooks.api.registry.SpellRegistry.getSpell(id);
+            if (spell != null) {
+                io.redspace.ironsspellbooks.api.spells.ISpellContainer
+                        .createScrollContainer(spell, 1, stack);
+                out.add(stack);
+            }
+        }
+
+        /** R1738：落点——视线射线 24 格；打空就落在自己脚下。 */
+        static net.minecraft.world.phys.Vec3 center(net.minecraft.world.level.Level level,
+                                                    net.minecraft.world.entity.LivingEntity caster) {
+            net.minecraft.world.phys.HitResult hit = io.redspace.ironsspellbooks.api.util.Utils
+                    .raycastForEntity(level, caster, 24.0F, true);
+            return hit != null ? hit.m_82450_() : caster.m_20182_();
+        }
+    }
+
+    /** R1738：龙卷风——她那样的风涡：把敌人往风眼里拽、往高处卷，持续结算魔法伤害。 */
+    private static final class TornadoSpell
+            extends io.redspace.ironsspellbooks.api.spells.AbstractSpell {
+        static final net.minecraft.resources.ResourceLocation SPELL_ID =
+                new net.minecraft.resources.ResourceLocation("maid_smart", "tornado");
+        private final io.redspace.ironsspellbooks.api.config.DefaultConfig config =
+                new io.redspace.ironsspellbooks.api.config.DefaultConfig()
+                        .setMinRarity(io.redspace.ironsspellbooks.api.spells.SpellRarity.RARE)
+                        .setSchoolResource(io.redspace.ironsspellbooks.api.registry.SchoolRegistry
+                                .LIGHTNING_RESOURCE)
+                        .setMaxLevel(5)
+                        .setCooldownSeconds(20.0D)
+                        .build();
+
+        TornadoSpell() {
+            this.baseManaCost = 40;
+            this.manaCostPerLevel = 10;
+            this.baseSpellPower = 5;
+            this.spellPowerPerLevel = 1;
+            this.castTime = 0;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.config.DefaultConfig getDefaultConfig() {
+            return this.config;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.spells.CastType getCastType() {
+            return io.redspace.ironsspellbooks.api.spells.CastType.INSTANT;
+        }
+
+        @Override
+        public net.minecraft.resources.ResourceLocation getSpellResource() {
+            return SPELL_ID;
+        }
+
+        @Override
+        public void onCast(net.minecraft.world.level.Level level, int spellLevel,
+                           net.minecraft.world.entity.LivingEntity caster,
+                           io.redspace.ironsspellbooks.api.spells.CastSource castSource,
+                           io.redspace.ironsspellbooks.api.magic.MagicData magicData) {
+            try {
+                if (!level.f_46443_ && level instanceof net.minecraft.server.level.ServerLevel server
+                        && caster != null) {
+                    addSkillField(new TornadoField(server, caster,
+                            IssSpellKit.center(level, caster), 4 + spellLevel));
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("龙卷风", t);
+            }
+            super.onCast(level, spellLevel, caster, castSource, magicData);
+        }
+    }
+
+    /** R1738：天降火焰——落点周围连落七颗陨火，每颗砸地范围伤害并点燃。 */
+    private static final class SkyFireSpell
+            extends io.redspace.ironsspellbooks.api.spells.AbstractSpell {
+        static final net.minecraft.resources.ResourceLocation SPELL_ID =
+                new net.minecraft.resources.ResourceLocation("maid_smart", "sky_fire");
+        private final io.redspace.ironsspellbooks.api.config.DefaultConfig config =
+                new io.redspace.ironsspellbooks.api.config.DefaultConfig()
+                        .setMinRarity(io.redspace.ironsspellbooks.api.spells.SpellRarity.RARE)
+                        .setSchoolResource(io.redspace.ironsspellbooks.api.registry.SchoolRegistry
+                                .FIRE_RESOURCE)
+                        .setMaxLevel(5)
+                        .setCooldownSeconds(16.0D)
+                        .build();
+
+        SkyFireSpell() {
+            this.baseManaCost = 35;
+            this.manaCostPerLevel = 8;
+            this.baseSpellPower = 4;
+            this.spellPowerPerLevel = 1;
+            this.castTime = 0;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.config.DefaultConfig getDefaultConfig() {
+            return this.config;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.spells.CastType getCastType() {
+            return io.redspace.ironsspellbooks.api.spells.CastType.INSTANT;
+        }
+
+        @Override
+        public net.minecraft.resources.ResourceLocation getSpellResource() {
+            return SPELL_ID;
+        }
+
+        @Override
+        public void onCast(net.minecraft.world.level.Level level, int spellLevel,
+                           net.minecraft.world.entity.LivingEntity caster,
+                           io.redspace.ironsspellbooks.api.spells.CastSource castSource,
+                           io.redspace.ironsspellbooks.api.magic.MagicData magicData) {
+            try {
+                if (!level.f_46443_ && level instanceof net.minecraft.server.level.ServerLevel server
+                        && caster != null) {
+                    addSkillField(new MeteorRainField(server, caster,
+                            IssSpellKit.center(level, caster), spellLevel));
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("天降火焰", t);
+            }
+            super.onCast(level, spellLevel, caster, castSource, magicData);
+        }
+    }
+
+    /** R1738：随机落雷——落点周围随机劈下六道她那样的金色闪电。 */
+    private static final class SkyLightningSpell
+            extends io.redspace.ironsspellbooks.api.spells.AbstractSpell {
+        static final net.minecraft.resources.ResourceLocation SPELL_ID =
+                new net.minecraft.resources.ResourceLocation("maid_smart", "sky_lightning");
+        private final io.redspace.ironsspellbooks.api.config.DefaultConfig config =
+                new io.redspace.ironsspellbooks.api.config.DefaultConfig()
+                        .setMinRarity(io.redspace.ironsspellbooks.api.spells.SpellRarity.RARE)
+                        .setSchoolResource(io.redspace.ironsspellbooks.api.registry.SchoolRegistry
+                                .LIGHTNING_RESOURCE)
+                        .setMaxLevel(5)
+                        .setCooldownSeconds(12.0D)
+                        .build();
+
+        SkyLightningSpell() {
+            this.baseManaCost = 30;
+            this.manaCostPerLevel = 8;
+            this.baseSpellPower = 5;
+            this.spellPowerPerLevel = 1;
+            this.castTime = 0;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.config.DefaultConfig getDefaultConfig() {
+            return this.config;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.spells.CastType getCastType() {
+            return io.redspace.ironsspellbooks.api.spells.CastType.INSTANT;
+        }
+
+        @Override
+        public net.minecraft.resources.ResourceLocation getSpellResource() {
+            return SPELL_ID;
+        }
+
+        @Override
+        public void onCast(net.minecraft.world.level.Level level, int spellLevel,
+                           net.minecraft.world.entity.LivingEntity caster,
+                           io.redspace.ironsspellbooks.api.spells.CastSource castSource,
+                           io.redspace.ironsspellbooks.api.magic.MagicData magicData) {
+            try {
+                if (!level.f_46443_ && level instanceof net.minecraft.server.level.ServerLevel server
+                        && caster != null) {
+                    addSkillField(new BoltField(server, caster,
+                            IssSpellKit.center(level, caster), spellLevel));
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("随机落雷", t);
+            }
+            super.onCast(level, spellLevel, caster, castSource, magicData);
+        }
+    }
+
+    /** R1738：风灵——召出三只替玩家追敌的风灵，撞上目标咬一口。 */
+    private static final class WindSpiritSpell
+            extends io.redspace.ironsspellbooks.api.spells.AbstractSpell {
+        static final net.minecraft.resources.ResourceLocation SPELL_ID =
+                new net.minecraft.resources.ResourceLocation("maid_smart", "wind_spirit");
+        private final io.redspace.ironsspellbooks.api.config.DefaultConfig config =
+                new io.redspace.ironsspellbooks.api.config.DefaultConfig()
+                        .setMinRarity(io.redspace.ironsspellbooks.api.spells.SpellRarity.RARE)
+                        .setSchoolResource(io.redspace.ironsspellbooks.api.registry.SchoolRegistry
+                                .NATURE_RESOURCE)
+                        .setMaxLevel(5)
+                        .setCooldownSeconds(25.0D)
+                        .build();
+
+        WindSpiritSpell() {
+            this.baseManaCost = 45;
+            this.manaCostPerLevel = 10;
+            this.baseSpellPower = 4;
+            this.spellPowerPerLevel = 1;
+            this.castTime = 0;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.config.DefaultConfig getDefaultConfig() {
+            return this.config;
+        }
+
+        @Override
+        public io.redspace.ironsspellbooks.api.spells.CastType getCastType() {
+            return io.redspace.ironsspellbooks.api.spells.CastType.INSTANT;
+        }
+
+        @Override
+        public net.minecraft.resources.ResourceLocation getSpellResource() {
+            return SPELL_ID;
+        }
+
+        @Override
+        public void onCast(net.minecraft.world.level.Level level, int spellLevel,
+                           net.minecraft.world.entity.LivingEntity caster,
+                           io.redspace.ironsspellbooks.api.spells.CastSource castSource,
+                           io.redspace.ironsspellbooks.api.magic.MagicData magicData) {
+            try {
+                if (!level.f_46443_ && level instanceof net.minecraft.server.level.ServerLevel server
+                        && caster != null) {
+                    summonSpellSpirits(server, caster, spellLevel);
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("风灵", t);
+            }
+            super.onCast(level, spellLevel, caster, castSource, magicData);
+        }
+    }
+
+    // ---------------------------------------------------------------- R1738：玩家技能场（龙卷 / 天火 / 落雷 / 风灵）
+
+    /** R1738：每个世界一份技能场列表——用身份表，换世界直接丢弃引用。 */
+    private static final java.util.Map<net.minecraft.server.level.ServerLevel,
+            java.util.List<SkillField>> SKILL_FIELDS = new java.util.IdentityHashMap<>();
+
+    /** R1738：一条会自己推进的玩家技能场。 */
+    private abstract static class SkillField {
+        final net.minecraft.server.level.ServerLevel level;
+        final net.minecraft.world.entity.LivingEntity caster;
+        final int power;
+        int age;
+        final int life;
+        boolean done;
+
+        SkillField(net.minecraft.server.level.ServerLevel level,
+                   net.minecraft.world.entity.LivingEntity caster, int power, int life) {
+            this.level = level;
+            this.caster = caster;
+            this.power = power;
+            this.life = life;
+        }
+
+        abstract void tick(net.minecraft.server.level.ServerLevel server);
+
+        void end(net.minecraft.server.level.ServerLevel server) {
+        }
+    }
+
+    private static void addSkillField(SkillField field) {
+        SKILL_FIELDS.computeIfAbsent(field.level, key -> new java.util.ArrayList<>()).add(field);
+    }
+
+    /** R1738：世界 tick——推进本世界的所有技能场；施法者没了 / 超时就收尾。 */
+    static void tickSkillFields(net.minecraft.server.level.ServerLevel server) {
+        releaseSpellPins(server);
+        java.util.List<SkillField> fields = SKILL_FIELDS.get(server);
+        if (fields == null || fields.isEmpty()) {
+            return;
+        }
+        // R1748：快照遍历——陨星连波会在字段 tick 里 addSkillField 衍生下一颗陨星场，
+        // 直接在原表上迭代会 ConcurrentModificationException 把服务端打崩；
+        // 新开的场从下一拍开始 tick
+        for (SkillField field : new java.util.ArrayList<>(fields)) {
+            try {
+                if (field.level != server || field.caster == null || field.caster.m_213877_()
+                        || !field.caster.m_6084_()) {
+                    field.done = true;
+                } else {
+                    field.age++;
+                    if (field.age > field.life) {
+                        field.done = true;
+                    }
+                    if (!field.done) {
+                        field.tick(server);
+                    }
+                }
+                if (field.done) {
+                    field.end(server);
+                    fields.remove(field);
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("玩家技能场", t);
+                fields.remove(field);
+            }
+        }
+        if (fields.isEmpty()) {
+            SKILL_FIELDS.remove(server);
+        }
+    }
+
+    /** R1738：会不会误伤自己人——主人、同队、主人名下的女仆 / 宠物、旁观模式都不吃。 */
+    static boolean skillFriendly(net.minecraft.world.entity.Entity caster,
+                                 net.minecraft.world.entity.LivingEntity target) {
+        if (target == caster || target.m_7307_(caster)) {
+            return true;
+        }
+        if (target instanceof net.minecraft.world.entity.player.Player player
+                && (player.m_7500_() || player.m_5833_())) {
+            return true;
+        }
+        net.minecraft.world.entity.Entity cursor = target;
+        for (int depth = 0; depth < 4
+                && cursor instanceof net.minecraft.world.entity.OwnableEntity ownable; depth++) {
+            net.minecraft.world.entity.Entity owner = ownable.m_269323_();
+            if (owner == null || owner == cursor) {
+                break;
+            }
+            if (owner == caster) {
+                return true;
+            }
+            cursor = owner;
+        }
+        return target instanceof com.maidsmart.angel.AngelRegistry.WindSpirit;
+    }
+
+    /** R1738：技能伤害一律归因到施法者——不是无主伤害，死亡文案与切磋留手都认得出。 */
+    static void skillHurt(net.minecraft.world.entity.LivingEntity caster,
+                          net.minecraft.world.entity.LivingEntity target, float amount) {
+        target.m_6469_(caster.m_269291_().m_269104_(caster, caster), amount);
+    }
+
+    /** R1740：她的非切磋风灵——3~5 只立刻苏醒、追 32 格内最近的敌人，撞上 6 点并定身 4 秒。 */
+    static void summonSpellSpirits(net.minecraft.server.level.ServerLevel server,
+                                   net.minecraft.world.entity.LivingEntity caster, int power) {
+        int count = 3 + server.f_46441_.m_188503_(3);
+        for (int i = 0; i < count; i++) {
+            double a = server.f_46441_.m_188500_() * Math.PI * 2.0D;
+            double r = 12.0D + server.f_46441_.m_188500_() * 8.0D;
+            double x = caster.m_20185_() + Math.cos(a) * r;
+            double z = caster.m_20189_() + Math.sin(a) * r;
+            int y = server.m_6924_(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+                    (int) Math.floor(x), (int) Math.floor(z)) + 2;
+            com.maidsmart.angel.AngelRegistry.WindSpirit spirit =
+                    new com.maidsmart.angel.AngelRegistry.WindSpirit(server, x, y, z);
+            spirit.setSpiritState(2);
+            server.m_7967_(spirit);
+            com.maidsmart.angel.AngelRules.markPlayerCastSpirit(spirit);
+            addSkillField(new SpiritField(server, caster, spirit, power));
+        }
+    }
+
+    /** R1740：风灵定身——时间到 / 目标没了就还原 AI。 */
+    private static final java.util.Map<java.util.UUID, PinnedMob> SPELL_PINS =
+            new java.util.HashMap<>();
+
+    private static final class PinnedMob {
+        final net.minecraft.world.entity.Mob body;
+        final boolean noAi;
+        final long until;
+
+        PinnedMob(net.minecraft.world.entity.Mob body, boolean noAi, long until) {
+            this.body = body;
+            this.noAi = noAi;
+            this.until = until;
+        }
+    }
+
+    private static void releaseSpellPins(net.minecraft.server.level.ServerLevel server) {
+        long now = server.m_46467_();
+        java.util.Iterator<java.util.Map.Entry<java.util.UUID, PinnedMob>> it =
+                SPELL_PINS.entrySet().iterator();
+        while (it.hasNext()) {
+            PinnedMob pin = it.next().getValue();
+            if (pin.body != null && pin.body.m_6084_() && now < pin.until) {
+                continue;
+            }
+            if (pin.body != null && pin.body.m_6084_()) {
+                pin.body.m_21557_(pin.noAi);
+            }
+            it.remove();
+        }
+    }
+
+    /** R1740：离某点最近、且不是自己人的活体。 */
+    static net.minecraft.world.entity.LivingEntity nearestEnemy(
+            net.minecraft.server.level.ServerLevel server,
+            net.minecraft.world.entity.LivingEntity caster,
+            double x, double y, double z, double radius) {
+        net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+        net.minecraft.world.entity.LivingEntity best = null;
+        double bestDistance = radius * radius;
+        for (net.minecraft.world.entity.LivingEntity entity : server.m_45976_(
+                net.minecraft.world.entity.LivingEntity.class, box)) {
+            if (!entity.m_6084_() || skillFriendly(caster, entity)) {
+                continue;
+            }
+            double d = entity.m_20275_(x, y, z);
+            if (d <= bestDistance) {
+                bestDistance = d;
+                best = entity;
+            }
+        }
+        return best;
+    }
+
+    /** R1759：范围内全部敌人（非自己人活体）按距离排序、cap 封顶——陨星雨按敌方数量放弹。 */
+    static java.util.List<net.minecraft.world.entity.LivingEntity> enemiesAround(
+            net.minecraft.server.level.ServerLevel server,
+            net.minecraft.world.entity.LivingEntity caster,
+            double x, double y, double z, double radius, int cap) {
+        net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+        java.util.List<net.minecraft.world.entity.LivingEntity> list =
+                new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.LivingEntity entity : server.m_45976_(
+                net.minecraft.world.entity.LivingEntity.class, box)) {
+            if (!entity.m_6084_() || skillFriendly(caster, entity)) {
+                continue;
+            }
+            list.add(entity);
+        }
+        list.sort(java.util.Comparator.comparingDouble(
+                (net.minecraft.world.entity.LivingEntity e) -> e.m_20275_(x, y, z)));
+        if (list.size() > cap) {
+            list.subList(cap, list.size()).clear();
+        }
+        return list;
+    }
+
+    /** R1740：玩家炮弹——直线飞向发射瞬间的落点，落点范围结算（连击 ×2）。 */
+    private static final class PlayerShell {
+        final double sx;
+        final double sy;
+        final double sz;
+        final double ex;
+        final double ey;
+        final double ez;
+        final int flight;
+        int age;
+
+        PlayerShell(double sx, double sy, double sz, double ex, double ey, double ez,
+                    int flight) {
+            this.sx = sx;
+            this.sy = sy;
+            this.sz = sz;
+            this.ex = ex;
+            this.ey = ey;
+            this.ez = ez;
+            this.flight = flight;
+        }
+    }
+
+    /** R1740：玩家小龙卷——她的四只小风弹，捕到人驮回大龙卷。 */
+    private static final class MiniTornado {
+        double x;
+        double y;
+        double z;
+        double heading;
+        int life;
+        boolean carrying;
+    }
+
+    /** R1740：她的非切磋龙卷风——跟人、百格吸附、卷起甩出、炮弹齐射、高段四只小龙卷。 */
+    private static final class TornadoField extends SkillField {
+        private static final double PULL_RADIUS = 100.0D;
+        private final int phase;
+        private double x;
+        private double y;
+        private double z;
+        private int volleyCd;
+        private int volleys;
+        private final java.util.Map<java.util.UUID, Integer> spin = new java.util.HashMap<>();
+        private final java.util.Map<java.util.UUID, Long> flingUntil = new java.util.HashMap<>();
+        private final java.util.List<PlayerShell> shells = new java.util.ArrayList<>();
+        private final java.util.List<MiniTornado> minis = new java.util.ArrayList<>();
+        /** R1742：白金共鸣——施法者此刻站进了漏斗（粒子转白金 + 续吸收 / 再生）。 */
+        private boolean empowered;
+
+        TornadoField(net.minecraft.server.level.ServerLevel level,
+                     net.minecraft.world.entity.LivingEntity caster,
+                     net.minecraft.world.phys.Vec3 center, int phase) {
+            super(level, caster, phase, 240);
+            this.x = center.f_82479_;
+            this.y = center.f_82480_;
+            this.z = center.f_82481_;
+            this.phase = phase;
+            this.volleyCd = 20;
+        }
+
+        @Override
+        void tick(net.minecraft.server.level.ServerLevel server) {
+            this.followCaster();
+            this.empower(server);
+            com.maidsmart.angel.AngelVfx.playerTornado(server, this.x, this.y, this.z,
+                    this.phase, this.empowered);
+            this.suction(server);
+            if (this.phase >= 6) {
+                this.lift(server);
+            }
+            // R1742：主漏斗拦停弹射物（她的 R1486 口径）
+            this.tickProjectiles(server, this.x, this.y, this.z,
+                    com.maidsmart.angel.AngelVfx.tornadoPullRadius(this.phase),
+                    com.maidsmart.angel.AngelVfx.tornadoFunnelRadius(this.phase),
+                    com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase));
+            if (--this.volleyCd <= 0) {
+                this.volleyCd = com.maidsmart.angel.AngelVfx.tornadoVolleyInterval(this.phase);
+                this.volleys++;
+                this.fireVolley(server);
+                if (this.phase >= 8 && this.volleys % 3 == 0 && this.minis.isEmpty()) {
+                    this.spawnMinis();
+                }
+            }
+            this.tickShells(server);
+            this.tickMinis(server);
+        }
+
+        /** 非切磋时她的风眼会跟着她走；玩家版跟着施法者。 */
+        private void followCaster() {
+            double dx = this.caster.m_20185_() - this.x;
+            double dz = this.caster.m_20189_() - this.z;
+            double d = Math.sqrt(dx * dx + dz * dz);
+            if (d > 2.0D) {
+                double step = Math.min(d, 0.18D);
+                this.x += dx / d * step;
+                this.z += dz / d * step;
+                this.y = this.caster.m_20186_();
+            }
+        }
+
+        private void empower(net.minecraft.server.level.ServerLevel server) {
+            double radius = com.maidsmart.angel.AngelVfx.tornadoFunnelRadius(this.phase) + 1.5D;
+            double height = com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase) + 2.0D;
+            double dx = this.caster.m_20185_() - this.x;
+            double dz = this.caster.m_20189_() - this.z;
+            this.empowered = dx * dx + dz * dz <= radius * radius
+                    && this.caster.m_20186_() >= this.y - 1.0D
+                    && this.caster.m_20186_() <= this.y + height;
+            if (!this.empowered || server.m_46467_() % 20L != 0L) {
+                return;
+            }
+            var absorption = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS
+                    .getValue(new net.minecraft.resources.ResourceLocation("minecraft",
+                            "absorption"));
+            if (absorption != null) {
+                this.caster.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
+                        absorption, 120, 1, false, true));
+            }
+            var regen = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS
+                    .getValue(new net.minecraft.resources.ResourceLocation("minecraft",
+                            "regeneration"));
+            if (regen != null) {
+                this.caster.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
+                        regen, 120, 1, false, true));
+            }
+        }
+
+        private void tickProjectiles(net.minecraft.server.level.ServerLevel server,
+                                     double cx, double cy, double cz,
+                                     double catchRadius, double funnelRadius, double height) {
+            double boxR = catchRadius + 1.0D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    cx - boxR, cy - 2.0D, cz - boxR,
+                    cx + boxR, cy + height + 2.0D, cz + boxR);
+            for (net.minecraft.world.entity.projectile.Projectile p : server.m_45976_(
+                    net.minecraft.world.entity.projectile.Projectile.class, box)) {
+                if (!p.m_6084_() || p.m_213877_()) {
+                    continue;
+                }
+                net.minecraft.world.entity.Entity owner = p.m_19749_();
+                if (owner == this.caster
+                        || (owner instanceof net.minecraft.world.entity.LivingEntity living
+                        && skillFriendly(this.caster, living))) {
+                    continue; // 施法者本人与友军的子弹照常飞
+                }
+                double dx = cx - p.m_20185_();
+                double dz = cz - p.m_20189_();
+                double horiz = Math.sqrt(dx * dx + dz * dz);
+                double py = p.m_20186_();
+                if (horiz > catchRadius || py < cy - 1.0D || py > cy + height + 1.0D) {
+                    continue;
+                }
+                double angle = Math.atan2(dz, dx) + 0.42D;
+                double orbitR = Math.max(0.6D,
+                        Math.min(Math.max(0.8D, funnelRadius - 0.3D), horiz * 0.92D));
+                double mx = Math.cos(angle) * orbitR - dx;
+                double mz = Math.sin(angle) * orbitR - dz;
+                double vy = py < cy + height - 0.8D ? 0.18D : 0.02D;
+                p.m_20256_(new net.minecraft.world.phys.Vec3(mx * 0.55D, vy, mz * 0.55D));
+                p.f_19864_ = true;
+            }
+        }
+
+        /** 100 格吸附：远处吸力更强；高空目标走位置牵引（她的 R1618 口径）。 */
+        private void suction(net.minecraft.server.level.ServerLevel server) {
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    this.x - PULL_RADIUS, this.y - PULL_RADIUS, this.z - PULL_RADIUS,
+                    this.x + PULL_RADIUS, this.y + PULL_RADIUS + 512.0D,
+                    this.z + PULL_RADIUS);
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                // R1745：她的位移不受玩家龙卷风影响——吸附整条豁免她本人
+                if (!e.m_6084_() || e == this.caster || skillFriendly(this.caster, e)
+                        || e instanceof com.maidsmart.angel.EntityBulletAngel) {
+                    continue;
+                }
+                double dx = this.x - e.m_20185_();
+                double dy = this.y - e.m_20186_();
+                double dz = this.z - e.m_20189_();
+                double dist = Math.max(1.0E-4D, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                boolean high = e.m_20186_() > this.y + PULL_RADIUS;
+                if (dist < 0.35D || dist > PULL_RADIUS + (high ? 512.0D : 0.0D)) {
+                    continue;
+                }
+                if (e instanceof net.minecraft.world.entity.Mob mob) {
+                    mob.m_21573_().m_26573_();
+                }
+                double ux = dx / dist;
+                double uy = dy / dist;
+                double uz = dz / dist;
+                if (high) {
+                    double step = Math.min(4.0D, 0.4D + (dist - PULL_RADIUS) * 0.05D);
+                    e.m_6034_(e.m_20185_() + ux * step, e.m_20186_() + uy * step * 1.8D,
+                            e.m_20189_() + uz * step);
+                    e.m_20334_(0.0D, Math.min(e.m_20184_().f_82480_, -0.12D), 0.0D);
+                    e.f_19864_ = true;
+                    continue;
+                }
+                double pull = 0.06D + Math.min(1.0D, dist / PULL_RADIUS) * 0.34D;
+                e.m_20334_(ux * pull, uy * pull, uz * pull);
+                e.f_19864_ = true;
+            }
+        }
+
+        /** 第 6 段起的卷起 / 旋出：漏斗内螺旋上升，转满就松手。 */
+        private void lift(net.minecraft.server.level.ServerLevel server) {
+            double radius = com.maidsmart.angel.AngelVfx.tornadoFunnelRadius(this.phase);
+            double height = com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase);
+            int spinLimit = 40 + Math.max(0, this.phase - 4) * 6;
+            long now = server.m_46467_();
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    this.x - radius, this.y - 2.0D, this.z - radius,
+                    this.x + radius, this.y + height + 4.0D, this.z + radius);
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                // R1745：卷起 / 旋出同样豁免她本人——龙卷风不动她的位置
+                if (!e.m_6084_() || e == this.caster || skillFriendly(this.caster, e)
+                        || e instanceof com.maidsmart.angel.EntityBulletAngel) {
+                    this.spin.remove(e.m_20148_());
+                    continue;
+                }
+                Long until = this.flingUntil.get(e.m_20148_());
+                if (until != null) {
+                    this.spin.remove(e.m_20148_());
+                    if (now < until) {
+                        continue;
+                    }
+                    this.flingUntil.remove(e.m_20148_());
+                }
+                double dx = e.m_20185_() - this.x;
+                double dz = e.m_20189_() - this.z;
+                double horiz = Math.sqrt(dx * dx + dz * dz);
+                if (e.m_20186_() < this.y - 1.0D || e.m_20186_() > this.y + height + 2.0D
+                        || horiz > radius) {
+                    this.spin.remove(e.m_20148_());
+                    continue;
+                }
+                int spins = this.spin.getOrDefault(e.m_20148_(), 0) + 1;
+                this.spin.put(e.m_20148_(), spins);
+                double angle = Math.atan2(dz, dx) + 0.42D;
+                double speed = Math.max(0.6D, Math.min(radius - 0.3D, horiz * 0.92D));
+                double mx = Math.cos(angle) * speed - dx;
+                double mz = Math.sin(angle) * speed - dz;
+                if (e instanceof net.minecraft.world.entity.Mob mob) {
+                    mob.m_21573_().m_26573_();
+                }
+                double vy = e.m_20186_() < this.y + height - 0.8D ? 0.22D : 0.02D;
+                e.m_20334_(mx * 0.55D, vy, mz * 0.55D);
+                e.f_19864_ = true;
+                if (spins >= spinLimit) {
+                    e.m_20334_(0.0D, -0.08D, 0.0D);
+                    e.f_19864_ = true;
+                    this.flingUntil.put(e.m_20148_(), now + 45L);
+                    this.spin.remove(e.m_20148_());
+                }
+            }
+        }
+
+        /** 齐射：最多锁定 8 个目标各发一炮；没目标就朝八个方向打满射程。 */
+        private void fireVolley(net.minecraft.server.level.ServerLevel server) {
+            double range = com.maidsmart.angel.AngelVfx.tornadoRange(this.phase);
+            double cy = this.y + 1.0D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    this.x - range, this.y - 8.0D, this.z - range,
+                    this.x + range,
+                    this.y + com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase) + 8.0D,
+                    this.z + range);
+            java.util.List<net.minecraft.world.entity.LivingEntity> targets =
+                    new java.util.ArrayList<>();
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (e.m_6084_() && !skillFriendly(this.caster, e)
+                        && e.m_20275_(this.x, cy, this.z) <= range * range) {
+                    targets.add(e);
+                }
+            }
+            targets.sort(java.util.Comparator.comparingDouble(
+                    e -> e.m_20275_(this.x, cy, this.z)));
+            if (!targets.isEmpty()) {
+                // R1752：不改索敌——8 发照旧全打目标；每发按自己的层数独立算伤、逐发叠层
+                int n = Math.min(8, targets.size());
+                for (int i = 0; i < 8; i++) {
+                    this.addShell(server, targets.get(i % n));
+                }
+            } else {
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI * 2.0D * i / 8.0D;
+                    this.addShellDir(server, Math.cos(a), Math.sin(a));
+                }
+            }
+        }
+
+        private void addShell(net.minecraft.server.level.ServerLevel server,
+                              net.minecraft.world.entity.LivingEntity target) {
+            double sx = this.x;
+            double sy = this.y + com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase) * 0.5D;
+            double sz = this.z;
+            double ex = target.m_20185_();
+            double ey = target.m_20186_() + target.m_20206_() * 0.5D;
+            double ez = target.m_20189_();
+            double d = Math.sqrt((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy)
+                    + (ez - sz) * (ez - sz));
+            int flight = Math.max(4, Math.min(20, (int) Math.ceil(d / 1.5D)));
+            this.shells.add(new PlayerShell(sx, sy, sz, ex, ey, ez, flight));
+        }
+
+        private void addShellDir(net.minecraft.server.level.ServerLevel server,
+                                 double ux, double uz) {
+            double sx = this.x;
+            double sy = this.y + com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase) * 0.5D;
+            double sz = this.z;
+            double range = com.maidsmart.angel.AngelVfx.tornadoRange(this.phase);
+            int flight = Math.max(8, Math.min(30, (int) Math.ceil(range / 1.5D)));
+            this.shells.add(new PlayerShell(sx, sy, sz, sx + ux * range, sy, sz + uz * range,
+                    flight));
+        }
+
+        private void tickShells(net.minecraft.server.level.ServerLevel server) {
+            java.util.Iterator<PlayerShell> it = this.shells.iterator();
+            while (it.hasNext()) {
+                PlayerShell s = it.next();
+                s.age++;
+                if (s.age > s.flight + 20) {
+                    it.remove();
+                    continue;
+                }
+                double t = Math.min(1.0D, s.age / (double) s.flight);
+                double px = s.sx + (s.ex - s.sx) * t;
+                double py = s.sy + (s.ey - s.sy) * t;
+                double pz = s.sz + (s.ez - s.sz) * t;
+                net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.m_274561_(px, py, pz);
+                if (!server.m_8055_(pos).m_60812_(server, pos).m_83281_()) {
+                    this.shellImpact(server, px, py, pz);
+                    it.remove();
+                    continue;
+                }
+                com.maidsmart.angel.AngelVfx.playerShellTrail(server, s.sx, s.sy, s.sz,
+                        s.ex, s.ey, s.ez, t);
+                if (t >= 1.0D) {
+                    this.shellImpact(server, px, py, pz);
+                    it.remove();
+                }
+            }
+        }
+
+        /** R1757 / R1758：落点结算——每发固定 10 点 + 随机一种原版伤害类型
+         * （指令 / 虚空除外；另排她免疫的坠落 / 撞墙）+ 随机一种负面效果；不再有叠层。 */
+        private void shellImpact(net.minecraft.server.level.ServerLevel server,
+                                 double px, double py, double pz) {
+            double radius = com.maidsmart.angel.AngelVfx.tornadoShellRadius(this.phase);
+            com.maidsmart.angel.AngelVfx.playerShellBurst(server, px, py, pz, radius);
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    px - radius, py - radius, pz - radius,
+                    px + radius, py + radius, pz + radius);
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (!e.m_6084_() || e == this.caster || skillFriendly(this.caster, e)) {
+                    continue;
+                }
+                if (e.m_20275_(px, py, pz) > radius * radius) {
+                    continue;
+                }
+                // R1757：固定 10 点——叠层机制整体删除（指数叠层挪去狐之梦焰），
+                // 伤害类型每发随机抽一种原版类型（指令 / 虚空除外）
+                if (e.m_6469_(randomShellDamage(server, this.caster), 10.0F)) {
+                    if (e.m_6084_()) {
+                        // R1742：段位专属弹效照她搬——打中才附效，打不中不附
+                        this.applyShellEffect(e);
+                    }
+                }
+            }
+        }
+
+        /** R1757：龙卷火球的随机原版伤害类型池——每发独立抽一种（排除指令 / 虚空 /
+         *  边界，另排她免疫的坠落 / 撞墙，保证对她也是固定 10 点）；按 registryAccess 缓存。 */
+        private static Object shellTypeOwner;
+        private static final java.util.List<net.minecraft.core.Holder<net.minecraft.world.damagesource.DamageType>>
+                SHELL_TYPE_POOL = new java.util.ArrayList<>();
+
+        private static net.minecraft.world.damagesource.DamageSource randomShellDamage(
+                net.minecraft.server.level.ServerLevel server,
+                net.minecraft.world.entity.LivingEntity caster) {
+            try {
+                var access = server.m_9598_();
+                if (access != shellTypeOwner || SHELL_TYPE_POOL.isEmpty()) {
+                    SHELL_TYPE_POOL.clear();
+                    var registry = access.m_175515_(
+                            net.minecraft.core.registries.Registries.f_268580_);
+                    for (var holder : registry.m_203611_().toList()) {
+                        String id = holder.m_203543_()
+                                .map(key -> key.m_135782_().toString()).orElse("");
+                        if (!id.startsWith("minecraft:")) {
+                            continue;
+                        }
+                        String path = id.substring("minecraft:".length());
+                        if (path.equals("out_of_world") || path.equals("outside_border")
+                                || path.equals("generic_kill") || path.equals("fall")
+                                || path.equals("fly_into_wall")) {
+                            continue;
+                        }
+                        SHELL_TYPE_POOL.add(holder);
+                    }
+                    shellTypeOwner = access;
+                }
+                if (!SHELL_TYPE_POOL.isEmpty()) {
+                    var type = SHELL_TYPE_POOL.get(server.f_46441_
+                            .m_188503_(SHELL_TYPE_POOL.size()));
+                    return new net.minecraft.world.damagesource.DamageSource(type, caster, caster);
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", t);
+            }
+            return caster.m_269291_().m_269104_(caster, caster);
+        }
+
+        /** R1758：段位弹效改随机负面池——每一发从原版负面效果里随机抽一种（5 秒），
+         *  玩家目标仍不吃药水（shellEffect 的 R1528 口径保留）。 */
+        private static final String[] SHELL_DEBUFFS = {"slowness", "weakness",
+                "mining_fatigue", "nausea", "blindness", "hunger", "poison",
+                "wither", "darkness"};
+
+        private void applyShellEffect(net.minecraft.world.entity.LivingEntity e) {
+            String path = SHELL_DEBUFFS[this.caster.m_217043_()
+                    .m_188503_(SHELL_DEBUFFS.length)];
+            this.shellEffect(e, path, 100, 0);
+        }
+
+        /** 药水段效——她的 R1528 口径：玩家只吃点燃，不吃段位药水。 */
+        private void shellEffect(net.minecraft.world.entity.LivingEntity e, String path,
+                                 int ticks, int amplifier) {
+            if (e instanceof net.minecraft.world.entity.player.Player) {
+                return;
+            }
+            var effect = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS.getValue(
+                    new net.minecraft.resources.ResourceLocation("minecraft", path));
+            if (effect != null) {
+                e.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
+                        effect, ticks, amplifier, false, true));
+            }
+        }
+
+        private void spawnMinis() {
+            for (int i = 0; i < 4; i++) {
+                MiniTornado m = new MiniTornado();
+                m.x = this.x + com.maidsmart.angel.AngelVfx.miniOffsetX(i);
+                m.z = this.z + com.maidsmart.angel.AngelVfx.miniOffsetZ(i);
+                m.y = this.y;
+                m.heading = Math.atan2(m.z - this.z, m.x - this.x);
+                this.minis.add(m);
+            }
+        }
+
+        private void tickMinis(net.minecraft.server.level.ServerLevel server) {
+            double radius = com.maidsmart.angel.AngelVfx.miniTornadoFunnelRadius(this.phase);
+            double height = com.maidsmart.angel.AngelVfx.miniTornadoHeight(this.phase);
+            java.util.Iterator<MiniTornado> it = this.minis.iterator();
+            while (it.hasNext()) {
+                MiniTornado m = it.next();
+                if (++m.life > com.maidsmart.angel.AngelVfx.MINI_LIFE_TICKS) {
+                    it.remove();
+                    continue;
+                }
+                net.minecraft.world.entity.LivingEntity chase =
+                        m.carrying ? null : this.nearestMiniTarget(server, m);
+                double homeDx = m.x - this.x;
+                double homeDz = m.z - this.z;
+                double homeD = Math.sqrt(homeDx * homeDx + homeDz * homeDz);
+                boolean outbound = chase == null && !m.carrying
+                        && m.life < com.maidsmart.angel.AngelVfx.MINI_OUT_TICKS
+                        && homeD < com.maidsmart.angel.AngelVfx.MINI_OUT_RADIUS;
+                if (chase != null) {
+                    m.heading = Math.atan2(chase.m_20189_() - m.z, chase.m_20185_() - m.x);
+                } else if (!outbound) {
+                    m.heading = Math.atan2(this.z - m.z, this.x - m.x);
+                }
+                boolean returning = chase == null && !outbound;
+                double speed = returning ? com.maidsmart.angel.AngelVfx.MINI_HOME_SPEED
+                        : com.maidsmart.angel.AngelVfx.MINI_TORNADO_SPEED;
+                m.x += Math.cos(m.heading) * speed;
+                m.z += Math.sin(m.heading) * speed;
+                m.y = this.y;
+                double dx = m.x - this.x;
+                double dz = m.z - this.z;
+                double d = Math.sqrt(dx * dx + dz * dz);
+                boolean release = d <= com.maidsmart.angel.AngelVfx.MINI_RELEASE_DIST;
+                int caught = this.miniBurn(server, m, radius, height, speed, release);
+                m.carrying = caught > 0 && !release;
+                com.maidsmart.angel.AngelVfx.playerMiniTornado(server, m.x, m.y, m.z,
+                        this.phase);
+                // R1742：小龙卷也拦弹（她的口径：吸附半径 = 漏斗 + 3 格）
+                this.tickProjectiles(server, m.x, m.y, m.z, radius + 3.0D, radius, height);
+                if (release) {
+                    it.remove();
+                }
+            }
+        }
+
+        private net.minecraft.world.entity.LivingEntity nearestMiniTarget(
+                net.minecraft.server.level.ServerLevel server, MiniTornado m) {
+            double r = com.maidsmart.angel.AngelVfx.MINI_CHASE_RADIUS;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    m.x - r, m.y - 12.0D, m.z - r, m.x + r, m.y + 12.0D, m.z + r);
+            net.minecraft.world.entity.LivingEntity best = null;
+            double bestD = r * r;
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (!e.m_6084_() || skillFriendly(this.caster, e)) {
+                    continue;
+                }
+                double d = e.m_20275_(m.x, m.y, m.z);
+                if (d <= bestD) {
+                    bestD = d;
+                    best = e;
+                }
+            }
+            return best;
+        }
+
+        /** 小龙卷的狐火帧伤——她非切磋的小龙卷同款：1 点/拍 + 点燃 3 秒 + 驮着走。 */
+        private int miniBurn(net.minecraft.server.level.ServerLevel server, MiniTornado m,
+                             double radius, double height, double speed, boolean release) {
+            int caught = 0;
+            double boxR = radius + 1.0D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    m.x - boxR, m.y - 2.0D, m.z - boxR,
+                    m.x + boxR, m.y + height + 2.0D, m.z + boxR);
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                // R1745：小龙卷不捕她——不打、不烧、更不驮回（位移不受影响）
+                if (!e.m_6084_() || skillFriendly(this.caster, e)
+                        || e instanceof com.maidsmart.angel.EntityBulletAngel) {
+                    continue;
+                }
+                double dx = e.m_20185_() - m.x;
+                double dz = e.m_20189_() - m.z;
+                double horiz = Math.sqrt(dx * dx + dz * dz);
+                if (horiz > radius || e.m_20186_() < m.y - 1.0D
+                        || e.m_20186_() > m.y + height + 2.0D) {
+                    continue;
+                }
+                caught++;
+                e.m_7311_(60);
+                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster), 1.0F);
+                if (e instanceof net.minecraft.world.entity.Mob mob) {
+                    mob.m_21573_().m_26573_();
+                }
+                if (release) {
+                    continue;
+                }
+                double angle = Math.atan2(dz, dx) + 0.42D;
+                double orbitR = Math.max(0.6D, Math.min(radius - 0.3D, horiz * 0.92D));
+                double vy = e.m_20186_() < m.y + height - 0.8D ? 0.16D : 0.02D;
+                e.m_20256_(new net.minecraft.world.phys.Vec3(
+                        (Math.cos(angle) * orbitR - dx) * 0.55D + Math.cos(m.heading) * speed,
+                        vy,
+                        (Math.sin(angle) * orbitR - dz) * 0.55D + Math.sin(m.heading) * speed));
+                e.f_19864_ = true;
+            }
+            return caught;
+        }
+
+        @Override
+        void end(net.minecraft.server.level.ServerLevel server) {
+            com.maidsmart.angel.AngelVfx.skillTornadoPoof(server, this.x, this.y, this.z);
+            this.shells.clear();
+            this.minis.clear();
+        }
+    }
+
+    /** R1740 / R1759：她的非切磋陨星雨——每波按敌方数量放陨石（每个敌人头顶一颗，
+     *  上限 8），没有敌人才随机撒。 */
+    private static final class MeteorRainField extends SkillField {
+        private final double x;
+        private final double y;
+        private final double z;
+        private int volleys;
+        private int timer;
+        /** R1765：本次释放内的叠层表——目标 UUID → 层数；释放结束随雨一起销毁 */
+        final java.util.Map<java.util.UUID, int[]> stacks = new java.util.HashMap<>();
+
+        MeteorRainField(net.minecraft.server.level.ServerLevel level,
+                        net.minecraft.world.entity.LivingEntity caster,
+                        net.minecraft.world.phys.Vec3 center, int power) {
+            super(level, caster, power, power * 20 + 60);
+            this.x = center.f_82479_;
+            this.y = center.f_82480_;
+            this.z = center.f_82481_;
+        }
+
+        @Override
+        void tick(net.minecraft.server.level.ServerLevel server) {
+            if (this.volleys >= this.power) {
+                return;
+            }
+            if (--this.timer > 0) {
+                return;
+            }
+            this.timer = 20;
+            this.volleys++;
+            // R1759：敌方数量决定弹量——每个敌人头顶一颗全程追踪的陨石（上限 8），
+            // 没有敌人才随机撒
+            java.util.List<net.minecraft.world.entity.LivingEntity> enemies =
+                    enemiesAround(server, this.caster, this.x, this.y, this.z, 32.0D, 8);
+            if (!enemies.isEmpty()) {
+                for (net.minecraft.world.entity.LivingEntity e : enemies) {
+                    addSkillField(new MeteorField(server, this.caster, this.stacks, e,
+                            e.m_20186_() + 0.55D, 0));
+                }
+                return;
+            }
+            double a = server.f_46441_.m_188500_() * Math.PI * 2.0D;
+            double r = 5.0D + server.f_46441_.m_188500_() * 10.0D;
+            addSkillField(new MeteorField(server, this.caster, this.stacks, this.x + Math.cos(a) * r,
+                    this.z + Math.sin(a) * r, this.y + 0.55D, 0));
+        }
+    }
+
+    /** R1740 / R1759：一颗会下落的陨星，落点 6.5 格 + 点燃 5 秒；魔法伤对同一目标
+     *  指数叠加且只在**单次释放内**累计（R1765：初始 2、每挨一发 ×2，封顶 ×512，
+     *  释放结束清零）；对群 +2/目标（上限 +12）。 */
+    private static final class MeteorField extends SkillField {
+        private static final int FALL_TICKS = 22;
+        /** R1749：锁敌目标——下落全程追踪它的落点；随机弹为 null */
+        private final net.minecraft.world.entity.LivingEntity track;
+        /** R1765：所属那次释放的叠层表（单次释放内多个陨星的 AOE 互叠） */
+        private final java.util.Map<java.util.UUID, int[]> stacks;
+        private double x;
+        private double z;
+        private final double impactY;
+        private final double topY;
+        private final int delay;
+        private boolean impacted;
+
+        MeteorField(net.minecraft.server.level.ServerLevel level,
+                    net.minecraft.world.entity.LivingEntity caster,
+                    java.util.Map<java.util.UUID, int[]> stacks,
+                    double x, double z, double impactY, int delay) {
+            super(level, caster, 0, delay + FALL_TICKS + 30);
+            this.stacks = stacks;
+            this.track = null;
+            this.x = x;
+            this.z = z;
+            this.impactY = impactY;
+            this.topY = impactY + 18.0D;
+            this.delay = delay;
+        }
+
+        /** R1749：锁敌弹——每拍把落点跟着目标走，跑不掉 */
+        MeteorField(net.minecraft.server.level.ServerLevel level,
+                    net.minecraft.world.entity.LivingEntity caster,
+                    java.util.Map<java.util.UUID, int[]> stacks,
+                    net.minecraft.world.entity.LivingEntity track,
+                    double impactY, int delay) {
+            super(level, caster, 0, delay + FALL_TICKS + 30);
+            this.stacks = stacks;
+            this.track = track;
+            this.x = track.m_20185_();
+            this.z = track.m_20189_();
+            this.impactY = impactY;
+            this.topY = impactY + 18.0D;
+            this.delay = delay;
+        }
+
+        @Override
+        void tick(net.minecraft.server.level.ServerLevel server) {
+            int fallAge = this.age - this.delay;
+            if (fallAge < 0) {
+                return;
+            }
+            double t = Math.min(1.0D, fallAge / (double) FALL_TICKS);
+            if (this.track != null && this.track.m_6084_() && !this.track.m_213877_()) {
+                // R1749：全程追踪目标当前位置
+                this.x = this.track.m_20185_();
+                this.z = this.track.m_20189_();
+            }
+            double py = this.impactY + (this.topY - this.impactY) * (1.0D - t);
+            if (t < 1.0D) {
+                com.maidsmart.angel.AngelVfx.playerMeteorTrail(server, this.x, py, this.z,
+                        fallAge);
+                if (fallAge > 2 && this.hitsSomeone(server, this.x, py, this.z)) {
+                    this.impact(server, this.x, py, this.z);
+                }
+                return;
+            }
+            if (!this.impacted) {
+                this.impact(server, this.x, this.impactY, this.z);
+            }
+        }
+
+        private boolean hitsSomeone(net.minecraft.server.level.ServerLevel server,
+                                     double x, double y, double z) {
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    x - 1.4D, y - 1.4D, z - 1.4D, x + 1.4D, y + 1.4D, z + 1.4D);
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (e.m_6084_() && !skillFriendly(this.caster, e)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void impact(net.minecraft.server.level.ServerLevel server,
+                            double x, double y, double z) {
+            this.impacted = true;
+            this.done = true;
+            com.maidsmart.angel.AngelVfx.playerMeteorImpact(server, x, y, z);
+            // R1756：范围 4.5 → 6.5；对群收益——落点内每多一个目标，全体伤害 +2（上限 +12）
+            double radius = 6.5D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+            java.util.List<net.minecraft.world.entity.LivingEntity> victims =
+                    new java.util.ArrayList<>();
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (!e.m_6084_() || e == this.caster || skillFriendly(this.caster, e)) {
+                    continue;
+                }
+                victims.add(e);
+            }
+            float bonus = Math.min(victims.size() - 1, 6) * 2.0F;
+            long now = server.m_46467_();
+            for (net.minecraft.world.entity.LivingEntity e : victims) {
+                // R1765：叠层只在**单次释放内**累计——一次狐之梦焰的多个陨星 AOE 互叠
+                // （两怪挨彼此的陨石时各自叠自己的层）；释放结束表随雨一起销毁。
+                // 初始伤害 2，每再挨一发 ×2（封顶 ×512）；魔法伤是全部伤害；点燃 5 秒保留
+                int[] rec = this.stacks.computeIfAbsent(e.m_20148_(), k -> new int[1]);
+                int hits = rec[0];
+                float magic = 2.0F * (float) Math.pow(2.0D, Math.min(hits, 9)) + bonus;
+                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster),
+                        magic);
+                if (!(e instanceof net.minecraft.world.entity.player.Player) && e.m_6084_()) {
+                    e.m_7311_(100);
+                }
+                rec[0] = Math.min(rec[0] + 1, 20);
+            }
+        }
+    }
+
+    /** R1740：她的非切磋雷暴——锁最近的敌人或随机落点，4.5 格 10 点 + 削血 + 点火。 */
+    private static final class BoltField extends SkillField {
+        private static final int INTERVAL = 10;
+        private final double x;
+        private final double y;
+        private final double z;
+        private final int total;
+        private int strikes;
+
+        BoltField(net.minecraft.server.level.ServerLevel level,
+                  net.minecraft.world.entity.LivingEntity caster,
+                  net.minecraft.world.phys.Vec3 center, int power) {
+            super(level, caster, power, INTERVAL * (power * 2) + 2);
+            this.x = center.f_82479_;
+            this.y = center.f_82480_;
+            this.z = center.f_82481_;
+            this.total = power * 2;
+        }
+
+        @Override
+        void tick(net.minecraft.server.level.ServerLevel server) {
+            if (this.age % INTERVAL != 0 || this.strikes >= this.total) {
+                return;
+            }
+            this.strikes++;
+            net.minecraft.world.entity.LivingEntity target = nearestEnemy(server, this.caster,
+                    this.x, this.y, this.z, 28.0D);
+            double bx;
+            double bz;
+            if (target != null) {
+                bx = target.m_20185_();
+                bz = target.m_20189_();
+            } else {
+                double a = server.f_46441_.m_188500_() * Math.PI * 2.0D;
+                double r = 6.0D + server.f_46441_.m_188500_() * 9.0D;
+                bx = this.x + Math.cos(a) * r;
+                bz = this.z + Math.sin(a) * r;
+            }
+            com.maidsmart.angel.AngelVfx.harmlessBoltAt(server, bx, this.y, bz);
+            double radius = 4.5D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    bx - radius, this.y - 2.0D, bz - radius,
+                    bx + radius, this.y + 4.0D, bz + radius);
+            for (net.minecraft.world.entity.LivingEntity e : server.m_45976_(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (!e.m_6084_() || e == this.caster || skillFriendly(this.caster, e)) {
+                    continue;
+                }
+                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster), 14.0F);
+                if (!(e instanceof net.minecraft.world.entity.player.Player) && e.m_6084_()) {
+                    e.m_21153_(Math.max(0.0F, e.m_21223_() - 14.0F));
+                }
+                if (e.m_6084_()) {
+                    // R1749：落雷差异化——高爆发 + 1.5 秒麻痹（缓速 IV），不再点火（燃烧归狐之梦焰）
+                    var slowness = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS
+                            .getValue(new net.minecraft.resources.ResourceLocation("minecraft",
+                                    "slowness"));
+                    if (slowness != null) {
+                        e.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
+                                slowness, 30, 3, false, true));
+                    }
+                }
+            }
+        }
+    }
+
+    /** R1740：她非切磋召的风灵——追 32 格内最近的敌人，撞上 6 点并定身 4 秒。 */
+    private static final class SpiritField extends SkillField {
+        private final com.maidsmart.angel.AngelRegistry.WindSpirit body;
+
+        SpiritField(net.minecraft.server.level.ServerLevel level,
+                    net.minecraft.world.entity.LivingEntity caster,
+                    com.maidsmart.angel.AngelRegistry.WindSpirit body, int power) {
+            super(level, caster, power, 400);
+            this.body = body;
+        }
+
+        @Override
+        void tick(net.minecraft.server.level.ServerLevel server) {
+            if (this.body == null || this.body.m_213877_() || !this.body.m_6084_()) {
+                this.done = true;
+                return;
+            }
+            net.minecraft.world.entity.LivingEntity foe = nearestEnemy(server, this.caster,
+                    this.caster.m_20185_(), this.caster.m_20186_(), this.caster.m_20189_(), 32.0D);
+            if (foe == null) {
+                return;
+            }
+            double dx = foe.m_20185_() - this.body.m_20185_();
+            double dy = foe.m_20186_() + foe.m_20206_() * 0.5D - this.body.m_20186_();
+            double dz = foe.m_20189_() - this.body.m_20189_();
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > 2.5D) {
+                double step = Math.min(d, 2.4D);
+                this.body.m_6034_(this.body.m_20185_() + dx / d * step,
+                        this.body.m_20186_() + dy / d * step,
+                        this.body.m_20189_() + dz / d * step);
+                float yaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+                this.body.m_5616_(yaw);
+                this.body.m_5618_(yaw);
+                return;
+            }
+            skillHurt(this.caster, foe, 6.0F);
+            if (foe instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+                // R1749：她身上 R1465 每拍清 NoAI——原始 setNoAi(true) 撑不过一拍；
+                // 走她自己的定身链（orbStunTicks 闸），定身 4 秒才真的落得住
+                angel.beginDuelStun(80);
+            } else if (foe instanceof net.minecraft.world.entity.Mob mob) {
+                SPELL_PINS.put(mob.m_20148_(), new PinnedMob(mob, mob.m_21525_(),
+                        server.m_46467_() + 80L));
+                mob.m_21557_(true);
+                mob.m_20334_(0.0D, 0.0D, 0.0D);
+            }
+            this.body.m_146870_();
+            this.done = true;
+        }
+
+        @Override
+        void end(net.minecraft.server.level.ServerLevel server) {
+            com.maidsmart.angel.AngelRules.unmarkPlayerCastSpirit(this.body);
+            if (this.body != null && !this.body.m_213877_()) {
+                this.body.m_146870_();
+            }
         }
     }
 }

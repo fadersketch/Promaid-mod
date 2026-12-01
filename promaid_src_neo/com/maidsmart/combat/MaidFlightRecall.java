@@ -15,7 +15,7 @@ import java.util.WeakHashMap;
  *
  * 【为什么非要单做】现有三条"远距拉回"链路全主动放行空袭：{@code trySameDimPull}（同维度远距 48 格）
  * 一见 {@link MaidFlightKit#isFlightAirborne} 就 return；{@code followIfCrossDimension} 滑翔中不传；
- * TLM 的 {@code teleportToOwner} 被 {@code MaidTeleportPreserveMixin} 在滑翔/作战空中拦掉。于是"放
+ * 女仆框架 的 {@code teleportToOwner} 被 {@code MaidTeleportPreserveMixin} 在滑翔/作战空中拦掉。于是"放
  * 烟花冲上天→打完目标→主人早已不在脚下"这条路径上谁都不拉她，落点可能在几百格外的山头。
  * 【生效口径】只在"{@code !onGround}"时生效（空中=空袭正在进行，正是本条要管的窗口；地面距离交给
  * trySameDimPull 那套更保守的规则）。**守家（home）时这条绳整条不生效**——守家语义是"把她停在岗位上"，
@@ -92,17 +92,17 @@ public final class MaidFlightRecall {
             if (maid.onGround()) {
                 return; // 已落地：交给 trySameDimPull 的保守口径（它查 home/坐姿/干活豁免）
             }
-            // 【实测七百三十七】守家的女仆这条绳**整条不生效**：
+            // 【早期内部七百三十七】守家的女仆这条绳**整条不生效**：
             //
             //  牵引绳不再生效」。home 模式的语义是"把她停在岗位上"——她自己那条守家回圈
-            //  （TLM {@code SchedulePos.tick}，每 2 秒一次、对空袭任务不被豁免）本来就是"拉她回家"
+            //  （女仆框架 {@code SchedulePos.tick}，每 2 秒一次、对空袭任务不被豁免）本来就是"拉她回家"
             //  的正解，这条绳再插一脚只会两股力打架。所以 home 模式直接返回：不传送、不报消息。
             //  非 home 的女仆一个字不变（还是"飞太远就拉回主人"，就是原来的口径）。
             if (maid.isHomeModeEnable()) {
                 return;
             }
             LivingEntity owner = maid.getOwner();
-            // 【实测七百三十七：非 home 时才生效】上面那道 home 闸之后，这条绳只剩"非守家"这一档：
+            // 【早期内部七百三十七：非 home 时才生效】上面那道 home 闸之后，这条绳只剩"非守家"这一档：
             //  参照点与落点都是主人。守家那一档（曾经的 WorkAreaClamp.homeAnchor 分支）已随那道闸
             //  一起退场——守家由她自己的守家回圈负责，这条绳在 home 模式下整条不生效（见上面的注释）。
             if (owner == null || !owner.isAlive()) {

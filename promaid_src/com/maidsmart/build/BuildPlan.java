@@ -25,23 +25,23 @@ import java.util.Map;
  * - 创建区块不依赖女仆在场（BlueprintBuildExecutor 直接以玩家脚下为原点创建），
  *   唯一硬性要求：不与已有区块重叠（findOverlap）
  * - 存档：BuildArchive 存 SavedPlan 列表（每维度多区块），旧单计划档自动迁移
- * CODEC 注意：TLM 的 TaskData 同步要求编码结果为 CompoundTag（对象），直接用
+ * CODEC 注意：女仆框架 的 TaskData 同步要求编码结果为 CompoundTag（对象），直接用
  * Codec.list 会编码成 ListTag → 每 tick 同步 ClassCastException 崩溃。因此用
- * RecordCodecBuilder 把列表包装成 {"steps": [...]} 对象（v1.5.3 修复）。
+ * RecordCodecBuilder 把列表包装成 {"steps": [...]} 对象（早期内部 修复）。
  */
 public final class BuildPlan {
-    public static final ResourceLocation KEY_ID = ResourceLocation.parse("maid_smart:build_plan");
+    public static final ResourceLocation KEY_ID = new ResourceLocation("maid_smart:build_plan");
     public static final Codec<List<String>> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.list(Codec.STRING).fieldOf("steps").forGetter(list -> list)
     ).apply(instance, list -> list));
-    /** v1.5.180：TaskData 引用行机制已废弃（v2.0 起 getPlan 不读）——KEY 保留注册兼容 */
+    /** 早期内部：TaskData 引用行机制已废弃（早期内部 起 getPlan 不读）——KEY 保留注册兼容 */
     public static TaskDataKey<List<String>> KEY = null;
 
-    /** v1.5.180：女仆-区块绑定持久化键（persistentData） */
+    /** 早期内部：女仆-区块绑定持久化键（persistentData） */
     private static final String BOUND_PLAN_TAG = "maid_smart_bound_plan";
 
     /**
-     * v1.5.180：建造区块 = 一份计划。planId 全局唯一（跨维度），重启后由存档
+     * 早期内部：建造区块 = 一份计划。planId 全局唯一（跨维度），重启后由存档
      * 恢复同一 planId（女仆绑定持久化引用它，身份稳定）。
      */
     public static final class PlanState {
@@ -58,17 +58,23 @@ public final class BuildPlan {
         public String foremanUuid = "";
         /** 存档游标（persistCursor 写入；重启恢复进度用） */
         public int savedCursor = 1;
-        /** v1.1.0 实测九十七：朝向（0~3 × 90° 顺时针）——创建时选定；随存档条目
+        /** 早期内部九十七：朝向（0~3 × 90° 顺时针）——创建时选定；随存档条目
          *  持久化，重启 restoreAll 按 quarters 重解析旋转版步骤（橙影同口径） */
         public int quarters = 0;
-        /** 【实测九百六十八】创建者玩家 UUID（空 = 未知 / 旧档）——刚创建、还没绑女仆这段
+        /** 【早期内部九百六十八】创建者玩家 UUID（空 = 未知 / 旧档）——刚创建、还没绑女仆这段
          *  窗口里，本人不在区块内也要能看见自己的区块；随存档持久化，重启后仍认创建者。 */
         public String creatorUuid = "";
 
-        /** v1.5.287：toPlan 惰性缓存——steps/origin/name/planId 建后不可变 → 拼一次
+        /** 早期内部：toPlan 惰性缓存——steps/origin/name/planId 建后不可变 → 拼一次
          *  复用。旧版每次 toPlan 都 new ArrayList + 拷贝全部步骤（tick 热路径每 tick
          *  调用：55 万步 × 多女仆 = 每 tick 上千万次引用拷贝 + GC 压力） */
         private List<String> cachedPlan = null;
+
+        /** 【R1215】planRegion 惰性缓存——steps/origin 建后不可变 → 方块范围算一次就定死。
+         *  旧版每次全量 split 全部步骤（55 万步 = 每秒数百万次字符串切分）：HUD 广播、
+         *  手册区域同步、scanAreaMaids 每 20 tick 都调 planRegion，玩家"建造模式太卡"的
+         *  服务端纯 CPU 热点之一。缓存与 cachedPlan 同一套前提（构造后只读）。 */
+        private int[] cachedRegion = null;
 
         PlanState(String planId, ResourceKey<Level> dim, BlockPos origin, String name,
                   String blueprintId, List<String> steps) {
@@ -77,7 +83,19 @@ public final class BuildPlan {
             this.origin = origin;
             this.name = name;
             this.blueprintId = blueprintId;
-            this.steps = steps;
+            // 【R1214】never = 一律剥离流体：所有计划（新下达/旋转/存档恢复）都从这里过
+            this.steps = stripFluidsIfNever(steps);
+        }
+
+
+        private static List<String> stripFluidsIfNever(List<String> steps) {
+            if ("never".equalsIgnoreCase(com.maidsmart.config.MaidSmartConfig.BUILD_KEEP_FLUIDS.get())) {
+                int n = BlueprintStepMath.stripFluidsIfNever(steps);
+                if (n > 0) {
+                    LOGGER.info("build plan: 流体保留 = never，剥离 {} 格水/岩浆", n);
+                }
+            }
+            return steps;
         }
 
         /** 组装传统计划格式（原点行 + 步骤）——兼容现有解析 API（getOrigin/planName/planId） */
@@ -94,7 +112,7 @@ public final class BuildPlan {
     }
 
     /**
-     * v1.5.40：全局建造进度（v1.5.180：按 planId 键控，每区块独立）。
+     * 早期内部：全局建造进度（早期内部：按 planId 键控，每区块独立）。
      * - 游标 cursor：该下标之前的步骤均已处理（已建好，或已记入延后集）
      * - 延后集 deferred：因缺料/障碍/区块未加载而暂缓的步骤下标，条件恢复后自动重试
      * 仅内存态（重启后游标从存档恢复，首次扫描一次性快进已建部分，代价可接受）
@@ -102,15 +120,15 @@ public final class BuildPlan {
     public static final class Progress {
         final String tag; // 计划身份（planId）
         public int cursor = 1;
-        /** v1.5.46：延后步骤 {下标 → 连续失败次数}（插入顺序≈计划顺序，轮询从最早开始）。
+        /** 早期内部：延后步骤 {下标 → 连续失败次数}（插入顺序≈计划顺序，轮询从最早开始）。
          *  连续失败 ≥3 次视为"蓝图本身悬空" → 永久跳过，避免建造永不完成。 */
         public final java.util.LinkedHashMap<Integer, Integer> deferred = new java.util.LinkedHashMap<>();
-        /** v1.5.46：被永久跳过的悬空步骤数（完成时气泡报告） */
+        /** 早期内部：被永久跳过的悬空步骤数（完成时气泡报告） */
         public int skipped = 0;
-        /** v1.5.62：真实放置数（进度显示用——游标是扫描位置会虚高，不是已建数） */
+        /** 早期内部：真实放置数（进度显示用——游标是扫描位置会虚高，不是已建数） */
         public int placedCount = 0;
         /**
-         * v1.2.0 实测五百五十七【进度到不了 100%】：**开工时就已是目标方块**的格子数
+         * 早期内部五百五十七【进度到不了 100%】：**开工时就已是目标方块**的格子数
          * （蓝图盖在已有地形上时的"已建"）。旧版这类格子只前进游标不计数，于是
          * "她真的一块都不差地建完了"，进度却永远停在 99%（实测：80,445 / 80,446）。
          *
@@ -118,28 +136,30 @@ public final class BuildPlan {
          * 算，不受影响；只有**展示**（HUD / 手册进度条）用 placedCount + prebuiltCount。
          */
         public int prebuiltCount = 0;
-        /** v1.2.0 实测五百五十七：已计入 prebuiltCount 的位置（防重复计数；与 placedSet 互斥） */
+        /** 早期内部五百五十七：已计入 prebuiltCount 的位置（防重复计数；与 placedSet 互斥） */
         public final java.util.Set<Long> prebuiltSet = new java.util.HashSet<>();
-        /** v1.5.82：已放置位置集合（相对坐标 key）——补建/覆盖重复放置同一位置
+        /** 早期内部：已放置位置集合（相对坐标 key）——补建/覆盖重复放置同一位置
          *  不再重复计数（修复进度出现 150% 等超 100% 的重复计算） */
         public final java.util.Set<Long> placedSet = new java.util.HashSet<>();
-        /** v1.5.66：已判定永久跳过的步骤下标（悬空/障碍/无物品/区块未加载）——
+        /** 早期内部：已判定永久跳过的步骤下标（悬空/障碍/无物品/区块未加载）——
          *  完成时缺口检查不再重复尝试（防补建死循环） */
         public final java.util.Set<Integer> skippedIdx = new java.util.HashSet<>();
-        /** v1.5.276：替代品验收表 {步骤下标 → 实际放置的替代方块注册名}——缺料替换
+    /** 【R1217】本计划的图纸实体是否已落位（补建/重复下达不重复刷） */
+    public boolean entitiesSpawned = false;
+        /** 早期内部：替代品验收表 {步骤下标 → 实际放置的替代方块注册名}——缺料替换
          *  放置成功后记录；主循环/延后轮询/缺口扫描据此把"目标格=该替代品"视为已建，
          *  不再拆掉重放（拆→掉→捡回→再放→再拆 = 背包材料"翻倍"观感，回收掉落物
          *  只治标）。仅内存态（重启后首次扫描重建一次替代品，一次性成本可接受）。 */
         public final java.util.Map<Integer, String> altUsed = new java.util.HashMap<>();
-        /** v1.5.287：延后条目退避表 {步骤下标 → 下次允许重试的 gameTime}——缺料/
+        /** 早期内部：延后条目退避表 {步骤下标 → 下次允许重试的 gameTime}——缺料/
          *  未加载/放置失败时记录，轮询在退避期内跳过该条目（旧版缺料时每 tick 反复
          *  扫空背包；补料/障碍移除后最多 2 秒内续建，不影响节奏） */
         public transient java.util.Map<Integer, Long> deferredRetryAt = new java.util.HashMap<>();
 
-        /** v1.5.51：蓝图步骤位置集合（懒构建，O(N) 一次性；用于补支撑时判断
+        /** 早期内部：蓝图步骤位置集合（懒构建，O(N) 一次性；用于补支撑时判断
          *  "支撑格是否蓝图内位置"——蓝图有步骤的支撑格不补，等支撑步骤先建） */
         public transient java.util.Set<Long> plannedPositions = null;
-        /** v1.5.114：计划级方块注册表缓存（blockId → Block）——主循环/延后轮询
+        /** 早期内部：计划级方块注册表缓存（blockId → Block）——主循环/延后轮询
          *  每步都 ForgeRegistries.BLOCKS.getValue(parse(id))，同种方块大量重复，
          *  缓存后每 tick 少几百次注册表查询（内存态，无持久化需求） */
         public transient java.util.Map<String, net.minecraft.world.level.block.Block> blockCache =
@@ -170,18 +190,18 @@ public final class BuildPlan {
         }
     }
 
-    /** v1.5.180：全部区块计划（planId → PlanState，跨维度） */
+    /** 早期内部：全部区块计划（planId → PlanState，跨维度） */
     private static final Map<String, PlanState> PLANS = new HashMap<>();
-    /** v1.5.180：进度按 planId */
+    /** 早期内部：进度按 planId */
     private static final Map<String, Progress> GLOBAL_PROGRESS = new HashMap<>();
-    /** v1.5.180：工头按 planId */
+    /** 早期内部：工头按 planId */
     private static final Map<String, String> FOREMAN = new HashMap<>();
-    /** v1.5.41：建造区强制加载包围盒/票证标记按 planId */
+    /** 早期内部：建造区强制加载包围盒/票证标记按 planId */
     private static final Map<String, int[]> GLOBAL_BOX = new HashMap<>();
     private static final Map<String, Boolean> GLOBAL_TICKETED = new HashMap<>();
-    /** v1.5.43：游标持久化节流（planId → gameTime） */
+    /** 早期内部：游标持久化节流（planId → gameTime） */
     private static final Map<String, Long> CURSOR_SAVE_TIME = new HashMap<>();
-    /** v1.5.180：女仆-区块绑定（会话内存态 + persistentData 持久化双写） */
+    /** 早期内部：女仆-区块绑定（会话内存态 + persistentData 持久化双写） */
     private static final Map<java.util.UUID, String> MAID_PLAN = new java.util.concurrent.ConcurrentHashMap<>();
 
     private BuildPlan() {
@@ -189,7 +209,7 @@ public final class BuildPlan {
 
     // ==================== 区块计划查询 ====================
 
-    /** v1.5.180：该维度全部区块计划（先惰性恢复存档） */
+    /** 早期内部：该维度全部区块计划（先惰性恢复存档） */
     public static List<PlanState> getPlans(net.minecraft.server.level.ServerLevel level) {
         restoreAll(level);
         List<PlanState> out = new ArrayList<>();
@@ -202,12 +222,12 @@ public final class BuildPlan {
         return out;
     }
 
-    /** v1.5.180：按 planId 取计划（全局；不存在返回 null） */
+    /** 早期内部：按 planId 取计划（全局；不存在返回 null） */
     public static PlanState getPlanById(String planId) {
         return planId == null ? null : PLANS.get(planId);
     }
 
-    /** v1.5.252j：全部区块快照（建造 HUD 广播用） */
+    /** 早期内部j：全部区块快照（建造 HUD 广播用） */
     public static java.util.List<PlanState> allPlansSnapshot() {
         return new java.util.ArrayList<>(PLANS.values());
     }
@@ -233,7 +253,7 @@ public final class BuildPlan {
         return out;
     }
 
-    /** v1.5.180：女仆绑定的区块 id（无绑定/计划已删 → null） */
+    /** 早期内部：女仆绑定的区块 id（无绑定/计划已删 → null） */
     public static String getBoundPlanId(EntityMaid maid) {
         String pid = MAID_PLAN.get(maid.m_20148_());
         if (pid != null && PLANS.containsKey(pid)) {
@@ -249,19 +269,19 @@ public final class BuildPlan {
         return null;
     }
 
-    /** v1.5.180：女仆绑定计划（传统 List 格式；无绑定返回空列表） */
+    /** 早期内部：女仆绑定计划（传统 List 格式；无绑定返回空列表） */
     public static List<String> getBoundPlan(EntityMaid maid) {
         PlanState ps = getBoundPlanState(maid);
         return ps == null ? new ArrayList<>() : ps.toPlan();
     }
 
-    /** v1.5.180：女仆绑定计划状态（无绑定返回 null） */
+    /** 早期内部：女仆绑定计划状态（无绑定返回 null） */
     public static PlanState getBoundPlanState(EntityMaid maid) {
         String pid = getBoundPlanId(maid);
         return pid == null ? null : PLANS.get(pid);
     }
 
-    /** v1.5.180：女仆绑定计划是否暂停（未绑定 = 不暂停）——mixin 强制 WORK 判定用 */
+    /** 早期内部：女仆绑定计划是否暂停（未绑定 = 不暂停）——mixin 强制 WORK 判定用 */
     public static boolean isBoundPlanPaused(EntityMaid maid) {
         PlanState ps = getBoundPlanState(maid);
         return ps != null && ps.paused;
@@ -270,7 +290,7 @@ public final class BuildPlan {
     // ==================== 创建 / 删除 ====================
 
     /**
-     * v1.5.180：创建区块计划（不依赖女仆在场）。
+     * 早期内部：创建区块计划（不依赖女仆在场）。
      * 同蓝图同原点已存在 → 返回已有 planId（续建语义由调用方处理）；否则新建并写存档。
      */
     public static String setPlan(net.minecraft.server.level.ServerLevel level, BlockPos origin,
@@ -278,8 +298,8 @@ public final class BuildPlan {
         return setPlan(level, origin, steps, name, blueprintId, 0, null);
     }
 
-    /** v1.1.0 实测九十七：带朝向的创建（quarters = 0~3 × 90° 顺时针）。
-     *  【实测九百六十八】带创建者：creator = 在手册里确认这块地的玩家（null = 无从得知，如工具链创建）。 */
+    /** 早期内部九十七：带朝向的创建（quarters = 0~3 × 90° 顺时针）。
+     *  【早期内部九百六十八】带创建者：creator = 在手册里确认这块地的玩家（null = 无从得知，如工具链创建）。 */
     public static String setPlan(net.minecraft.server.level.ServerLevel level, BlockPos origin,
                                  List<String> steps, String name, String blueprintId, int quarters,
                                  java.util.UUID creator) {
@@ -292,7 +312,7 @@ public final class BuildPlan {
         PlanState ps = new PlanState(planId, level.m_46472_(), origin, name, blueprintId,
                 new ArrayList<>(steps));
         ps.quarters = Math.floorMod(quarters, 4);
-        ps.creatorUuid = creator == null ? "" : creator.toString(); // 实测九百六十八：记住创建者
+        ps.creatorUuid = creator == null ? "" : creator.toString(); // 早期内部九百六十八：记住创建者
         PLANS.put(planId, ps);
         GLOBAL_BOX.remove(planId); // 新计划重新计算包围盒
         // 写存档（多区块列表）
@@ -308,7 +328,7 @@ public final class BuildPlan {
     }
 
     /**
-     * v1.1.0 实测九十七复查：同点位换朝向的原位替换——保留 planId（女仆绑定持久化
+     * 早期内部九十七复查：同点位换朝向的原位替换——保留 planId（女仆绑定持久化
      * 引用它，取消重建会让全部绑定失效）与工头/绑定关系，仅替换步骤与朝向并重置
      * 进度（已建方块由执行器的 filterBuilt 已建感知自然跳过，不白费也不重搭）。
      */
@@ -322,7 +342,7 @@ public final class BuildPlan {
                 new ArrayList<>(centeredSteps));
         ps.paused = false;
         ps.foremanUuid = old.foremanUuid;
-        ps.creatorUuid = old.creatorUuid; // 实测九百六十八：原位换朝向保留创建者
+        ps.creatorUuid = old.creatorUuid; // 早期内部九百六十八：原位换朝向保留创建者
         ps.savedCursor = 1;
         ps.quarters = Math.floorMod(quarters, 4);
         PLANS.put(planId, ps);
@@ -335,7 +355,7 @@ public final class BuildPlan {
                 planId, ps.name, ps.quarters, centeredSteps.size());
     }
 
-    /** v1.5.180：PlanState → 存档条目 */
+    /** 早期内部：PlanState → 存档条目 */
     private static BuildArchive.SavedPlan toSavedPlan(PlanState ps) {
         BuildArchive.SavedPlan sp = new BuildArchive.SavedPlan();
         sp.planId = ps.planId;
@@ -352,7 +372,7 @@ public final class BuildPlan {
         return sp;
     }
 
-    /** v1.5.180：清除单个区块（完成/取消）——释放加载 + 清进度/存档 */
+    /** 早期内部：清除单个区块（完成/取消）——释放加载 + 清进度/存档 */
     public static void clear(net.minecraft.server.level.ServerLevel level, String planId) {
         PlanState ps = PLANS.get(planId);
         if (ps == null) {
@@ -369,7 +389,7 @@ public final class BuildPlan {
         LOGGER.info("build plan cleared: planId={} name={}", planId, ps.name);
     }
 
-    /** v1.5.180：取消建造（玩家操作，同 clear）——已建方块保留，重下达自动已建感知续建 */
+    /** 早期内部：取消建造（玩家操作，同 clear）——已建方块保留，重下达自动已建感知续建 */
     public static void cancel(net.minecraft.server.level.ServerLevel level, String planId,
                               net.minecraft.world.entity.player.Player player) {
         clear(level, planId);
@@ -389,13 +409,13 @@ public final class BuildPlan {
         LAST_SWEEP.clear();
     }
 
-    /** 审计M1修复（v1.5.383）：孤儿计划时间戳（planId → 首次发现无绑定女仆的时刻） */
+    /** 审计M1修复（早期内部）：孤儿计划时间戳（planId → 首次发现无绑定女仆的时刻） */
     private static final Map<String, Long> ORPHAN_SINCE = new HashMap<>();
     /** 审计 P-4：孤儿清扫节流改为按维度记录，避免只扫第一个维度 */
     private static final Map<ResourceKey<Level>, Long> LAST_SWEEP = new HashMap<>();
 
     /**
-     * 审计M1修复（v1.5.383）：孤儿计划清扫——无绑定女仆持续超过 10 分钟的建造计划
+     * 审计M1修复（早期内部）：孤儿计划清扫——无绑定女仆持续超过 10 分钟的建造计划
      * 自动取消（已建方块保留、重下达可续建，与手动 cancel 同语义）。防止全部女仆
      * 中途消失（解雇/死亡/魂符收纳/传送走）后计划无人 tick 到不了终态，FORCED
      * 区块票据与 ChunkFreeze 冻结永久驻留到重启。自限频：每 5 分钟扫一次。
@@ -434,7 +454,7 @@ public final class BuildPlan {
         return ps != null && ps.paused;
     }
 
-    /** v1.5.180：翻转区块暂停（写存档持久化） */
+    /** 早期内部：翻转区块暂停（写存档持久化） */
     public static boolean togglePause(net.minecraft.server.level.ServerLevel level, PlanState ps) {
         if (ps == null) {
             return false;
@@ -451,7 +471,7 @@ public final class BuildPlan {
 
     // ==================== 女仆-区块绑定 ====================
 
-    /** v1.5.180：绑定女仆到区块（调用方保证女仆与区块同维度）——写内存 + persistentData */
+    /** 早期内部：绑定女仆到区块（调用方保证女仆与区块同维度）——写内存 + persistentData */
     public static void bindMaid(EntityMaid maid, String planId) {
         if (planId == null) {
             unbindMaid(maid);
@@ -461,13 +481,13 @@ public final class BuildPlan {
         maid.getPersistentData().m_128359_(BOUND_PLAN_TAG, planId);
     }
 
-    /** v1.5.180：解绑女仆（离开建筑状态由调用方切任务） */
+    /** 早期内部：解绑女仆（离开建筑状态由调用方切任务） */
     public static void unbindMaid(EntityMaid maid) {
         MAID_PLAN.remove(maid.m_20148_());
         maid.getPersistentData().m_128359_(BOUND_PLAN_TAG, "");
     }
 
-    /** v1.5.180：全员加入——玩家 128 格内所有建筑任务女仆绑定到指定区块 */
+    /** 早期内部：全员加入——玩家 128 格内所有建筑任务女仆绑定到指定区块 */
     public static int joinAll(net.minecraft.server.level.ServerLevel level,
                               net.minecraft.world.entity.player.Player player, String planId) {
         PlanState ps = PLANS.get(planId);
@@ -487,7 +507,7 @@ public final class BuildPlan {
 
     // ==================== 进度 ====================
 
-    /** v1.5.180：取区块进度（按 planId 隔离） */
+    /** 早期内部：取区块进度（按 planId 隔离） */
     public static Progress progress(PlanState ps) {
         Progress p = GLOBAL_PROGRESS.get(ps.planId);
         if (p == null || !p.tag.equals(ps.planId)) {
@@ -498,7 +518,7 @@ public final class BuildPlan {
         return p;
     }
 
-    /** v1.5.43：放置进度定期写存档（每 200 tick 节流），重启后从游标继续 */
+    /** 早期内部：放置进度定期写存档（每 200 tick 节流），重启后从游标继续 */
     public static void persistCursor(net.minecraft.server.level.ServerLevel level, PlanState ps, int cursor) {
         long now = level.m_46467_(); // getGameTime
         Long last = CURSOR_SAVE_TIME.get(ps.planId);
@@ -516,7 +536,7 @@ public final class BuildPlan {
         CURSOR_SAVE_TIME.put(ps.planId, now);
     }
 
-    /** v1.5.65：进度百分比（0-100；-1 = 无计划）——手册进度条绘制用 */
+    /** 早期内部：进度百分比（0-100；-1 = 无计划）——手册进度条绘制用 */
     public static int progressPct(PlanState ps) {
         List<String> plan = ps.toPlan();
         int total = plan.size() - 1;
@@ -524,17 +544,17 @@ public final class BuildPlan {
             return -1;
         }
         Progress p = progress(ps);
-        // v1.5.83：不 clamp 到 100——超过时客户端显示 >100% 并染红（超料警示）
-        // v1.2.0 实测五百五十七：已建 = 真放置 + 开工时已是目标方块的格子（否则建完了还停在 99%）
+        // 早期内部：不 clamp 到 100——超过时客户端显示 >100% 并染红（超料警示）
+        // 早期内部五百五十七：已建 = 真放置 + 开工时已是目标方块的格子（否则建完了还停在 99%）
         return Math.max(0, (p.placedCount + p.prebuiltCount) * 100 / total);
     }
 
     // ==================== 状态文本 ====================
 
     /**
-     * v1.5.43：区块建造状态文本。
-     * v1.5.179：缺料实时计算 = 总需求 − 已建（区块内匹配方块）− 背包（绑定女仆 + 主人）。
-     * v1.5.252u：多行分行显示（\n 分隔）——每行一个信息块、短小独立，
+     * 早期内部：区块建造状态文本。
+     * 早期内部：缺料实时计算 = 总需求 − 已建（区块内匹配方块）− 背包（绑定女仆 + 主人）。
+     * 早期内部u：多行分行显示（\n 分隔）——每行一个信息块、短小独立，
      * 客户端逐行右对齐绘制，不再挤成一长串被截断（根治"字段突出屏幕"）。
      */
     public static String statusText(net.minecraft.server.level.ServerLevel level, PlanState ps,
@@ -543,7 +563,7 @@ public final class BuildPlan {
             return "当前没有进行中的建造计划。";
         }
         List<String> plan = ps.toPlan();
-        // v1.5.252t：蓝图名截断（超长名撑爆字段显示）
+        // 早期内部t：蓝图名截断（超长名撑爆字段显示）
         String nm = ps.name == null ? "" : ps.name;
         if (nm.length() > 18) {
             nm = nm.substring(0, 18) + "\u2026";
@@ -561,7 +581,7 @@ public final class BuildPlan {
             if (!prog.deferred.isEmpty()) {
                 line2.append("\u7b49\u5f85\u8865\u5efa ").append(prog.deferred.size()).append(" \u5757");
             }
-            // v1.5.179：实时缺料 = 总需求 − 已建 − 背包
+            // 早期内部：实时缺料 = 总需求 − 已建 − 背包
             java.util.Map<String, Integer> shortfall = realShortfall(level, ps.blueprintId, plan, ps.origin, owner);
             if (!shortfall.isEmpty()) {
                 if (line2.length() > 0) {
@@ -595,17 +615,17 @@ public final class BuildPlan {
         return sb.toString();
     }
 
-    /** v1.5.179：实时材料缺口 = 总需求 − 已建（区块内与蓝图匹配的方块）− 背包
+    /** 早期内部：实时材料缺口 = 总需求 − 已建（区块内与蓝图匹配的方块）− 背包
      *  （该维度绑定女仆 + 主人）；材料充足返回空 Map */
     private static java.util.Map<String, Integer> realShortfall(
             net.minecraft.server.level.ServerLevel level, String blueprintId, List<String> plan,
             BlockPos origin, net.minecraft.world.entity.player.Player owner) {
-        // v1.5.252p：创造模式材料视为齐——旧版 built + combinedHaveAll(MAX_VALUE)
+        // 早期内部p：创造模式材料视为齐——旧版 built + combinedHaveAll(MAX_VALUE)
         // 溢出成负数 → 缺料报告出现 -21 亿/巨量缺料
         if (BlueprintLib.isCreative(owner)) {
             return new java.util.HashMap<>();
         }
-        // v1.5.287：走 countNeedsCached（内置蓝图材料需求已缓存——旧版每 2 秒
+        // 早期内部：走 countNeedsCached（内置蓝图材料需求已缓存——旧版每 2 秒
         // UI 刷新都白遍历全表；blueprintId 为空的外部导入蓝图退回 countNeeds）
         java.util.Map<String, Integer> needed = (blueprintId == null || blueprintId.isEmpty())
                 ? BlueprintLib.countNeeds(plan) : BlueprintLib.countNeedsCached(blueprintId, plan);
@@ -626,8 +646,8 @@ public final class BuildPlan {
         return shortfall;
     }
 
-    /** v1.5.180：参与该区块的绑定女仆数。
-     *  v1.5.252n：改为【绑定数】口径——旧版按"原点 ±128 格内"统计：建造是隔空的
+    /** 早期内部：参与该区块的绑定女仆数。
+     *  早期内部n：改为【绑定数】口径——旧版按"原点 ±128 格内"统计：建造是隔空的
      *  （setBlock 不需要女仆在场），远处手动绑定的女仆照样在建造却不计数；
      *  全员加入（玩家在区块内）计数正确、女仆管理手动绑定（女仆在远处）不增长——
      *  实测的两入口计数不一致。绑定与区块同维度由各入口保证，跨维度存量安全。 */
@@ -643,7 +663,7 @@ public final class BuildPlan {
 
     // ==================== 工头（按区块） ====================
 
-    /** v1.5.69：随机选一只绑定该区块的活跃建造女仆当工头（无则空串） */
+    /** 早期内部：随机选一只绑定该区块的活跃建造女仆当工头（无则空串） */
     public static String chooseForeman(net.minecraft.server.level.ServerLevel level, PlanState ps) {
         java.util.List<EntityMaid> list = new java.util.ArrayList<>();
         for (EntityMaid m : scanAreaMaids(level)) {
@@ -657,7 +677,7 @@ public final class BuildPlan {
         return list.get(level.f_46441_.m_188503_(list.size())).m_20148_().toString();
     }
 
-    /** v1.5.69：玩家在手册女仆面板手动设定工头（写存档持久化） */
+    /** 早期内部：玩家在手册女仆面板手动设定工头（写存档持久化） */
     public static void setForeman(net.minecraft.server.level.ServerLevel level, PlanState ps, String uuid) {
         if (ps == null) {
             return;
@@ -673,7 +693,7 @@ public final class BuildPlan {
     }
 
     /**
-     * 没设置的时候会随机设置一个吗"——v1.5.182 的补选在 start 时机经常失败：
+     * 没设置的时候会随机设置一个吗"——早期内部 的补选在 start 时机经常失败：
      * 创建区块时女仆还没绑定、远程绑定 scanAreaMaids 扫不到 → foremanUuid 恒空
      * → 全员放行 = "所有人都在发"的根因）。服务端单线程顺序执行无竞态：
      * 第一只调用即设好，后续女仆走正常判断。随机失败（真没人）→ 放行兜底防静默。
@@ -705,7 +725,7 @@ public final class BuildPlan {
         }
         EntityMaid fm = findForemanMaid(level, f);
         if (fm == null) {
-            // v1.5.266：工头失效（死亡/解散/离开）→ 重新随机挑一只顶上
+            // 早期内部：工头失效（死亡/解散/离开）→ 重新随机挑一只顶上
             //（旧版放行所有 → 全员 isForeman=true → 全员播报）
             String nf = chooseForeman(level, ps);
             if (!nf.isEmpty()) {
@@ -715,12 +735,12 @@ public final class BuildPlan {
             return true; // 随机也失败（无人）→ 放行兜底
         }
         if (isMaidPaused(fm)) {
-            return true; // v1.5.74：工头被暂停 → 放行所有（防全员静默）
+            return true; // 早期内部：工头被暂停 → 放行所有（防全员静默）
         }
         return false;
     }
 
-    /** v1.5.72：严格工头判断（UI 标记用）——只有明确标记的工头为 true，无工头时无人标记 */
+    /** 早期内部：严格工头判断（UI 标记用）——只有明确标记的工头为 true，无工头时无人标记 */
     public static boolean isExplicitForeman(EntityMaid maid) {
         PlanState ps = getBoundPlanState(maid);
         if (ps == null) {
@@ -744,7 +764,7 @@ public final class BuildPlan {
     }
 
     /**
-     * v1.5.187b：安全女仆扫描——按【各建造区块 box 外扩 64 格】的小盒收集女仆（去重）。
+     * 早期内部b：安全女仆扫描——按【各建造区块 box 外扩 64 格】的小盒收集女仆（去重）。
      * 旧版全图 ±3E7 AABB 曾触发 visibleChunks 树迭代死循环（fastutil 病态 Subset，
      * 游戏全卡死）；绑定女仆必然在区块附近建造，小盒覆盖足够，且不跨越坐标正负分界。
      * 没有建造区块 → 空列表。
@@ -768,7 +788,7 @@ public final class BuildPlan {
 
     // ==================== 强制加载（按区块） ====================
 
-    /** v1.5.41：建造区强制加载（v1.5.180：按区块 planId 独立挂票证） */
+    /** 早期内部：建造区强制加载（早期内部：按区块 planId 独立挂票证） */
     public static void ensureChunks(net.minecraft.server.level.ServerLevel level, PlanState ps) {
         if (GLOBAL_TICKETED.getOrDefault(ps.planId, false)) {
             return;
@@ -819,17 +839,17 @@ public final class BuildPlan {
             }
         }
         GLOBAL_TICKETED.put(ps.planId, true);
-        // v1.5.66：建造区块方块时间静止（randomTick 冻结；多区块共存由 ChunkFreeze 分桶）
+        // 早期内部：建造区块方块时间静止（randomTick 冻结；多区块共存由 ChunkFreeze 分桶）
         com.maidsmart.build.ChunkFreeze.freeze(level, ps.planId, box[0], box[1], box[2], box[3]);
-        // v1.5.67：蓝图树叶永久豁免（装饰树打印后不衰减消失）
+        // 早期内部：蓝图树叶永久豁免（装饰树打印后不衰减消失）
         com.maidsmart.build.ChunkFreeze.protectLeaves(level, ps.planId, ps.toPlan(), ps.origin);
     }
 
-    /** v1.5.41：释放单个区块的强制加载（完成/取消） */
+    /** 早期内部：释放单个区块的强制加载（完成/取消） */
     public static void releaseChunks(net.minecraft.server.level.ServerLevel level, PlanState ps) {
         int[] box = GLOBAL_BOX.remove(ps.planId);
         GLOBAL_TICKETED.remove(ps.planId);
-        // v1.5.66：解冻（只解本区块；其他区块冻结由 ChunkFreeze 维护）
+        // 早期内部：解冻（只解本区块；其他区块冻结由 ChunkFreeze 维护）
         com.maidsmart.build.ChunkFreeze.unfreeze(level, ps.planId);
         // 审计：计划释放时同时清除树叶永久保护，避免已删除/完成计划的树叶永久豁免衰减
         com.maidsmart.build.ChunkFreeze.unprotectLeaves(level, ps.planId);
@@ -846,7 +866,7 @@ public final class BuildPlan {
         }
     }
 
-    /** v1.5.79：位置是否处于任意"建造中"蓝图区域（重力冻结/时间静止/避让共用）。
+    /** 早期内部：位置是否处于任意"建造中"蓝图区域（重力冻结/时间静止/避让共用）。
      *  多区块：任一区块包围盒命中即 true */
     public static boolean isBuildingRegion(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
         ResourceKey<Level> dim = level.m_46472_();
@@ -870,7 +890,7 @@ public final class BuildPlan {
     // ==================== 重叠检查 ====================
 
     /**
-     * v1.5.180：新计划区域（origin 为中心 w×h×d）与该维度其他区块是否重叠。
+     * 早期内部：新计划区域（origin 为中心 w×h×d）与该维度其他区块是否重叠。
      * 返回重叠的区块（无重叠返回 null）。创建区块的唯一硬性要求。
      */
     public static PlanState findOverlap(net.minecraft.server.level.ServerLevel level, BlockPos origin,
@@ -897,10 +917,16 @@ public final class BuildPlan {
     }
 
     /**
-     * v1.5.180：区块方块范围 {minX,minY,minZ,maxX+1,maxY+1,maxZ+1}（绝对坐标）。
+     * 早期内部：区块方块范围 {minX,minY,minZ,maxX+1,maxY+1,maxZ+1}（绝对坐标）。
      * 由步骤相对坐标 + 原点解析；步骤为空返回 null。
+     * 【R1215】结果缓存在 PlanState.cachedRegion（steps/origin 建后不可变 → 范围恒定）：
+     * 调用方都在 1Hz 广播链（HUD/手册区域同步/scanAreaMaids），大蓝图旧版每次
+     * 全量 split 数十万步，现在首算之后 O(1)。
      */
     public static int[] planRegion(PlanState ps) {
+        if (ps.cachedRegion != null) {
+            return ps.cachedRegion;
+        }
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
         int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
         int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
@@ -925,14 +951,15 @@ public final class BuildPlan {
         if (minX > maxX) {
             return null;
         }
-        return new int[]{ps.origin.m_123341_() + minX, ps.origin.m_123342_() + minY, ps.origin.m_123343_() + minZ,
+        ps.cachedRegion = new int[]{ps.origin.m_123341_() + minX, ps.origin.m_123342_() + minY, ps.origin.m_123343_() + minZ,
                 ps.origin.m_123341_() + maxX + 1, ps.origin.m_123342_() + maxY + 1, ps.origin.m_123343_() + maxZ + 1};
+        return ps.cachedRegion;
     }
 
     // ==================== 逐只暂停（女仆级，保留） ====================
 
     /**
-     * v1.5.124：逐只暂停改【会话内存态】——旧版存 persistentData（随实体永久存档），
+     * 早期内部：逐只暂停改【会话内存态】——旧版存 persistentData（随实体永久存档），
      * 一旦暂停过就永远 true。暂停是临时操作，重启后恢复未暂停是合理语义。
      */
     private static final Map<java.util.UUID, Boolean> MAID_PAUSED =
@@ -952,7 +979,7 @@ public final class BuildPlan {
 
     // ==================== 存档恢复（多区块） ====================
 
-    /** v1.5.180：从存档恢复该维度全部区块（幂等：已在内存的跳过；O(N) 仅首次） */
+    /** 早期内部：从存档恢复该维度全部区块（幂等：已在内存的跳过；O(N) 仅首次） */
     private static void restoreAll(net.minecraft.server.level.ServerLevel level) {
         BuildArchive arch = BuildArchive.get(level);
         for (BuildArchive.SavedPlan sp : arch.plans) {
@@ -961,7 +988,7 @@ public final class BuildPlan {
             }
             List<String> steps;
             if (sp.quarters != 0) {
-                // v1.1.0 实测九十七：旋转版计划按存档朝向重解析（与创建时同一变换）
+                // 早期内部九十七：旋转版计划按存档朝向重解析（与创建时同一变换）
                 steps = BlueprintLib.getBlueprintRotated(sp.blueprintId, sp.quarters,
                         level.m_246945_(net.minecraft.core.registries.Registries.f_256747_));
             } else {
@@ -977,7 +1004,7 @@ public final class BuildPlan {
             ps.foremanUuid = sp.foremanUuid == null ? "" : sp.foremanUuid;
             ps.savedCursor = Math.max(1, sp.cursor);
             ps.quarters = sp.quarters;
-            ps.creatorUuid = sp.creatorUuid == null ? "" : sp.creatorUuid; // 实测九百六十八
+            ps.creatorUuid = sp.creatorUuid == null ? "" : sp.creatorUuid; // 早期内部九百六十八
             FOREMAN.put(ps.planId, ps.foremanUuid);
             PLANS.put(ps.planId, ps);
             restoreProgress(level, ps);
@@ -986,7 +1013,7 @@ public final class BuildPlan {
         }
     }
 
-    /** v1.5.180：恢复区块进度（游标 + 已建位置预登记）——只在无活跃进度时重建 */
+    /** 早期内部：恢复区块进度（游标 + 已建位置预登记）——只在无活跃进度时重建 */
     private static void restoreProgress(net.minecraft.server.level.ServerLevel level, PlanState ps) {
         Progress p = GLOBAL_PROGRESS.get(ps.planId);
         if (p != null) {
@@ -994,7 +1021,7 @@ public final class BuildPlan {
         }
         p = new Progress(ps.planId);
         p.cursor = Math.max(1, ps.savedCursor);
-        // v1.5.83：预登记已建位置到 placedSet（扫描世界状态 O(N) 一次，仅恢复时）
+        // 早期内部：预登记已建位置到 placedSet（扫描世界状态 O(N) 一次，仅恢复时）
         List<String> plan = ps.toPlan();
         for (int i = 1; i < plan.size(); i++) {
             String[] pp = BlueprintLib.parseStep(plan.get(i));
@@ -1008,7 +1035,7 @@ public final class BuildPlan {
                 net.minecraft.core.BlockPos target = new net.minecraft.core.BlockPos(
                         ps.origin.m_123341_() + rx, ps.origin.m_123342_() + ry, ps.origin.m_123343_() + rz);
                 net.minecraft.world.level.block.Block want = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
-                        net.minecraft.resources.ResourceLocation.parse(pp[3]));
+                        new net.minecraft.resources.ResourceLocation(pp[3]));
                 net.minecraft.world.level.block.state.BlockState st = level.m_8055_(target);
                 if (want != null && (st.m_60734_() == want
                         || BlueprintLib.isBuiltEquivalent(pp[3], st.m_60734_()))) {
@@ -1020,7 +1047,7 @@ public final class BuildPlan {
             } catch (NumberFormatException ignored) {
             }
         }
-        // v1.5.83：placedCount 用【实际已建数】（placedSet.size）
+        // 早期内部：placedCount 用【实际已建数】（placedSet.size）
         p.placedCount = p.placedSet.size();
         GLOBAL_PROGRESS.put(ps.planId, p);
     }

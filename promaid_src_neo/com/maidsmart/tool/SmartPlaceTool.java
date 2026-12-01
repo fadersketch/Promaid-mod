@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.IItemHandler;
 
 /**
- * smart_place（v1.5.190）：从女仆背包取出方块放到指定位置——"帮我把这里填上"、
+ * smart_place（早期内部）：从女仆背包取出方块放到指定位置——"帮我把这里填上"、
  * "把我脚下铺平"、"这里缺一块补上"这类指令的落点（区别于蓝图建造的大工程）。
  *
  * 参数：block（方块 id）、x/y/z（放置坐标，默认女仆前方 2 格）、
@@ -157,7 +157,7 @@ public class SmartPlaceTool implements ITool<SmartPlaceTool.Result> {
                 fail++;
                 continue;
             }
-            // 实测五百三十六：目标格被主人碰撞箱占着就不放
+            // 早期内部五百三十六：目标格被主人碰撞箱占着就不放
             // （防把主人/自己痊住：时人可能正站在那）
             if (com.maidsmart.tool.MaidPlaceGuard.blockedAtOwner(maid, p)) {
                 fail++;

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 排班表网络层（v1.1.0）——排班表物品（纸+墨囊合成）右键打开的 UI 全走这里。
+ * 排班表网络层（早期内部）——排班表物品（纸+墨囊合成）右键打开的 UI 全走这里。
  *
  * 包清单：
  * - 0 OpenSchedulePacket（S2C）：打开 UI——女仆列表 + 可选任务清单
@@ -50,37 +50,37 @@ public final class ScheduleNetworking {
                 SchedulePacketsPlan.SchedDataPacket::encode, SchedulePacketsPlan.SchedDataPacket::decode, SchedulePacketsPlan.SchedDataPacket::handle);
         CHANNEL.registerMessage(4, SchedulePacketsPlan.SchedSavePacket.class,
                 SchedulePacketsPlan.SchedSavePacket::encode, SchedulePacketsPlan.SchedSavePacket::decode, SchedulePacketsPlan.SchedSavePacket::handle);
-        // v1.1.0 实测六十（借鉴 Maid_Roster 军队管理）：批量应用 / 一键集合 / 改名
+        // 早期内部六十（借鉴 Maid_Roster 军队管理）：批量应用 / 一键集合 / 改名
         CHANNEL.registerMessage(6, SchedulePacketsPlan.BatchApplyPacket.class,
                 SchedulePacketsPlan.BatchApplyPacket::encode, SchedulePacketsPlan.BatchApplyPacket::decode, SchedulePacketsPlan.BatchApplyPacket::handle);
         CHANNEL.registerMessage(7, SchedulePacketsMaid.SummonPacket.class,
                 SchedulePacketsMaid.SummonPacket::encode, SchedulePacketsMaid.SummonPacket::decode, SchedulePacketsMaid.SummonPacket::handle);
         CHANNEL.registerMessage(8, SchedulePacketsMaid.RenameMaidPacket.class,
                 SchedulePacketsMaid.RenameMaidPacket::encode, SchedulePacketsMaid.RenameMaidPacket::decode, SchedulePacketsMaid.RenameMaidPacket::handle);
-        // v1.1.0 实测一百九十一：排班守卫拒绝后的客户端重同步（TLM 面板本地 setTask
+        // 早期内部一百九十一：排班守卫拒绝后的客户端重同步（女仆框架 面板本地 setTask
         // 改的是【客户端实体】——服务端拦截生效但客户端实体脱钩，面板永远显示"改
         // 成功"，观感=排班锁失效；守卫拒绝时主动发本包把客户端实体扳回服务端口径）
         CHANNEL.registerMessage(9, SchedulePacketsPlan.MaidTaskResyncPacket.class,
                 SchedulePacketsPlan.MaidTaskResyncPacket::encode, SchedulePacketsPlan.MaidTaskResyncPacket::decode, SchedulePacketsPlan.MaidTaskResyncPacket::handle);
         CHANNEL.registerMessage(10, SchedulePacketsMaid.MaidSummonPacket.class,
                 SchedulePacketsMaid.MaidSummonPacket::encode, SchedulePacketsMaid.MaidSummonPacket::decode, SchedulePacketsMaid.MaidSummonPacket::handle);
-        // v1.1.0 实测二百六十八：排班生效 → 同步给打开排班书的主人（快捷设置页立即
+        // 早期内部二百六十八：排班生效 → 同步给打开排班书的主人（快捷设置页立即
         // 显示排班规定的模式/任务并锁定，不再停留在打开时的旧状态）
         CHANNEL.registerMessage(11, SchedulePacketsPlan.MaidStateSyncPacket.class,
                 SchedulePacketsPlan.MaidStateSyncPacket::encode, SchedulePacketsPlan.MaidStateSyncPacket::decode, SchedulePacketsPlan.MaidStateSyncPacket::handle);
-        // v1.1.0 实测三百四十二：排班表内单独调整女仆在家模式（不依赖排班开关——
+        // 早期内部三百四十二：排班表内单独调整女仆在家模式（不依赖排班开关——
         // 不开排班也能让女仆守家；排班开着时 home 由排班管理，按钮锁定）
         CHANNEL.registerMessage(12, SchedulePacketsPlan.HomeTogglePacket.class,
                 SchedulePacketsPlan.HomeTogglePacket::encode, SchedulePacketsPlan.HomeTogglePacket::decode, SchedulePacketsPlan.HomeTogglePacket::handle);
-        // v1.2.2 实测六百二十一：「全员在家」批量包（旧 index 13）已删除——列表页那个
+        // 早期内部六百二十一：「全员在家」批量包（旧 index 13）已删除——列表页那个
         // 按钮整条移除（玩家裁定），单只女仆的在家开关走 index 12 的 HomeTogglePacket。
         // 索引留空不补位：注册号是双方约定的固定槽位，重排只会平白引入不一致。
-        // v1.1.0 实测三百四十九（反馈："在排班表内对女仆进行改名，但是在排班表内
+        // 早期内部三百四十九（反馈："在排班表内对女仆进行改名，但是在排班表内
         // 并没有显示出来，还是原来的名字"）：改名成功 → S2C 回发新名字，GUI 同步
         // 列表行与详情页标题（旧版只改服务端，客户端列表是打开排班表那一刻的快照）
         CHANNEL.registerMessage(14, SchedulePacketsMaid.MaidRenameSyncPacket.class,
                 SchedulePacketsMaid.MaidRenameSyncPacket::encode, SchedulePacketsMaid.MaidRenameSyncPacket::decode, SchedulePacketsMaid.MaidRenameSyncPacket::handle);
-        // v1.2.0：快捷设置页显示女仆当前坐标 + 「去她身边」——坐标由服务端回（客户端
+        // 早期内部：快捷设置页显示女仆当前坐标 + 「去她身边」——坐标由服务端回（客户端
         // 只拿到打开排班表那一刻的快照，女仆走动后就不准了，所以每秒问一次）
         CHANNEL.registerMessage(15, SchedulePacketsMaid.MaidCoordRequestPacket.class,
                 SchedulePacketsMaid.MaidCoordRequestPacket::encode, SchedulePacketsMaid.MaidCoordRequestPacket::decode, SchedulePacketsMaid.MaidCoordRequestPacket::handle);
@@ -88,13 +88,13 @@ public final class ScheduleNetworking {
                 SchedulePacketsMaid.MaidCoordPacket::encode, SchedulePacketsMaid.MaidCoordPacket::decode, SchedulePacketsMaid.MaidCoordPacket::handle);
         CHANNEL.registerMessage(17, SchedulePacketsMaid.MaidTeleportToPacket.class,
                 SchedulePacketsMaid.MaidTeleportToPacket::encode, SchedulePacketsMaid.MaidTeleportToPacket::decode, SchedulePacketsMaid.MaidTeleportToPacket::handle);
-        // 实测九百一十四：中键工位标记（旧索引 18）已删除——功能下线，索引不补位
-        // v1.3.0 实测六百五十五：快捷设置页「女仆配置」按钮 → 服务端替玩家打开她的原版女仆界面
+        // 早期内部九百一十四：中键工位标记（旧索引 18）已删除——功能下线，索引不补位
+        // 早期内部六百五十五：快捷设置页「女仆配置」按钮 → 服务端替玩家打开她的原版女仆界面
         //（排班表挡着右键不到她；她骑上扫帚后右键又变成"上/下扫帚"——两条路都断了，
         // 只能让服务端开）。索引 19 取的是本条新槽位，13 依旧空着不补位（见上面那段注释）。
         CHANNEL.registerMessage(19, SchedulePacketsMaid.OpenMaidConfigPacket.class,
                 SchedulePacketsMaid.OpenMaidConfigPacket::encode, SchedulePacketsMaid.OpenMaidConfigPacket::decode, SchedulePacketsMaid.OpenMaidConfigPacket::handle);
-        // 实测八百二十八：排班表快捷页「站立 / 坐下」键（骑乘时服务端拒绝）。
+        // 早期内部八百二十八：排班表快捷页「站立 / 坐下」键（骑乘时服务端拒绝）。
         CHANNEL.registerMessage(20, SchedulePacketsMaid.MaidSitTogglePacket.class,
                 SchedulePacketsMaid.MaidSitTogglePacket::encode, SchedulePacketsMaid.MaidSitTogglePacket::decode, SchedulePacketsMaid.MaidSitTogglePacket::handle);
     }
@@ -128,7 +128,7 @@ public final class ScheduleNetworking {
 
 
     /** 服务端：收集女仆列表 + 任务清单，给玩家发打开包（排班表物品右键调用）
-     *  v1.1.0 实测六十：扫描【全部维度】（旧版只扫玩家所在维度——下界/末地的
+     *  早期内部六十：扫描【全部维度】（旧版只扫玩家所在维度——下界/末地的
      *  女仆直接消失在列表里）；条目扩到 8 字段：+血量百分比 + 维度标签
      *  （空串 = 与玩家同维度不显示），借鉴 Maid_Roster 的状态显示（在场/其他维度）*/
     public static void openFor(ServerPlayer player) {
@@ -149,12 +149,12 @@ public final class ScheduleNetworking {
                 String taskUid = m.getTask() == null ? "touhou_little_maid:idle"
                         : m.getTask().getUid().toString();
                 int mode = m.getSchedule() == null ? 2 : m.getSchedule().ordinal();
-                // v1.3.3【字段 6 停用：血量百分比 → 列表行改版】：
+                // 早期内部【字段 6 停用：血量百分比 → 列表行改版】：
                 //
                 // 显示【任务名 + 工作模式 + 排班 + 在家】（任务名由客户端按 UID 查翻译键，见
                 // ScheduleBookScreen 的 taskCn），血量百分比没有任何消费方了。
                 // 【为什么保留字段位而不删】协议形状不变（客户端仍按 0..8 读下标），少一处
-                // "服务端发 9 个、客户端读 8 个"的错位风险。v1.2.0 那条"血量公式取反"的账
+                // "服务端发 9 个、客户端读 8 个"的错位风险。早期内部 那条"血量公式取反"的账
                 // 随字段一起作废——那个值已经不显示了。
                 String dimTag = "";
                 if (lvl != level) {
@@ -169,7 +169,8 @@ public final class ScheduleNetworking {
                         taskUid, String.valueOf(mode),
                         ScheduleData.isOn(m) ? "1" : "0",
                         String.valueOf(ScheduleData.load(m).size()),
-                        "", dimTag,
+                        com.maidsmart.angel.AngelRules.isRetired(m.m_20148_()) ? "1" : "0",
+                        dimTag,
                         m.isHomeModeEnable() ? "1" : "0"});
                 // 任务清单：用第一只女仆生成（隐藏任务因女仆而异，取代表）
                 if (taskUids.isEmpty()) {
@@ -188,7 +189,7 @@ public final class ScheduleNetworking {
                 break;
             }
         }
-        // ==================== 实测六百九十九：她不在实体表里也照常入列 ====================
+        // ==================== 早期内部六百九十九：她不在实体表里也照常入列 ====================
         // 两类"实体表里没有她"的女仆，现在从服务端的两本账里补进列表：
         // ① 已阵亡、等待自动复活的（MaidAutoResurrect 登记表）→ 任务列显示「✚ 复活中」；
         // ② 不在已加载区块的（MaidChunkLoadManager 最后出现位置登记，跨重启落盘）
@@ -251,7 +252,7 @@ public final class ScheduleNetworking {
 
 
     /** 按 UUID 找女仆（当前维度；找不到返回 null）。
-     *  v1.1.0 实测二百六十一：排班书列表是全维度扫描的（openFor 跨维度收集），但
+     *  早期内部二百六十一：排班书列表是全维度扫描的（openFor 跨维度收集），但
      *  快捷设置/开关/保存只查【玩家当前维度】——女仆在别的维度（下界/末地/别的
      *  区块）时"开排班/关排班/改模式"全部静默失败：客户端列表显示已改、服务端
      *  根本没执行（开关没写、模式没切、锁定没解除）。改为跨维度查找（与列表口径
@@ -271,8 +272,13 @@ public final class ScheduleNetworking {
         }
     }
 
-    /** 权限：主人本人或 OP */
+    /** 权限：主人本人或 OP；被天使定住的先拒绝并说明 */
     static boolean allowed(ServerPlayer player, EntityMaid maid) {
+        if (com.maidsmart.angel.AngelRules.isRetired(maid.m_20148_())) {
+            player.m_213846_(net.minecraft.network.chat.Component.m_237113_(
+                    "§c她被天使定住了，暂时不能通过排班表操作"));
+            return false;
+        }
         return maid.m_21830_(player) || player.m_20310_(2);
     }
 

@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 蓝图方块分类表（v1.2.4 从 BlueprintLib 拆出：纯数据 + 判定）。
+ * 蓝图方块分类表（早期内部 从 BlueprintLib 拆出：纯数据 + 判定）。
  * 
  * 黑名单 FORBIDDEN（结构文件不可放）、不可拆 UNBREAKABLE、地形方块 TERRAIN_BLOCKS、
  * 可覆盖自然地形 ALLOWED_GROUND、建筑白名单 WHITELIST、等价材料族
@@ -135,7 +135,7 @@ public final class BlueprintBlockData {
         add("jungle_planks"); add("acacia_planks"); add("mangrove_planks"); add("cherry_planks");
         add("oak_log"); add("spruce_log"); add("birch_log"); add("dark_oak_log");
         add("jungle_log"); add("acacia_log"); add("mangrove_log"); add("cherry_log");
-        // 实测八百三十一：树叶补齐（旧版只有橡木/云杉）——玩家要"樱花树"却因
+        // 早期内部八百三十一：树叶补齐（旧版只有橡木/云杉）——玩家要"樱花树"却因
         // cherry_leaves 不在白名单被拒、随后整条设计链路都存不成蓝图，第一现场就在这里
         add("oak_leaves"); add("spruce_leaves"); add("birch_leaves"); add("jungle_leaves");
         add("acacia_leaves"); add("dark_oak_leaves"); add("mangrove_leaves"); add("cherry_leaves");
@@ -160,8 +160,8 @@ public final class BlueprintBlockData {
         add("grass_block"); add("dirt"); add("gravel"); add("sand");
         add("flower_pot"); add("poppy"); add("dandelion"); add("azure_bluet");
         add("oak_planks_sign");
-        // v1.5.311：红石族（配合 recalcRedstone v2 完成唤醒 + JSON state 支持——
-        // LLM 现场生成的简单红石机器现在可以真实运行；v1.5.300 删机器是唤醒失效
+        // 早期内部：红石族（配合 recalcRedstone v2 完成唤醒 + JSON state 支持——
+        // LLM 现场生成的简单红石机器现在可以真实运行；早期内部 删机器是唤醒失效
         // 所致，根因已修复。全部有对应物品；redstone_wire 走特例→红石粉）
         add("redstone_wire"); add("redstone_torch"); add("redstone_block"); add("redstone_lamp");
         add("lever"); add("stone_button"); add("oak_button");
@@ -200,17 +200,17 @@ public final class BlueprintBlockData {
                 "minecraft:birch_door", "minecraft:jungle_door", "minecraft:acacia_door",
                 "minecraft:dark_oak_door", "minecraft:mangrove_door", "minecraft:cherry_door",
                 "minecraft:iron_door");
-        // v1.5.55：地形等价——草方块传播把泥土变草后，已建判定不再误判"未建"，
+        // 早期内部：地形等价——草方块传播把泥土变草后，已建判定不再误判"未建"，
         // 女仆不会反复重放泥土与草方块互搏（叠加态闪烁、进度卡死）
         addGroup("minecraft:dirt", "minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt",
                 "minecraft:podzol", "minecraft:mycelium", "minecraft:rooted_dirt", "minecraft:mud",
                 "minecraft:moss_block");
-        // v1.5.56：草方块反向等价——图纸要草皮、位置被草退化/传播变化后判定"已建"，
+        // 早期内部：草方块反向等价——图纸要草皮、位置被草退化/传播变化后判定"已建"，
         // 不再反复重放草方块（草被压变泥土/被传播覆盖是 MC 正常机制，重放也没用）
         addGroup("minecraft:grass_block", "minecraft:grass_block", "minecraft:dirt",
                 "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium",
                 "minecraft:rooted_dirt", "minecraft:moss_block");
-        // v1.5.254：台阶/楼梯等价族（缺料替代"先同族"覆盖半格/一格类）
+        // 早期内部：台阶/楼梯等价族（缺料替代"先同族"覆盖半格/一格类）
         addGroup("minecraft:oak_slab", "minecraft:oak_slab", "minecraft:spruce_slab",
                 "minecraft:birch_slab", "minecraft:jungle_slab", "minecraft:acacia_slab",
                 "minecraft:dark_oak_slab", "minecraft:mangrove_slab", "minecraft:cherry_slab",

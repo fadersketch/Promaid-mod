@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 实测四百二十一【冷却可视化】——反馈："我希望女仆复活的CD及自己回魂符的CD在
+ * 早期内部四百二十一【冷却可视化】——反馈："我希望女仆复活的CD及自己回魂符的CD在
  * 玩家屏幕上可视化。"
  *
  * 服务端每秒（ProMaidExtension 的 hudTimer 节拍，与建造 HUD 同频）为每个在线玩家
@@ -27,16 +27,16 @@ import java.util.UUID;
  */
 public final class CooldownHudTracker {
 
-    /** 实测四百二十九附：核对日志节流（每 5 秒最多一条） */
+    /** 早期内部四百二十九附：核对日志节流（每 5 秒最多一条） */
     private static long lastLogNanos = 0L;
 
     private CooldownHudTracker() {
     }
 
     /**
-     * 每秒由 ProMaidExtension 调用：按主人打包倒计时（+ 实测六百七十八 起的"绑定中"指示）并下发。
+     * 每秒由 ProMaidExtension 调用：按主人打包倒计时（+ 早期内部六百七十八 起的"绑定中"指示）并下发。
      *
-     * <p>【为什么这个"关掉"的闸从函数开头挪到了每一段自己头上】实测六百七十八 起，这个包还顺带
+     * <p>【为什么这个"关掉"的闸从函数开头挪到了每一段自己头上】早期内部六百七十八 起，这个包还顺带
      * 带一条"你现在被武装拴绳拴着"的指示（{@code kind = "bound"}）。玩家要的是"进入了绑定状态就
      * 在左上角显示"，与"要不要看复活/回魂符倒计时"是两件事——所以关掉冷却 HUD 只该关掉冷却那两段
      * （{@link #soulScanWanted()} 三处判据），**不该把绑定指示一起灭掉**。
@@ -55,7 +55,7 @@ public final class CooldownHudTracker {
             Map<UUID, List<String[]>> soulByOwner = new HashMap<>();
             if (soulScanWanted()) {
                 for (ServerLevel level : server.m_129785_()) {
-                    // 实测八百三十九：来源改 MaidRoster（只攒女仆、每游戏刻一份）——
+                    // 早期内部八百三十九：来源改 MaidRoster（只攒女仆、每游戏刻一份）——
                     // 这一段本就是本方法最贵的一步，零女仆时现在零成本
                     for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid
                             : com.maidsmart.tool.MaidRoster.in(server, level)) {
@@ -89,7 +89,7 @@ public final class CooldownHudTracker {
                 if (soul != null) {
                     entries.addAll(soul);
                 }
-                // 【实测六百七十八】左上角"绑定中"：
+                // 【早期内部六百七十八】左上角"绑定中"：
                 //
                 //  一个字节都没新写（就是下面这个包 → CooldownHudRenderer，左上角同一条竖直串、
                 //  同样的带阴影文字），只是这一段在客户端被画成**蓝色**。判据只有一处来源：
@@ -99,9 +99,9 @@ public final class CooldownHudTracker {
                 if (bound != null) {
                     entries.add(new String[]{"bound", bound[0], bound[1], ""});
                 }
-                // 实测四百三十三：主人背包里【冷却中的自动魂符】也计入——女仆被收进符里
+                // 早期内部四百三十三：主人背包里【冷却中的自动魂符】也计入——女仆被收进符里
                 // （实体已移除）时存活女仆扫描查不到，只有靠符本身的冷却戳才能显示出来
-                // 实测四百三十三：主人背包里【冷却中的自动魂符】也计入——女仆被收进符里
+                // 早期内部四百三十三：主人背包里【冷却中的自动魂符】也计入——女仆被收进符里
                 // （实体已移除）时存活女仆扫描查不到，只有靠符本身的冷却戳才能显示出来
                 long nowTick = player.m_9236_().m_46467_();
                 long charmTotal = Math.max(1L,
@@ -116,18 +116,23 @@ public final class CooldownHudTracker {
                         }
                         long remain = (until - nowTick + 19L) / 20L;
                         String nm = MaidSoulSpellGuard.charmMaidName(st);
+                        // 【R1281】老符没记总时长 → 回退配置；记了就用它，改配置不会让进度条停住。
+                        long itemTotal = MaidSoulSpellGuard.charmCooldownTotalSeconds(st);
+                        if (itemTotal <= 0L) {
+                            itemTotal = charmTotal;
+                        }
                         entries.add(new String[]{"soul", nm != null ? nm : "\u5973\u4ec6",
-                                String.valueOf(Math.min(remain, charmTotal)), String.valueOf(charmTotal)});
+                                String.valueOf(Math.min(remain, itemTotal)), String.valueOf(itemTotal)});
                     }
                 }
                 if (!entries.isEmpty()) {
                     com.maidsmart.build.BlueprintBookNetworking.sendCooldownHud(player, entries);
-                    // 实测四百二十九附：限频核对日志（每 5 秒一条，promaid.log 搜「冷却HUD」）
+                    // 早期内部四百二十九附：限频核对日志（每 5 秒一条，promaid.log 搜「冷却HUD」）
                     // ——确认服务端确有数据下发（HUD 不显示时用它区分"没数据"还是"没渲染"）
                     long nowNs = System.nanoTime();
                     if (nowNs - lastLogNanos > 5_000_000_000L) {
                         lastLogNanos = nowNs;
-                        // 实测四百四十一：日志带上条目详情（kind:名字:剩余/总），
+                        // 早期内部四百四十一：日志带上条目详情（kind:名字:剩余/总），
                         // 下次"条不见了"能一眼看出是没数据还是名字丢了
                         StringBuilder detail = new StringBuilder();
                         for (String[] e : entries) {
@@ -148,7 +153,7 @@ public final class CooldownHudTracker {
     /**
      * 「冷却那一半要不要算」——复活倒计时 / 回魂符倒计时（三条判据：女仆身上的、背包里符上的）都看它。
      *
-     * <p>【实测六百七十八 起这个包还有第二种用途】{@code kind = "bound"} 那条"绑定中"指示**不走这里**
+     * <p>【早期内部六百七十八 起这个包还有第二种用途】{@code kind = "bound"} 那条"绑定中"指示**不走这里**
      * ——玩家要的是"进入绑定状态就在左上角显示"，与"要不要看倒计时"是两件事，所以关掉冷却 HUD
      * 只该关掉倒计时那三段（连全图扫描一起省掉），不该把绑定指示一起灭掉。
      */

@@ -8,36 +8,63 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 【金色标记】：发光的女仆 = **金边**，不是原版的白边。
+ * 【金色标记（只认本模组物品）】：本模组的光标 = **金边**，其余发光一律原版白边。
  *
- * 【玩法】被武装拴绳选中（牵绳档：她还没正式起飞）的女仆由服务端 {@code setGlowingTag(true)} 打上原版发光
- * 标记——渲染管线与"光灵箭射中的敌人"完全同一条（{@code LevelRenderer} 里
- * {@code shouldEntityAppearGlowing} → {@code OutlineBufferSource} 描边 + 穿墙可见）。唯一差别是**描边
- * 颜色**：原版取 {@code entity.getTeamColor()}（没有队伍 = 白），这里改成金色。
- * 【为什么动的是 getTeamColor】反编译实证（1.21.1 与 1.20.1 同构）：{@code LevelRenderer} 里那一行是
- * {@code outline.setColor(entity.getTeamColor())}——描边颜色**只有这一个来源**，所以改这一处就是"口径只有
- * 一处"：不必碰渲染管线，也不用给女仆塞一个计分板队伍（塞队伍会连带改名牌颜色、友伤规则，还要写存档）。
- * 【影响面（有意为之）】判据是"**发光的女仆**"而不是"我们标记的女仆"：本模组只会让"被拴绳选中的那只"发光，
- * 所以正常玩法里只对那只生效；万一有别的来源（如她自己中了光灵箭）让女仆发光，描边也会是金色——刻意的
- * 取舍（客户端零状态、零同步、零误伤判定）。总开关跟武装拴绳走：功能关掉就照原版白色。服务端不需要这个
- * mixin，但方法两侧都存在，放进通用列表最省事。
+ * <p>【着色点】原版描边颜色只有 {@code LevelRenderer} 的
+ * {@code outline.setColor(entity.getTeamColor())} 一个来源（两版同构），改这一处就是口径唯一。
+ *
+ * <p>【R1380 收窄判据】此前的判据是"任何发光的女仆"，于是光灵箭、别的模组的标记、友军临时高亮
+ * 也都被染金（"到处都是金边"）。现在只认 {@link com.maidsmart.combat.PromaidGlowMarks} 这张由
+ * {@code PromaidGlowNetworking} 同步下来的名单——只有本模组物品打的光才进名单（武装拴绳、
+ * 骑乘指挥棒），名单外一律放行 = 原版白边。
+ *
+ * <p>【R1510】天使与她的浮游炮改用红色描边（不受金边开关影响）。
+ *
+ * <p>【开关】{@code misc.goldOutline}（默认开）：关掉 = 完全按原版取色，名单与物品逻辑不变。
  */
 @Mixin(Entity.class)
 public abstract class MaidGlowGoldMixin {
 
     /** 金色描边（比原版 {@code ChatFormatting.GOLD} 的 0xFFAA00 更亮一档，暗处也认得出） */
     private static final int PROMAID_GOLD = 0xFFD700;
+    /** R1510：天使 / 浮游炮的红色描边 */
+    private static final int PROMAID_ANGEL_RED = 0xFF3B30;
+    /** R1511：非玩家挑战（被怪触发）时的白色描边 */
+    private static final int PROMAID_WHITE = 0xFFFFFF;
+    /** R1510：浮游炮展示实体的持久标签（生成时写入） */
+    private static final String FUNNEL_TAG = "PromaidAngelFunnel";
+    /** R1512：浮游炮主人实体 id（用于查「是不是玩家挑战」） */
+    private static final String FUNNEL_OWNER_ID_TAG = "PromaidAngelFunnelOwnerId";
 
     @Inject(method = "m_19876_()I", at = @At("HEAD"), cancellable = true)
     private void promaid$goldOutlineForMarkedMaid(CallbackInfoReturnable<Integer> cir) {
         try {
-            if (!((Object) this instanceof EntityMaid maid)) {
+            if (!((Object) this instanceof Entity entity) || !entity.m_142038_()) {
                 return;
             }
-            if (!com.maidsmart.combat.GunnerTetherManager.isEnabled()) {
+            if (entity instanceof com.maidsmart.angel.EntityBulletAngel) {
+                // R1512：只有玩家挑战打红色；被怪触发白描边
+                cir.setReturnValue(com.maidsmart.angel.AngelStateNetworking.duelOf(entity.m_19879_())
+                        ? PROMAID_ANGEL_RED : PROMAID_WHITE);
                 return;
             }
-            if (!maid.m_142038_()) {
+            if (entity instanceof net.minecraft.world.entity.Display.ItemDisplay item) {
+                net.minecraft.world.item.ItemStack shown = item.m_141942_(0).m_142196_();
+                if (!shown.m_41619_() && shown.m_41782_()
+                        && shown.m_41783_().m_128471_(FUNNEL_TAG)) {
+                    int owner = shown.m_41783_().m_128448_(FUNNEL_OWNER_ID_TAG);
+                    cir.setReturnValue(com.maidsmart.angel.AngelStateNetworking.duelOf(owner)
+                            ? PROMAID_ANGEL_RED : PROMAID_WHITE);
+                    return;
+                }
+            }
+            if (!(entity instanceof EntityMaid maid)) {
+                return;
+            }
+            if (!com.maidsmart.config.MaidSmartConfig.MISC_GOLD_OUTLINE.get()) {
+                return;
+            }
+            if (!com.maidsmart.combat.PromaidGlowMarks.isMarked(maid.m_19879_())) {
                 return;
             }
             cir.setReturnValue(PROMAID_GOLD);

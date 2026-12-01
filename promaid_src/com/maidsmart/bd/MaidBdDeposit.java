@@ -30,9 +30,9 @@ import java.util.UUID;
  *   <li><b>只扫背包</b>（{@code getAvailableBackpackInv}），**双手一律不碰**——手里的剑不会被搬走；</li>
  *   <li><b>只搬白名单产物</b>：{@code c:logs} / {@code c:ores} / {@code c:raw_materials} /
  *       {@code c:gems} / {@code c:crops}；</li>
- *   <li><b>硬排除</b>：有耐久的（工具/护甲）、附魔的、改过名的、TLM 自己的物品（{@code touhou_little_maid}）、
+ *   <li><b>硬排除</b>：有耐久的（工具/护甲）、附魔的、改过名的、女仆框架 自己的物品（{@code 女仆框架}）、
  *       以及种子/树苗/食物/桶/火把——这些她干活要用；</li>
- *   <li><b>不丢东西</b>：先 <i>模拟取出</i> 确认数量 → <i>真插入</i>网络（拿回剩余量）→ 才从背包 <i>真扣除</i>。顺序刻意如此：任何一步失败都不会出现"背包扣了、网络没进"的丢件；</li> <li>每笔都写日志（物品 id × 数量），可在 {@code promaid.log} 里对账。</li> </ol> <h2>开关</h2> 默认关；per-maid 开关存 {@code persistentData}（随魂符/存档走）。 {@code /maid_smart bd_deposit_dry} 可以"只看不搬"，先确认名单再开。 <p>【1.20.1 差异】事件总线 {@code MinecraftForge.EVENT_BUS}；物品注册表 {@code ForgeRegistries.ITEMS}； persistentData 直接 {@code maid.getPersistentData()}（Forge 的 {@code IEntityExtension} 默认方法， 静态类型 EntityMaid 无需强转）；contains／getBoolean 的 SRG 见 {@link #isOn} 处的注释。
+ *   <li><b>不丢东西</b>：先 <i>模拟取出</i> 确认数量 → <i>真插入</i>网络（拿回剩余量）→ 才从背包 <i>真扣除</i>。顺序刻意如此：任何一步失败都不会出现"背包扣了、网络没进"的丢件；</li> <li>每笔都写日志（物品 id × 数量），可在 {@code promaid.log} 里对账。</li> </ol> <h2>开关</h2> 默认关；per-maid 开关存 {@code persistentData}（随魂符/存档走）。 {@code /maid_smart bd_deposit_dry} 可以"只看不搬"，先确认名单再开。 <p>【1.20.1 差异】事件总线 {@code MinecraftForge.EVENT_BUS}；物品注册表 {@code ForgeRegistries.ITEMS}； persistentData 直接 {@code maid.getPersistentData()}（Forge 的 {@code IEntityExtension} 默认方法， 静态类型 女仆基类 无需强转）；contains／getBoolean 的 SRG 见 {@link #isOn} 处的注释。
  */
 public final class MaidBdDeposit {
 
@@ -90,7 +90,7 @@ public final class MaidBdDeposit {
             ItemTags.create(new ResourceLocation("c", "armors")),
     };
 
-    /** 黑名单：这些模组自己的东西一律不动（TLM 的魂符/背包等她自己的物件）。 */
+    /** 黑名单：这些模组自己的东西一律不动（女仆框架 的魂符/背包等她自己的物件）。 */
     private static final String[] KEEP_MODIDS = {"touhou_little_maid", "promaid"};
 
     private static final Map<UUID, Integer> COUNTER = new HashMap<>();

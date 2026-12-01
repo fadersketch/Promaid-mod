@@ -10,12 +10,12 @@ import net.minecraft.world.entity.monster.Monster;
 import java.util.List;
 
 /**
- * v1.2.2 实测五百七十八：新增的"指挥三件套"工具（smart_switch_task / smart_air_raid /
+ * 早期内部五百七十八：新增的"指挥三件套"工具（smart_switch_task / smart_air_raid /
  * smart_work_area）共用的小工具集。
  *
  * 目标口径**与 smart_attack 完全一致**（nearest = 最近的敌对生物 / owner_target = 主人正在
  * 打的 / attacker = 刚打过她的），锁定也用同一套"双写"：Brain 的 {@code ATTACK_TARGET}
- * 记忆 + 实体层 {@code setTarget}。TLM 的 StartAttacking 只选**空**目标，所以锁上之后不会被
+ * 记忆 + 实体层 {@code setTarget}。女仆框架 的 StartAttacking 只选**空**目标，所以锁上之后不会被
  * 它覆盖，单兵战术行为与自保行为会自动接管后续走位与保命。
  *
  * 为什么放进独立类而不是各自复制：三个工具都要做"标题解析 + 目标锁定 + id 解析"，
@@ -37,8 +37,8 @@ final class ToolKit {
      *
      * 【为什么不用 ResourceLocation.tryParse】1.20.1 的 ResourceLocation **没有** tryParse
      * （javap 实证：只有两个构造器），两树要共用一份逻辑，所以自己切冒号 + 构造器建，
-     * 非法字符由构造器抛异常、这里兜住返回 null。缺省命名空间用 {@code touhou_little_maid}
-     * （指挥工具最常打交道的就是 TLM 原生任务）。
+     * 非法字符由构造器抛异常、这里兜住返回 null。缺省命名空间用 {@code 女仆框架}
+     * （指挥工具最常打交道的就是 女仆框架 原生任务）。
      */
     static ResourceLocation rl(String nsPath, String defaultNamespace) {
         if (nsPath == null) {
@@ -66,7 +66,7 @@ final class ToolKit {
         String m = mode == null ? "" : mode.trim().toLowerCase(java.util.Locale.ROOT);
         if ("owner_target".equals(m)) {
             LivingEntity owner = maid.getOwner();
-            // getLastHurtMob = 主人最近攻击的目标（TLM DefaultMonsterType 同款用法）
+            // getLastHurtMob = 主人最近攻击的目标（女仆框架 DefaultMonsterType 同款用法）
             return owner == null ? null : owner.getLastHurtMob();
         }
         if ("attacker".equals(m)) {
@@ -87,7 +87,7 @@ final class ToolKit {
     }
 
     /**
-     * 锁目标（含两条防线）：TLM 原生 {@code canAttack} 完整过滤 + 本模组的主人/友军拒绝。
+     * 锁目标（含两条防线）：女仆框架 原生 {@code canAttack} 完整过滤 + 本模组的主人/友军拒绝。
      *
      * @return true = 已锁定；false = 目标不合法（调用方据此回话，别静默）
      */

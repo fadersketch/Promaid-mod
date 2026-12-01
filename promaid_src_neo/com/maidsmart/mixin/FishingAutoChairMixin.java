@@ -11,10 +11,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * v1.5.252r：钓鱼自动坐垫【注入壳】——逻辑全部在普通类
+ * 早期内部r：钓鱼自动坐垫【注入壳】——逻辑全部在普通类
  * com.maidsmart.fishing.FishingChairService。
  *
- * v1.5.252q 崩溃实证：普通代码（ProMaidExtension）直接调用本 mixin 的静态方法时，
+ * 早期内部q 崩溃实证：普通代码（ProMaidExtension）直接调用本 mixin 的静态方法时，
  * JVM 判定 mixin 类 "is invalid" → NoClassDefFoundError → 进世界第一 tick 即崩。
  * 因此本类只保留 @Inject 注入点，所有实现委托给普通类（mixin 可调用普通类，
  * 普通类不可调用 mixin 类）。
@@ -40,7 +40,7 @@ public abstract class FishingAutoChairMixin {
     private void maidsmart$autoChair(ServerLevel world, EntityMaid maid, long gameTime, CallbackInfo ci) {
         com.maidsmart.fishing.FishingChairService.tryAutoChair(world, maid, this.sitEntity);
         if (this.sitEntity != null && this.sitEntity.isAlive()) {
-            // v1.5.275：记录原版椅子目标位置（高频维持走位——tickKeepSeatWalk 用）
+            // 早期内部：记录原版椅子目标位置（高频维持走位——tickKeepSeatWalk 用）
             com.maidsmart.fishing.FishingChairService.recordSeatTarget(maid, this.sitEntity.blockPosition());
         }
     }

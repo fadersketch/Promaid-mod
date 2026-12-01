@@ -30,7 +30,7 @@ public abstract class FarmMoveTillMixin {
     @Inject(method = "shouldMoveTo", at = @At("TAIL"), cancellable = true)
     private void maidsmart$tillTarget(ServerLevel world, EntityMaid maid, BlockPos pos,
                                       CallbackInfoReturnable<Boolean> cir) {
-        // v1.1.0 实测二百九十八：锄地改顺带逻辑——不干预原版目标判定
+        // 早期内部二百九十八：锄地改顺带逻辑——不干预原版目标判定
         return;
     }
 }

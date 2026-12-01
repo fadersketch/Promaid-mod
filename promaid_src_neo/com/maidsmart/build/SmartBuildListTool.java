@@ -9,7 +9,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 /**
- * smart_build_list（v1.5.10）：展示女仆可以建造的全部内置蓝图目录。
+ * smart_build_list（早期内部）：展示女仆可以建造的全部内置蓝图目录。
  *
  * 玩家问"你能建什么 / 有什么房子可以建"时，LLM 调用本工具，
  * 把目录原样告诉玩家（借鉴 numen 的 blueprint action=list：先展示再选择）。

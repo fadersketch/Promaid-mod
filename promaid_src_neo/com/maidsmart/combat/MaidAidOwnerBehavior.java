@@ -1,5 +1,7 @@
 package com.maidsmart.combat;
 
+import com.maidsmart.angel.AngelVfx;
+
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,13 +22,13 @@ import net.minecraft.world.item.ItemStack;
  * 药水识别统一用药水注册名（net.minecraft.core.registries.BuiltInRegistries.POTION，1.20.1 实证：治疗 =
  * healing/strong_healing、再生 = regeneration/long_regeneration/strong_regeneration、
  * 抗火 = fire_resistance/long_fire_resistance）——不再用 MobEffect 字段名比对
- * （v1.5.205 修过 HEALTH_BOOST 不是 instant_health 的坑）。 总开关：combat.aidOwnerEnable（默认开）+ 两个阈值可调。 同时女仆战斗时也应该可以传递食物"）：互助链补两条——① 饮用型药水直接喂姐妹 （finishUsingItem 强制饮用，空瓶返还；旧版只投喷溅/滞留，普通药水从不传递）； ② 姐妹正在战斗（脑内有攻击目标）且血不满时喂食（战斗续航，低血链已喂则跳过）。
+ * （早期内部 修过 HEALTH_BOOST 不是 instant_health 的坑）。 总开关：combat.aidOwnerEnable（默认开）+ 两个阈值可调。 同时女仆战斗时也应该可以传递食物"）：互助链补两条——① 饮用型药水直接喂姐妹 （finishUsingItem 强制饮用，空瓶返还；旧版只投喷溅/滞留，普通药水从不传递）； ② 姐妹正在战斗（脑内有攻击目标）且血不满时喂食（战斗续航，低血链已喂则跳过）。
  */
 public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    /** v1.5.252g12：投掷间隔【按女仆记】——旧版 aidCooldown 是共享 int：多个女仆
+    /** 早期内部g12：投掷间隔【按女仆记】——旧版 aidCooldown 是共享 int：多个女仆
      *  tick 同一个行为实例，远处的女仆也会无条件递减它（60 tick 被 2 个女仆一起
      *  减 → 实际 1.5 秒），女仆越多投掷越频繁 */
     private final java.util.Map<java.util.UUID, Integer> aidCds = new java.util.HashMap<>();
@@ -40,7 +42,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.5.252g13【效果判定是情境药水的正门】：主人身上是否已有该效果——
+    /** 早期内部g13【效果判定是情境药水的正门】：主人身上是否已有该效果——
      *  只要有效果（哪怕剩余 1 秒）就不投，任何变体都不需要：规则
      *  "一旦主人身上有这种效果，变体药水就都不需要投了"。效果消失瞬间
      *  立即重投（每 tick 检查，无空档）。不再依赖 CD 记时间。 */
@@ -57,11 +59,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
         return false;
     }
-    /** v1.5.252g7【投喂药水 CD】——按【女仆 + 药水种类】记冷却（key = maidUUID +
+    /** 早期内部g7【投喂药水 CD】——按【女仆 + 药水种类】记冷却（key = maidUUID +
      *  "|" + potionKey，如 uuid|minecraft:long_swiftness）：CD = 该药水最长效果时长，
      *  期间同种不再投，**其他种照投**（投了力量、迅捷还能投）；瞬间治疗短 CD（60 tick）。
      *  aidCooldown（3 秒）只是【投掷间隔】，与种类 CD 相互独立。
-     *  v1.1.0 实测十六（审查 P2）：旧版 key 只有 potionKey（按效果种类），被多个女仆
+     *  早期内部十六（审查 P2）：旧版 key 只有 potionKey（按效果种类），被多个女仆
      *  共享 tick 时跨女仆互占——A 女仆给主人投了治疗，B 女仆的治疗链跟着进 CD；投给
      *  姐妹的治疗也占用主人的 CD。改为 (maidUUID, potionKey) 二元 key，每个女仆独立。 */
     private final java.util.Map<String, Long> potionCds = new java.util.HashMap<>();
@@ -87,7 +89,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /** 药水【效果种类】key（如 minecraft:swiftness）——"同一种药水" CD 的 key。
-     *  v1.5.252g9：long_/strong_ 前缀与形态（饮用/喷溅/滞留）不计——同效果不同
+     *  早期内部g9：long_/strong_ 前缀与形态（饮用/喷溅/滞留）不计——同效果不同
      *  变体视为同种（否则普通/延长/喷溅/滞留抗火各是一个 key，跳岩浆会把每种
      *  变体各投一瓶，实测"多扔了不少药水"） */
     private static String potionKey(ItemStack stack) {
@@ -117,7 +119,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             return "unknown";
         }
     }
-    /** v1.5.227：canUse 首调诊断标记（只打第一条） */
+    /** 早期内部：canUse 首调诊断标记（只打第一条） */
     private boolean canUseLogged = false;
 
     /** 治疗药水（Potion 注册名）——喷溅/滞留投掷、普通饮用直接喂 */
@@ -129,10 +131,10 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     /** 抗火药水（着火时） */
     private static final java.util.Set<String> FIRE_RESIST_POTIONS = java.util.Set.of(
             "minecraft:fire_resistance", "minecraft:long_fire_resistance");
-    /** v1.5.252g：水肺药水（主人溺水时） */
+    /** 早期内部g：水肺药水（主人溺水时） */
     private static final java.util.Set<String> WATER_BREATHING_POTIONS = java.util.Set.of(
             "minecraft:water_breathing", "minecraft:long_water_breathing");
-    /** v1.5.252g：增益药水（迅捷/力量——主人附近有威胁时助战） */
+    /** 早期内部g：增益药水（迅捷/力量——主人附近有威胁时助战） */
     private static final java.util.Set<String> BUFF_POTIONS = java.util.Set.of(
             "minecraft:swiftness", "minecraft:long_swiftness", "minecraft:strong_swiftness",
             "minecraft:strength", "minecraft:long_strength", "minecraft:strong_strength");
@@ -152,15 +154,27 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             "minecraft:blindness", "minecraft:hunger", "minecraft:nausea", "minecraft:darkness",
             "minecraft:levitation");
 
+    /** 【R1252】true = 只喂主人（190）；false = 只喂姐妹/友军（255） */
+    private final boolean ownerChain;
+
     public MaidAidOwnerBehavior() {
+        this(true);
+    }
+
+    public MaidAidOwnerBehavior(boolean ownerChain) {
         super(java.util.Collections.emptyMap(), Integer.MAX_VALUE, Integer.MAX_VALUE);
-        // v1.5.227 诊断：行为构造 = 类被加载 + 实例被创建（女仆 Brain 构建时调用）
+        this.ownerChain = ownerChain;
+        // 早期内部 诊断：行为构造 = 类被加载 + 实例被创建（女仆 Brain 构建时调用）
         LOGGER.info("aid-owner constructed");
     }
 
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
-        // v1.5.227 诊断：canUse 被 Brain 调用过一次后不再刷（只打第一条）
+        // R1636：天使不做支援——她是 Boss，不是女仆；旧版会把药水/食物随手塞给别的单位。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            return false;
+        }
+        // 早期内部 诊断：canUse 被 Brain 调用过一次后不再刷（只打第一条）
         if (!this.canUseLogged) {
             this.canUseLogged = true;
             LOGGER.info("aid-owner canUse first-call: enabled={}",
@@ -170,13 +184,17 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.5.228【重大修复】：canStillUse 必须重写为 true——原版 1.20.1 Behavior 的
+     * 早期内部【重大修复】：canStillUse 必须重写为 true——原版 1.20.1 Behavior 的
      * canStillUse 默认返回【false】！行为 tryStart 后下一个 tick 就 tickOrStop →
-     * canStillUse false → 立即 stop，tick() 永远不会执行。投喂行为从 v1.5.189 诞生
+     * canStillUse false → 立即 stop，tick() 永远不会执行。投喂行为从 早期内部 诞生
      * 起就一直没 tick 过（WaterClutch/SelfPreservation 都重写了所以正常）。
      */
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        // R1636：天使整条支援链关闭
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            return false;
+        }
         // 重写为 true 的原因见上（1.20.1 默认 false 会让行为立刻 stop）；
         // TD-10：把总开关也问一遍——关掉开关时正在跑的这轮即刻停，不用等它自己跑完。
         return com.maidsmart.config.MaidSmartConfig.AID_OWNER_ENABLE.get();
@@ -184,10 +202,16 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (!this.ownerChain) {
+            // 【R1252】只做姐妹/友军支援：自己喝药（250）先于这一档
+            this.aidMaidSisters(level, maid, gameTime);
+            this.aidFriendlyUnits(level, maid, gameTime);
+            return;
+        }
         java.util.UUID maidId = maid.getUUID();
         Integer c = this.aidCds.get(maidId);
         if (c != null && c > 0) {
-            this.aidCds.put(maidId, c - 1); // v1.5.252g12：只减自己女仆的投掷间隔
+            this.aidCds.put(maidId, c - 1); // 早期内部g12：只减自己女仆的投掷间隔
             return;
         }
         if (!(maid.getOwner() instanceof ServerPlayer owner)) {
@@ -197,31 +221,29 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             return;
         }
         // 主人不在身边（> 16 格）不管——贴身辅助。
-        // v1.1.0 实测六：主人不在身边时【女仆互助仍要运作】（两女仆外出战斗、
+        // 早期内部六：主人不在身边时【女仆互助仍要运作】（两女仆外出战斗、
         // 主人在家的情况）——互助检查挪到主人距离判定之前，主人链照旧只在 16 格内。
         boolean ownerNear = !(maid.position().distanceTo(owner.position()) > 16.0);
         if (!ownerNear) {
-            this.aidMaidSisters(level, maid, gameTime);
-            this.aidFriendlyUnits(level, maid, gameTime); // 实测七百七十一：主人不在也支援友军
-            return;
+            return; // 【R1252】姐妹/友军支援已挪到 255 实例
         }
         boolean aided = false;
         double hpRatio = owner.getHealth() / Math.max(1.0f, owner.getMaxHealth());
-        // v1.1.0 实测十六（审查 P1-4）：本轮【任意实质动作】成功后统一收尾记
+        // 早期内部十六（审查 P1-4）：本轮【任意实质动作】成功后统一收尾记
         // 投喂 CD（60 tick = 3 秒）——旧版只有增益链一处 setAidCooldown，治疗链的
         // 金苹果/喂食 fallback 完全不设防：主人低血 + 治疗药水在种类 CD 内时
         // 每 tick fallback 金苹果 → 几十个金苹果几秒蒸发（喂食同理每 tick 喂一个）。
         // try/finally 保证早退路径也记账。
         // 溺水掉血后 hp 跌到阈值 → 旧版治疗链先抢到（aided=true）→ 水肺分支
         // 被短路跳过，溺水的人只被扔治疗（救不了溺水，纯浪费）；着火同理。
-        // 情境药水 CD 内（8 分钟）不重复投，主人在情境中时不需要治疗凑热闹。 1. 着火 → 抗火药水（v1.5.252g13：正门 = 主人身上无抗火效果才投—— 效果在就绝不投，任何变体都不需要；效果消失立即重投，无空档）
+        // 情境药水 CD 内（8 分钟）不重复投，主人在情境中时不需要治疗凑热闹。 1. 着火 → 抗火药水（早期内部g13：正门 = 主人身上无抗火效果才投—— 效果在就绝不投，任何变体都不需要；效果消失立即重投，无空档）
         if (owner.isOnFire() && !this.hasEffectOn(owner, "minecraft:fire_resistance")) {
             if (this.throwPotionToOwner(level, maid, owner, FIRE_RESIST_POTIONS, "抗火", false, MaidSupportPolicy.Ctx.COUNTER) >= 0
                     || this.giveDrinkablePotion(maid, owner, FIRE_RESIST_POTIONS, "抗火", false, MaidSupportPolicy.Ctx.COUNTER) >= 0) {
                 aided = true;
             }
         }
-        // 2. 主人溺水（泡水且氧气不足）→ 水肺药水（v1.5.252g13：正门 = 主人
+        // 2. 主人溺水（泡水且氧气不足）→ 水肺药水（早期内部g13：正门 = 主人
         //    无效果才投）
         if (!aided && owner.isInWater() && owner.getAirSupply() < 60
                 && !this.hasEffectOn(owner, "minecraft:water_breathing")) {
@@ -230,9 +252,9 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 aided = true;
             }
         }
-        // 3. 负面效果 → 牛奶（全解）/ 蜂蜜瓶（解中毒 + 回饱食）——v1.5.288：
+        // 3. 负面效果 → 牛奶（全解）/ 蜂蜜瓶（解中毒 + 回饱食）——早期内部：
         //    改为【直接喂】（旧版塞主人背包/手上，反馈："投喂应该直接喂给主人"）
-        //    v1.5.290：提前到治疗分支【之前】——旧版在治疗(3)之后：主人中毒+低血时
+        //    早期内部：提前到治疗分支【之前】——旧版在治疗(3)之后：主人中毒+低血时
         //    治疗先处理 → 负面解除被短路 → 蜂蜜/牛奶永远不喂（反馈："还是不会喂蜂蜜"）。
         //    先解毒再治疗更合理（中毒持续掉血，先断源头）
         if (!aided && this.hasNegativeEffect(owner)) {
@@ -240,14 +262,14 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 aided = true;
             }
         }
-        // 4. 血量低 → 治疗链（v1.5.206：形态/物品按效果强度排，不再单一药水）
-        //    v1.5.252g15【治疗链只看血量】："环境优先"由分支顺序保证（g11：
+        // 4. 血量低 → 治疗链（早期内部：形态/物品按效果强度排，不再单一药水）
+        //    早期内部g15【治疗链只看血量】："环境优先"由分支顺序保证（g11：
         //    着火/溺水分支在本分支之前——环境处理成功则 aided 短路跳过治疗；
         //    环境没处理成功（没药水/CD）治疗兜底保命）。旧版 g13/g14 额外加
         //    "情境跳过"条件（身上有抗火/水肺效果就不治），实测：抗火效果残留
         //    2 分钟期间低血竟不治疗（"低血跑到女仆面前不享受治疗"）——删掉
         if (!aided && hpRatio < com.maidsmart.config.MaidSmartConfig.AID_HEALTH_THRESHOLD.get()) {
-            // v1.5.252g7：种类 CD 已内化到 throw/give（同种 CD 内自动跳过），
+            // 早期内部g7：种类 CD 已内化到 throw/give（同种 CD 内自动跳过），
             // 调用处只判成败；aidCooldown 3 秒仍是投掷间隔
             if (this.throwPotionToOwner(level, maid, owner, HEAL_POTIONS, "治疗", true, MaidSupportPolicy.Ctx.HEAL) >= 0) {
                 aided = true;
@@ -261,14 +283,14 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (!aided && this.giveDrinkablePotion(maid, owner, HEAL_POTIONS, "治疗", true, MaidSupportPolicy.Ctx.HEAL) >= 0) {
                 aided = true; // 普通治疗药水直接喂给主人（效果立刻生效）
             }
-            // v1.1.0：饱食度满时不喂食物（feedHealingFood 内部判定）——满饥饿低血时
+            // 早期内部：饱食度满时不喂食物（feedHealingFood 内部判定）——满饥饿低血时
             // 食物回血慢又浪费；药水/金苹果给 buff 的不受影响（走上面的档）
             if (!aided && this.feedHealingFood(maid, owner)) {
                 aided = true; // 高饱食物 → 主人自然回血
             }
         }
-        // 5. 饱食度低 → 喂最优食物（全清单按饱和度排序，v1.5.201 起）
-        //    v1.5.290：不再依赖 !aided——旧版：负面解除(3)喂牛奶成功（清效果但不加
+        // 5. 饱食度低 → 喂最优食物（全清单按饱和度排序，早期内部 起）
+        //    早期内部：不再依赖 !aided——旧版：负面解除(3)喂牛奶成功（清效果但不加
         //    饱食）→ aided=true → 饱食分支被短路 → 饿了女仆不喂（反馈："饿了喂
         //    蜂蜜而女仆没触发"）。饱食投喂独立判定：即使本轮已做其他动作，饱食仍低
         //    就继续喂（蜂蜜/食物都能直接加饱食，连续动作合理）
@@ -278,11 +300,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 aided = true;
             }
         }
-        // 5.5 口渴值低 → 喂水（实测五百七十一：软联动「口渴」Thirst Was Taken——
+        // 5.5 口渴值低 → 喂水（早期内部五百七十一：软联动「口渴」口渴模组 Was Taken——
         // 判定位点 = 口渴值，与饱食度分支同款独立判定（不依赖 !aided）。
         // 效果 = 主人自己喝：饮品自己的 finishUsingItem 走完整路径（药水瓶的口渴由
         // TWT 的 MixinPotionItem 施加、TWT 自家物品自己结算、可食用走 FoodData 路径，
-        // 玻璃瓶/陶碗/空桶等容器返还照旧）；其他 mod 的装水工具由 ThirstCompat
+        // 玻璃瓶/陶碗/空桶等容器返还照旧）；其他 mod 的装水工具由 口渴模组Compat
         // 按钩子同口径兜底。模组不在场时 available() 为假，整条分支零开销）。
         if (com.maidsmart.action.ThirstCompat.available()
                 && com.maidsmart.config.MaidSmartConfig.AID_THIRST_THRESHOLD != null) {
@@ -295,26 +317,18 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 }
             }
         }
-        // 6. 主人附近有威胁且没有力量/迅捷增益 → 增益药水助战（v1.5.252g7：
+        // 6. 主人附近有威胁且没有力量/迅捷增益 → 增益药水助战（早期内部g7：
         this.ownerBuffChain(level, maid, owner, aided, maidId);
 
-        // v1.1.0 实测十六（审查 P1-4）：本轮做过任何实质投喂 → 3 秒内不再进入
+        // 早期内部十六（审查 P1-4）：本轮做过任何实质投喂 → 3 秒内不再进入
         // 本 tick 主链（含金苹果/喂食 fallback——它们没有自己的种类 CD）
         if (aided) {
             this.setAidCooldown(maidId, 60);
         }
 
-        // ================= v1.1.0 实测六：女仆互助（战斗支援） =================
-        // 同主人、16 格内的其他女仆低血/着火时也投药水救她（与救主人同款追踪弹）。
-        // 每轮最多救一个（防一次检查全场连扔）；自己的保命药水不够时不勉强
-        //（治疗药水只剩 1 瓶且自己血也不健康时留着——简单起见不做复杂判断：
-        // 有富余就帮，实战中女仆背包通常由玩家统一配药）。
-        // v1.1.0 实测十六（审查 P1-4）：互助链加独立 CD 记账（sisterAidCds 按女仆）——
-        // 旧版互助链在 tick 里被调用两次（主人不在分支 + 主链尾部）且无任何节流，
-        // N 只女仆互邻时每 tick O(N²) 全量扫描 + 金苹果/喂食同样每 tick 连发。
-        this.aidMaidSisters(level, maid, gameTime);
-        // v1.3.0(beta) 实测七百七十一：友军单位支援（主人的其他宠物 / 同主人的诡厄仆从等）
-        this.aidFriendlyUnits(level, maid, gameTime);
+        // 女仆互助（战斗支援）：同主人、16 格内低血/着火的其他女仆也投药水，每轮最多救一个；
+        // 有富余才帮（不抢自己保命那瓶）。互助链按女仆独立 CD（sisterAidCds），防 N 只女仆
+        // 互邻时每 tick 全量扫描。自己喝药优先级更高，支援实例挂在 255。
     }
 
     /**
@@ -323,7 +337,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
      * 「因为他们没有饥饿值，所以他们只能吃药水这些治疗效果……支援药水以及一些效用性食物
      * （金苹果这种），也就是说相比于女仆间支援，等于少了普通的食物和不死图腾支援。」
      * <h2>"友军"判据（唯一共同点 = 有主人，字节码实证）</h2>
-     * 原版宠物与模组仆从的共同特点就是<b>归属于同一位主人</b>——这正是原版 {@code net.minecraft.world.entity.OwnableEntity}（唯一抽象方法 {@code getOwnerUUID()}）： <ul> <li>原版宠物：{@code TamableAnimal}（狼/猫/鹦鹉/狐狸…）、{@code AbstractHorse} （马/驴/骆驼…）**都实现 {@code OwnableEntity}**（javap 实证）；</li> <li>模组仆从：诡厄巫法 {@code Owned} extends {@code PathfinderMob} implements {@code IOwned, OwnableEntity}（javap 实证）——红石巨兽/下界合金巨兽全在这条链上。</li> </ul> 所以判据 = <b>目标是 {@code OwnableEntity} 且其 {@code getOwnerUUID()} 与本女仆的主人 UUID 相同</b>。不写死任何实体 id、不挑"哪几种宠物/仆从"——凡是主人名下的可拥有单位一律算友军。 再叠一道 {@code isAlliedTo}（同队/同盟，与 {@link FriendlyFireGuard#isFriendly} 同口径）， 让组队/整合包自定义的友方也享受支援。 <h2>支援内容（比女仆间支援少两样）</h2> 友方单位<b>没有饥饿值</b>（宠物吃食靠 {@code Animal.isFood} 的繁殖/驯服语义，仆从更是 没有 FoodData）——普通食物喂了没有意义，不死图腾这类"塞背包/替他挡死"的机制也只对女仆 自己成立。所以本链只做：<b>药水（抗火 / 治疗 / 再生 / 饮用型直接喂）+ 效用性食物 （金苹果 / 附魔金苹果）+ 负面效果解除（牛奶 / 蜂蜜）</b>；<b>不做</b>普通食物投喂与不死图腾。 <h2>与女仆互助的关系</h2> 女仆（{@code EntityMaid}）本身也是 {@code OwnableEntity}，会被本链扫到——但**先跑的女仆互助 链已把同主女仆优先处理**（每轮最多救一个、成功即记 3 秒 CD），本链在同 tick 让位； 女仆互助链没救成（没道具/CD 内）时本链也不再重复处理同主女仆，避免"女仆吃两遍"。 开关见 {@link com.maidsmart.config.MaidSmartConfig#AID_FRIENDLY_UNITS}；关掉 = 只支援主人与女仆。
+     * 原版宠物与模组仆从的共同特点就是<b>归属于同一位主人</b>——这正是原版 {@code net.minecraft.world.entity.OwnableEntity}（唯一抽象方法 {@code getOwnerUUID()}）： <ul> <li>原版宠物：{@code TamableAnimal}（狼/猫/鹦鹉/狐狸…）、{@code AbstractHorse} （马/驴/骆驼…）**都实现 {@code OwnableEntity}**（javap 实证）；</li> <li>模组仆从：诡厄巫法 {@code Owned} extends {@code PathfinderMob} implements {@code IOwned, OwnableEntity}（javap 实证）——红石巨兽/下界合金巨兽全在这条链上。</li> </ul> 所以判据 = <b>目标是 {@code OwnableEntity} 且其 {@code getOwnerUUID()} 与本女仆的主人 UUID 相同</b>。不写死任何实体 id、不挑"哪几种宠物/仆从"——凡是主人名下的可拥有单位一律算友军。 再叠一道 {@code isAlliedTo}（同队/同盟，与 {@link FriendlyFireGuard#isFriendly} 同口径）， 让组队/整合包自定义的友方也享受支援。 <h2>支援内容（比女仆间支援少两样）</h2> 友方单位<b>没有饥饿值</b>（宠物吃食靠 {@code Animal.isFood} 的繁殖/驯服语义，仆从更是 没有 FoodData）——普通食物喂了没有意义，不死图腾这类"塞背包/替他挡死"的机制也只对女仆 自己成立。所以本链只做：<b>药水（抗火 / 治疗 / 再生 / 饮用型直接喂）+ 效用性食物 （金苹果 / 附魔金苹果）+ 负面效果解除（牛奶 / 蜂蜜）</b>；<b>不做</b>普通食物投喂与不死图腾。 <h2>与女仆互助的关系</h2> 女仆（{@code 女仆基类}）本身也是 {@code OwnableEntity}，会被本链扫到——但**先跑的女仆互助 链已把同主女仆优先处理**（每轮最多救一个、成功即记 3 秒 CD），本链在同 tick 让位； 女仆互助链没救成（没道具/CD 内）时本链也不再重复处理同主女仆，避免"女仆吃两遍"。 开关见 {@link com.maidsmart.config.MaidSmartConfig#AID_FRIENDLY_UNITS}；关掉 = 只支援主人与女仆。
      */
     private void aidFriendlyUnits(ServerLevel level, EntityMaid maid, long gameTime) {
         if (!com.maidsmart.config.MaidSmartConfig.AID_FRIENDLY_UNITS.get()) {
@@ -359,7 +373,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 //   治疗药水(instant_health) 对它是【扣血】、再生被 canBeAffected 拒收、
                 //   伤害药水(instant_damage) 对它是【回血】。见 isInvertedHeal / HARMING_POTIONS。
                 boolean undead = isInvertedHeal(ally);
-                // 实测八百一十七：配置开关「支援亡灵单位」——关掉 = 支援链完全跳过亡灵目标
+                // 早期内部八百一十七：配置开关「支援亡灵单位」——关掉 = 支援链完全跳过亡灵目标
                 // （两张支援分类表原样保留，只是不再对亡灵动手）。
                 if (undead && !com.maidsmart.config.MaidSmartConfig.AID_UNDEAD_UNITS.get()) {
                     continue;
@@ -403,13 +417,13 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     }
                     if (action == null) {
                         action = this.goldenAppleOnAllyUndead(maid, ally);
-                        aided = action != null; // 实测八百一十七续：前两条后门路径漏置 aided，导致特殊语音不播
+                        aided = action != null; // 早期内部八百一十七续：前两条后门路径漏置 aided，导致特殊语音不播
                     }
                     if (action == null) {
                         action = this.feedDrinkablePotionToAlly(maid, ally, HARMING_POTIONS, "伤害", true);
                         aided = action != null;
                     }
-                    // 实测八百一十七续：瞬时效果（instant_damage 对亡灵=回血）不进效果栏，留一条前后血量日志便于核对
+                    // 早期内部八百一十七续：瞬时效果（instant_damage 对亡灵=回血）不进效果栏，留一条前后血量日志便于核对
                     if (action != null) {
                         com.maidsmart.tool.PromaidLog.log("亡灵支援",
                                 com.maidsmart.tool.PromaidLog.nameOf(maid) + " " + action
@@ -464,7 +478,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.3.0(beta) 实测七百七十一：友军链的可用道具预检——只看"药水 + 金苹果 + 牛奶/蜂蜜"
+    /** 早期内部七百七十一：友军链的可用道具预检——只看"药水 + 金苹果 + 牛奶/蜂蜜"
      *  （友军不吃普通食物、不接图腾，见 aidFriendlyUnits 注释）。 */
     private static boolean hasFriendlyAidItem(EntityMaid maid) {
         try {
@@ -507,7 +521,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return it == net.minecraft.world.item.Items.HONEY_BOTTLE;
     }
 
-    /** v1.3.0(beta) 实测七百七十一：给友军单位喂牛奶/蜂蜜（与姐妹链同款，只是目标泛化成 LivingEntity）。
+    /** 早期内部七百七十一：给友军单位喂牛奶/蜂蜜（与姐妹链同款，只是目标泛化成 LivingEntity）。
      *  牛奶直接 removeAllEffects（全解）；蜂蜜走物品自己的进食逻辑解中毒并回饱食（对兽类无害）。 */
     private String feedAllyMilkOrHoney(EntityMaid maid, net.minecraft.world.entity.LivingEntity ally) {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.HONEY_BOTTLE
@@ -523,7 +537,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     if (stack.isEmpty() || stack.getItem() != milk) {
                         continue;
                     }
-                    // 实测八百一十七：支援物品分类表门禁（友军牛奶·对策类）
+                    // 早期内部八百一十七：支援物品分类表门禁（友军牛奶·对策类）
                     if (!MaidSupportPolicy.allow(stack, isInvertedHeal(ally), MaidSupportPolicy.Ctx.COUNTER)) {
                         continue;
                     }
@@ -548,7 +562,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty() || stack.getItem() != honey) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（友军蜂蜜·对策类）
+                // 早期内部八百一十七：支援物品分类表门禁（友军蜂蜜·对策类）
                 if (!MaidSupportPolicy.allow(stack, isInvertedHeal(ally), MaidSupportPolicy.Ctx.COUNTER)) {
                     continue;
                 }
@@ -562,8 +576,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inv, taken, false);
                     continue;
                 }
-                // 不调 MaidMealBridge.applySelfEatingEffect——那是 TLM 女仆餐食系统专属
-                //（形参就是 EntityMaid）；友军是兽/仆从，走它自己的 finishUsingItem 回饱食即可。
+                // 不调 MaidMealBridge.applySelfEatingEffect——那是 女仆框架 女仆餐食系统专属
+                //（形参就是 女仆基类）；友军是兽/仆从，走它自己的 finishUsingItem 回饱食即可。
                 ally.removeEffect(net.minecraft.world.effect.MobEffects.POISON);
                 playSoundAt(ally, "minecraft:entity.generic.drink");
                 net.minecraft.world.item.Item bottle = net.minecraft.core.registries.BuiltInRegistries.ITEM
@@ -581,7 +595,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return null;
     }
 
-    /** v1.3.0(beta) 实测七百七十一：金苹果/附魔金苹果给友军（附魔优先，效果同姐妹链，
+    /** 早期内部七百七十一：金苹果/附魔金苹果给友军（附魔优先，效果同姐妹链，
      *  目标泛化成 LivingEntity——友军不食用普通食物，金苹果走即时增益路径）。 */
     private String goldenAppleOnAlly(EntityMaid maid, net.minecraft.world.entity.LivingEntity ally) {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
@@ -595,7 +609,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty()) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（友军金苹果·回复类）
+                // 早期内部八百一十七：支援物品分类表门禁（友军金苹果·回复类）
                 if (!MaidSupportPolicy.allow(stack, isInvertedHeal(ally), MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -645,7 +659,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty()) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（亡灵友军专属池·回复类）
+                // 早期内部八百一十七：支援物品分类表门禁（亡灵友军专属池·回复类）
                 if (!MaidSupportPolicy.allow(stack, true, MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -674,7 +688,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.3.0(beta) 实测七百七十一：饮用型药水直接喂友军（finishUsingItem 强制饮用，空瓶返还；
+    /** 早期内部七百七十一：饮用型药水直接喂友军（finishUsingItem 强制饮用，空瓶返还；
      *  目标泛化成 LivingEntity，与姐妹链 feedDrinkablePotionTo 同口径）。 */
     private String feedDrinkablePotionToAlly(EntityMaid maid, net.minecraft.world.entity.LivingEntity ally,
                                              java.util.Set<String> potionNames, String label, boolean useCd) {
@@ -689,7 +703,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!isPotionOf(stack, potionNames)) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（喂友军喝药水·治疗/处境共用口）
+                // 早期内部八百一十七：支援物品分类表门禁（喂友军喝药水·治疗/处境共用口）
                 if (!MaidSupportPolicy.allow(stack, isInvertedHeal(ally), MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -704,7 +718,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 ItemStack drinkShow = taken.copy(); // 扣料前快照（副手举它）
                 // 效果仍交给物品自己的 finishUsingItem 结算（非玩家目标的施药分支与玩家无关，照常生效）。
                 ItemStack result = taken.getItem().finishUsingItem(taken, ally.level(), ally);
-                // 实测八百一十七·十三【根因·javap 实证，1.20.1/1.21.1 同构】：PotionItem 的消耗被
+                // 早期内部八百一十七·十三【根因·javap 实证，1.20.1/1.21.1 同构】：PotionItem 的消耗被
                 // if (player != null) 包着——目标不是玩家时原栈**原样返回**。旧版把 result 又插回
                 // 背包 ⇒ 净消耗 0（表现：喂了很多次，药水一瓶没少）。这里 taken 已从背包取出、
                 // **不再插回** = 显式净消耗 1，容器按原版口径返还：物品自己交了别的容器就用它的，
@@ -732,18 +746,18 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return null;
     }
 
-    /** v1.1.0 实测六：给附近受伤/着火的姐妹女仆丢药水（治疗/再生；着火先抗火）
-     *  v1.1.0 实测八（反馈："把套给主人的支援方案全复刻一部分给女仆，主人更高优先级"）：
+    /** 早期内部六：给附近受伤/着火的姐妹女仆丢药水（治疗/再生；着火先抗火）
+     *  早期内部八（反馈："把套给主人的支援方案全复刻一部分给女仆，主人更高优先级"）：
      *  互助链对齐主人链——着火抗火 → 负面效果（牛奶/蜂蜜）→ 低血（治疗/金苹果/
      *  再生/喂食）。主人链永远先跑完（tick 里顺序固定），同 tick 主人有需求时
      *  互助轮空。 */
     private void aidMaidSisters(ServerLevel level, EntityMaid maid, long gameTime) {
-        // v1.1.0：女仆互助总开关——关掉后女仆只管主人，不互相支援（两个调用点共用此门）
+        // 早期内部：女仆互助总开关——关掉后女仆只管主人，不互相支援（两个调用点共用此门）
         if (!com.maidsmart.config.MaidSmartConfig.AID_MAID_MUTUAL.get()) {
             return;
         }
         try {
-            // v1.1.0 实测十六（审查 P1-4）：互助链独立 CD（3 秒）——旧版无任何节流：
+            // 早期内部十六（审查 P1-4）：互助链独立 CD（3 秒）——旧版无任何节流：
             // 本方法在 tick 里被调用两次（主人不在分支 + 主链尾部），每 tick 全量扫描
             // 16 格内姐妹（N 只互邻时 O(N²)/tick），金苹果/喂食 fallback 同样每 tick
             // 连发清空背包。CD 与主人链共用 setAidCooldown（同一个女仆同一份间隔）。
@@ -753,7 +767,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 return; // 主链已设的投喂间隔内互助也让位（本 tick 主链 return 时 aidCds
                 // 不递减——互助链不消耗间隔计数，纯让位判定）
             }
-            // v1.1.0 实测一百二十六（反馈："女仆没有可支援道具却会说话，系统提示喂了
+            // 早期内部一百二十六（反馈："女仆没有可支援道具却会说话，系统提示喂了
             // 空气"）：白名单预检——背包+双手连一样能用的支援物品（药水/金苹果/牛奶/
             // 蜂蜜/FOODS 食物）都没有就整轮跳过：不说话、不扫描、不消耗。旧版依赖各
             // 分支返回 null，但手上的【活引用】会被同 tick 其他系统（隐藏物品槽/任务
@@ -767,12 +781,22 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (sister == maid || !sister.isAlive() || sister.getOwner() != maid.getOwner()) {
                     continue; // 自己/死了/不是同主人的女仆
                 }
+                // R1455：已经打过天使的复仇/反叛女仆不算「姐妹」——她正在挨打，不能再喂她
+                // R1457：敌对女仆（复仇女仆 RevengeMaidEntity implements Enemy）即使没打过她
+                // 也不是姐妹；否则「同主人 = null」会让天使把野生复仇女仆当成自己人喂食。
+                if (sister instanceof net.minecraft.world.entity.monster.Enemy) {
+                    continue;
+                }
+                if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                        && angel.isThreat(sister)) {
+                    continue;
+                }
                 double hpRatio2 = sister.getHealth() / Math.max(1.0f, sister.getMaxHealth());
-                String action = null; // v1.1.0 实测三十二：本轮支援的具体动作描述（系统字幕用）
+                String action = null; // 早期内部三十二：本轮支援的具体动作描述（系统字幕用）
                 // 【亡灵支援后门】诡厄亡灵系女仆（骷髅/僵尸仆从等 isInvertedHealAndHarm）同样
                 //   适用"生死颠倒"规则——见 aidFriendlyUnits 同款判据与 HARMING_POTIONS。
                 boolean undead = isInvertedHeal(sister);
-                // 实测八百一十七：配置开关「支援亡灵单位」——关掉 = 支援链完全跳过亡灵目标
+                // 早期内部八百一十七：配置开关「支援亡灵单位」——关掉 = 支援链完全跳过亡灵目标
                 // （两张支援分类表原样保留，只是不再对亡灵动手）。
                 if (undead && !com.maidsmart.config.MaidSmartConfig.AID_UNDEAD_UNITS.get()) {
                     continue;
@@ -806,7 +830,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         action = this.feedDrinkablePotionTo(maid, sister, HARMING_POTIONS, "伤害", true);
                         aided = action != null;
                     }
-                    // 实测八百一十七续：同上——前后血量日志（瞬时效果不显示在效果栏）
+                    // 早期内部八百一十七续：同上——前后血量日志（瞬时效果不显示在效果栏）
                     if (action != null) {
                         com.maidsmart.tool.PromaidLog.log("亡灵支援",
                                 com.maidsmart.tool.PromaidLog.nameOf(maid) + " " + action
@@ -823,7 +847,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                             && this.throwPotionTo(level, maid, sister, REGEN_POTIONS, "再生", true) >= 0) {
                         action = "扔了再生药水";
                     }
-                    // v1.1.0 实测二百四十二（反馈："女仆互助之间会传递喝的药水吗？不会的话
+                    // 早期内部二百四十二（反馈："女仆互助之间会传递喝的药水吗？不会的话
                     // 改一下"）：低血链补【饮用型药水直接喂】——喷溅/滞留扔完、金苹果/再生
                     // 都没有时，普通治疗药水直接喂给姐妹（强制饮用，效果即时生效）。
                     // 与主人链同口径：都是直接喂，效果即时生效。
@@ -834,7 +858,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         action = this.feedSisterFood(maid, sister);
                     }
                 }
-                // v1.1.0 实测二百四十二（反馈："女仆战斗时也应该可以传递食物"）：
+                // 早期内部二百四十二（反馈："女仆战斗时也应该可以传递食物"）：
                 // 战斗支援——姐妹正在战斗（脑内有攻击目标）且血不满时喂食（回血+饱食，
                 // 战斗续航）。低血链已喂过则跳过（action != null 短路）；血满但战斗中
                 // 也喂（战斗消耗大，提前补）。【亡灵不吃普通食物】——跳过这一段。
@@ -843,7 +867,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     action = this.feedSisterFood(maid, sister);
                 }
                 if (action != null) {
-                    // v1.1.0 实测三十二（反馈：消息不再固定"药水来了"——牛奶/蜂蜜/食物
+                    // 早期内部三十二（反馈：消息不再固定"药水来了"——牛奶/蜂蜜/食物
                     // 也说药水不真实）：气泡改通用文案 + 绿色系统字幕记录具体支援
                     // 内容（与喂主人 [maid_smart] 绿色字幕同款显示方式）
                     // 【亡灵特殊语音】真的用了亡灵专属池时才播"我知道这在对你有用！"
@@ -853,7 +877,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                             ? sister.getDisplayName().getString() : "姐妹女仆";
                     String maidName = maid.getDisplayName() != null
                             ? maid.getDisplayName().getString() : "女仆";
-                    // v1.1.0 实测二百七十四：建造女仆静默非建造字幕（气泡已由 mixin 拦）
+                    // 早期内部二百七十四：建造女仆静默非建造字幕（气泡已由 mixin 拦）
                     if (!com.maidsmart.combat.BuildShieldGuard.shouldMute(maid)) {
                         for (net.minecraft.server.level.ServerPlayer viewer :
                                 level.players()) {
@@ -870,7 +894,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测八：姐妹身上是否有需要解除的负面效果（清单同主人链） */
+    /** 早期内部八：姐妹身上是否有需要解除的负面效果（清单同主人链） */
     private static boolean hasNegativeEffectOn(net.minecraft.world.entity.LivingEntity target) {
         try {
             for (net.minecraft.world.effect.MobEffectInstance eff : target.getActiveEffects()) {
@@ -886,14 +910,14 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.1.0 实测八：喂姐妹牛奶/蜂蜜——牛奶直接 clearAllEffects（女仆没有
+     * 早期内部八：喂姐妹牛奶/蜂蜜——牛奶直接 clearAllEffects（女仆没有
      * "不想被清增益"的玩家心智，有增益也照喂——战场实用主义：负面掉血比增益
      * 更致命），空桶返还；没有牛奶退蜂蜜（只解中毒，但蜂蜜走喂食回饱食）。
-     * v1.1.0 实测三十二：返回值从 boolean 改 String——null=没喂成，非 null=
+     * 早期内部三十二：返回值从 boolean 改 String——null=没喂成，非 null=
      * 具体动作描述（系统字幕"女仆支援了姐妹：喂了牛奶"用）。
      */
     private String feedSisterMilkOrHoney(EntityMaid maid, EntityMaid sister) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：牛奶/蜂蜜
+        // 早期内部六百三十九【先判背包，再判精妙背包】：牛奶/蜂蜜
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.HONEY_BOTTLE
                         || "minecraft:milk_bucket".equals(String.valueOf(
                                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()))), -1);
@@ -907,7 +931,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     if (stack.isEmpty() || stack.getItem() != milk) {
                         continue;
                     }
-                    // 实测八百一十七：支援物品分类表门禁（姐妹牛奶·对策类）
+                    // 早期内部八百一十七：支援物品分类表门禁（姐妹牛奶·对策类）
                     if (!MaidSupportPolicy.allow(stack, isInvertedHeal(sister), MaidSupportPolicy.Ctx.COUNTER)) {
                         continue;
                     }
@@ -923,7 +947,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     }
                     maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
                     com.maidsmart.combat.BombPose.showGated(maid, milkShow); // 副手举一下这桶牛奶
-                    // v1.1.0 实测三十二：喝牛奶音效（旧版静默——手搓效果路径没有
+                    // 早期内部三十二：喝牛奶音效（旧版静默——手搓效果路径没有
                     // 任何反馈，反馈："没有音效这一点很难受"）
                     playSoundAt(sister, "minecraft:entity.generic.drink");
                     return "喂了牛奶（负面全解）";
@@ -936,7 +960,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     if (stack.isEmpty() || stack.getItem() != honey) {
                         continue;
                     }
-                    // 实测八百一十七：支援物品分类表门禁（姐妹蜂蜜·对策类）
+                    // 早期内部八百一十七：支援物品分类表门禁（姐妹蜂蜜·对策类）
                     if (!MaidSupportPolicy.allow(stack, isInvertedHeal(sister), MaidSupportPolicy.Ctx.COUNTER)) {
                         continue;
                     }
@@ -945,28 +969,28 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         continue;
                     }
                     // eat = LivingEntity.eat(Level, ItemStack)——真实进食
-                    //（TLM 女仆进食同款入口：食物效果+音效+粒子，比手搓 FoodData 通用）
+                    //（女仆框架 女仆进食同款入口：食物效果+音效+粒子，比手搓 FoodData 通用）
                     // 那一记"吃食物回血"（与她自己喝蜂蜜瓶完全同口径）。
                     // 【必须传快照】eat() 末尾 shrink(1)，taken 之后就是空栈（同 feedSisterFood）。
                     // 食物，与旧版 eat() 完全等价；统一走这个入口后，"吃完不消失"的遗物类
                     // 食物就不会被手搓的消耗毁掉）。没被消耗就放回背包，别让它凭空消失。
-                    ItemStack honeyFed = taken.copy(); // 给 TLM 回血桥的快照（进食会把栈吃空）
+                    ItemStack honeyFed = taken.copy(); // 给 女仆框架 回血桥的快照（进食会把栈吃空）
                     int honeyEaten = com.maidsmart.combat.MaidMealBridge.eatByItemLogic(sister, taken);
                     if (honeyEaten == 0) {
                         net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inv, taken, false);
                         continue;
                     }
                     com.maidsmart.combat.MaidMealBridge.applySelfEatingEffect(sister, honeyFed);
-                    // v1.1.0 实测三十四修复（反馈："喂其他女仆蜂蜜没有效果，解不了
+                    // 早期内部三十四修复（反馈："喂其他女仆蜂蜜没有效果，解不了
                     // 中毒；对主人的路径仍然生效"）：eat() 只加饱食/食物效果——
                     // 原版"喝蜂蜜解中毒"发生在 HoneyBottleItem.finishUsingItem
                     //（玩家喝完才触发），eat() 不经过它 → 姐妹中毒不解。主人链
                     // feedFoodDirect 里是手搓的 removeEffect(poison) 才生效的。这里
                     // 补同款解中毒（removeEffect = removeEffect）。
                     sister.removeEffect(net.minecraft.world.effect.MobEffects.POISON);
-                    // v1.1.0 实测三十二：喝蜂蜜音效（eat() 对非玩家实体不出声）
+                    // 早期内部三十二：喝蜂蜜音效（eat() 对非玩家实体不出声）
                     playSoundAt(sister, "minecraft:entity.generic.drink");
-                    // v1.1.0 实测十六（审查 P3）：蜂蜜玻璃瓶返还喂食者背包——
+                    // 早期内部十六（审查 P3）：蜂蜜玻璃瓶返还喂食者背包——
                     // 旧版吃完蜂蜜不返还瓶子（主人链 feedFoodDirect 有返还逻辑，
                     // 姐妹链漏了），物品凭空消失
                     net.minecraft.world.item.Item bottle = net.minecraft.core.registries.BuiltInRegistries.ITEM
@@ -984,7 +1008,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return null;
     }
 
-    /** v1.1.0 实测三十二：在目标位置播通用音效（姐妹链喝牛奶/吃金苹果等手搓
+    /** 早期内部三十二：在目标位置播通用音效（姐妹链喝牛奶/吃金苹果等手搓
      *  效果路径的补声——只对服务端播，客户端按距离衰减正常听到） */
     private static void playSoundAt(net.minecraft.world.entity.Entity at, String soundId) {
         try {
@@ -998,10 +1022,10 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测八：金苹果给姐妹（附魔优先；效果同 useGoldenApple，目标换人）
-     *  v1.1.0 实测三十二：返回值 boolean → String（动作描述），补吃苹果音效 */
+    /** 早期内部八：金苹果给姐妹（附魔优先；效果同 useGoldenApple，目标换人）
+     *  早期内部三十二：返回值 boolean → String（动作描述），补吃苹果音效 */
     private String useGoldenAppleOn(EntityMaid maid, EntityMaid sister) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：金苹果/附魔金苹果
+        // 早期内部六百三十九【先判背包，再判精妙背包】：金苹果/附魔金苹果
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
@@ -1013,7 +1037,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty()) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（喂姐妹金苹果·回复类）
+                // 早期内部八百一十七：支援物品分类表门禁（喂姐妹金苹果·回复类）
                 if (!MaidSupportPolicy.allow(stack, isInvertedHeal(sister), MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -1040,7 +1064,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             }
             maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             com.maidsmart.combat.BombPose.showGated(maid, appleShow); // 副手举一下这颗金苹果
-            // v1.1.0 实测三十二：吃金苹果音效（旧版手搓效果路径无声）
+            // 早期内部三十二：吃金苹果音效（旧版手搓效果路径无声）
             playSoundAt(sister, "minecraft:entity.generic.eat");
             return enchanted ? "喂了附魔金苹果" : "喂了金苹果";
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidAidOwnerBehavior", ignored);
@@ -1061,7 +1085,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty()) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（亡灵姐妹专属池·回复类）
+                // 早期内部八百一十七：支援物品分类表门禁（亡灵姐妹专属池·回复类）
                 if (!MaidSupportPolicy.allow(stack, true, MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -1090,10 +1114,10 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测八：喂姐妹治疗食物（按饱和度择优，手持也认——同主人链）
-     *  v1.1.0 实测三十二：返回值 boolean → String（动作描述，系统字幕用） */
+    /** 早期内部八：喂姐妹治疗食物（按饱和度择优，手持也认——同主人链）
+     *  早期内部三十二：返回值 boolean → String（动作描述，系统字幕用） */
     private String feedSisterFood(EntityMaid maid, EntityMaid sister) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：可投喂食物
+        // 早期内部六百三十九【先判背包，再判精妙背包】：可投喂食物
         com.maidsmart.tool.MaidExtraContainer.pull(maid, com.maidsmart.action.EmotionalActionExecutor::isFeedableFood, -1);
         try {
             net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
@@ -1107,7 +1131,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!com.maidsmart.action.EmotionalActionExecutor.isFeedableFood(stack)) {
                     continue;
                 }
-                // 实测五百七十九：冷却中的食物跳过（见 MaidMealBridge.onFeedCooldown）
+                // 早期内部五百七十九：冷却中的食物跳过（见 MaidMealBridge.onFeedCooldown）
                 if (com.maidsmart.combat.MaidMealBridge.onFeedCooldown(sister, stack)) {
                     continue;
                 }
@@ -1129,14 +1153,14 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!com.maidsmart.action.EmotionalActionExecutor.isFeedableFood(hs)) {
                     continue;
                 }
-                // 实测五百七十九：冷却中的食物跳过（同背包扫描）
+                // 早期内部五百七十九：冷却中的食物跳过（同背包扫描）
                 if (com.maidsmart.combat.MaidMealBridge.onFeedCooldown(sister, hs)) {
                     continue;
                 }
                 double sat = com.maidsmart.action.EmotionalActionExecutor.foodSaturation(hs, sister);
                 if (sat > handSat) {
                     handSat = sat;
-                    // v1.1.0 实测一百二十六：存【快照】而非活引用——getMainHandItem/getOffhandItem
+                    // 早期内部一百二十六：存【快照】而非活引用——getMainHandItem/getOffhandItem
                     // 返回的是手上真实栈对象，同 tick 其他系统（隐藏物品槽/任务换手）
                     // 会原地清空它；活引用到消耗时已空 → 空栈当食物喂 → 系统播报
                     // "喂了空气"。快照在扫描时刻固定内容，消耗时再核对当前手。
@@ -1162,7 +1186,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     return null;
                 }
             } else {
-                // 实测五百七十九：**不再 extractItem** —— 直接拿槽位里的真栈，
+                // 早期内部五百七十九：**不再 extractItem** —— 直接拿槽位里的真栈，
                 // 让物品自己的 finishUsingItem 原地决定消耗（extract 会把
                 // "吃完不消失"的遗物提前从背包里摘走）
                 live = inv.getStackInSlot(bestSlot);
@@ -1177,10 +1201,10 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             }
             // 名字在进食前读（进食会把栈吃空，读晚了拿到的是"空气"）
             foodName = live.getHoverName().getString();
-            // 真实进食（实测五百七十九换成**物品自己的 finishUsingItem**）：普通食物等价于
+            // 真实进食（早期内部五百七十九换成**物品自己的 finishUsingItem**）：普通食物等价于
             // 原来的 eat()，而重写过 finishUsingItem 的物品（例：奇异饰品「永恒牛排」
             // artifacts:eternal_steak）才会走它自己的"吃副本 + 上冷却 + 原栈不消耗"逻辑。
-            // v1.2.0 实测五百四十五【补上 TLM 那一记回血】：TLM 的"吃食物回血"不在 eat() 里，
+            // 早期内部五百四十五【补上 女仆框架 那一记回血】：女仆框架 的"吃食物回血"不在 eat() 里，
             // 而在餐食系统（DefaultMaidHealSelfMeal.onMaidEat）——只有真的吃掉一份时才补调
             // HEAL_MEAL（没被消耗的遗物类不给回血，否则那件遗物就成了无限回血器）。
             // 【必须传快照】进食会把栈吃空，直接传 live 会被 Bridge 判空而整段跳过（静默失效）。
@@ -1198,7 +1222,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.1.0 实测二百四十二（反馈："女仆互助之间会传递喝的药水吗？不会的话改一下"）：
+     * 早期内部二百四十二（反馈："女仆互助之间会传递喝的药水吗？不会的话改一下"）：
      * 普通（饮用型）药水【直接喂给姐妹】——旧版互助链只投喷溅/滞留型（throwPotionTo
      * 只认 Splash/Lingering），饮用型药水从不传递（旧版主人链也只塞背包，两条链都不直接喂）。
      * 强制饮用：item.finishUsingItem（finishUsingItem）对姐妹实体生效——治疗/抗火等效果
@@ -1207,7 +1231,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
      */
     private String feedDrinkablePotionTo(EntityMaid maid, EntityMaid sister,
                                          java.util.Set<String> potionNames, String label, boolean useCd) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：饮用型药水
+        // 早期内部六百三十九【先判背包，再判精妙背包】：饮用型药水
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.PotionItem, -1);
         try {
             net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
@@ -1219,7 +1243,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!this.isPotionOf(stack, potionNames)) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（喂姐妹喝药水·治疗/处境共用口）
+                // 早期内部八百一十七：支援物品分类表门禁（喂姐妹喝药水·治疗/处境共用口）
                 if (!MaidSupportPolicy.allow(stack, isInvertedHeal(sister), MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -1234,7 +1258,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 ItemStack drinkShow = taken.copy(); // 快照（副手举它）
                 // 强制饮用：finishUsingItem 对姐妹生效（效果直接加上）
                 ItemStack result = taken.getItem().finishUsingItem(taken, sister.level(), sister);
-                // 实测八百一十七·十三【根因·javap 实证，1.20.1/1.21.1 同构】：PotionItem 的消耗被
+                // 早期内部八百一十七·十三【根因·javap 实证，1.20.1/1.21.1 同构】：PotionItem 的消耗被
                 // if (player != null) 包着——目标不是玩家时原栈**原样返回**。旧版把 result 又插回
                 // 背包 ⇒ 净消耗 0（表现：喂了很多次，药水一瓶没少）。这里 taken 已从背包取出、
                 // **不再插回** = 显式净消耗 1，容器按原版口径返还：物品自己交了别的容器就用它的，
@@ -1263,7 +1287,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return null;
     }
 
-    /** v1.1.0 实测二百四十二：姐妹是否正在战斗（脑内有攻击目标记忆）——战斗时喂食支援 */
+    /** 早期内部二百四十二：姐妹是否正在战斗（脑内有攻击目标记忆）——战斗时喂食支援 */
     private static boolean sisterFighting(EntityMaid sister) {
         try {
             return sister.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).isPresent();
@@ -1273,13 +1297,13 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.1.0 实测六：投掷药水给【任意 LivingEntity 目标】（女仆互助用）——
+     * 早期内部六：投掷药水给【任意 LivingEntity 目标】（女仆互助用）——
      * 与 throwPotionToOwner 同款择优+追踪弹，只是目标从主人换成姐妹女仆。
      */
     private int throwPotionTo(ServerLevel level, EntityMaid maid,
                               net.minecraft.world.entity.LivingEntity target,
                               java.util.Set<String> potionNames, String label, boolean useCd) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：投掷型药水
+        // 早期内部六百三十九【先判背包，再判精妙背包】：投掷型药水
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.SplashPotionItem
                         || s.getItem() instanceof net.minecraft.world.item.LingeringPotionItem, -1);
         try {
@@ -1295,7 +1319,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!this.isPotionOf(stack, potionNames)) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（投掷给姐妹/友军·治疗/处境共用口）
+                // 早期内部八百一十七：支援物品分类表门禁（投掷给姐妹/友军·治疗/处境共用口）
                 if (!MaidSupportPolicy.allow(stack, isInvertedHeal(target), MaidSupportPolicy.Ctx.TREAT)) {
                     continue;
                 }
@@ -1314,7 +1338,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             }
             ItemStack stack = inv.getStackInSlot(bestSlot);
             ItemStack potionStack = stack.copy(); // 快照（extract 前复制，防槽位变动）
-            // v1.1.0 实测二百五十（反馈："干脆就省去那些繁文缛节吧。只要触发扔药水
+            // 早期内部二百五十（反馈："干脆就省去那些繁文缛节吧。只要触发扔药水
             // 这个事件，那就给予效果，滞留型则是在目标旁边生成对应的药水效果。然后
             // 会有一个药水抛出的动画就可以了"）：不再投掷实体——触发即生效。
             // ① 消耗药水 + 摆臂动画（抛药水动作）；② 滞留型（LingeringPotionItem）
@@ -1322,13 +1346,13 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             // 效果结束）；③ 其他形态（喷溅/普通）→ 直接给目标施加所有效果。
             inv.extractItem(bestSlot, 1, false);
             maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-            // v1.1.0 实测二百五十一/二百五十四：抛药水动画（纯观感）——实际药水
+            // 早期内部二百五十一/二百五十四：抛药水动画（纯观感）——实际药水
             // 完整复制抛物线飞向目标（形态+效果与真实投掷视觉一致）
             this.throwPotionAnimate(level, maid, target, potionStack);
             int maxDur = 0;
             boolean lingering = potionStack.getItem() instanceof net.minecraft.world.item.LingeringPotionItem;
             if (lingering) {
-                // v1.1.0 实测二百五十九（反馈："滞留药水药水效果云还是没做好"）：
+                // 早期内部二百五十九（反馈："滞留药水药水效果云还是没做好"）：
                 // 云参数全面对齐原版 ThrownPotion.makeAreaOfEffectCloud（字节码实证）。旧版
                 // cloud.m_19714_(maxDur) 注释写"setDuration"——实际是 setColor（写
                 // 颜色数据槽）！把时长当颜色写入 → 云永远是 maxDur/600 解析出的
@@ -1353,10 +1377,10 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 cloud.setDuration(cloudDur);         // setDuration
                 level.addFreshEntity(cloud);
             } else {
-                // v1.1.0 实测二百五十二/二百五十三：forceAddEffect 强制施加（跳过同类
+                // 早期内部二百五十二/二百五十三：forceAddEffect 强制施加（跳过同类
                 // 拒绝规则）+ entity_effect 药水粒子 + 日志验证；效果读取用
-                // potionEffectsOf（Potion 字段 + CustomPotionEffects 合并——旧版
-                // m_43571_ 只读 CustomPotionEffects，再生/治疗等标准药水效果在 Potion
+                // potionEffectsOf（Potion 字段 + 自定义弹药效果 合并——旧版
+                // m_43571_ 只读 自定义弹药效果，再生/治疗等标准药水效果在 Potion
                 // 注册表里，读出来恒为空 → 效果从第一次就没加上）
                 int applied = 0;
                 for (net.minecraft.world.effect.MobEffectInstance e :
@@ -1367,7 +1391,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     maxDur = Math.max(maxDur, e.getDuration());
                 }
                 if (applied > 0) {
-                    level.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(net.minecraft.core.particles.ParticleTypes.ENTITY_EFFECT, 0x385DC6),
+                    AngelVfx.send(level, net.minecraft.core.particles.ColorParticleOption.create(net.minecraft.core.particles.ParticleTypes.ENTITY_EFFECT, 0x385DC6),
                             target.getX(), target.getY(1.0), target.getZ(),
                             20, 0.4, 0.3, 0.4, 0.6);
                     LOGGER.info("aid-maid effect: potion={} applied={} target={}",
@@ -1398,12 +1422,12 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             }
         }
         if (aided) {
-            this.setAidCooldown(maidId, 60); // 3 秒投掷间隔（v1.5.252g12：按女仆记）
+            this.setAidCooldown(maidId, 60); // 3 秒投掷间隔（早期内部g12：按女仆记）
         }
     }
 
-    /** v1.5.252g：主人 16 格内是否有敌对生物（给增益药水助战的条件）
-     *  v1.1.0 实测三百四十六（反馈："只要是 target=主人/女仆的都会被额外列入
+    /** 早期内部g：主人 16 格内是否有敌对生物（给增益药水助战的条件）
+     *  早期内部三百四十六（反馈："只要是 target=主人/女仆的都会被额外列入
      *  威胁"）：并入行为化口径——锁定主人/主人任意女仆的 Mob（发狂的狼/魔改
      *  生物）也算危险，主人被狼追时女仆照常扔力量/迅捷助战。 */
     private boolean ownerInDanger(ServerLevel level, ServerPlayer owner) {
@@ -1432,14 +1456,14 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
      * ① 择优：强效/长效优先（strong_healing > healing；long_regeneration >
      * strong_regeneration > regeneration；long_fire_resistance > fire_resistance），
      * 不再按槽位顺序取第一个；
-     * ② v1.1.0 实测二百五十（反馈："干脆就省去那些繁文缛节吧。只要触发扔药水这个
+     * ② 早期内部二百五十（反馈："干脆就省去那些繁文缛节吧。只要触发扔药水这个
      * 事件，那就给予效果，滞留型则是在目标旁边生成对应的药水效果。然后会有一个药水
      * 抛出的动画就可以了"）：触发即生效——不再投掷实体（历次投掷实体方案均被实测 否决：追踪乱飞/抛物线扔歪/落地不生效）。消耗 + 摆臂动画（抛药水动作）；滞留型 → 主人旁边生成 AreaEffectCloud；其他形态 → 直接给主人施加所有效果。
      */
     private int throwPotionToOwner(ServerLevel level, EntityMaid maid, ServerPlayer owner,
                                     java.util.Set<String> potionNames, String label, boolean useCd,
                                     MaidSupportPolicy.Ctx ctx) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：投掷型药水
+        // 早期内部六百三十九【先判背包，再判精妙背包】：投掷型药水
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.SplashPotionItem
                         || s.getItem() instanceof net.minecraft.world.item.LingeringPotionItem, -1);
         try {
@@ -1448,7 +1472,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             int bestScore = -1;
             for (int i = 0; i < inv.getSlots(); i++) {
                 ItemStack stack = inv.getStackInSlot(i);
-                // v1.5.252g4：投掷【只选喷溅/滞留型】——饮用型扔出去不施加效果
+                // 早期内部g4：投掷【只选喷溅/滞留型】——饮用型扔出去不施加效果
                 //（原版 ThrownPotion 扔饮用型只是碎瓶子），饮用型走直接喂
                 if (stack.isEmpty() || !(stack.getItem() instanceof net.minecraft.world.item.SplashPotionItem
                         || stack.getItem() instanceof net.minecraft.world.item.LingeringPotionItem)) {
@@ -1457,11 +1481,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!this.isPotionOf(stack, potionNames)) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（给主人投掷·治疗/处境共用口）
+                // 早期内部八百一十七：支援物品分类表门禁（给主人投掷·治疗/处境共用口）
                 if (!MaidSupportPolicy.allow(stack, false, ctx)) {
                     continue;
                 }
-                // v1.5.252g13：useCd=false（着火/溺水情境）不走 CD——情境药水的
+                // 早期内部g13：useCd=false（着火/溺水情境）不走 CD——情境药水的
                 // 正门是"主人身上效果判定"（调用处 hasEffectOn），效果没了立即
                 // 重投；CD 只用于治疗/再生/增益（无"身上效果"概念的场景）
                 if (useCd && !this.potionReady(
@@ -1479,24 +1503,24 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             }
             ItemStack stack = inv.getStackInSlot(bestSlot);
             ItemStack potionStack = stack.copy(); // 快照（extract 前复制，防槽位变动）
-            // v1.1.0 实测二百五十：触发即生效（同 throwPotionTo 口径）——不再投掷
+            // 早期内部二百五十：触发即生效（同 throwPotionTo 口径）——不再投掷
             // 实体。消耗 + 摆臂动画；滞留型 → 主人旁边生成 AreaEffectCloud（半径 3，
             // setPotion + addEffect，持续到效果结束）；其他形态 → 直接给主人施加所有
             // 效果。（原版"抛药水"的动作观感由摆臂动画保留。）
             inv.extractItem(bestSlot, 1, false);
             maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-            // v1.2.2 实测五百九十七【副手举一下这瓶药水】：她这一下真在用的是它
+            // 早期内部五百九十七【副手举一下这瓶药水】：她这一下真在用的是它
             com.maidsmart.combat.BombPose.showGated(maid, potionStack);
-            // v1.1.0 实测二百五十一/二百五十四：抛药水动画（纯观感）——实际药水
+            // 早期内部二百五十一/二百五十四：抛药水动画（纯观感）——实际药水
             // 完整复制抛物线飞向主人（形态+效果与真实投掷视觉一致）
             this.throwPotionAnimate(level, maid, owner, potionStack);
             int maxDur = 0;
             boolean lingering = potionStack.getItem() instanceof net.minecraft.world.item.LingeringPotionItem;
             if (lingering) {
-                // v1.1.0 实测二百五十九：同 throwPotionTo——m_19714_ 实际是 setColor 不是
+                // 早期内部二百五十九：同 throwPotionTo——m_19714_ 实际是 setColor 不是
                 // setDuration（旧版把时长当颜色 → 暗色怪云）；setDuration 是 setDuration。
                 // 参数对齐原版 ThrownPotion.makeAreaOfEffectCloud：waitTime 10、radiusOnFall -0.5、
-                // radiusPerTick -3/dur、Potion 字段效果（自动算紫色）+ CustomPotionEffects。
+                // radiusPerTick -3/dur、Potion 字段效果（自动算紫色）+ 自定义弹药效果。
                 net.minecraft.world.entity.AreaEffectCloud cloud =
                         new net.minecraft.world.entity.AreaEffectCloud(level,
                                 owner.getX(), owner.getY(), owner.getZ());
@@ -1514,9 +1538,9 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 cloud.setDuration(cloudDur);         // setDuration
                 level.addFreshEntity(cloud);
             } else {
-                // v1.1.0 实测二百五十二/二百五十三：同 throwPotionTo——forceAddEffect
+                // 早期内部二百五十二/二百五十三：同 throwPotionTo——forceAddEffect
                 // 强制施加 + entity_effect 药水粒子 + 日志验证；效果读取用
-                // potionEffectsOf（Potion 字段 + CustomPotionEffects 合并）
+                // potionEffectsOf（Potion 字段 + 自定义弹药效果 合并）
                 int applied = 0;
                 for (net.minecraft.world.effect.MobEffectInstance e :
                         potionEffectsOf(potionStack)) {
@@ -1526,7 +1550,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     maxDur = Math.max(maxDur, e.getDuration());
                 }
                 if (applied > 0) {
-                    level.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(net.minecraft.core.particles.ParticleTypes.ENTITY_EFFECT, 0x385DC6),
+                    AngelVfx.send(level, net.minecraft.core.particles.ColorParticleOption.create(net.minecraft.core.particles.ParticleTypes.ENTITY_EFFECT, 0x385DC6),
                             owner.getX(), owner.getY(1.0), owner.getZ(),
                             20, 0.4, 0.3, 0.4, 0.6);
                     LOGGER.info("aid-owner effect: potion={} applied={} owner={}",
@@ -1573,7 +1597,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.5.252g6：给主人的物品优先塞【快捷栏空位】（0-8，主人一眼能看到、马上能
+     * 早期内部g6：给主人的物品优先塞【快捷栏空位】（0-8，主人一眼能看到、马上能
      * 用），快捷栏没空位再走常规背包插入；都放不下返回剩余，空 = 全部放入。
      */
     private ItemStack giveToOwnerHotbarFirst(ServerPlayer owner, ItemStack toGive) {
@@ -1595,12 +1619,12 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
 
     /** 普通（饮用型）药水 → 直接喂给主人（效果立刻生效，和喂其它生物同一套语义；
      *  不再塞进主人物品栏让主人自己喝）。
-     *  v1.5.252g3：返回该药水最长效果时长（CD），没喂成返回 -1
-     *  v1.5.252g13：useCd=false（着火/溺水情境）不走 CD——效果判定在调用处 */
+     *  早期内部g3：返回该药水最长效果时长（CD），没喂成返回 -1
+     *  早期内部g13：useCd=false（着火/溺水情境）不走 CD——效果判定在调用处 */
     private int giveDrinkablePotion(EntityMaid maid, ServerPlayer owner,
                                     java.util.Set<String> potionNames, String label, boolean useCd,
                                     MaidSupportPolicy.Ctx ctx) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：饮用型药水
+        // 早期内部六百三十九【先判背包，再判精妙背包】：饮用型药水
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.PotionItem, -1);
         try {
             net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
@@ -1612,11 +1636,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!this.isPotionOf(stack, potionNames)) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（直接喂主人喝药水·治疗/处境共用口）
+                // 早期内部八百一十七：支援物品分类表门禁（直接喂主人喝药水·治疗/处境共用口）
                 if (!MaidSupportPolicy.allow(stack, false, ctx)) {
                     continue;
                 }
-                // v1.5.252g13：同种药水 CD 内跳过（仅 useCd=true 场景）
+                // 早期内部g13：同种药水 CD 内跳过（仅 useCd=true 场景）
                 if (useCd && !this.potionReady(
                         potionCdKey(maid.getUUID(), potionKey(stack)),
                         maid.level().getGameTime())) {
@@ -1638,7 +1662,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         maid.spawnAtLocation(left, 0.5f);
                     }
                 }
-                // v1.5.252g13：CD 记账【提前到气泡之前】（防气泡异常吞 CD）
+                // 早期内部g13：CD 记账【提前到气泡之前】（防气泡异常吞 CD）
                 int maxDur2 = 0;
                 for (net.minecraft.world.effect.MobEffectInstance e :
                         potionEffectsOf(drinkShow)) {
@@ -1653,7 +1677,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 com.maidsmart.combat.BombPose.showGated(maid, drinkShow); // 副手举一下这瓶药水
                 playSoundAt(owner, "minecraft:entity.generic.drink");
                 maid.getChatBubbleManager().addTextChatBubble("主人，药水我直接喂你喝啦～");
-                // v1.1.0 实测二百七十四：建造女仆静默非建造字幕
+                // 早期内部二百七十四：建造女仆静默非建造字幕
                 if (!com.maidsmart.combat.BuildShieldGuard.shouldMute(maid)) {
                     owner.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             "\u00a7a[maid_smart] 女仆喂你喝了" + label + "药水"));
@@ -1668,7 +1692,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /** 指定物品塞主人背包（牛奶/蜂蜜瓶等；背包满自动退回）。无则 false
-     *  v1.5.252g6：优先塞快捷栏空位 */
+     *  早期内部g6：优先塞快捷栏空位 */
     private boolean giveItemToOwner(EntityMaid maid, ServerPlayer owner, String itemId, String bubble) {
         try {
             net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM
@@ -1686,8 +1710,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 ItemStack remain = this.giveToOwnerHotbarFirst(owner, toGive);
                 if (!remain.isEmpty()) {
                     net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inv, remain, false);
-                    // v1.5.231b：背包满提示
-                    // v1.5.231d：明确说"我给不了东西"
+                    // 早期内部b：背包满提示
+                    // 早期内部d：明确说"我给不了东西"
                     maid.getChatBubbleManager().addTextChatBubble("主人背包满了，我给不了东西（放不进去）……");
                     return false;
                 }
@@ -1725,7 +1749,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             net.minecraft.world.entity.projectile.ThrownPotion potion =
                     new net.minecraft.world.entity.projectile.ThrownPotion(level, maid);
             potion.setItem(anim);
-            // v1.1.0 实测二百五十五（反馈："动画偏移效果还是有点严重。导致效果虽然
+            // 早期内部二百五十五（反馈："动画偏移效果还是有点严重。导致效果虽然
             // 给到了，但是落点不同还是会有一些违和感。那么药水动画的最终落点就给到
             // 时刻追踪目标位置"）：落点时刻追踪——动画实体带目标 UUID 标签
             //（maid_smart_anim_target），由 HomingPotionMixin 的追踪逻辑每 tick
@@ -1736,7 +1760,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             // 弹道公式解仰角（与旧版二百四十九同款）：速度 4.0、无随机散布、
             // 按水平距离/高度差精确飞向目标位置；动画抛掷不设 homing 标签
             //（纯抛物线自然飞行，落地即消失——空药水无效果，安全）。
-            // v1.1.0 实测二百六十四（反馈："效果给到之后药水动画立刻落地吧"）：
+            // 早期内部二百六十四（反馈："效果给到之后药水动画立刻落地吧"）：
             // 速度 1.0 → 4.0——效果是触发即生效（瞬间给到），动画药水必须快速
             // 到达落地（2~3 tick），与效果施加几乎同步，不再"效果先到、瓶子还在
             // 天上飞半秒"的脱节观感。
@@ -1764,12 +1788,12 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.1.0 实测二百五十三（反馈："女仆根本连效果都没吃到"）：药水效果读取修正——
-     * 旧版用 PotionUtils.m_43571_（getMobEffects）只读 NBT 的 CustomPotionEffects 列表，
+     * 早期内部二百五十三（反馈："女仆根本连效果都没吃到"）：药水效果读取修正——
+     * 旧版用 PotionUtils.m_43571_（getMobEffects）只读 NBT 的 自定义弹药效果 列表，
      * 字节码实证它【完全不读 Potion 字段】——再生/治疗/抗火等标准药水的效果存在
-     * Potion 注册表（Potion.getEffects），不在 CustomPotionEffects → 返回空列表 →
+     * Potion 注册表（Potion.getEffects），不在 自定义弹药效果 → 返回空列表 →
      * 效果从第一次就没加上（"连粒子都没有/一滴血没回"的真正根因，与同类拒绝无关）。
-     * 修复：Potion 字段效果（getEffects）+ CustomPotionEffects 合并，两路都读。
+     * 修复：Potion 字段效果（getEffects）+ 自定义弹药效果 合并，两路都读。
      */
     private static java.util.List<net.minecraft.world.effect.MobEffectInstance>
     potionEffectsOf(ItemStack stack) {
@@ -1781,7 +1805,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (p != null) {
                 out.addAll(p.getEffects()); // Potion.getEffects（标准药水的效果所在）
             }
-            out.addAll(com.maidsmart.brew.PotionCompat.customEffects(stack)); // CustomPotionEffects
+            out.addAll(com.maidsmart.brew.PotionCompat.customEffects(stack)); // 自定义弹药效果
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidAidOwnerBehavior", ignored);
         }
         return out;
@@ -1858,7 +1882,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
-    /** v1.5.215：诊断——女仆背包里治疗/再生药水数量（含喷溅/滞留形态） */
+    /** 早期内部：诊断——女仆背包里治疗/再生药水数量（含喷溅/滞留形态） */
     private static int countHealPotions(EntityMaid maid) {
         int n = 0;
         try {
@@ -1881,7 +1905,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return n;
     }
 
-    /** v1.5.215：诊断——女仆背包里可投喂的食物数量（v1.2.0 实测五百一十九：改走通用判定） */
+    /** 早期内部：诊断——女仆背包里可投喂的食物数量（早期内部五百一十九：改走通用判定） */
     private static int countFoods(EntityMaid maid) {
         int n = 0;
         try {
@@ -1897,12 +1921,12 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return n;
     }
 
-    /** v1.1.0 实测一百二十六：女仆身上是否有任何可用于支援的物品（背包+双手）——
+    /** 早期内部一百二十六：女仆身上是否有任何可用于支援的物品（背包+双手）——
      *  药水/金苹果/牛奶/蜂蜜/FOODS 食物任一即可。没有就整轮静默——防"没道具还说话/
      *  喂空气"（预检硬门槛，与各分支的"摸到才播报"构成双保险）。 */
     private static boolean hasAidItemAtAll(EntityMaid maid) {
         try {
-            // 实测八百一十七：预检也要过支援物品分类表——两张表把她的支援道具全禁了就整轮静默。
+            // 早期内部八百一十七：预检也要过支援物品分类表——两张表把她的支援道具全禁了就整轮静默。
             // includeDefault=true：与旧版"有道具就不静默"一致（未分类物品照常算可用）。
             if (com.maidsmart.combat.MaidSupportPolicy.anyUsable(maid, true)) {
                 return true;
@@ -1914,7 +1938,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 }
             }
             return isAidItem(maid.getMainHandItem()) || isAidItem(maid.getOffhandItem())
-                    // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：背包/双手没有 → 再看精妙
+                    // 早期内部六百三十九【先判背包，再判精妙背包】：背包/双手没有 → 再看精妙
                     // 背包/旅行者背包（只读探针）。这个预检是整轮的硬门槛，不放宽的话"物资全在
                     // 精妙背包里"的女仆会一声不吭（各分支里的 pull 根本没机会跑）。
                     || com.maidsmart.tool.MaidExtraContainer.contains(maid,
@@ -1948,18 +1972,18 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         if (it == net.minecraft.world.item.Items.HONEY_BOTTLE) {
             return true;
         }
-        // v1.2.0 实测五百一十九：食物判定改走通用判定（有食物属性且不在黑名单）
+        // 早期内部五百一十九：食物判定改走通用判定（有食物属性且不在黑名单）
         return com.maidsmart.action.EmotionalActionExecutor.isFeedableFood(s);
     }
 
     /**
-     * v1.5.201：金苹果/附魔金苹果——【不作为常规食物】处理（不进喂食/治疗食物队列，
+     * 早期内部：金苹果/附魔金苹果——【不作为常规食物】处理（不进喂食/治疗食物队列，
      * 不进主人背包），而是像喷溅药水一样对主人【即时使用】：消耗 1 个，直接给主人
      * 施加原版金苹果效果（吸收+再生；附魔金苹果额外抗性/抗火）。附魔金苹果优先
      * （效果更强）。背包无则返回 false。
      */
     private boolean useGoldenApple(EntityMaid maid, ServerPlayer owner) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：金苹果/附魔金苹果
+        // 早期内部六百三十九【先判背包，再判精妙背包】：金苹果/附魔金苹果
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
@@ -1971,7 +1995,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty()) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（给主人金苹果·回复类）
+                // 早期内部八百一十七：支援物品分类表门禁（给主人金苹果·回复类）
                 if (!MaidSupportPolicy.allow(stack, false, MaidSupportPolicy.Ctx.HEAL)) {
                     continue;
                 }
@@ -1988,7 +2012,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (bestSlot < 0) {
                 return false;
             }
-            ItemStack appleShow = inv.getStackInSlot(bestSlot).copy(); // 扣料前留快照（实测五百九十七：副手举它）
+            ItemStack appleShow = inv.getStackInSlot(bestSlot).copy(); // 扣料前留快照（早期内部五百九十七：副手举它）
             inv.extractItem(bestSlot, 1, false);
             // 原版金苹果效果（数值与原版食物一致；addEffect=addEffect）
             applyEffect(owner, "minecraft:absorption", 2400, enchanted ? 3 : 0);
@@ -1998,15 +2022,15 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 applyEffect(owner, "minecraft:fire_resistance", 6000, 0);
             }
             maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND); // 使用动画
-            com.maidsmart.combat.BombPose.showGated(maid, appleShow); // 实测五百九十七：副手举这颗苹果
-            // v1.1.0 实测三十二（反馈："喂食金苹果的时候没有音效"）：吃苹果音效
+            com.maidsmart.combat.BombPose.showGated(maid, appleShow); // 早期内部五百九十七：副手举这颗苹果
+            // 早期内部三十二（反馈："喂食金苹果的时候没有音效"）：吃苹果音效
             playSoundAt(owner, "minecraft:entity.generic.eat");
             maid.getChatBubbleManager().addTextChatBubble(
                     enchanted ? "主人，附魔金苹果给你！" : "主人，金苹果给你！");
-            // v1.5.307：金苹果路径补系统提示——反馈："喂了什么系统提示不生效"；
+            // 早期内部：金苹果路径补系统提示——反馈："喂了什么系统提示不生效"；
             // 排查：食物喂食的系统消息一直在（feedFoodDirect），但金苹果路径只有
             // 气泡没有系统消息（效果是直接加成的，玩家看不到"喂了什么"）
-            // v1.1.0 实测二百七十四：建造女仆静默非建造字幕
+            // 早期内部二百七十四：建造女仆静默非建造字幕
             if (!com.maidsmart.combat.BuildShieldGuard.shouldMute(maid)) {
                 owner.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                         "\u00a7a[maid_smart] 女仆给你吃了" + (enchanted ? "附魔金苹果" : "金苹果")
@@ -2095,13 +2119,13 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 喂治疗食物（v1.5.201：按饱和度恢复量选最优；v1.5.206：清单 = EmotionalActionExecutor.
+    /** 喂治疗食物（早期内部：按饱和度恢复量选最优；早期内部：清单 = EmotionalActionExecutor.
      *  FOODS 全量安全食物——金胡萝卜/兔肉煲/南瓜派等全覆盖；金苹果/附魔金苹果已移出，
      *  走 useGoldenApple 即时增益路径）
-     *  v1.1.0【满饱食不再喂食物】：主人饱食度满（=20）时直接返回——满饥饿低血时
+     *  早期内部【满饱食不再喂食物】：主人饱食度满（=20）时直接返回——满饥饿低血时
      *  食物回血既慢又浪费，且原版满饥饿本就吃不下；药水/金苹果等给 buff 的不走这里。 */
     private boolean feedHealingFood(EntityMaid maid, ServerPlayer owner) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：可投喂食物
+        // 早期内部六百三十九【先判背包，再判精妙背包】：可投喂食物
         com.maidsmart.tool.MaidExtraContainer.pull(maid, com.maidsmart.action.EmotionalActionExecutor::isFeedableFood, -1);
         if (owner.getFoodData().getFoodLevel() >= 20) {
             return false;
@@ -2110,7 +2134,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
             int bestSlot = -1;
             double bestSat = -1.0;
-            // v1.5.299：手持食物参与选优（同 giveFoodToOwner——旧版只扫背包，
+            // 早期内部：手持食物参与选优（同 giveFoodToOwner——旧版只扫背包，
             // 女仆手上拿着肉排时治疗/饱食喂食都找不到）
             int handSlot = -1;
             ItemStack handItem = null;
@@ -2123,19 +2147,19 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!com.maidsmart.action.EmotionalActionExecutor.isFeedableFood(hs)) {
                     continue;
                 }
-                // 实测五百七十九：冷却中的食物跳过（遗物类食物自己不消耗，见 MaidMealBridge）
+                // 早期内部五百七十九：冷却中的食物跳过（遗物类食物自己不消耗，见 MaidMealBridge）
                 if (com.maidsmart.combat.MaidMealBridge.onFeedCooldown(owner, hs)) {
                     continue;
                 }
                 double sat = com.maidsmart.action.EmotionalActionExecutor.foodSaturation(hs, owner);
                 if (sat > handSat) {
                     handSat = sat;
-            // v1.1.0 实测十六（审查 P2-7）：副手哨兵值修复——旧版 h==0→-2 / h==1→-1，
+            // 早期内部十六（审查 P2-7）：副手哨兵值修复——旧版 h==0→-2 / h==1→-1，
             // 而 -1 同时是"没找到手持食物"的哨兵 → 副手食物（handSlot=-1）与"没有"
             // 无法区分：副手-only 时直接 return false（副手食物永远选不中）。改 -3
             // 表示副手，-1 仍表示"没有"，哨兵不再冲突
             handSlot = h == 0 ? -2 : -3;
-                    // v1.1.0 实测一百二十六：存快照而非活引用（同 tick 隐藏槽/换手
+                    // 早期内部一百二十六：存快照而非活引用（同 tick 隐藏槽/换手
                     // 清空活引用 → 后续喂空栈）
                     handItem = hs.copy();
                 }
@@ -2148,7 +2172,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (!com.maidsmart.action.EmotionalActionExecutor.isFeedableFood(stack)) {
                     continue;
                 }
-                // 实测五百七十九：冷却中的食物跳过（同手持扫描）
+                // 早期内部五百七十九：冷却中的食物跳过（同手持扫描）
                 if (com.maidsmart.combat.MaidMealBridge.onFeedCooldown(owner, stack)) {
                     continue;
                 }
@@ -2162,8 +2186,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 return false;
             }
             ItemStack toGive;
-            // v1.1.0 实测十六：副手哨兵修复后判定（handSlot != -1 即有手持食物）
-            // v1.1.0 实测一百二十六：handItem 已是扫描时刻快照，消耗前核对当前手
+            // 早期内部十六：副手哨兵修复后判定（handSlot != -1 即有手持食物）
+            // 早期内部一百二十六：handItem 已是扫描时刻快照，消耗前核对当前手
             // 仍是同种食物才 shrink（防同 tick 手被换走/清空）
             if (handSlot != -1 && handSat >= bestSat) {
                 toGive = handItem;
@@ -2174,7 +2198,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (liveHand.isEmpty() || !liveHand.is(toGive.getItem())) {
                     return false;
                 }
-                // v1.2.2 实测五百七十九：**不再手搓 shrink** —— 交给物品自己的
+                // 早期内部五百七十九：**不再手搓 shrink** —— 交给物品自己的
                 // finishUsingItem 决定消耗几个（手搓扣一个会毁掉"吃完不消失"的遗物）
                 toGive = liveHand;
             } else {
@@ -2184,7 +2208,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     return false;
                 }
             }
-            // v1.5.288：改为直接喂食（饱食度直接加到主人，不再塞背包/快捷栏）
+            // 早期内部：改为直接喂食（饱食度直接加到主人，不再塞背包/快捷栏）
             if (!com.maidsmart.action.EmotionalActionExecutor.feedFoodDirect(maid, owner, toGive)) {
                 // 失败 = 物品根本不能吃（无食物属性）：它一直在原处，什么都不用放回
                 return false;
@@ -2196,16 +2220,16 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
-    /** v1.5.288：负面效果【直接喂】——牛奶（清主人全部效果 + 空桶返还）优先，
+    /** 早期内部：负面效果【直接喂】——牛奶（清主人全部效果 + 空桶返还）优先，
      *  其次蜂蜜瓶（解中毒 + 饱食 + 玻璃瓶返还）。旧版是塞主人背包/手上（反馈：
      *  "投喂应该跟本来就有的喂食功能一样是直接喂给主人"）。
-     *  v1.5.289：牛奶先查【正面状态】——主人身上有增益效果时不喂牛奶（牛奶清
+     *  早期内部：牛奶先查【正面状态】——主人身上有增益效果时不喂牛奶（牛奶清
      *  全部效果会把力量/再生/抗火等增益一起清掉，与女仆自己喝牛奶同款前提）；
      *  此时只喂蜂蜜（蜂蜜只解中毒+饱食，不清增益）。
-     *  v1.1.0 实测一百五十二：MISC_MILK_FEED_WITH_BUFF 开启时无视增益照喂——
+     *  早期内部一百五十二：MISC_MILK_FEED_WITH_BUFF 开启时无视增益照喂——
      *  主人装备/饰品带永久增益时旧版永远不满足"无增益"，中毒/凋零也不解。 */
     private boolean feedMilkOrHoneyDirect(EntityMaid maid, ServerPlayer owner) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：牛奶/蜂蜜
+        // 早期内部六百三十九【先判背包，再判精妙背包】：牛奶/蜂蜜
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.HONEY_BOTTLE
                         || "minecraft:milk_bucket".equals(String.valueOf(
                                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()))), -1);
@@ -2218,7 +2242,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             boolean ownerHasBuff = this.ownerHasBeneficialEffect(owner);
             if (milk != null && (!ownerHasBuff
                     || com.maidsmart.config.MaidSmartConfig.MISC_MILK_FEED_WITH_BUFF.get())) {
-                // v1.5.299：手持牛奶也认（主手→副手）——旧版只扫背包
+                // 早期内部：手持牛奶也认（主手→副手）——旧版只扫背包
                 ItemStack handMilk = maid.getMainHandItem();
                 boolean handIsMilk = !handMilk.isEmpty() && handMilk.getItem() == milk
                         && MaidSupportPolicy.allow(handMilk, false, MaidSupportPolicy.Ctx.COUNTER);
@@ -2237,11 +2261,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     if (stack.isEmpty() || stack.getItem() != milk) {
                         continue;
                     }
-                    // 实测八百一十七：支援物品分类表门禁（主人牛奶·对策类）
+                    // 早期内部八百一十七：支援物品分类表门禁（主人牛奶·对策类）
                     if (!MaidSupportPolicy.allow(stack, false, MaidSupportPolicy.Ctx.COUNTER)) {
                         continue;
                     }
-                    // v1.2.2 实测五百九十七：副手举一下这桶牛奶（背包这条来源才举——手上的本来就看得见）
+                    // 早期内部五百九十七：副手举一下这桶牛奶（背包这条来源才举——手上的本来就看得见）
                     ItemStack milkShow = stack.copy();
                     inv.extractItem(i, 1, false);
                     com.maidsmart.combat.BombPose.showGated(maid, milkShow);
@@ -2250,7 +2274,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 }
             }
             // 蜂蜜（解中毒 + 饱食，不清增益——有增益时这是唯一安全选择）
-            // v1.5.299：手持蜂蜜也认（主手→副手）
+            // 早期内部：手持蜂蜜也认（主手→副手）
             ItemStack handHoney = maid.getMainHandItem();
             boolean handIsHoney = !handHoney.isEmpty() && handHoney.getItem() == honey
                     && MaidSupportPolicy.allow(handHoney, false, MaidSupportPolicy.Ctx.COUNTER);
@@ -2260,7 +2284,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         && MaidSupportPolicy.allow(handHoney, false, MaidSupportPolicy.Ctx.COUNTER);
             }
             if (handIsHoney) {
-                // v1.1.0 实测三十二修复（反馈："喂食蜂蜜瓶似乎没有效果"）：
+                // 早期内部三十二修复（反馈："喂食蜂蜜瓶似乎没有效果"）：
                 // 旧版先 shrink(1) 消耗再把手上的【空瓶】传给 feedFoodDirect
                 // ——蜂蜜瓶没有 FoodProperties（空瓶），feedFoodDirect 返回 false
                 // → 把空瓶插回背包：蜂蜜凭空消失、无任何效果。
@@ -2279,11 +2303,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 if (stack.isEmpty() || stack.getItem() != honey) {
                     continue;
                 }
-                // 实测八百一十七：支援物品分类表门禁（主人蜂蜜·对策类）
+                // 早期内部八百一十七：支援物品分类表门禁（主人蜂蜜·对策类）
                 if (!MaidSupportPolicy.allow(stack, false, MaidSupportPolicy.Ctx.COUNTER)) {
                     continue;
                 }
-                // v1.1.0 实测三十二修复：同手持分支——旧版先 extract 再把 extract 出来的
+                // 早期内部三十二修复：同手持分支——旧版先 extract 再把 extract 出来的
                 // （被消耗语义弄混的）栈传 feedFoodDirect；extract 返回的是完整的 1 个
                 // 蜂蜜瓶倒是没错，但失败路径 insertItemStacked(inv, stack) 插回的与
                 // extract 的等价，本分支实际正常。统一改为复制传参 + 成功才 extract，
@@ -2291,7 +2315,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 ItemStack honeyCopy2 = stack.copy();
                 if (com.maidsmart.action.EmotionalActionExecutor.feedFoodDirect(maid, owner, honeyCopy2)) {
                     inv.extractItem(i, 1, false);
-                    // v1.2.2 实测五百九十七：副手举一下这瓶蜂蜜（背包这条来源才举）
+                    // 早期内部五百九十七：副手举一下这瓶蜂蜜（背包这条来源才举）
                     com.maidsmart.combat.BombPose.showGated(maid, honeyCopy2);
                     maid.getChatBubbleManager().addTextChatBubble("主人，蜂蜜喝下，解一下中毒！");
                     return true;
@@ -2303,7 +2327,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
-    /** v1.5.299：牛奶喂食共同动作（清全部效果 + 空桶返还 + 摆臂动画 + 音效 + 提示）——
+    /** 早期内部：牛奶喂食共同动作（清全部效果 + 空桶返还 + 摆臂动画 + 音效 + 提示）——
      *  背包牛奶与手持牛奶共用，防重复代码 */
     private void applyMilkEffect(EntityMaid maid, ServerPlayer owner,
                                  net.neoforged.neoforge.items.IItemHandler inv) {
@@ -2318,16 +2342,16 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(
                     inv, new ItemStack(bucket), false);
         }
-        // v1.5.292：喂食动作（与投药水/金苹果同款摆臂动画）
+        // 早期内部：喂食动作（与投药水/金苹果同款摆臂动画）
         maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-        // v1.5.290：喝牛奶音效 + 系统提示（喂了什么）
+        // 早期内部：喝牛奶音效 + 系统提示（喂了什么）
         net.minecraft.sounds.SoundEvent snd = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
                 .get(net.minecraft.resources.ResourceLocation.parse("minecraft:entity.generic.drink"));
         if (snd != null) {
             owner.level().playSound(null, owner.blockPosition(), snd,
                     net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.0f);
         }
-        // v1.1.0 实测二百七十四：建造女仆静默非建造字幕（气泡已由 mixin 拦）
+        // 早期内部二百七十四：建造女仆静默非建造字幕（气泡已由 mixin 拦）
         if (!com.maidsmart.combat.BuildShieldGuard.shouldMute(maid)) {
             owner.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                     "\u00a7a[maid_smart] 女仆给你喝了牛奶，负面状态全解！"));
@@ -2335,7 +2359,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         maid.getChatBubbleManager().addTextChatBubble("主人，牛奶喝下，负面状态全解！");
     }
 
-    /** v1.5.289：主人身上是否有增益效果（牛奶全解的前提检查——有增益不喂牛奶） */
+    /** 早期内部：主人身上是否有增益效果（牛奶全解的前提检查——有增益不喂牛奶） */
     private static boolean ownerHasBeneficialEffect(ServerPlayer owner) {
         for (net.minecraft.world.effect.MobEffectInstance ei : owner.getActiveEffects()) {
             if (ei.getEffect().value().getCategory() == net.minecraft.world.effect.MobEffectCategory.BENEFICIAL) {
@@ -2345,15 +2369,15 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
-    /* ================= 实测五百七十一：喂水（软联动「口渴」Thirst Was Taken） ================= */
+    /* ================= 早期内部五百七十一：喂水（软联动「口渴」口渴模组 Was Taken） ================= */
 
     /**
      * 喂水主流程——结构照搬喂食链（feedHealingFood）：手持（主手→副手）与背包同扫、
      * 按分选优、副本喂给主人、成功才消耗来源。
      * 【与喂食的差异（需求原文："把判定位点改为口渴值即可"）】
      * - 门禁：白名单（{@code AID_DRINK_WHITELIST}，留空 = 不喂）且「口渴」模组认识该物品
-     *   （{@code itemRestoresThirst}，能真的回口渴值才喂——白名单是玩家意愿，这一层是
-     *   模组口径，喂了没效果的饮品只会浪费）； - 选优：口渴恢复量 ×100 + 解渴缓冲（ThirstHelper.getThirst/getQuenched）， 替代食物链的饱和度评分； - 喝的语义：不调 {@code owner.eat}（那是吃的路径，饮品没有食物组件）——直接 {@code stack.finishUsingItem(level, owner)}，即"主人亲手喝完"：药水瓶效果 + TWT 口渴/纯度（MixinPotionItem / DrinkableItem 自结算）+ 音效 + 容器返还全走 原版路径；容器栈塞回女仆背包（与喂蜂蜜返还玻璃瓶同一口径，跟玩家自己喝一样）； - 其他 mod 的装水工具：finishUsingItem 不带口渴的，由 {@link ThirstCompat#applyHookThirst} 按钩子同口径兜底（绝不双重计数）。
+     *   （{@code itemRestores口渴模组}，能真的回口渴值才喂——白名单是玩家意愿，这一层是
+     *   模组口径，喂了没效果的饮品只会浪费）； - 选优：口渴恢复量 ×100 + 解渴缓冲（口渴模组Helper.get口渴模组/getQuenched）， 替代食物链的饱和度评分； - 喝的语义：不调 {@code owner.eat}（那是吃的路径，饮品没有食物组件）——直接 {@code stack.finishUsingItem(level, owner)}，即"主人亲手喝完"：药水瓶效果 + TWT 口渴/纯度（MixinPotionItem / DrinkableItem 自结算）+ 音效 + 容器返还全走 原版路径；容器栈塞回女仆背包（与喂蜂蜜返还玻璃瓶同一口径，跟玩家自己喝一样）； - 其他 mod 的装水工具：finishUsingItem 不带口渴的，由 {@link 口渴模组Compat#applyHook口渴模组} 按钩子同口径兜底（绝不双重计数）。
      */
     private boolean feedDrinkToOwner(EntityMaid maid, ServerPlayer owner) {
         if (com.maidsmart.config.MaidSmartConfig.AID_DRINK_WHITELIST == null) {
@@ -2395,13 +2419,13 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (src.isEmpty()) {
                 return false;
             }
-            // 实测五百八十【对**真栈**结算，不再"喂副本 + 扣来源"】
+            // 早期内部五百八十【对**真栈**结算，不再"喂副本 + 扣来源"】
             // 旧版：喂一个副本 → 成功后把来源 shrink/extract 一个。对"多次使用的容器"
             // （水壶那种，用完还剩 3/4 次）等于把整件容器当一次性扣掉；而且副本交还的
             // 残余栈塞不进背包就被静默丢弃（物品凭空消失）。现在由物品自己的
             // finishUsingItem 原地决定消耗几个，残余栈一定有着落。
-            maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND); // 喂的动作（v1.5.292 同款）
-            // v1.2.2 实测五百九十七【副手举一下这件喝的】：`src` 就是她这一下真正结算的那一件
+            maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND); // 喂的动作（早期内部 同款）
+            // 早期内部五百九十七【副手举一下这件喝的】：`src` 就是她这一下真正结算的那一件
             //（多次使用的容器就地改剩余次数，复制品只用于显示，用完 BombPose 原样还回去）
             com.maidsmart.combat.BombPose.showGated(maid, src);
             String drinkName = src.getHoverName().getString();
@@ -2459,7 +2483,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (key == null) {
                 return 0.0;
             }
-            // 实测五百八十【剩余次数细分】：白名单条目可以是裸 id（= 该物品**任意剩余次数**
+            // 早期内部五百八十【剩余次数细分】：白名单条目可以是裸 id（= 该物品**任意剩余次数**
             // 都算命中，向后兼容）或 id#剩余次数（只认某一档，例如"只喂满的水壶"）。
             boolean listed = false;
             for (String s : whitelist) {
@@ -2478,7 +2502,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (!com.maidsmart.action.ThirstCompat.itemRestoresThirst(stack)) {
                 return 0.0;
             }
-            // 实测五百七十六【水质分级】：装水容器还要过"最低水质"闸（反馈：喂脏水反而耽误主人）。
+            // 早期内部五百七十六【水质分级】：装水容器还要过"最低水质"闸（反馈：喂脏水反而耽误主人）。
             // 非装水容器（果汁/牛奶等）返回 -1 → 不参与过滤。
             if (com.maidsmart.config.MaidSmartConfig.AID_DRINK_MIN_PURITY != null) {
                 int purity = com.maidsmart.action.ThirstCompat.waterPurity(stack);

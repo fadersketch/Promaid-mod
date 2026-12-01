@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 指标石几何（v1.2.0）——服务端开建与客户端幽灵渲染【共用同一套格集合】。
+ * 指标石几何（早期内部）——服务端开建与客户端幽灵渲染【共用同一套格集合】。
  *
  * 本类只依赖 BlockGetter/BlockPos/BlockState（两树、客户端/服务端都存在的类型），
  * 不引用 ServerPlayer/ServerLevel/Minecraft 等分侧类型，因此可以被客户端渲染器安全

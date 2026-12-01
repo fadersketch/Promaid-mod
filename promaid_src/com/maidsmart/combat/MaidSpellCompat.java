@@ -10,38 +10,36 @@ import java.util.List;
 
 /**
  * 【为什么需要它】该附属给女仆加了两个法术战斗任务
- * （`maidspell:spell_combat_melee` 近战法术 / `maidspell:spell_combat_far` 远程法术），
+ * （`权威血量模组:spell_combat_melee` 近战法术 / `权威血量模组:spell_combat_far` 远程法术），
  * 而它们的 `isWeapon(maid, stack)` **恒返回 true**（javap 反汇编实证：方法体只有
  * `iconst_1; ireturn`）。我们所有"武器"判定都走"任务自带判据"（{@link CombatTaskCompat}），
  * 于是对这两个任务等于**万物皆武器**：
  * - 自动换武器：主手空/快坏时会把背包里**最高 DPS 的冷兵器**（剑/斧）塞进法术模式的主手；
- * - 自主参战：法术任务只凭"背包里任意一件非原版物品"就进候选池（实测三百七十九的兜底）——
+ * - 自主参战：法术任务只凭"背包里任意一件非原版物品"就进候选池（早期内部三百七十九的兜底）——
  *   等于带个模组食物也算"会用魔法"。
  * 用户要求收紧：**必须保证女仆真的会用法术（随身带着法术装备）才开放切换，否则不进列表。**
  * 【软依赖】全部走反射 + 一次性缓存：附属没装 / 版本不符 → 所有判定恒 false，
  * 调用方按"没有法术任务"处理，行为与旧版完全一致（与 {@link GunCompat} 同一套路，
  * 不给本模组增加任何前置或硬链接）。
- * 【判据口径】 - "法术装备" = 附属自己认的法术书/法器（`ISpellBookProvider.isSpellBook`：铁魔法的法术书、 新生魔艺的法器…）——法术本体就存在这些物品里（铁魔法一本法术书 = 一个法术）， 所以"随身有法术装备"就是"学过法术、用得出法术"；**v1.2.4 实测六百二十五 起再排掉 两个 provider**（`slashblade` 认拔刀剑、`youkaishomecoming` 认弹幕/激光/符卡——它们 本身就是武器、且各自已有专属战斗模式），见 {@link #spellProviderOf} 与配置 `combat.spellGearIgnore`。 - "会不会用法术" = 主手/副手/背包/饰品栏里有法术装备，或者附属自己的数据里已经有她的 法术书（各 provider 数据类 {@code get(uuid).getSpellBooks()} 非空——铁魔法 / 新生魔艺 / Psi / Goety / 魔法与技艺 / 电魔术 / 夜雀 / 拔刀剑，忽略表内的仍按武器算，见 {@link #DATA_PROVIDERS}）， 覆盖附属收进"末影口袋"等特殊位置的情况）。
+ * 【判据口径】 - "法术装备" = 附属自己认的法术书/法器（`ISpellBookProvider.isSpellBook`：法术外模的法术书、 新生魔艺的法器…）——法术本体就存在这些物品里（法术外模一本法术书 = 一个法术）， 所以"随身有法术装备"就是"学过法术、用得出法术"；**早期内部六百二十五 起再排掉 两个 provider**（`slashblade` 认拔刀剑、`youkaishomecoming` 认弹幕/激光/符卡——它们 本身就是武器、且各自已有专属战斗模式），见 {@link #spellProviderOf} 与配置 `combat.spellGearIgnore`。 - "会不会用法术" = 主手/副手/背包/饰品栏里有法术装备，或者附属自己的数据里已经有她的 法术书（各 provider 数据类 {@code get(uuid).getSpellBooks()} 非空——法术外模 / 新生魔艺 / Psi / 召唤术外模 / 魔法与技艺 / 电魔术 / 夜雀 / 拔刀剑，忽略表内的仍按武器算，见 {@link #DATA_PROVIDERS}）， 覆盖附属收进"末影口袋"等特殊位置的情况）。
  */
 public final class MaidSpellCompat {
-    /** 附属 modId（其 mods.toml 实证：touhou_little_maid_spell） */
+    /** 附属 modId（其 mods.toml 实证：女仆框架_spell） */
     private static final String MOD_ID = "touhou_little_maid_spell";
-    /** 两个法术任务的 UID——注意附属的 namespace 用的是 maidspell，不是它的 modId */
-    private static final ResourceLocation UID_MELEE = ResourceLocation.parse("maidspell:spell_combat_melee");
-    private static final ResourceLocation UID_FAR = ResourceLocation.parse("maidspell:spell_combat_far");
+    /** 两个法术任务的 UID——注意附属的 namespace 用的是 权威血量模组，不是它的 modId */
+    private static final ResourceLocation UID_MELEE = new ResourceLocation("maidspell:spell_combat_melee");
+    private static final ResourceLocation UID_FAR = new ResourceLocation("maidspell:spell_combat_far");
     /** 类名兜底：附属换 UID / 以后新增法术任务时仍能命中（按包名前缀） */
     private static final String TASK_CLASS_PREFIX = "com.github.yimeng261.maidspell.task.SpellCombat";
 
     private static final String CLS_MANAGER = "com.github.yimeng261.maidspell.spell.manager.SpellBookManager";
     private static final String CLS_PROVIDER = "com.github.yimeng261.maidspell.api.ISpellBookProvider";
     private static final String CLS_DATA = "com.github.yimeng261.maidspell.api.IMaidSpellData";
-    /** 附属自己的盟友判定（v1.2.2 实测五百六十：友军风免复用它，保证与附属对伤害的口径一致） */
-    private static final String CLS_ALLY = "com.github.yimeng261.maidspell.compat.MaidSpellAllyResolver";
     /**
      * 各法术前置的"女仆法术数据"类——每个 provider 一个：静态 {@code get(UUID)} 拿数据，
      * 再 {@code getSpellBooks()} 看书单（覆盖法术书被收进末影口袋等特殊位置的情况）。
      * 元素 = {provider id（与 {@code getLoadedMods()} 同一口径）, 数据类名}。
-     * 实测一千〇一十六：表里是万法皆通 1.9.x 两个平台 provider 表的并集
+     * 早期内部一千〇一十六：表里是权威血量 1.9.x 两个平台 provider 表的并集
      * （Forge 有魔法与技艺/电魔术，Neo 有实用魔法）；本平台没有的类解析成 null 自动跳过。
      */
     private static final String[][] DATA_PROVIDERS = {
@@ -58,13 +56,12 @@ public final class MaidSpellCompat {
 
     private static boolean resolved;
     private static boolean present;
-    private static Method mLoadedMods;    // static List<String> SpellBookManager.getLoadedMods()
-    private static Method mGetProvider;   // static ISpellBookProvider SpellBookManager.getProvider(String)
+    private static Method mLoadedMods;    // static List<String> 法术管理器.getLoadedMods()
+    private static Method mGetProvider;   // static ISpellBookProvider 法术管理器.getProvider(String)
     private static Method mIsSpellBook;   // boolean ISpellBookProvider.isSpellBook(ItemStack)
     private static Method mGetSpellBooks; // List<ItemStack> IMaidSpellData.getSpellBooks()
     private static Method[] mDataGet = new Method[0]; // static <Data> get(UUID)
     private static String[] mDataProvider = new String[0]; // 与 mDataGet 平行：provider id
-    private static Method mAreFriendly;   // static boolean MaidSpellAllyResolver.areFriendly(Entity, Entity)
 
     private MaidSpellCompat() {
     }
@@ -110,7 +107,7 @@ public final class MaidSpellCompat {
      * 这件物品是不是"法术装备"（附属各 provider 认的法术书/法器）。
      * 附属没装 / 反射失败 / 命中的 provider 在忽略表里 → false。
      * 已整个停用（见 {@code MaidToolAutoEquip.ensureForTask}）。原因正是这个口径本身
-     * ——附属认的"法术书"里有一类根本不是武器（Goety 的聚晶袋就是袋子），
+     * ——附属认的"法术书"里有一类根本不是武器（召唤术外模 的聚晶袋就是袋子），
      * 按它换主手等于把玩家放的剑每 tick 换走。保留此方法只作口径定义与诊断用。
      */
     public static boolean isSpellWeapon(ItemStack stack) {
@@ -119,11 +116,11 @@ public final class MaidSpellCompat {
 
     /**
      * 这件物品命中了哪个附属 provider 的"法术装备"判定（没命中 / 被忽略 → null）。
-     * 【忽略表，v1.2.4 实测六百二十五】为什么不能"附属说什么就是什么"：附属把"法术装备"
+     * 【忽略表，早期内部六百二十五】为什么不能"附属说什么就是什么"：附属把"法术装备"
      * 的定义交给各前置附属自己的 provider，而其中两个 provider 认的"法术装备"
-     * **本身就是武器/投掷物**，且它们在 TLM 侧各自已有**专属战斗模式**（javap 反编译实证）：
+     * **本身就是武器/投掷物**，且它们在 女仆框架 侧各自已有**专属战斗模式**（javap 反编译实证）：
      * - {@code slashblade}：{@code isSpellBook} = {@code item instanceof
-     *   mods.flammpfeil.slashblade.item.ItemSlashBlade} → 拔刀剑； - {@code youkaishomecoming}：{@code instanceof DanmakuItem/LaserItem} 或附属自己的 符卡 → 弹幕/激光/符卡（TLM 原版任务里就有 {@code touhou_little_maid:danmaku_attack}）。 于是"背包里有把拔刀剑"＝"她带着法术书"：法术任务进候选池 →「模组任务优先让位」 再把原版任务挤掉 → 玩家看到的正是"我明明只给了她一把刀，她怎么自己切去法术了" （实测三百七十九 同款反馈再临）。默认把这两个 provider 排除在"法术装备"之外； 想还原旧口径就把 id 从配置 {@code combat.spellGearIgnore} 里删掉。
+     *   mods.flammpfeil.slashblade.item.ItemSlashBlade} → 拔刀剑； - {@code youkaishomecoming}：{@code instanceof DanmakuItem/LaserItem} 或附属自己的 符卡 → 弹幕/激光/符卡（女仆框架 原版任务里就有 {@code 女仆框架:danmaku_attack}）。 于是"背包里有把拔刀剑"＝"她带着法术书"：法术任务进候选池 →「模组任务优先让位」 再把原版任务挤掉 → 玩家看到的正是"我明明只给了她一把刀，她怎么自己切去法术了" （早期内部三百七十九 同款反馈再临）。默认把这两个 provider 排除在"法术装备"之外； 想还原旧口径就把 id 从配置 {@code combat.spellGearIgnore} 里删掉。
      */
     private static String spellProviderOf(ItemStack stack) {
         if (stack == null || stack.m_41619_() || !resolve()) {
@@ -279,6 +276,36 @@ public final class MaidSpellCompat {
         }
     }
 
+    /** R1634：专属槽位判定的单拍缓存（UUID → {tickCount, 结果}）。 */
+    private static final java.util.Map<java.util.UUID, long[]> ADDON_BOOK_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** R1633：万法皆通的「法术射表」——附属口径里"坐下/骑乘也能施法"的唯一饰品。 */
+    public static boolean hasRideCastBauble(EntityMaid maid) {
+        if (maid == null || !isLoaded()) {
+            return false;
+        }
+        try {
+            var baubles = maid.getMaidBauble();
+            for (int i = 0; i < baubles.getSlots(); i++) {
+                ItemStack s = baubles.getStackInSlot(i);
+                if (s.m_41619_()) {
+                    continue;
+                }
+                net.minecraft.resources.ResourceLocation id =
+                        net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.m_41720_());
+                if (id != null
+                        && "touhou_little_maid_spell".equals(id.m_135827_())
+                        && "spell_range_table".equals(id.m_135815_())) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCompat.rideCastBauble", ignored);
+        }
+        return false;
+    }
+
     /**
      * 女仆"用得出法术"吗——自动换武器/自主参战对法术任务的收紧闸门。
      * ① 随身有法术装备（主手/副手/背包/饰品栏）→ 会；② 或附属数据里已有她的法术书 → 会。
@@ -294,27 +321,26 @@ public final class MaidSpellCompat {
     }
 
     /**
-     * 附属自己的盟友判定（v1.2.2 实测五百六十）：友军风免用它来判断"这个人该不该被免"。
-     * 为什么不用我们自己的口径而是借它的：附属对"女仆→友军"的伤害就是在
-     * {@code MaidSpellAllyEvents} 里按 {@code MaidSpellAllyResolver.areFriendly} 取消的
-     * （javap 实证：它依次看魔法召唤物的召唤者、同队、同主人/盟友）。
-     * 既然"伤害免了"，"震开"就该按**完全同一份名单**免 —— 否则会出现
-     * "这个人它认为不该受伤、却被震飞"的错位，正是用户报的现象。 @return 附属在场时返回它的判定结果；附属不在场 / 老版本没有这个类 → 返回 null， 调用方回退到本模组自己的口径（{@link FriendlyFireGuard#isFriendly}）。
+     * R1634：她的法术书在不在**万法自己的专属槽位**（附属数据 {@code IMaidSpellData.spellBooks}）。
+     * 这是附属施法链路唯一真正读取的那份存储（javap：{@code ISpellBookProvider#castSpell} 开头就是
+     * {@code getData(maid).getSpellBooks().isEmpty()} → 直接 return），主手/背包里的书它当场不看。
+     * 【缓存一拍】每 tick 会被问好几次（激活 / 缺件 / 弹药 / 换装），别每次都去翻配置表。
      */
-    public static Boolean addonAreFriendly(net.minecraft.world.entity.Entity a,
-                                           net.minecraft.world.entity.Entity b) {
-        if (a == null || b == null || mAreFriendly == null || !isLoaded()) {
-            return null;
+    public static boolean hasAddonSpellBook(EntityMaid maid) {
+        if (maid == null || !isLoaded()) {
+            return false;
         }
-        try {
-            Object r = mAreFriendly.invoke(null, a, b);
-            return r instanceof Boolean v ? v : null;
-        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCompat", ignored);
-            return null;
+        int tick = maid.f_19797_;
+        long[] hit = ADDON_BOOK_CACHE.get(maid.m_20148_());
+        if (hit != null && hit[0] == tick) {
+            return hit[1] != 0L;
         }
+        boolean yes = addonDataHasSpellBook(maid);
+        ADDON_BOOK_CACHE.put(maid.m_20148_(), new long[]{tick, yes ? 1L : 0L});
+        return yes;
     }
 
-    /** 附属自己的数据里有没有她的法术书（覆盖法术书被收进末影口袋等特殊位置的情况） */
+    /** 附属自己的数据有没有她的法术书——R1634 起这就是"她会不会法术"的唯一来源。 */
     private static boolean addonDataHasSpellBook(EntityMaid maid) {
         if (!resolve() || mDataGet.length == 0) {
             return false;
@@ -376,7 +402,7 @@ public final class MaidSpellCompat {
                 }
             }
             present = true;
-            // 实测一千〇一十六：把它认到的法术前置记一行——新版本加/换魔法时，
+            // 早期内部一千〇一十六：把它认到的法术前置记一行——新版本加/换魔法时，
             // 一眼能确认我们这边看到的是不是同一批（空袭的通用施法会自动跟随这份名单）。
             try {
                 Object mods = mLoadedMods.invoke(null);
@@ -392,15 +418,6 @@ public final class MaidSpellCompat {
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCompat", ignored);
             present = false;
-        }
-        // 盟友判定是**可选**的（老版本附属可能没有这个类）：单独解析，失败只是让
-        // addonAreFriendly 返回 null（调用方回退自己的口径），绝不能连带把 present 打成 false。
-        try {
-            Class<?> ally = Class.forName(CLS_ALLY, false, MaidSpellCompat.class.getClassLoader());
-            mAreFriendly = ally.getMethod("areFriendly",
-                    net.minecraft.world.entity.Entity.class, net.minecraft.world.entity.Entity.class);
-        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCompat", ignored);
-            mAreFriendly = null;
         }
         return present;
     }

@@ -12,19 +12,9 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * ── 每 tick 的相位（实测六百五十六定的顺序，v1.3.3 把"找扫帚"提到最前）──
+ * ── 每 tick 的相位（早期内部六百五十六定的顺序，早期内部 把"找扫帚"提到最前）──
  * <pre>
  *   ① 总开关关  → 下扫帚 + 气泡（与旧版一致）
- *   ①.5 扫帚优先 → 身上没扫帚也没骑着：**先去找**（地上掉的那把，MaidBroomDrive.seekBroom）；
- *                    找不到才报缺件待命。这一档排在"跟随主人"之前——
- *                    "扫帚模式应该优先找扫帚，而不是优先跟随主人"。
- *   ② 缺件      → 下扫帚 + 气泡报缺什么（原地待命，不退化成地面近战，见下）
- *                    **弹匣打空不再下鞍**——那只是"这一拍打不响"，详见 ③ 那一段。
- *   ③ 骑上      → 从她背包取一把扫帚放出来骑上（已骑着就跳过；她坐在椅子上也能换过来，
- *                    走 force 骑乘——实测六百五十七）
- *   ③.4 玩家在开 → 让位：只开火，不写推进意图、不开爬升相位（驾驶权在玩家，见 drivenByPlayer）
- *   ③.5 起飞相位 → 原地往上抬 1 格（头顶顶住就悬停在此处）
- *   ④ 接敌      → 先爬到**敌上 8 格**（顶住就按实际高度），并把"这一场遭遇的盘旋高度" 定下来（v1.3.3：以前爬升与盘旋两套高度不接，才会"升上去又掉下来"） ⓪ 牵引绳    → 离主人超过配置距离（默认 100 格，按 3D 算）→ 连人带扫帚传送回主人身边 ⑤ 平时      → 守家（工作范围）生效时沿工作范围那个圈盘旋巡逻；否则按"飞行跟随"同款的 起手/收手距离跟主人（默认开；扫帚没耐久）；都没有就原地悬停 </pre> 两个爬升相位与"怎么飞"全部在 {@link MaidBroomDrive}（速度公式照搬 TLM 给玩家驾驶写的 {@code PlayerBroomControl}，一分不加）。 ── 一件必须说清的事：她**不会**退化成地面近战 ── 空袭在缺件时会退回"和普通攻击模式一致"的地面近战（那是空袭的既有设计）。扫帚模式 **不注册 TLM 的 {@code MaidMeleeAttack}**，所以缺件时她是"原地待命 + 气泡报告缺什么"， 不会自己冲上去挥拳头。这是刻意的第一批取舍：把"未激活时怎么打"留到下一批做 （要么接一条地面近战回退、要么干脆让她切回普通攻击任务），免得在这一批里把 "骑乘 + 盘旋 + 开火"这条主链路和另一条战斗链路的交互一起搅进来。 因此缺件气泡里**不会**写"先按普通战斗来"——那句话在这里会是假的。 ── 为什么行为本身不移动她 ── 她骑在扫帚上是**乘客**：TLM {@code EntityMaid.canBrainMoving()} 在 {@code isPassenger()} 时为 false，她自己那套寻路/巡逻/范围约束整条失效，动她的是载具。所以这里只做三件事： 决定"去哪"（{@link MaidBroomDrive}）、决定"打谁"、以及"骑上/下来"。 真正每 tick 调 {@code move()} 的是 {@link com.maidsmart.mixin.EntityBroomMaidTravelMixin}。 ── 开火 ── 走 {@link MaidFlightCombatBehavior#fireRanged}——**与远程空袭同一个方法**（射程/视线/ 冷却/枪械换弹瞄准全部同款），不是抄一份。用户。
  */
 public class MaidBroomBehavior extends Behavior<EntityMaid> {
 
@@ -50,7 +40,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
     private static final Map<EntityMaid, Long> NOTIFY_READY =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    /* ==================== 双就绪播报（实测六百七十七） ==================== */
+    /* ==================== 双就绪播报（早期内部六百七十七） ==================== */
 
     /**
      * 「空袭和扫帚都齐了」**已经说过一次**的锁存（值 = 说出口时的 gameTime，只为日志里能对上时间）。
@@ -84,21 +74,21 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
         // 换任务 / 行为结束 / 她死了：一定要下来并把这件扫帚还回去，绝不能留一把孤儿扫帚漂在天上
-        // 【实测六百七十二】理由带出去：这条是"她为什么突然下扫帚"的四个可能来源之一，
+        // 【早期内部六百七十二】理由带出去：这条是"她为什么突然下扫帚"的四个可能来源之一，
         //  旧日志里四个来源长得一模一样（一个字节都不打），排查高频上下扫帚时全靠猜。
         MaidBroomDrive.dismount(maid, "行为结束/换任务");
         MaidBroomDrive.forgetMaid(maid.getUUID());
-        // 【实测六百八十五】扫帚的索敌锁定跟着一起清（与空袭那边 MaidFlightCombatBehavior.forget
+        // 【早期内部六百八十五】扫帚的索敌锁定跟着一起清（与空袭那边 MaidFlightCombatBehavior.forget
         //   同一分工：硬清 = 换任务/她没了；"打起来的目标先留着"由 FlightTargeting 自己的
         //   HOLD_RANGE 负责，不靠清表实现）。不清的话：她切回地面任务后本表还抱着旧目标，
         //   虽然 resolve 的入口守卫下次会顺手清（非飞行/扫帚任务），但那要等下一次有人调用它。
         FlightTargeting.forget(maid.getUUID());
         FOLLOWING.remove(maid);
         PLAYER_DRIVE_LOGGED.remove(maid);
-        // 【实测六百九十二】"没武器"去抖计时与"弹匣空了"日志节流跟着换任务一起清
+        // 【早期内部六百九十二】"没武器"去抖计时与"弹匣空了"日志节流跟着换任务一起清
         WEAPONLESS_SINCE.remove(maid);
         DRY_LOGGED.remove(maid);
-        // 【实测六百七十七】退出扫帚任务 = ：双就绪的闩拔掉，
+        // 【早期内部六百七十七】退出扫帚任务 = ：双就绪的闩拔掉，
         //   下一轮进扫帚模式再满足条件时她会重新说一次。
         resetDualReady(maid, "退出扫帚任务");
     }
@@ -110,16 +100,16 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         }
         // R1125：显式「飞过去」（巡逻航图）——本拍只认这个目标点：
         //   · 接敌/跟随全部让位（她不会飞着飞着拐去追怪）；
-        //   · 玩家同乘扫帚时也由她飞（驾驶接管在 EntityBroomMaidTravelMixin），
+        //   · 玩家同乘扫帚时也由她飞（驾驶接管在 扫帚实体MaidTravelMixin），
         //     玩家一按移动键，mixin 会取消目标、把方向盘还回去。
         net.minecraft.world.phys.Vec3 travelAim = com.maidsmart.patrol.MaidTravelTarget.aim(maid);
-        // ⓪【v1.3.6 实测六百六十一】牵引绳：她骑在扫帚上离主人太远（含「飞太高」）→ 立刻
+        // ⓪【早期内部六百六十一】牵引绳：她骑在扫帚上离主人太远（含「飞太高」）→ 立刻
         //    连人带扫帚一起传回主人身边，并就此打住——传送刚落地时写推进意图只会把她从落点上推走。
         //    口径与「空袭牵引绳」同源（她自己走了回不来的兜底），见 MaidBroomRecall。
         if (MaidBroomRecall.tick(maid)) {
             return;
         }
-        // ⓪.5【v1.3.0(beta) 实测七百一十一】烫伤脱困：她**真的**泡进岩浆/着火了 → 立刻传送出
+        // ⓪.5【早期内部七百一十一】烫伤脱困：她**真的**泡进岩浆/着火了 → 立刻传送出
         //    去（骑扫帚时连人带扫帚一起搬）。与上面那条牵引绳同一个约定：刚传送完就 return，
         //    别再写推进意图把她从落点上推走。口径与"窒息（isInWall）"那档同源——用原版那道
         //    "这一 tick 要不要烧她"的判据，不自己写几何。见 MaidHeatEscape。
@@ -133,7 +123,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             notifyNotReady(maid, gameTime);
             return;
         }
-        // ②【扫帚优先·v1.3.4】她身上没有扫帚、也没骑着 → **先去找一把**，再谈别的。
+        // ②【扫帚优先·早期内部】她身上没有扫帚、也没骑着 → **先去找一把**，再谈别的。
         //  所以这一条排在
         // ③骑上、④接敌、⑤跟随**全部**之前：没扫帚时她不会去跟主人（那一段根本走不到），
         // 而是去找扫帚（见 MaidBroomDrive.seekBroom）——**首选拔世界里已经放着的那把扫帚实体，
@@ -142,7 +132,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         // 直接取，那不叫"找"叫"取"）。找不到（或找了很久够不着）才报缺件待命。
         if (!MaidBroomKit.hasBroomItem(maid) && !MaidBroomKit.isRidingBroom(maid)) {
             MaidBroomDrive.dismount(maid, "手上没扫帚");
-            // 【实测六百七十二：去抖】旧版这里一旦"没扫帚"就立刻去找/骑，于是"上一秒骑上、下一秒
+            // 【早期内部六百七十二：去抖】旧版这里一旦"没扫帚"就立刻去找/骑，于是"上一秒骑上、下一秒
             //  又下"时变成 5~11 次/秒的高频循环（实测日志 13:48:55 / 13:49:09 / 13:49:21 三次各
             //  5~11 行「骑上了世界里放着的那把扫帚」），而**每次重新骑上都会重开一次起飞相位**
             //  （+1.35 格）——那就是玩家看到的"女仆不断攀升"。现在要求"连续 1 秒都没有扫帚"才真的
@@ -150,7 +140,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             if (!MaidBroomDrive.broomlessLongEnough(maid, gameTime)) {
                 return;
             }
-            // 【实测七百〇九：起飞判定先于"去找扫帚"】
+            // 【早期内部七百〇九：起飞判定先于"去找扫帚"】
             //
             //  旧版这一档**什么都不判**：附近有扫帚她就走过去骑上并立刻起飞（rideWorldBroom 里
             //  直接开起飞相位），于是"没武器 / 没弹药"的她也会腾空一次、再花 2 秒才被 ③ 放下来。
@@ -168,13 +158,13 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             return;
         }
         // ③ 未激活（缺远程武器 / 缺弹药）→ 下来、报缺件
-        //   TACZ 枪问的是"**这一拍**弹匣里还有没有弹"（GunCompat.canFeed → 弹匣/弹膛）——
+        //   枪械外模 枪问的是"**这一拍**弹匣里还有没有弹"（GunCompat.canFeed → 弹匣/弹膛）——
         //   冲锋枪打空一梭子、狙击枪栓动打完那一发，都会撞上"弹=无"的一拍，于是当场下鞍。
         //   `[扫帚模式] …下扫帚（理由=缺远程武器/弹药）`；那一分钟里 7 次「骑上 → 下」循环。
         //   现在分三档：
         //     ① 真的没有远程武器 → 下来（但要连续 2 秒都缺，见 weaponlessLongEnough——
         //        手上的武器被换走一两拍不该把她摔下去）；
-        //     ② 还没骑上 + 缺弹药 → 不下鞍、照旧"没弹药不必起飞"（实测四百九十五 的口径）； ③ 已经骑在扫帚上 + 缺弹药 → **留在扫帚上**：换弹是开火链路自己会做的事 （TLM performGunAttack 的 NO_AMMO → IGunOperator.reload 那一支，javap 实证）， 我们只留一行限频日志说明"她为什么这一会儿不开火"。
+        //     ② 还没骑上 + 缺弹药 → 不下鞍、照旧"没弹药不必起飞"（早期内部四百九十五 的口径）； ③ 已经骑在扫帚上 + 缺弹药 → **留在扫帚上**：换弹是开火链路自己会做的事 （女仆框架 performGunAttack 的 NO_AMMO → 枪械接口Operator.reload 那一支，javap 实证）， 我们只留一行限频日志说明"她为什么这一会儿不开火"。
         boolean ridingNow = MaidBroomKit.isRidingBroom(maid);
         if (!MaidBroomKit.canStayMounted(maid) && !ridingNow) {
             MaidBroomDrive.dismount(maid, "缺远程武器/弹药");
@@ -207,7 +197,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             return;
         }
         clearNotReady(maid, gameTime);
-        // 【实测六百七十七】走到这里 = 扫帚那一半已经齐了（她正骑在扫帚上 + 远程武器 + 弹药）：
+        // 【早期内部六百七十七】走到这里 = 扫帚那一半已经齐了（她正骑在扫帚上 + 远程武器 + 弹药）：
         //   再看一眼"空袭那一半齐不齐"（鞘翅 + 远程武器 + 推进剂 + 弹药，任务无关口径）
         //   → 两套都齐就说一句「我已经准备好了」（带语音），**只说一次**。
         //   ④.4 之前，因为玩家自己开着这把扫帚时也要报（那一档同样满足玩家给的两个条件）。
@@ -216,7 +206,8 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         // MaidTravelTarget 收尾（收尾后本档自然失效，恢复接敌/跟随）。
         if (travelAim != null) {
             MaidBroomDrive.clearClimb(maid);
-            MaidBroomDrive.steerTo(maid, travelAim);
+            // R1162：直线被挡时先绕行——FlightTrack 只在"直线不通"时才计算，通的时候原样返回
+            MaidBroomDrive.steerTo(maid, com.maidsmart.flight.FlightTrack.steer(maid, travelAim));
             return;
         }
 
@@ -229,6 +220,8 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             if (driven != null && driven.isAlive() && driven.level() == level) {
                 MaidBroomDrive.faceYawTo(broom, driven);
                 MaidFlightCombatBehavior.fireRanged(maid, driven, maid.getUUID(), gameTime);
+                // R1634：玩家在驾驶也照样放术——附属的施法通道不看谁在控制坐骑
+                MaidSpellCastCompat.tryCastInRide(maid, driven, gameTime);
             }
             notePlayerDriving(maid, gameTime);
             return;
@@ -248,8 +241,8 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         }
 
         // ④.5 起飞相位：原地往上抬 1 格再到别的地方去（
-        // 【v1.3.3：走 steerVerticalTo（扫帚坐标），不再拿她的坐标当目标点】见 Drive 里那段因果。
-        //  【v1.3.3 起起飞判定已在 ④.45 统一做过：能走到这里 = 扫帚 + 远程武器 + 弹药齐备】
+        // 【早期内部：走 steerVerticalTo（扫帚坐标），不再拿她的坐标当目标点】见 Drive 里那段因果。
+        //  【早期内部 起起飞判定已在 ④.45 统一做过：能走到这里 = 扫帚 + 远程武器 + 弹药齐备】
         Double riseY = MaidBroomDrive.takeoffTarget(maid);
         if (riseY != null) {
             MaidBroomDrive.steerVerticalTo(maid, riseY);
@@ -258,8 +251,8 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
 
         // ⑤ 有目标 → 先爬到它上方 8 格（顶头即就地悬停，并按实际高度定下本场盘旋高度）
         //    → 再绕着敌人盘旋 + 照搬远程空袭开火
-        //    【实测六百八十五】目标改问 aimTarget（= 本模组自己的索敌器 FlightTargeting，
-        //    与空袭同一个）：TLM 那条链按 16/8 格援护半径丢目标，boss 一掉下去她就再也拿不回来，
+        //    【早期内部六百八十五】目标改问 aimTarget（= 本模组自己的索敌器 FlightTargeting，
+        //    与空袭同一个）：女仆框架 那条链按 16/8 格援护半径丢目标，boss 一掉下去她就再也拿不回来，
         //    随后落进 ⑥ 的拴绳分支原地悬停——用户报的"骑在扫帚上不动"就是这个。
         LivingEntity target = aimTarget(maid);
         if (target != null && target.isAlive() && target.level() == level) {
@@ -271,6 +264,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
                 // 本来不改朝向，但顺序摆对了以后"不朝向目标"这一类 bug 不会再回来）
                 MaidBroomDrive.faceYawTo(broom, target);
                 MaidFlightCombatBehavior.fireRanged(maid, target, maid.getUUID(), gameTime);
+                MaidSpellCastCompat.tryCastInRide(maid, target, gameTime);
                 return;
             }
             MaidBroomDrive.steerTo(maid, MaidBroomDrive.combatPoint(maid, target), true);
@@ -279,17 +273,18 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             // 于是每 tick 被速度方向盖掉 —— 见下面 ⑥ 的注释）。
             MaidBroomDrive.faceYawTo(broom, target);
             MaidFlightCombatBehavior.fireRanged(maid, target, maid.getUUID(), gameTime);
+            MaidSpellCastCompat.tryCastInRide(maid, target, gameTime);
             return;
         }
 
         // ⑥ 没目标 → 平时。三档，按优先级走：
-        //    ①【v1.3.6 实测六百六十一】守家（工作范围）生效 → **沿着工作范围那个圈盘旋巡逻**，
+        //    ①【早期内部六百六十一】守家（工作范围）生效 → **沿着工作范围那个圈盘旋巡逻**，
         //       直到接敌。
         //       看不出守家——这一档就是补上"守家该有的样子"。
         //    ② 否则跟随主人（配置可关）
         //    ③ 都没有 → 原地悬停待命
         MaidBroomDrive.clearClimb(maid); // 打完/丢目标 → 爬升相位与本场盘旋高度一起作废
-        noteHome(maid, gameTime); // v1.3.0(beta) 实测六百六十四：守家诊断（低频） ⑥.0【实测六百六十九 → 六百七十二：武装拴绳只负责"绑住人"，不再给她定高度】 669 原本是"绑上以后升到离地 tetherHover() 格悬停"，671 修掉了"找不到地面就自相对"的 兜底，但"给她定一个绝对高度"这件事本身还在。实测反馈㊀："扫帚模式下反复横跳这个问题 还是没有解决，依然会不断的攀升。" 空袭那一条（MaidFlightFollowBehavior.maidsmart$tetherHold） 已经改成"只保持她自己当前高度"，扫帚这边现在**跟它同一个口径**： 目标点 = 扫帚自己现在的位置 → 她原地悬停，高度一个字不改（steerTo 到点那一支会把速度 乘 IDLE_DECAY 收干，绝不会掉下去）。"去哪"仍然由她自己的链路决定——接敌那一档（⑤） 在这些之前，一个字没动，所以"接敌不变"照旧是字面意思。 【v1.3.9.3：巡逻优先于"拴绳悬停"】 return，巡逻分支永远轮不到。⇒ 现在把 ⑥.1 提到前面：**绑了闭环航迹 + 开着 home 时 照旧沿航迹飞**——主人吊在下面正好"跟着巡逻转一圈"，这不正是拴绳的用法？ 没绑航迹（⑥.1 拿不到目标）才落回原来那一档原地悬停。 【为什么这样也安全】悬挂档玩家的位置由 EntityGunnerHangMixin 的 positionRider 刚性决定，她飞、他跟着，不会脱开；而拴绳的"拉扯"本来就在悬挂档不生效 （GunnerTetherManager：player.getVehicle() == maid 时 return）。 接敌（⑤）仍在更前面：有敌人时仍然先打，巡逻不抢它的相位。 位置：⑥.1 巡逻放在"原 home 绕圈"之前——因为航迹就是来替代那一档的； 一次性外部目标（/maid_smart broom_goto）优先级更高，见 MaidBroomDrive.patrolPoint。
+        noteHome(maid, gameTime); // 早期内部六百六十四：守家诊断（低频） ⑥.0【早期内部六百六十九 → 六百七十二：武装拴绳只负责"绑住人"，不再给她定高度】 669 原本是"绑上以后升到离地 tetherHover() 格悬停"，671 修掉了"找不到地面就自相对"的 兜底，但"给她定一个绝对高度"这件事本身还在。实测反馈㊀："扫帚模式下反复横跳这个问题 还是没有解决，依然会不断的攀升。" 空袭那一条（MaidFlightFollowBehavior.maidsmart$tetherHold） 已经改成"只保持她自己当前高度"，扫帚这边现在**跟它同一个口径**： 目标点 = 扫帚自己现在的位置 → 她原地悬停，高度一个字不改（steerTo 到点那一支会把速度 乘 IDLE_DECAY 收干，绝不会掉下去）。"去哪"仍然由她自己的链路决定——接敌那一档（⑤） 在这些之前，一个字没动，所以"接敌不变"照旧是字面意思。 【早期内部.3：巡逻优先于"拴绳悬停"】 return，巡逻分支永远轮不到。⇒ 现在把 ⑥.1 提到前面：**绑了闭环航迹 + 开着 home 时 照旧沿航迹飞**——主人吊在下面正好"跟着巡逻转一圈"，这不正是拴绳的用法？ 没绑航迹（⑥.1 拿不到目标）才落回原来那一档原地悬停。 【为什么这样也安全】悬挂档玩家的位置由 EntityGunnerHangMixin 的 positionRider 刚性决定，她飞、他跟着，不会脱开；而拴绳的"拉扯"本来就在悬挂档不生效 （GunnerTetherManager：player.getVehicle() == maid 时 return）。 接敌（⑤）仍在更前面：有敌人时仍然先打，巡逻不抢它的相位。 位置：⑥.1 巡逻放在"原 home 绕圈"之前——因为航迹就是来替代那一档的； 一次性外部目标（/maid_smart broom_goto）优先级更高，见 MaidBroomDrive.patrolPoint。
         net.minecraft.world.phys.Vec3 patrolAim = MaidBroomDrive.patrolPoint(maid);
         if (patrolAim != null) {
             MaidBroomDrive.steerTo(maid, patrolAim);
@@ -316,12 +311,12 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             if (shouldFollow(maid, owner)) {
                 MaidBroomDrive.steerTo(maid, MaidBroomDrive.followPoint(maid, owner));
             } else if (owner.onGround()) {
-                // 【实测六百九十八】迟滞带内 + 主人自己踩在地上 → **落回地面待命**，别在她头顶
+                // 【早期内部六百九十八】迟滞带内 + 主人自己踩在地上 → **落回地面待命**，别在她头顶
                 // 上挂着（）。
                 // 主人在飞/在水里/在坐骑上时不落地：那时"贴着他悬停"才是对的样子。
                 MaidBroomDrive.parkIdle(maid);
             } else {
-                // 迟滞带内：**留在原地悬停**。v1.3.3：目标点取扫帚自己的位置
+                // 迟滞带内：**留在原地悬停**。早期内部：目标点取扫帚自己的位置
                 // （hoverInPlace），不是她的——她是乘客、座位在朝向后方 0.5 格，
                 // 用她的坐标会永远差半格、被一路推着走（
                 //
@@ -332,7 +327,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             // ——每 tick 翻 180°（那个"打转"的另一半原因）。
             MaidBroomDrive.faceYawTo(broom, owner);
         } else {
-            // 【实测六百九十八】没有可跟的主人（不在线/死亡/别的维度/跟随开关关着）→ 落回地面
+            // 【早期内部六百九十八】没有可跟的主人（不在线/死亡/别的维度/跟随开关关着）→ 落回地面
             // 待命（旧版是原地悬停 = 玩家看到的"骑上扫帚就在半空挂着"）。
             MaidBroomDrive.parkIdle(maid);
         }
@@ -376,7 +371,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         try {
             return com.maidsmart.config.MaidSmartConfig.COMBAT_BROOM_FOLLOW_START.get();
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidBroomBehavior", ignored);
-            return 6.0; // 【实测六百七十五】与配置默认值对齐（默认 25 → 6，这个兜底也得跟）
+            return 6.0; // 【早期内部六百七十五】与配置默认值对齐（默认 25 → 6，这个兜底也得跟）
         }
     }
 
@@ -384,17 +379,17 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         try {
             return com.maidsmart.config.MaidSmartConfig.COMBAT_BROOM_FOLLOW_END.get();
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidBroomBehavior", ignored);
-            return 3.0; // 【实测六百七十五】同上（默认 5 → 3）
+            return 3.0; // 【早期内部六百七十五】同上（默认 5 → 3）
         }
     }
 
-    /* ==================== 守家诊断（v1.3.0(beta) 实测六百六十四） ==================== */
+    /* ==================== 守家诊断（早期内部六百六十四） ==================== */
 
     /**
      * 「她现在的圈是怎么回事」——一行日志（状态变了马上打，否则 20 秒一条上限）。
      * <p>【为什么必须有这一条】
      * {@code getRestrictRadius()}，而圈心**按当前活动档（工作/休闲/睡眠）从 SchedulePos 的三个
-     * 锚点里取**、半径按 TLM 配置取（本模组只抬高下限）——所以"圈在哪儿"取决于时刻与她身上的
+     * 锚点里取**、半径按 女仆框架 配置取（本模组只抬高下限）——所以"圈在哪儿"取决于时刻与她身上的
      * 锚点，光看游戏里那一圈看不出是哪一档。这一行把 home 开关 / 活动档 / 圈心 / 圈心来源 / 半径 /
      * 三个锚点全打出来（{@link com.maidsmart.follow.WorkAreaClamp#describe}），一条日志就能定位。
      */
@@ -426,31 +421,31 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
     /* ==================== 目标 / 朝向 ==================== */
 
     /**
-     * 与两种空袭同一个），问不到才退回 TLM 那条链（{@link #currentTarget}）。
+     * 与两种空袭同一个），问不到才退回 女仆框架 那条链（{@link #currentTarget}）。
      * <p>为什么必须加这一层（用户
-     * 而空袭没这个毛病。差别就是空袭有自己的索敌器、扫帚没有：TLM 那条链维持目标的判据是
+     * 而空袭没这个毛病。差别就是空袭有自己的索敌器、扫帚没有：女仆框架 那条链维持目标的判据是
      * 援护半径（WORK 16 格 / 其余 8 格）与按排班分流的传感器盒子（非 WORK 时段垂直只有 4 格），
      * boss 一掉下去就过线、作废且再也拿不回来（细节与取证见 {@link FlightTargeting} 类注释）。
-     * <p>【为什么不是"直接换掉"】先问 {@code resolve}、失败再退回原来那条链：今天能锁到的目标 一个都不会因为这次改动而丢（{@code resolve} ② 那一步本身也会接管 brain 里已有的合法目标）， 而 {@code resolve} 多给的正是原来没有的两样——**128 格维持半径**（不再按 16/8 丢）与 **无视排班盒子的 50 格球**（boss 掉到下方、竖直拉开也照样看得见）。 <p>【代价与边界】{@code resolve} 的判据里有 {@code isWithinRestriction}：她不会为了追敌 越出守家/工作范围（与空袭同一条红线，也比 TLM 那条链更严一点——TLM 只在"重挑"时看它）。 越界的目标仍然是"打不着"，丢掉是对的。
+     * <p>【为什么不是"直接换掉"】先问 {@code resolve}、失败再退回原来那条链：今天能锁到的目标 一个都不会因为这次改动而丢（{@code resolve} ② 那一步本身也会接管 brain 里已有的合法目标）， 而 {@code resolve} 多给的正是原来没有的两样——**128 格维持半径**（不再按 16/8 丢）与 **无视排班盒子的 50 格球**（boss 掉到下方、竖直拉开也照样看得见）。 <p>【代价与边界】{@code resolve} 的判据里有 {@code isWithinRestriction}：她不会为了追敌 越出守家/工作范围（与空袭同一条红线，也比 女仆框架 那条链更严一点——女仆框架 只在"重挑"时看它）。 越界的目标仍然是"打不着"，丢掉是对的。
      */
     private static LivingEntity aimTarget(EntityMaid maid) {
         LivingEntity locked = FlightTargeting.resolve(maid);
         if (locked != null && locked.isAlive()) {
             return locked;
         }
-        // 【实测七百五十八】兜底同样要过"活敌人"闸（与主索敌器同一把尺，见 LiveThreat）：
-        // brain 里的目标由 TLM 的 StartAttacking 写入，而它的判据是 maid.canAttack——对中立生物
-        // 是**永久记仇**（主人很久以前打过一下的星之魔女 NPC 也算合法目标）。主索敌器（resolve，
+        // 【早期内部七百五十八】兜底同样要过"活敌人"闸（与主索敌器同一把尺，见 LiveThreat）：
+        // brain 里的目标由 女仆框架 的 StartAttacking 写入，而它的判据是 maid.canAttack——对中立生物
+        // 是**永久记仇**（主人很久以前打过一下的权威血量 Boss NPC 也算合法目标）。主索敌器（resolve，
         // 已带 5 秒时效）刚判它不合格，这里又原样捡回来，等于白闸。
         LivingEntity fallback = currentTarget(maid);
         return (fallback != null && LiveThreat.live(maid, fallback)) ? fallback : null;
     }
 
     /**
-     * 当前攻击目标：优先脑里的 ATTACK_TARGET（TLM 攻击任务与我们的行为都写这一条），其次实体层 target。
+     * 当前攻击目标：优先脑里的 ATTACK_TARGET（女仆框架 攻击任务与我们的行为都写这一条），其次实体层 target。
      *
-     * <p>【实测六百八十五】本方法现在只是 {@link #aimTarget} 的**兜底**（索敌器问不到时才走到
-     * 这里）。要拿"该打谁"请一律用 {@code aimTarget}——直接调本方法就回到了"按 TLM 的 16/8 格
+     * <p>【早期内部六百八十五】本方法现在只是 {@link #aimTarget} 的**兜底**（索敌器问不到时才走到
+     * 这里）。要拿"该打谁"请一律用 {@code aimTarget}——直接调本方法就回到了"按 女仆框架 的 16/8 格
      * 援护半径丢目标"的老毛病上。
      */
     private static LivingEntity currentTarget(EntityMaid maid) {
@@ -475,7 +470,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
 
     private static LivingEntity ownerOf(EntityMaid maid) {
         try {
-            // 先落到 Entity 再判：TLM 的 getOwner() 在两树的返回类型不同（一版是 Player 语义、
+            // 先落到 Entity 再判：女仆框架 的 getOwner() 在两树的返回类型不同（一版是 Player 语义、
             // 一版直接是 LivingEntity），用中间变量后 `instanceof` 在两棵树里都是**有条件**模式
             // ——否则 forge 树的 --release 17 会以"无条件模式"直接编译失败。
             net.minecraft.world.entity.Entity o = maid.getOwner();
@@ -487,11 +482,11 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
 
     /**
      * 让她**看着**目标（纯表现：子弹方向一直是按坐标算的，不看她的朝哪）。
-     * 【为什么两只都设】她骑在扫帚上，而 {@code EntityBroom} 本身是 {@code LivingEntity}——
+     * 【为什么两只都设】她骑在扫帚上，而 {@code 扫帚实体} 本身是 {@code LivingEntity}——
      * MC 对"载具是 LivingEntity 的乘客"有一套"身体朝向跟着载具"的逻辑，所以光设她的 yRot
      * 可能每 tick 被覆写回去。**载具的朝向**由 {@link MaidBroomDrive#faceYawTo} 设（那一份是稳的），
      * 这里再补她的偏航与俯仰：俯仰（抬头/低头看目标）只有她自己的 XRot 能表达。
-     * <p>【v1.3.3：扫帚的朝向不在本类算了】原先这里另有一个 {@code yawTo(maid, target)} 负责扫帚的偏航（从**她的**位置算）。现在扫帚的朝向统一走 {@link MaidBroomDrive#faceYawTo}（从**扫帚的**位置算）——"从她的位置算朝向"会把 "她动→朝向动→她再动"连成一个自引用回路，那正是"主人在旁边她就不停打转"的一半原因。 同一份口径只留一处。
+     * <p>【早期内部：扫帚的朝向不在本类算了】原先这里另有一个 {@code yawTo(maid, target)} 负责扫帚的偏航（从**她的**位置算）。现在扫帚的朝向统一走 {@link MaidBroomDrive#faceYawTo}（从**扫帚的**位置算）——"从她的位置算朝向"会把 "她动→朝向动→她再动"连成一个自引用回路，那正是"主人在旁边她就不停打转"的一半原因。 同一份口径只留一处。
      */
     private static void faceTarget(EntityMaid maid, LivingEntity target) {
         try {
@@ -517,7 +512,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
      */
     private static void notifyNotReady(EntityMaid maid, long gameTime) {
         try {
-            // 【实测六百七十七】"缺件"分支一律先拔掉双就绪的闩：玩家给的两个条件里"扫帚那一半"
+            // 【早期内部六百七十七】"缺件"分支一律先拔掉双就绪的闩：玩家给的两个条件里"扫帚那一半"
             //   已经不成立了（她没骑上 / 缺远程武器 / 缺弹药），这就是。
             //   拔闩与它自己的 15 秒气泡冷却无关，所以放在最前面、也不受任何 return 影响。
             resetDualReady(maid, "扫帚条件不成立");
@@ -568,7 +563,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         MISSING_SINCE.remove(maid);
     }
 
-    /* ==================== 实测六百九十二：没武器才下鞍 / 弹匣空了只记一行 ==================== */
+    /* ==================== 早期内部六百九十二：没武器才下鞍 / 弹匣空了只记一行 ==================== */
 
     /** 「手上真的没有远程武器」的起始 tick（连续站满 {@link #STABLE_TICKS} 才真的下鞍） */
     private static final Map<EntityMaid, Long> WEAPONLESS_SINCE =
@@ -578,7 +573,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * 【实测六百九十二】她"没有远程武器"这件事是否**连续**站满了 {@link #STABLE_TICKS}（2 秒）。
+     * 【早期内部六百九十二】她"没有远程武器"这件事是否**连续**站满了 {@link #STABLE_TICKS}（2 秒）。
      *
      * <p>为什么要去抖：下鞍 = 从空中掉下去，代价是实打实的摔伤；而"她手上那把武器"会被好几条
      * 链路短暂借走/换走（本模组自己的自动装备、开火链路临时借副手），一拍读不到远程武器不代表
@@ -597,7 +592,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
     /**
      * <p>这一档必须留痕：玩家看到的是"她骑在扫帚上不开火"，而日志里一个字都没有的话，
      * 只能靠猜（与 {@code notePlayerDriving} 同一个理由）。换弹是开火链路自己会做的事
-     * （TLM {@code performGunAttack} 的 {@code NO_AMMO → reload} 那一支），所以正常情况下
+     * （女仆框架 {@code performGunAttack} 的 {@code NO_AMMO → reload} 那一支），所以正常情况下
      * 这一行只会零星出现；连续出现就说明**背包里也没有对得上的弹药**了（那时候
      * {@code ammoOk} 为假，她照旧飞、照旧不开火——想让她落地就自己收工换模式）。
      */
@@ -615,7 +610,7 @@ public class MaidBroomBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /* ==================== 双就绪播报（实测六百七十七） ==================== */
+    /* ==================== 双就绪播报（早期内部六百七十七） ==================== */
 
     /**
      * 两套都齐了就报一句「我已经准备好了」（带语音），**只说一次**；条件一解除就拔闩、下次再说。

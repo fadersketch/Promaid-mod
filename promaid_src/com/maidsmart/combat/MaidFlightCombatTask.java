@@ -21,7 +21,7 @@ import java.util.List;
  * 时优先重锤，按本轮最高点结算下落加成；没有则任意近战武器，收翅下落命中时
  * 按原版规则结算【暴击 ×1.5】。
  * 【本任务的 brain 只有"索敌 + 飞行行为"三件】
- * 刻意不注册 TLM 的 MaidMeleeAttack 与 SetWalkTargetFromAttackTarget：
+ * 刻意不注册 女仆框架 的 近战任务 与 SetWalkTargetFromAttackTarget：
  * - 攻击（滑翔接触 / 地面）由 MaidFlightCombatBehavior 独占，避免普通近战先上一记、
  *   给目标上无敌帧把暴击/伤害吃掉；
  * - 走位同样由行为自己负责（滑翔靠视线、地面靠 navigation）。
@@ -52,7 +52,7 @@ public class MaidFlightCombatTask implements IAttackTask {
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(EntityMaid maid) {
-        // 必须返回可变列表：TLM 的 MaidBrain 会往里追加行为
+        // 必须返回可变列表：女仆框架 的 女仆大脑 会往里追加行为
         List<Pair<Integer, BehaviorControl<? super EntityMaid>>> list = new ArrayList<>();
         list.add(Pair.of(5, StartAttacking.m_257741_((EntityMaid m) -> true,
                 IAttackTask::findFirstValidAttackTarget)));
@@ -63,7 +63,7 @@ public class MaidFlightCombatTask implements IAttackTask {
 
     /**
      * 本模式的武器位 = 近战武器（与自动装备同一判据：镐/弓/弩/御币排除；
-     * Trials 重锤按注册名额外放行）。必须覆写：IAttackTask.isWeapon 默认恒 false，
+     * Trials 重锤按注册名额外放行）。必须覆写：攻击任务接口.isWeapon 默认恒 false，
      * 会让自主切换认为"这个战斗任务没有可用武器"从而把她切去原版 attack。
      */
     @Override
@@ -77,19 +77,19 @@ public class MaidFlightCombatTask implements IAttackTask {
         return false;
     }
 
-    /** 与其余 5 个任务一致：不参与 TLM 的工作点逻辑 */
+    /** 与其余 5 个任务一致：不参与 女仆框架 的工作点逻辑 */
     @Override
     public boolean workPointTask(EntityMaid maid) {
         return false;
     }
 
     /**
-     * 【演进】实测五百零八 先把**垂直**半径从 TLM 默认的 4 格提到 50 格（水平仍沿用
+     * 【演进】早期内部五百零八 先把**垂直**半径从 女仆框架 默认的 4 格提到 50 格（水平仍沿用
      * `searchRadius`，默认 16），修掉了"凋灵飞高就锁不上"。但实测下来**水平 16 格仍然太小**
      * （）——空袭是立体作战，敌人在斜上方 20~40 格时
      * 水平距离早就出界了。
      * 【现在】三个轴统一取 {@link #FLIGHT_SEARCH_RADIUS} = 50 格：
-     * `AABB.inflate(50, 50, 50)` 等价于"以自身碰撞箱为中心、半径 50 的立方盒" （AABB 是三轴独立膨胀，各轴都是 ±50，即一个边长 100 的立方体）。 **水平/垂直一视同仁**，不再区分。 【隔墙不出手 —— 这一点由 TLM 原版机制保证，不是本方法负责】 本方法只决定"**扫多大范围**"（`MaidNearestLivingEntitySensor` 用它做 AABB 扫描， 结果写进 `NEAREST_VISIBLE_LIVING_ENTITIES`）。而"能不能打"由 TLM 原版的 `IAttackTask.findFirstValidAttackTarget` 决定，它调用 `NearestVisibleLivingEntities.findClosest(predicate)`——**那个类的可见性判定自带视线过滤** （构造器把 `Sensor.isEntityAttackable` 作为可见性谓词，字节码实证； 它一路走到 `TargetingConditions.test`，其 `ignoreLineOfSight` 字段默认 false → 最终查 `Sensing.hasLineOfSight`）。 所以放大扫描范围**不会**让女仆隔墙出手：墙后的怪能进候选列表，但会在可见性那一关被滤掉。 这与"和 TLM 原版一样，有隔墙阻挡不出手"的要求完全一致——我们没改这条链路的任何一环。 【活动范围限制分支照旧】有 home/工作点限制时以限制中心为基准膨胀（与 TLM 同款）， 免得守家中的空袭女仆因为盒子变大而跨出活动范围。
+     * `AABB.inflate(50, 50, 50)` 等价于"以自身碰撞箱为中心、半径 50 的立方盒" （AABB 是三轴独立膨胀，各轴都是 ±50，即一个边长 100 的立方体）。 **水平/垂直一视同仁**，不再区分。 【隔墙不出手 —— 这一点由 女仆框架 原版机制保证，不是本方法负责】 本方法只决定"**扫多大范围**"（`MaidNearestLivingEntitySensor` 用它做 AABB 扫描， 结果写进 `NEAREST_VISIBLE_LIVING_ENTITIES`）。而"能不能打"由 女仆框架 原版的 `攻击任务接口.findFirstValidAttackTarget` 决定，它调用 `NearestVisibleLivingEntities.findClosest(predicate)`——**那个类的可见性判定自带视线过滤** （构造器把 `Sensor.isEntityAttackable` 作为可见性谓词，字节码实证； 它一路走到 `TargetingConditions.test`，其 `ignoreLineOfSight` 字段默认 false → 最终查 `Sensing.hasLineOfSight`）。 所以放大扫描范围**不会**让女仆隔墙出手：墙后的怪能进候选列表，但会在可见性那一关被滤掉。 这与"和 女仆框架 原版一样，有隔墙阻挡不出手"的要求完全一致——我们没改这条链路的任何一环。 【活动范围限制分支照旧】有 home/工作点限制时以限制中心为基准膨胀（与 女仆框架 同款）， 免得守家中的空袭女仆因为盒子变大而跨出活动范围。
      */
     private static final double FLIGHT_SEARCH_RADIUS = 50.0;
 

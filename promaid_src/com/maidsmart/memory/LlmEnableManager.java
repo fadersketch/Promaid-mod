@@ -9,10 +9,10 @@ import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * per-maid 大语言模型开关（v1.0.3）——手册女仆记忆页「LLM:开/关」。
+ * per-maid 大语言模型开关（早期内部）——手册女仆记忆页「LLM:开/关」。
  *
  * 语义:该女仆的大语言模型对话是否启用（默认开）。关闭后:
- * - TLM 原版 AI 聊天(MaidAIChatManager.chat)被 MaidChatLlmGateMixin 拦截,不发请求;
+ * - 女仆框架 原版 AI 聊天(MaidAIChatManager.chat)被 MaidChatLlmGateMixin 拦截,不发请求;
  * - promaid 主动对话走同一 chat 入口,同样被拦截。
  *
  * 存储与 AiMemoryManager 记忆开关同构:persistentData("maid_smart_llm", Byte;
@@ -60,7 +60,7 @@ public final class LlmEnableManager {
         }
         net.minecraft.nbt.CompoundTag pd = maid.getPersistentData();
         if (pd.m_128425_(PERSIST_TAG, 1)) {
-            // v1.2.0 实测四百八十三【修】：m_128435_ 是 getTagType（返回类型 id，
+            // 早期内部四百八十三【修】：m_128435_ 是 getTagType（返回类型 id，
             // ByteTag 恒为 1 → `!= 0` 恒真，等于开关关不掉）；必须读值 = m_128445_(getByte)。
             return pd.m_128445_(PERSIST_TAG) != 0;
         }

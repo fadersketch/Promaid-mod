@@ -17,13 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * 【仿创造飞行 · 女仆配置界面里的一行开关】——右键女仆 → 配置界面 → 「创造飞行：开/关」。
  *
- * <p>【为什么能这么做】TLM 的女仆配置界面是**硬编码**的（8 行 {@code MaidConfigButton}，没有注册表可插），
- * 但 {@code AbstractMaidContainerGui.initAdditionWidgets()} 是 protected 扩展点、按钮是公开控件——第三方
- * 可以**追加自己的一行**，不需要改 TLM 本体。
+ * <p>【为什么能这么做】女仆框架 的女仆配置界面是**硬编码**的（8 行 {@code MaidConfigButton}，没有注册表可插），
+ * 但 {@code 女仆容器基类Gui.initAdditionWidgets()} 是 protected 扩展点、按钮是公开控件——第三方
+ * 可以**追加自己的一行**，不需要改 女仆框架 本体。
  * <p>【位置全交给 {@link com.maidsmart.client.MaidConfigRowLayout}】按**面板相对坐标**排在面板左侧外边距
- * 里竖着一列（曾按屏幕绝对坐标摆，窗口一窄就压住 TLM 自己开关、还和别的行重叠）——整列在面板之外，不遮
- * 任何 TLM 控件、彼此不重叠。详见那个类的注释。
- * <p>【为什么不用 TLM 的 {@code TaskData} 存这个开关】它的 {@code TaskDataRegister.writeSyncData} 会把编码
+ * 里竖着一列（曾按屏幕绝对坐标摆，窗口一窄就压住 女仆框架 自己开关、还和别的行重叠）——整列在面板之外，不遮
+ * 任何 女仆框架 控件、彼此不重叠。详见那个类的注释。
+ * <p>【为什么不用 女仆框架 的 {@code TaskData} 存这个开关】它的 {@code TaskDataRegister.writeSyncData} 会把编码
  * 结果强转 CompoundTag，一点开关就 ClassCastException 崩服——我们存 per-maid persistentData + 磁盘备份，
  * 客户端靠 S2C 缓存显示。
  * <p>【无 refmap 注意】{@code addRenderableWidget} 是继承自 {@code Screen} 的 protected 方法——无 refmap 时
@@ -90,7 +90,7 @@ public abstract class MaidConfigFreeFlightMixin {
     }
 
     /** 按钮值文本：未设置 = 跟随全局（全局关就是关）；显式值优先。
-     *  <p>【实测九百二十三 {@code @Unique}】同一个目标 {@link MaidConfigGoetyMixin} 也有同名私有助手——
+     *  <p>【早期内部九百二十三 {@code @Unique}】同一个目标 {@link MaidConfig召唤术外模Mixin} 也有同名私有助手——
      *  不标 {@code @Unique} 就按同名方法并入目标、第二条被 Mixin 判"重复覆写"整条丢弃（启动日志 Method overwrite conflict）。 */
     @Unique
     private static String promaid$value(String uid) {
@@ -106,7 +106,7 @@ public abstract class MaidConfigFreeFlightMixin {
      * 反射调用 Screen.addRenderableWidget（继承方法，无 refmap 时 @Shadow 定位不到）。
      *
      * 【1.20.1 用 SRG 字段名】本树手工编译、生产环境跑的是 SRG 类，所以查的是 {@code m_142416_}。
-     * <p>【实测九百二十三】与值文本同因，标 {@code @Unique} 免得与 {@link MaidConfigGoetyMixin} 的同名助手撞名被丢。
+     * <p>【早期内部九百二十三】与值文本同因，标 {@code @Unique} 免得与 {@link MaidConfig召唤术外模Mixin} 的同名助手撞名被丢。
      */
     @Unique
     private static void promaid$addRenderable(Screen screen,

@@ -14,8 +14,8 @@ import java.util.UUID;
  * <h2>这一层管什么、不管什么</h2>
  * <ul>
  *   <li><b>管</b>：**跟主人跨地形**——主人拉开到 {@value #TAKEOFF_DIST} 格以上，她就起飞追过去，
- *       追到 {@value #LAND_DIST} 格以内落地、交还给 TLM 原本的跟随（滞回，不会起起落落）。</li>
- *   <li><b>不管自动接战</b>：她的近战/远程走位是 TLM 的任务在驱动，我们若在普通战斗里接管移动，
+ *       追到 {@value #LAND_DIST} 格以内落地、交还给 女仆框架 原本的跟随（滞回，不会起起落落）。</li>
+ *   <li><b>不管自动接战</b>：她的近战/远程走位是 女仆框架 的任务在驱动，我们若在普通战斗里接管移动，
  *       等于把她的近战行为**掐掉**——那是上游架构的事，所以战斗档只保留命令入口
  *       {@code /maid_smart goety_combat}。</li>
  *   <li><b>让位</b>：只要她已经在用别的飞行方式（空袭飞行任务 / 正在滑翔 / 仿创造飞行接管中 /
@@ -23,7 +23,7 @@ import java.util.UUID;
  * </ul>
  * <h2>为什么默认关</h2>
  * 这是"她会自己飞起来"的行为——按本工程一贯口径（仿创造飞行的总开关也是默认关），
- * 默认关、由玩家用女仆配置界面那一行开关或 {@code /maid_smart goety_auto on} 开， 开完存在 her persistentData 里（随魂符/存档走）。 <h2>门槛（玩家问过：飞行聚晶是前期还是后期物品）</h2> <b>后期</b>：飞行聚晶是仪式产物，材料是**鞘翅 ×1 + 龙息 ×2 + 潜影壳 ×2 + 幻翼膜 ×1** —— 与鞘翅同级，而且**会把那张鞘翅吃掉**。它换来的东西是"**不需要烟花、不吃耐久**的持续飞行"， 所以它是鞘翅的**平级替代**，不是"前期飞行手段"。真正前期/中期的是**发射聚晶**：唯一的门槛是 幻翼膜。那是 {@link MaidGoetyFlight#boost} 那一档（一次性冲量，约 12 格/次）。 <p>【1.20.1 差异】{@code persistentData} 在 Forge 上是 {@code maid.getPersistentData()} （公开方法，无需强转——与 1.21.1 的 IEntityExtension 强转在调用面上等价）； 事件总线是 {@code MinecraftForge.EVENT_BUS}（挂载点由 {@code ProMaidExtension} 显式注册）。
+ * 默认关、由玩家用女仆配置界面那一行开关或 {@code /maid_smart goety_auto on} 开， 开完存在 her persistentData 里（随魂符/存档走）。 <h2>门槛（玩家问过：飞行聚晶是前期还是后期物品）</h2> <b>后期</b>：飞行聚晶是仪式产物，材料是**鞘翅 ×1 + 龙息 ×2 + 潜影壳 ×2 + 幻翼膜 ×1** —— 与鞘翅同级，而且**会把那张鞘翅吃掉**。它换来的东西是"**不需要烟花、不吃耐久**的持续飞行"， 所以它是鞘翅的**平级替代**，不是"前期飞行手段"。真正前期/中期的是**发射聚晶**：唯一的门槛是 幻翼膜。那是 {@link Maid召唤术外模Flight#boost} 那一档（一次性冲量，约 12 格/次）。 <p>【1.20.1 差异】{@code persistentData} 在 Forge 上是 {@code maid.getPersistentData()} （公开方法，无需强转——与 1.21.1 的 IEntityExtension 强转在调用面上等价）； 事件总线是 {@code MinecraftForge.EVENT_BUS}（挂载点由 {@code ProMaidExtension} 显式注册）。
  */
 public final class MaidGoetyAuto {
 
@@ -32,13 +32,13 @@ public final class MaidGoetyAuto {
 
     /** 起飞阈值（格）：主人拉开这么远就飞过去追。 */
     private static final double TAKEOFF_DIST = 16.0;
-    /** 落地阈值（格）：追到这么近就落地交还给 TLM 的跟随（与起飞阈值形成滞回）。 */
+    /** 落地阈值（格）：追到这么近就落地交还给 女仆框架 的跟随（与起飞阈值形成滞回）。 */
     private static final double LAND_DIST = 6.0;
     /** 决策间隔（tick）：决策不必每 tick 做（任务本身的推进仍是每 tick）。 */
     private static final int CHECK_EVERY = 10;
 
     private static final Map<UUID, Integer> COUNTER = new HashMap<>();
-    /** 【实测七百四十五·点1】客户端缓存（服务端 S2C 广播写入）——界面/快捷键显示用（persistentData 不过网）。 */
+    /** 【早期内部七百四十五·点1】客户端缓存（服务端 S2C 广播写入）——界面/快捷键显示用（persistentData 不过网）。 */
     private static final Map<String, Boolean> CLIENT_STATE = new HashMap<>();
     private static boolean hooked;
 
@@ -72,7 +72,7 @@ public final class MaidGoetyAuto {
         }
     }
 
-    /* ---------------- 【实测七百四十五·点1】非 OP 路径：客户端缓存 ---------------- */
+    /* ---------------- 【早期内部七百四十五·点1】非 OP 路径：客户端缓存 ---------------- */
 
     /** 客户端收到 S2C 状态包时写入（仅客户端）。 */
     public static void pushClientState(String maidUuid, boolean value) {
@@ -135,7 +135,7 @@ public final class MaidGoetyAuto {
         if (n % CHECK_EVERY != 0) {
             return;
         }
-        // 资格：没装 Goety / 身上没有飞行聚晶 → 收手（保真：没有道具就不飞）
+        // 资格：没装 召唤术外模 / 身上没有飞行聚晶 → 收手（保真：没有道具就不飞）
         // 【只碰自己的任务】玩家命令下发的任务优先级最高——实测踩过：少了这一条，
         // 自动层会在"她暂时没有主人"时把玩家刚下的 goety_fly 一并掐掉。
         boolean ours = MaidGoetyFlight.isAutoTask(maid);

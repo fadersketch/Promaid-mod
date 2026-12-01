@@ -1,5 +1,7 @@
 package com.maidsmart.combat;
 
+import com.maidsmart.angel.AngelVfx;
+
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
@@ -23,7 +25,7 @@ import net.minecraftforge.registries.ForgeRegistries;
  *       + 竖直 1.25——女仆带鞘翅滑翔，与玩家持扇滑翔同一份推力；</li>
  *   <li><b>扇风盒</b>（getEffectAABB/fanEntitiesInAABB）：视线方向前 3 格、半径 2 格，
  *       盒内 isPushable 生物 / 掉落物 / 弹射物被 视线×2 的速度扇飞——空袭途中顺带扇开
- *       贴脸的怪（友军由友军风免闸口自行拦，见 FriendlyWindGuard）；</li>
+ *       贴脸的怪（友军由 FriendlyFireGuard 自行拦）；</li>
  *   <li><b>扣耐久</b>（use 的服务端分支）：{@code hurtAndBreak(扇飞数 + 1)}——
  *       与原版逐字同口径，含耐久附魔的随机豁免；对玩家给出的扇子照常消耗；</li>
  *   <li><b>使用节奏</b>（getUseDuration = 20）：每 20 tick（1 秒）最多挥一次；</li>
@@ -33,7 +35,7 @@ public final class TwilightFanKit {
     /**
      * 暮色森林孔雀羽扇的注册名（1.20.1 与 1.21.1 相同）。
      *
-     * 【实测五百七十三：名字写错了】真实注册名是 `peacock_feather_fan`（暮色森林 1.20.1-4.3.2508
+     * 【早期内部五百七十三：名字写错了】真实注册名是 `peacock_feather_fan`（暮色森林 1.20.1-4.3.2508
      * 与 1.21.1-4.8.3345 两版 lang 键 `item.twilightforest.peacock_feather_fan` 一致，item 类
      * `twilightforest.item.PeacockFanItem`）——旧值 `twilightforest:peacock_fan` 少一个 feather，
      * **永远匹配不上**，症状就是"放背包里也报缺羽扇"（本轮反馈）。
@@ -50,7 +52,7 @@ public final class TwilightFanKit {
      * 这一项几乎抵消，实际只吃到 视线×0.1 + 竖直 1.25；而女仆常常是**从地面起跳、
      * 速度接近 0** 时挥扇（起跳那一挥、抬头 62° 补高那一挥），同一公式就变成
      * 视线×1.1 + 1.25 ≈ **2.2 格/tick** 的竖直冲量——反馈
-     * 所以这里只夹**合成后的竖直速度**（水平照搬原公式不动）：不高过这个值， 也绝不低于当前速度（她本来冲得更快时不减速）。 【取值 1.05 的来历（实测五百七十六）】0.85 实机反馈"又有点太低了、飞太低难以发挥作用"， 要求"取玩家飞行高度的 1.25 倍左右"——0.85 在实机观感上≈玩家水平，故取 0.85 × 1.25 ≈ 1.06， 定为 1.05（仍远低于旧公式在低速挥扇时的 2.2）。
+     * 所以这里只夹**合成后的竖直速度**（水平照搬原公式不动）：不高过这个值， 也绝不低于当前速度（她本来冲得更快时不减速）。 【取值 1.05 的来历（早期内部五百七十六）】0.85 实机反馈"又有点太低了、飞太低难以发挥作用"， 要求"取玩家飞行高度的 1.25 倍左右"——0.85 在实机观感上≈玩家水平，故取 0.85 × 1.25 ≈ 1.06， 定为 1.05（仍远低于旧公式在低速挥扇时的 2.2）。
      */
     private static final double FAN_MAX_UP = 1.05;
 
@@ -134,13 +136,13 @@ public final class TwilightFanKit {
                     + (look.f_82480_ * 0.1 + (look.f_82480_ * 2.0 - mv.f_82480_) * 0.5 + 1.25);
             double nz = mv.f_82481_
                     + (look.f_82481_ * 0.1 + (look.f_82481_ * 2.0 - mv.f_82481_) * 0.5);
-            // 实测五百七十五：竖直分量夹到 FAN_MAX_UP（见常量注释——玩家公式在"低速起跳挥扇"
+            // 早期内部五百七十五：竖直分量夹到 FAN_MAX_UP（见常量注释——玩家公式在"低速起跳挥扇"
             // 时竖直冲量能到 2.2 格/tick，比玩家实际体感高太多；不夹会一路窜上天）
             if (ny > FAN_MAX_UP) {
                 ny = Math.max(mv.f_82480_, FAN_MAX_UP);
             }
             maid.m_20256_(new Vec3(nx, ny, nz));
-            // 实测五百七十五：挥臂动作——反馈"女仆也没有使用的动作（挥臂一下）"。
+            // 早期内部五百七十五：挥臂动作——反馈"女仆也没有使用的动作（挥臂一下）"。
             // 与其它武器口径一致：服务器侧调用即同步给客户端（纯视觉，不影响任何判定）。
             maid.m_6674_(net.minecraft.world.InteractionHand.MAIN_HAND);
             int fanned = fanEntities(level, maid, look);
@@ -236,7 +238,7 @@ public final class TwilightFanKit {
     /** 云朵粒子（TF 同款粒子，服务端 sendParticles 广播给附近玩家） */
     private static void fanParticles(ServerLevel level, EntityMaid maid, Vec3 look) {
         try {
-            level.m_8767_(ParticleTypes.f_123796_, maid.m_20185_(),
+            AngelVfx.send(level, ParticleTypes.f_123796_, maid.m_20185_(),
                     maid.m_20186_() + maid.m_20192_(), maid.m_20189_(),
                     10, look.f_82479_ * 1.5, look.f_82480_ * 1.5, look.f_82481_ * 1.5, 0.02);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("TwilightFanKit", ignored);

@@ -4,10 +4,10 @@ import com.github.tartaricacid.touhoulittlemaid.api.event.MaidTickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
- * 【仿创造飞行 · 1.20.1 精简版 · 事件挂载】——TLM 的 {@code MaidTickEvent} 每 tick 调一次控制器。用事件
+ * 【仿创造飞行 · 1.20.1 精简版 · 事件挂载】——女仆框架 的 {@code 女仆 tick 事件} 每 tick 调一次控制器。用事件
  * 而不是 brain 行为的原因见 {@link MaidFreeFlightController} 的类注释（core 行为被实例化了却从不被咨询）。
  *
- * <p>【分侧】这个事件**两侧都会发**（{@code EntityMaid.tick()} 在客户端也跑），而控制器做的事全是服务端
+ * <p>【分侧】这个事件**两侧都会发**（{@code 女仆基类.tick()} 在客户端也跑），而控制器做的事全是服务端
  * 写操作——所以"先挡客户端"那一道闸放在 {@link MaidFreeFlightController#tick} 的第一行（单一口径，这里
  * 不再重一遍）。
  *

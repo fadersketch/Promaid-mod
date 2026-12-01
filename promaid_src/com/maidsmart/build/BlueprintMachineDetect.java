@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 机器蓝图识别与流体流水记录（v1.2.4 从 BlueprintLib 拆出）。
+ * 机器蓝图识别与流体流水记录（早期内部 从 BlueprintLib 拆出）。
  * 
  * 按部件关键词/结构件关键词判断「这是不是机器」，决定是否保留流体，
  * 以及材料替代时记录被剥掉的流体。
@@ -152,7 +152,7 @@ public final class BlueprintMachineDetect {
                 } else if ("minecraft:lava".equals(nm)) {
                     lava++;
                 } else if (BlueprintStepMath.isFluidBlock(nm)) {
-                    other++; // 【实测九百六十八】模组流体同样算"含流体"，不再按名字漏判
+                    other++; // 【早期内部九百六十八】模组流体同样算"含流体"，不再按名字漏判
                 }
             }
             if (water == 0 && lava == 0 && other == 0) {

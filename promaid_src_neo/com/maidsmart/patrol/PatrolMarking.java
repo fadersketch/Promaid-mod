@@ -26,8 +26,25 @@ public final class PatrolMarking {
     /** 标记模式：这个特殊 routeId 表示"每按一次中键，新增一个独立目标点" */
     public static final String TARGET_MODE = "#target";
 
+    /**
+     * 标记模式：这个特殊 routeId 表示"对准方块按中键 = 设置唯一一个金色临时目标点"。
+     * 与 {@link #TARGET_MODE} 的区别只在收集方式（那边是中键按玩家自身位置，这边是右键锁方块），
+     * 状态机本身仍走这一张表，所以下线/开屏/取消的清理链路完全共用。
+     */
+    public static final String TEMP_TARGET_MODE = "#temp";
+
+    /**
+     * 标记模式：对准方块按中键 = 往**书里**新增一个普通目标点（红色菱形）。
+     * 与 {@link #TARGET_MODE} 只差收集方式（那边按玩家自身位置，这边锁准星方块）；
+     * 与 {@link #TEMP_TARGET_MODE} 只差产物（那边是金色临时目标 + 立刻起飞，这边写进书里）。
+     */
+    public static final String BLOCK_TARGET_MODE = "#targetblock";
+
     /** 玩家 UUID → 正在标记的轨道 id（值是空串 = 标记但没指定轨道，视为"当前选中的那条"） */
     private static final Map<UUID, String> ACTIVE = new HashMap<>();
+
+    /** 玩家 UUID → 这一轮瞄准绑定的女仆（从"右击女仆"面板进来时才有） */
+    private static final Map<UUID, UUID> BOUND = new HashMap<>();
 
     private PatrolMarking() {
     }
@@ -44,7 +61,24 @@ public final class PatrolMarking {
     public static void stop(ServerPlayer player) {
         if (player != null) {
             ACTIVE.remove(player.getUUID());
+            BOUND.remove(player.getUUID());
         }
+    }
+
+    /** 这一轮瞄准绑定到哪只女仆（右击女仆面板进来时才有；空 = 自动找同行/拴着的） */
+    public static void bind(ServerPlayer player, java.util.UUID maidId) {
+        if (player == null) {
+            return;
+        }
+        if (maidId == null) {
+            BOUND.remove(player.getUUID());
+        } else {
+            BOUND.put(player.getUUID(), maidId);
+        }
+    }
+
+    public static java.util.UUID boundMaid(ServerPlayer player) {
+        return player == null ? null : BOUND.get(player.getUUID());
     }
 
     /** 玩家下线：地图条目别留着（与 {@link #stop} 同义，单独取名只是为了调用点读得懂） */

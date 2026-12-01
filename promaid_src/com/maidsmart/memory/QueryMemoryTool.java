@@ -13,7 +13,7 @@ import net.minecraft.server.MinecraftServer;
 import java.util.List;
 
 /**
- * query_memory（v1.5.86）：长期记忆检索工具——LLM 对话中按需调用。
+ * query_memory（早期内部）：长期记忆检索工具——LLM 对话中按需调用。
  * 对齐 maidsoulcore 的 query_memory：prompt 只注入短投影，详细记忆由
  * LLM 主动检索（参数 = 查询词，返回 = 三路 RRF 融合的相关记忆）。
  */
@@ -93,7 +93,7 @@ public class QueryMemoryTool implements ITool<QueryMemoryTool.Result> {
     /** 同步/异步共用的检索与回包逻辑（必须在服务端线程执行）。 */
     private LLMCallback respond(EntityMaid maid, String query, String toolId,
                                 LLMCallback callback, float[] queryVector) {
-        // v1.5.190：与 remember 工具一致——记忆功能关闭时拒绝检索（旧版关了仍能读旧记忆）
+        // 早期内部：与 remember 工具一致——记忆功能关闭时拒绝检索（旧版关了仍能读旧记忆）
         if (!AiMemoryManager.isEnabled(maid)) {
             return callback.addToolResult("记忆功能已关闭（女仆配置界面可开启）。", toolId);
         }
@@ -109,7 +109,7 @@ public class QueryMemoryTool implements ITool<QueryMemoryTool.Result> {
         if (hits.isEmpty()) {
             return callback.addToolResult("未找到相关记忆。", toolId);
         }
-        // 命中计数（最近访问刷新）——v1.5.190：按内容去重后只 touch 一次
+        // 命中计数（最近访问刷新）——早期内部：按内容去重后只 touch 一次
         // （旧版嵌套循环对同一段落反复 touch → 同 hash 合并时 accessCount 求和翻倍）
         long now = System.currentTimeMillis();
         java.util.Set<String> touched = new java.util.HashSet<>();

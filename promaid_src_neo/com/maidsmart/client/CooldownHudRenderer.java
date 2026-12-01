@@ -19,10 +19,6 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
  * 冷却
  *   复活 · 小玉    0:42
  *   回魂符 · 小玉  0:18 / 1:00
- * ── 【实测六百七十八：这一块还顺带显示武装拴绳的"绑定中"】──
- * {@code kind = "bound"}（见 {@code CooldownHudTracker.broadcast}），于是位置、字体、行高、
- * "三秒没数据自动清空"、"打开界面 / F3 时整体隐藏"全套行为**一行都不用新写**。
- * 区别只有两处：① 那一段的字是**蓝色**（{@code §9}）；② 它没有倒计时，永远排在**最上**一行。 它**不受"冷却 HUD"开关影响**（那是两件事；见服务端 {@code soulScanWanted()}）。 <p>【实测六百八十二：它下面再多一行操作提示】 只在这条"绑定中"存在时画，灰字、缩进 4 像素，仍然受"放不下就不画"的边界保护。
  */
 @EventBusSubscriber(modid = "promaid", value = Dist.CLIENT)
 public final class CooldownHudRenderer {
@@ -61,7 +57,7 @@ public final class CooldownHudRenderer {
         }
     }
 
-    // 实测四百三十三：常驻注册（注解）+ 只认 HOTBAR 层——与 HeartPact 分娩倒计时同款。
+    // 早期内部四百三十三：常驻注册（注解）+ 只认 HOTBAR 层——与 法术类 分娩倒计时同款。
     @SubscribeEvent
     public static void onRenderLayer(RenderGuiLayerEvent.Post event) {
         if (ENTRIES.isEmpty()) {
@@ -101,7 +97,7 @@ public final class CooldownHudRenderer {
             }
             gg.drawString(font, format(e), x, y, 0xFFFFFF, true);
             y += LINE_H;
-            // 【实测六百八十二】"绑定中"那条下面再补一行操作提示。
+            // 【早期内部六百八十二】"绑定中"那条下面再补一行操作提示。
             //
             //
             // GunnerTetherManager.toggle / seatBackOnBroom）：她骑着扫帚时那一下右击 = 你坐回
@@ -110,7 +106,7 @@ public final class CooldownHudRenderer {
                 if (y > h - LINE_H - 2) {
                     return; // 提示行放不下就只留主行，绝不顶出屏幕
                 }
-                // 实测六百八十七：拆成两行，第一行强调"必须手持武装拴绳"（旧版没写，玩家会误解）
+                // 早期内部六百八十七：拆成两行，第一行强调"必须手持武装拴绳"（旧版没写，玩家会误解）
                 gg.drawString(font, HINT1, x + 4, y, 0xFFFFFF, true);
                 y += LINE_H;
                 if (y > h - LINE_H - 2) {
@@ -132,7 +128,7 @@ public final class CooldownHudRenderer {
     private static final String HINT2 = "§8她骑扫帚时那一击 = 坐回驾驶位（主动骑乘）；空袭二号位时 = 解除";
 
 
-    /** 按剩余秒升序（参考 HeartPact 分娩倒计时：最紧急的排最上） */
+    /** 按剩余秒升序（参考 法术类 分娩倒计时：最紧急的排最上） */
     private static java.util.List<String[]> sorted() {
         java.util.List<String[]> list = new java.util.ArrayList<>(ENTRIES);
         list.sort(java.util.Comparator.comparingLong(CooldownHudRenderer::remainOf));
@@ -140,7 +136,7 @@ public final class CooldownHudRenderer {
     }
 
     private static long remainOf(String[] e) {
-        // 【实测六百七十八】"绑定中"那条没有倒计时（它不是冷却，是个状态指示）→ 永远排最上
+        // 【早期内部六百七十八】"绑定中"那条没有倒计时（它不是冷却，是个状态指示）→ 永远排最上
         if (isBound(e)) {
             return Long.MIN_VALUE;
         }
@@ -154,7 +150,7 @@ public final class CooldownHudRenderer {
 
     /**
      * 一行 → 彩色文案（名字截断防超宽）。
-     * <p>【实测六百七十八 新增一档】{@code kind = "bound"}：武装拴绳的"绑定中"指示。
+     * <p>【早期内部六百七十八 新增一档】{@code kind = "bound"}：武装拴绳的"绑定中"指示。
      * 同一条带阴影的文字、同样三秒没数据自动清空），只是这一段的字是**蓝色**（{@code §9}）。
      * 第二格是女仆名，第三格是相位（{@code leash} = 牵绳档，其它 = 二号位悬挂），
      * 两档在文案上直接写清楚——你一眼能看出"我现在是牵着还是在下面挂着"。
@@ -197,7 +193,7 @@ public final class CooldownHudRenderer {
         }
     }
 
-    /** 秒 → "M:SS"（参考 HeartPact 分娩倒计时的时间格式） */
+    /** 秒 → "M:SS"（参考 法术类 分娩倒计时的时间格式） */
     private static String fmt(long sec) {
         long s = Math.max(0L, sec);
         return (s / 60L) + ":" + String.format("%02d", s % 60L);

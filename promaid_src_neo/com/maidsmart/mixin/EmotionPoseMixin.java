@@ -15,16 +15,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 情绪姿势动画层（v1.1.0 实测二百八十六）——机制移植自 HeartPact
- * （TouhouLittleMaid-HeartPact，开源实现）：
- * mixin 到 TLM HardcodedAnimationManger 的 playMaidAnimation（Bedrock 模型）/
+ * 情绪姿势动画层（早期内部二百八十六）——机制移植自 法术类
+ * （TouhouLittleMaid-法术类，开源实现）：
+ * mixin 到 女仆框架 HardcodedAnimationManger 的 playMaidAnimation（Bedrock 模型）/
  * playGeckoMaidAnimation（Gecko 模型）RETURN，在最终骨骼覆盖层写入
- * 摸头/抱抱姿势角度——TLM 1.5.3 本体没有这两个动作动画。
+ * 摸头/抱抱姿势角度——女仆框架 1.5.3 本体没有这两个动作动画。
  *
  * - 摸摸头：头部左右轻摆（sin 波）+ 身体微微前倾，2 秒淡入淡出
  * - 抱抱：双臂张开环抱（肩/大臂/前臂三段弧线）+ 身体前倾，4 秒淡入淡出；
- *   抱抱激活时摸头退化为"头部轻摆"叠加（HeartPact 同款降级）
- * - 骨骼名称多套兼容（TLM 模型包命名不统一，Gecko 路径模糊查找 head）
+ *   抱抱激活时摸头退化为"头部轻摆"叠加（法术类 同款降级）
+ * - 骨骼名称多套兼容（女仆框架 模型包命名不统一，Gecko 路径模糊查找 head）
  */
 @Mixin(value = com.github.tartaricacid.touhoulittlemaid.client.animation.HardcodedAnimationManger.class, remap = false)
 public abstract class EmotionPoseMixin {
@@ -102,7 +102,7 @@ public abstract class EmotionPoseMixin {
         head.setRotateAngleZ(((float) Math.sin(phase * 0.8f)) * 0.05f * progress);
     }
 
-    /** 拥抱：肩/大臂/前臂三段弧线环抱 + 身体前倾（数值取自 HeartPact 调优结果） */
+    /** 拥抱：肩/大臂/前臂三段弧线环抱 + 身体前倾（数值取自 法术类 调优结果） */
     private static void applyBedrockHug(HashMap<String, ModelRendererWrapper> models, float progress) {
         ModelRendererWrapper body = models.get("body");
         ModelRendererWrapper upperBody = models.get("upperBody");
@@ -217,7 +217,7 @@ public abstract class EmotionPoseMixin {
         if (neck != null) {
             neck.setRotationX(0.05f * progress);
         }
-        // Gecko 骨架开合轴与 Bedrock 反向（HeartPact 实证），数值随其调整
+        // Gecko 骨架开合轴与 Bedrock 反向（法术类 实证），数值随其调整
         if (leftShoulder != null) {
             leftShoulder.setRotationX(0.06f * progress);
             leftShoulder.setRotationY(0.18f * progress);
@@ -264,7 +264,7 @@ public abstract class EmotionPoseMixin {
         return null;
     }
 
-    /** Gecko 头骨模糊查找（HeartPact 同款：精确名失败后按含 "head" 兜底） */
+    /** Gecko 头骨模糊查找（法术类 同款：精确名失败后按含 "head" 兜底） */
     private static AnimatedGeoBone findGeckoHead(AnimatedGeoModel model) {
         AnimatedGeoBone exact = findBone(model, "Head", "head",
                 "HeadMain", "headMain", "Bip001 Head", "bip001_head");

@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 蓝图目录与描述文本（v1.2.4 从 BlueprintLib 拆出）。
+ * 蓝图目录与描述文本（早期内部 从 BlueprintLib 拆出）。
  * 
  * 手册/工具看到的目录条目、名字、材料需求描述与 JSON 蓝图解析。
  */
@@ -52,7 +52,7 @@ public final class BlueprintCatalog {
     static final Map<String, String> BUILT_IN_NAMES = new HashMap<>();
 
     static {
-        // v1.5.387：清空——不再注册任何内置预设（原 25 个：3 小屋 + 12 结构 + 3 别墅 +
+        // 早期内部：清空——不再注册任何内置预设（原 25 个：3 小屋 + 12 结构 + 3 别墅 +
         // 熔炉 + 6 农场）。手册"建造"目录只显示外部蓝图（玩家导入 + LLM/AI 生成）。
     }
 
@@ -106,26 +106,26 @@ public final class BlueprintCatalog {
         EXT_CN_NAMES.put("treehouse", "树屋");
         EXT_CN_NAMES.put("watchtower", "瞭望塔");
         EXT_CN_NAMES.put("wizard_tower", "巫师塔");
-        // v1.5.30：预制大型蓝图（内置资源，首次启动自动复制到 blueprints 目录）
+        // 早期内部：预制大型蓝图（内置资源，首次启动自动复制到 blueprints 目录）
         EXT_CN_NAMES.put("high_tech_villa", "高科技别墅");
         EXT_CN_NAMES.put("seaside_villa", "海景别墅");
         EXT_CN_NAMES.put("grand_palace", "大型宫殿");
         EXT_CN_NAMES.put("skyscraper", "摩天大楼");
-        // v1.5.31：大型狸花猫雕像
+        // 早期内部：大型狸花猫雕像
         EXT_CN_NAMES.put("tabby_cat_statue", "大型狸花猫雕像");
-        // v1.5.34：超大规模预制
+        // 早期内部：超大规模预制
         EXT_CN_NAMES.put("mega_castle", "巨型城堡");
         EXT_CN_NAMES.put("mega_pyramid", "巨型金字塔");
         EXT_CN_NAMES.put("mega_colosseum", "巨型竞技场");
-        // v1.5.35：巨型骑士雕像
+        // 早期内部：巨型骑士雕像
         EXT_CN_NAMES.put("mega_knight_statue", "巨型骑士雕像");
-        // v1.5.38：生存实用房（材料简单/建造快速/多层隐蔽/光照/机动性）
+        // 早期内部：生存实用房（材料简单/建造快速/多层隐蔽/光照/机动性）
         EXT_CN_NAMES.put("survival_woodcabin", "林间隐舍");
         EXT_CN_NAMES.put("survival_bunker", "地下避难所");
         EXT_CN_NAMES.put("survival_watchtower", "哨塔居");
-        // v1.5.39：PM 下载的现代红石智能住宅（547686 块，上限提升后入库）
+        // 早期内部：PM 下载的现代红石智能住宅（547686 块，上限提升后入库）
         EXT_CN_NAMES.put("modernredstonesmarthouse8649399", "现代红石智能住宅");
-        // v1.5.252k：挖空版已删除——挖空设计导致内部大量附着物悬空，触发强制补支撑
+        // 早期内部k：挖空版已删除——挖空设计导致内部大量附着物悬空，触发强制补支撑
         // 垫的支撑块把下部红石设施卡死（实测），仅保留原版
     }
 
@@ -140,7 +140,7 @@ public final class BlueprintCatalog {
 
     public static List<String[]> buildCatalogEntries() {
         List<String[]> out = new ArrayList<>();
-        // v1.5.373：玩家导入的地图放【第 1 页】（尊重玩家感受——自己导入的内容优先展示，
+        // 早期内部：玩家导入的地图放【第 1 页】（尊重玩家感受——自己导入的内容优先展示，
         // 旧版内置预设占前几页、导入的地图排在最后）
         BlueprintFileIo.scanExternalBlueprints();
         int externalCount = 0;
@@ -155,7 +155,7 @@ public final class BlueprintCatalog {
             if (BlueprintStepMath.isDisabled(id)) {
                 continue;
             }
-            // v1.5.25g：手册目录只显示 ≤catalogMaxBlocks() 的蓝图（防右击卡死）；
+            // 早期内部g：手册目录只显示 ≤catalogMaxBlocks() 的蓝图（防右击卡死）；
             // 超大的仍注册在 EXTERNAL，LLM smart_build 可直接下达（不受此限）
             if (steps.size() > BlueprintLib.catalogMaxBlocks()) {
                 continue;
@@ -174,7 +174,7 @@ public final class BlueprintCatalog {
                 builtInCount++;
             }
         }
-        // v1.5.25 诊断：内置/外部各多少（LogUtils → 进 latest.log）
+        // 早期内部 诊断：内置/外部各多少（LogUtils → 进 latest.log）
         BlueprintLib.LOGGER.info("buildCatalogEntries: 外部 {} 个, 内置 {} 个, 合计 {} 个", externalCount,
                 builtInCount, out.size());
         return out;
@@ -183,8 +183,8 @@ public final class BlueprintCatalog {
     public static Map<String[], Map<String, int[]>> buildCatalogEntriesWithMaterials(Player player) {
         Map<String[], Map<String, int[]>> out = new java.util.LinkedHashMap<>();
         List<String[]> entries = buildCatalogEntries();
-        // v1.5.221：已建统计（活跃区块计划 placedSet）+ 绑定女仆背包统计
-        // v1.5.278：已建按【蓝图 id 隔离】——旧版把所有计划的 placedSet 混在一个
+        // 早期内部：已建统计（活跃区块计划 placedSet）+ 绑定女仆背包统计
+        // 早期内部：已建按【蓝图 id 隔离】——旧版把所有计划的 placedSet 混在一个
         // Map，不同蓝图共用材料时（石质山景别墅 + 现代红石智能住宅都用石头/木板/石砖），
         // 其他计划的已建会把本蓝图"剩余需求"扣成 0 → 材料表只剩 3 种未污染的
         //（截图实证：圆石墙/蓝色床/火把，其余全显示"已建完"）
@@ -216,9 +216,9 @@ public final class BlueprintCatalog {
                 }
             }
             // 绑定过区块计划的女仆背包（本维度）
-            // 实测五百六十四（PR #9 漏网点补齐）：改为 getAllEntities() 遍历本维度全部实体
+            // 早期内部五百六十四（PR #9 漏网点补齐）：改为 getAllEntities() 遍历本维度全部实体
             // ——旧版的原点高度盒扫不到远处的女仆，Sable 也不会拒查它
-            // v1.1.0 实测三百三十：EntityMaid.class 全图扫描改用 Entity.class 全量 +
+            // 早期内部三百三十：女仆基类.class 全图扫描改用 Entity.class 全量 +
             // instanceof 过滤——类查询漏扫（同 FarmTillDriver，真因见 MaidRoster）
             for (net.minecraft.world.entity.Entity e : com.maidsmart.tool.MaidRoster.inAsEntities(sl)) {
                 if (!(e instanceof EntityMaid m) || BuildPlan.getBoundPlanId(m) == null) {
@@ -244,7 +244,7 @@ public final class BlueprintCatalog {
             if (steps == null || steps.isEmpty()) {
                 continue;
             }
-            // 统计总需求（等价族合并到"主方块"上；v1.5.25d：带缓存，避免每次右击
+            // 统计总需求（等价族合并到"主方块"上；早期内部d：带缓存，避免每次右击
             // 手册都对 59 个蓝图重新遍历上万步骤 → 服务端主线程卡顿）
             Map<String, Integer> need = BlueprintMaterials.countNeedsCached(id, steps);
             Map<String, int[]> mats = new java.util.LinkedHashMap<>();
@@ -254,14 +254,14 @@ public final class BlueprintCatalog {
                 int built = builtMap.getOrDefault(entry.getKey(), 0);           // 已搭建
                 int maidHave = maidHaveMap.getOrDefault(entry.getKey(), 0);     // 绑定女仆背包
                 int remaining = Math.max(0, entry.getValue() - built);          // 剩余需求
-                // v1.5.252p：创造模式"已有"直接=剩余需求（显示 X/X 齐）——旧版
+                // 早期内部p：创造模式"已有"直接=剩余需求（显示 X/X 齐）——旧版
                 // built + MAX_VALUE 溢出成 -2147483648（-21 亿,实测）
                 int have = BlueprintMaterials.isCreative(player)
                         ? remaining
                         : built + maidHave + BlueprintMaterials.countPlayerMaterial(player, entry.getKey()); // 已建+女仆+玩家
                 mats.put(entry.getKey(), new int[]{have, remaining});
             }
-            // v1.5.318：液体工具/材料需求（水桶/岩浆桶）补进材料表——水/岩浆被
+            // 早期内部：液体工具/材料需求（水桶/岩浆桶）补进材料表——水/岩浆被
             // countNeeds 排除（FORBIDDEN），但玩家需要知道要备桶：水=1 水桶作工具、
             // 岩浆=N 岩浆桶（放置后返还空桶）
             Map<String, Integer> fluidNeed = BlueprintMaterials.fluidBucketNeeds(steps);
@@ -311,7 +311,7 @@ public final class BlueprintCatalog {
         }
         if (minX <= maxX) {
             sb.append(maxX - minX + 1).append('x').append(maxY - minY + 1).append('x').append(maxZ - minZ + 1);
-            // v1.5.278：块数用【去重后】计数——与下达建造的 plan 一致（旧版用原始
+            // 早期内部：块数用【去重后】计数——与下达建造的 plan 一致（旧版用原始
             // steps.size()，生成器/转换器的同坐标重复步骤导致"共2138块" vs 进度
             // "2024块"不一致，截图实证 114 块差额）
             int n = 0;
@@ -348,7 +348,7 @@ public final class BlueprintCatalog {
                 sb.append(" 等 ").append(sorted.size()).append(" 种");
             }
         }
-        // v1.5.318：液体工具/材料需求（水桶/岩浆桶）单独提示——水/岩浆不在普通
+        // 早期内部：液体工具/材料需求（水桶/岩浆桶）单独提示——水/岩浆不在普通
         // 材料统计（FORBIDDEN 排除），但玩家需要知道要备桶
         String fluidText = BlueprintMaterials.fluidNeedText(steps);
         if (!fluidText.isEmpty()) {
@@ -356,17 +356,17 @@ public final class BlueprintCatalog {
         }
         String result = sb.toString();
         if (id != null) {
-            DESCRIBE_CACHE.put(id, result); // v1.5.25h：缓存，右击手册不再重算
+            DESCRIBE_CACHE.put(id, result); // 早期内部h：缓存，右击手册不再重算
         }
         return result;
     }
 
-    /** 实测八百三十一：最近一次 {@link #parseJson} 失败的原因（成功/未调用时为 null）。
+    /** 早期内部八百三十一：最近一次 {@link #parseJson} 失败的原因（成功/未调用时为 null）。
      *  供 smart_build / smart_design 把「为什么不成」如实报给 LLM 与玩家——
      *  旧版只有一句「蓝图格式不对 / 未知蓝图」，玩家和模型都无从下手。 */
     private static volatile String LAST_JSON_ERROR = null;
 
-    /** 实测八百三十一：JSON 蓝图的**物理**兜底范围（绝对值，格）。策略上限（白名单、块数）
+    /** 早期内部八百三十一：JSON 蓝图的**物理**兜底范围（绝对值，格）。策略上限（白名单、块数）
      *  交给各自入口：见 parseJson 注释。512 足够任何一栋正常建筑，又拦住手滑写出的
      *  天文坐标（结构文件本身也可达 ±数百）。 */
     static final int JSON_SANITY_BOUND = 512;
@@ -401,7 +401,7 @@ public final class BlueprintCatalog {
         try {
             JsonObject root = JsonParser.parseString(json).getAsJsonObject();
             JsonArray blocks = root.getAsJsonArray("blocks");
-            // v1.5.197：块数硬上限从 maxBlocks()（200）放宽到 structureMaxBlocks()（100 万）——
+            // 早期内部：块数硬上限从 maxBlocks()（200）放宽到 structureMaxBlocks()（100 万）——
             // 自绘蓝图（smart_design 子 Agent）大小无限制，落盘后扫描注册也走 parseJson；
             // 尺寸上限由调用方各自校验（smart_build 现场 JSON 仍走 validate() 限 200，
             // smart_design 走 looseValidate() 限 designMaxBlocks）。此处只做空/物理上限兜底。
@@ -416,21 +416,21 @@ public final class BlueprintCatalog {
                 int y = obj.get("y").getAsInt();
                 int z = obj.get("z").getAsInt();
                 String block = obj.get("block").getAsString();
-                // 实测八百三十一：只留物理兜底（不再是 ±maxRange / y≤maxHeight 那三条小上限）
+                // 早期内部八百三十一：只留物理兜底（不再是 ±maxRange / y≤maxHeight 那三条小上限）
                 if (y < 0 || Math.abs(x) > JSON_SANITY_BOUND || Math.abs(z) > JSON_SANITY_BOUND
                         || y > JSON_SANITY_BOUND) {
                     LAST_JSON_ERROR = "坐标越界（x/y/z 绝对值需 ≤ " + JSON_SANITY_BOUND + "），这一格是 "
                             + x + "," + y + "," + z;
                     return null;
                 }
-                // 实测八百三十一：白名单不再在这里强制（它只用来约束"主 LLM 现场 JSON"，
+                // 早期内部八百三十一：白名单不再在这里强制（它只用来约束"主 LLM 现场 JSON"，
                 // 见 BlueprintLib.validate）。这里只挡黑名单——水/岩浆/命令方块/传送门/屏障等，
                 // 与结构文件走的是同一条安全底线。
                 if (BlueprintBlockData.FORBIDDEN.contains(block)) {
                     LAST_JSON_ERROR = "方块被禁用（水/岩浆/命令方块/传送门等不可由蓝图放置）：" + block;
                     return null;
                 }
-                // v1.5.311：JSON 蓝图支持可选 state / nbt（SNBT 字符串）——LLM 可以
+                // 早期内部：JSON 蓝图支持可选 state / nbt（SNBT 字符串）——LLM 可以
                 // 指定门/楼梯/活塞等定向方块的真实朝向与方块实体数据（旧版只有 id，
                 // 一律默认态：门朝北开不了、中继器朝向固定、漏斗方向全错）。
                 // 步骤格式不变：x,y,z,blockid|stateSnbt|beSnbt（state 缺省留空段）。
@@ -449,7 +449,7 @@ public final class BlueprintCatalog {
             }
             return steps;
         } catch (Exception e) {
-             com.maidsmart.diag.Diag.swallow("BlueprintCatalog", e); // 实测八百三十一：把真正的解析错误留下来（旧版一律 return null，只剩
+             com.maidsmart.diag.Diag.swallow("BlueprintCatalog", e); // 早期内部八百三十一：把真正的解析错误留下来（旧版一律 return null，只剩
             // "格式不对" 四个字，玩家与模型都无从下手）
             LAST_JSON_ERROR = "JSON 解析失败：" + e.getClass().getSimpleName()
                     + (e.getMessage() == null ? "" : ("（" + e.getMessage() + "）"));

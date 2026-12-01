@@ -9,19 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 「盒子里的东西也是女仆背包的一部分」（v1.2.2 实测六百一十六）。
+ * 「盒子里的东西也是女仆背包的一部分」（早期内部六百一十六）。
  * 做法：把 {@code maid.getMaidInv()} 的返回值换成一个**子类**（本类），它在她的
  * 36 格之后**追加**背包里每个压缩盒的 5 格。换的方法在
- * {@code MaidCompressionBoxMixin}（往 TLM 的 {@code getMaidInv} 头部注入）。
- * 之所以挑这一个方法下手：javap 实证全 TLM 只有 4 个类引用它，而**本模组自己
+ * {@code MaidCompressionBoxMixin}（往 女仆框架 的 {@code getMaidInv} 头部注入）。
+ * 之所以挑这一个方法下手：javap 实证全 女仆框架 只有 4 个类引用它，而**本模组自己
  * 找东西/吃东西/数东西的代码几乎全部走它**——一处注入，几十处调用点全部自动
  * 看得见盒子里的东西，不用去改 40 个文件。
- * ── 两条硬规矩（都是 1.20.1 原版的 byte 截断逼出来的，见 CompressionBoxData） ──
- * <ul>
- *   <li><b>取：视野封顶 64</b>。{@link #getStackInSlot} 对盒子格返回的是
- *       {@code min(真实数量, 64)} 的**副本**，{@link #extractItem} 也最多给 64。
- *       于是「把这一格整个拿走」的代码最多只拿到 64——不会把 114514 个塞进她的
- *       手/背包格（那一步会在她存档时被截断，等于蒸发）；</li> <li><b>存：并到真上限</b>。{@link #insertItem} 认的是**真实**余量，能把东西 并进一格已有的 114514 个里，这才是「一格堆满」的用处。</li> </ul> 还有个副产物：她捡到的东西（{@code insertItemStacked} 那条路）也会优先并进 盒子——「背包的延伸」就该是双向的。 ── 存什么（v1.2.2 实测六百二十；v1.2.4 实测六百四十五 收敛为写死的两条）── 压缩盒本身、带附魔的物品（附魔书/附魔武器等）**都不许进盒子**， 判据统一在 {@link CompressionBoxFilter}（{@link #isItemValid} / {@link #setStackInSlot} / {@link CompressionBoxData#mergeInto} 三处同一套）。 玩家界面、她自己的取放、溢出回退全部走这几处，所以「什么地方能放什么」只有一份口径。
  */
 public final class CompressionBoxMaidInv extends ItemStackHandler {
 
@@ -59,6 +53,17 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
 
     private int maidSlots() {
         return this.backing.getSlots();
+    }
+
+    /**
+     * 盒子一格的真实上限。枪弹天使**不吃玩家配置**：无论面板里把「压缩盒每格上限」
+     * 调成多少，她那一侧永远是 114514（开发者口径：她的数值不随玩家手册变化）。
+     * 普通女仆仍按 {@link CompressionBoxData#maxStack()} 走配置。
+     */
+    private int capacity() {
+        return this.maid instanceof com.maidsmart.angel.EntityBulletAngel
+                ? CompressionBoxData.DEFAULT_MAX_STACK
+                : CompressionBoxData.maxStack();
     }
 
     /** 她自己的背包有多少格（不含后面追加的盒子格）——自检/诊断用来认出「从第几格起是盒子」 */
@@ -159,8 +164,8 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
     }
 
     /**
-     * 只含「盒子那几格」的一段视图（v1.2.2 实测六百一十八）。
-     * 【为什么需要它】TLM 有几条路走的是 {@code getAvailableInv} /
+     * 只含「盒子那几格」的一段视图（早期内部六百一十八）。
+     * 【为什么需要它】女仆框架 有几条路走的是 {@code getAvailableInv} /
      * {@code getAvailableBackpackInv}（它们读的是 {@code maidInv} **字段**，不是
      * {@code getMaidInv()}，六百一十六那批只注入了后者）——**女仆自己吃食物**
      * （{@code MaidHealSelfTask} 就是拿 {@code getAvailableBackpackInv()} 逐格找吃的）
@@ -209,13 +214,13 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
         // 视野封顶：大堆只暴露一点点，而且给的是副本（外部改不到盒子里去）。
         // 【六百一十八修】上限不能一律按 64 算——见 CompressionBoxData.viewCap：
         // 不可堆叠的物品（附魔书/工具/甲）上限是 1，给原版一个「2 个的附魔书」这种
-        // 非法堆，TLM 那边「插进背包」的调用点大多不看返回值，多出来的那个就没了。
+        // 非法堆，女仆框架 那边「插进背包」的调用点大多不看返回值，多出来的那个就没了。
         // 【必须 min(真实数量, 上限)】viewCap 是**上限**不是数量——第一版写成
         // `copyWithCount(viewCap(s))`，于是"盒子里 5 个石头"会变成"她看见 64 个"
-        // （凭空多出来，实测六百一十八自检的石头对照当场打红）。原版口径本来就是
+        // （凭空多出来，早期内部六百一十八自检的石头对照当场打红）。原版口径本来就是
         // 「不超过 min(64, 物品上限)」，真实数量更小时以真实数量为准。
 
-        // 实测九百六十一：诚实取物窗口开着时按真实数量回报（取物核对用，见 honestView）
+        // 早期内部九百六十一：诚实取物窗口开着时按真实数量回报（取物核对用，见 honestView）
         int cap = honestView ? Integer.MAX_VALUE : CompressionBoxData.viewCap(s);
         return s.m_255036_(Math.min(s.m_41613_(), cap));
     }
@@ -243,9 +248,9 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
             }
             ItemStack copy = stack.m_41777_();
             // copyWithCount（javap 实证 m_255036_）：这里是"设数量"，不能用 m_41769_（那是 grow，
-            // 会让数量整体 +1——实测六百一十七在 CompressionBoxData.fromTag 上就踩过这一脚）
+            // 会让数量整体 +1——早期内部六百一十七在 CompressionBoxData.fromTag 上就踩过这一脚）
             items.set(cell.slotInBox, copy.m_255036_(
-                    Math.min(copy.m_41613_(), CompressionBoxData.maxStack())));
+                    Math.min(copy.m_41613_(), capacity())));
         }
         writeBox(cell, items);
     }
@@ -264,7 +269,7 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
             return stack;
         }
         List<ItemStack> items = readBox(cell);
-        ItemStack left = CompressionBoxData.mergeInto(items, cell.slotInBox, stack);
+        ItemStack left = CompressionBoxData.mergeInto(items, cell.slotInBox, stack, capacity());
         if (!simulate && left.m_41613_() != stack.m_41613_()) {
             writeBox(cell, items);
         }
@@ -294,7 +299,7 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
     @Override
     public int getSlotLimit(int slot) {
         int n = maidSlots();
-        return slot < n ? this.backing.getSlotLimit(slot) : CompressionBoxData.maxStack();
+        return slot < n ? this.backing.getSlotLimit(slot) : capacity();
     }
 
     @Override
@@ -327,7 +332,7 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
     }
 
     /**
-     * v1.2.2 实测六百一十六【诊断入口】——把"她背包视图里盒子那几格"打成几行字。
+     * 早期内部六百一十六【诊断入口】——把"她背包视图里盒子那几格"打成几行字。
      *
      * 用户排查"她为什么不用我盒子里那十万个石头"时，这几行一眼就能看出三件事：
      * 盒子在不在她背包里、她的代码一共能看见多少格、每一格她**看得见多少**（= 压到 64 的视图）

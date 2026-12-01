@@ -9,11 +9,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
- * 创造模式物品栏（v1.5.11）：把蓝图卷轴加入"建筑方块"与"工具与实用品"标签页，
+ * 创造模式物品栏（早期内部）：把蓝图卷轴加入"建筑方块"与"工具与实用品"标签页，
  * 玩家可以直接从创造物品栏拿取，无需 /give。
- * v1.5.284：modid 修复——旧版写 "maid_smart"（物品注册命名空间）≠ modId "promaid"
+ * 早期内部：modid 修复——旧版写 "maid_smart"（物品注册命名空间）≠ modId "promaid"
  * （mods.toml）→ 事件订阅对不存在的 mod 注册，创造栏注入从未生效。
- * v1.1.0 实测二十六：排班表也进"工具与实用品"标签页（反馈：创造物品栏直接拿）。
+ * 早期内部二十六：排班表也进"工具与实用品"标签页（反馈：创造物品栏直接拿）。
  */
 @EventBusSubscriber(modid = "promaid", bus = EventBusSubscriber.Bus.MOD)
 public class CreativeTabHandler {
@@ -29,24 +29,37 @@ public class CreativeTabHandler {
             return;
         }
         event.accept(ProMaidMod.BLUEPRINT_BOOK);
-        // v1.2.0：指标石同时进建材页与工具页（它是"临时蓝图制作器"，两页都好找）
+        // 早期内部：指标石同时进建材页与工具页（它是"临时蓝图制作器"，两页都好找）
         event.accept(ProMaidMod.INDEX_STONE);
-        // v1.2.2 实测六百一十六：压缩盒是收纳道具——建材页与工具页都放
+        // 早期内部六百一十六：压缩盒是收纳道具——建材页与工具页都放
         event.accept(ProMaidMod.COMPRESSION_BOX);
-        // 排班表是管理道具不是建材，只进工具页（实测五十五：光效走 m_5812_，
+        // 排班表是管理道具不是建材，只进工具页（早期内部五十五：光效走 m_5812_，
         // 与手册同源——创造栏拿出来的即带附魔流光）
         if (key.equals(TAB_TOOLS_AND_UTILITIES)) {
             event.accept(ProMaidMod.SCHEDULE_BOOK);
-            // v1.1.0 实测二百七十七：女仆药剂手册（管理道具，只进工具页）
+            // 早期内部二百七十七：女仆药剂手册（管理道具，只进工具页）
             event.accept(ProMaidMod.BREW_MANUAL);
-            // v1.3.7 实测六百六十七：武装拴绳（管理道具，只进工具页）
+            // 早期内部六百六十七：武装拴绳（管理道具，只进工具页）
             event.accept(ProMaidMod.COMBAT_LEASH);
-            // v1.3.0(beta)：骑乘指挥棒（管理道具，只进工具页）
+            // 早期内部：骑乘指挥棒（管理道具，只进工具页）
             event.accept(ProMaidMod.RIDE_BATON);
-            // v1.3.8：巡逻航图（管理道具，只进工具页）
+            // 早期内部：巡逻航图（管理道具，只进工具页）
             event.accept(ProMaidMod.PATROL_CHART);
-            // v1.5.393 实测八百零四：饰品「大运」（佩戴用道具，只进工具页）
+            // 早期内部八百零四：饰品「大运」（佩戴用道具，只进工具页）
             event.accept(ProMaidMod.DA_YUN);
+            // R1313：枪弹天使刷怪蛋（Boss 入口，只进工具页）
+            event.accept(ProMaidMod.BULLET_ANGEL_SPAWN_EGG);
+            // R1738：她的四门技能卷轴（装了铁魔法才进栏）
+            if (net.neoforged.fml.ModList.get().isLoaded("irons_spellbooks")) {
+                try {
+                    for (net.minecraft.world.item.ItemStack scroll
+                            : com.maidsmart.combat.MaidSpellCastCompat.issScrolls()) {
+                        event.accept(scroll);
+                    }
+                } catch (Throwable t) {
+                    com.maidsmart.diag.Diag.swallow("ISS卷轴进栏", t);
+                }
+            }
         }
     }
 }

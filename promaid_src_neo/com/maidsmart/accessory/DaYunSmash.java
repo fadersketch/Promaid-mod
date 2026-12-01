@@ -17,11 +17,11 @@ import java.util.UUID;
 /**
  * 「大运」撞击：佩戴者鞘翅滑翔时，**破坏范围内**的非友方单位按**这一刻的速度**吃一记伤害 + 被炸飞。
  *
- * <p>【伤害·鞘翅同款】取「速度 × daYunSmashDamage」与「max(0, 速度×10 − 3)」（原版鞘翅撞墙公式）
- * 两者较高者，上限 40——与鞘翅飞行撞墙同一套速度曲线，越飞快越疼。
+ * <p>【维特鲁姆公式】{@code rel = 速度 / 1.5}（1.0 = 原版鞘翅巡航）：伤害按动能 ∝ rel²、
+ * 击飞按动量 ∝ rel，两者再乘 {@link #STACK_GROWTH}^层数——速度翻倍伤害 ×4，叠层再指数放大。
  *
- * <p>【击飞·TNT 式】以佩戴者为圆心、朝目标径向炸开（不再顺飞行方向），越近越狠并带向上分量，
- * 强度 = 速度 × daYunSmashKnockback（上限 16）；范围与「开路」同源，低于 {@link #MIN_SPEED} 不结算。
+ * <p>【击飞·TNT 式】以佩戴者为圆心、朝目标径向炸开，越近越狠并带向上分量；
+ * 范围与「开路」同源，低于 {@link #MIN_SPEED} 不结算。
  *
  * <p>【谁不算】使用者自己、主人、同主女仆、使用者名下的宠物、同队同盟——见 {@link #isFriendly}。
  * 该判据**刻意不看** {@code COMBAT_FRIENDLY_FIRE_GUARD} 总闸，所以玩家关掉它主人也不会反被撞飞。
@@ -37,16 +37,43 @@ public final class DaYunSmash {
     /** 触发速度下限（格/tick）：低于它（几乎悬停）不结算，免得站着不动也把旁边的东西撞飞。 */
     private static final double MIN_SPEED = 0.4D;
 
-    /** 伤害上限（点）：速度再高也不会一撞就秒掉精英怪。 */
-    private static final float MAX_DAMAGE = 40.0F;
+    /** 【R1246】原版鞘翅巡航速度（格/tick）：维特鲁姆公式的 1 倍基准 */
+    private static final double ELYTRA_CRUISE = 1.5D;
+    /** 【R1246】击飞里的速度项：相对速度 × 此值 = 额外的击飞强度 */
+    private static final double KNOCK_PER_REL = 4.0D;
+    /** 【R1246】配置旋钮基准：面板里的「每格速度 / 每格击飞」按原默认值换算成倍率，老存档数值不被改写 */
+    private static final double DAMAGE_KNOB_BASE = 5.0D;
+    private static final double KNOCK_KNOB_BASE = 4.0D;
 
-    /** 击飞强度上限（TNT 式径向 push 口径；旧版顺飞行方向时为 10，R1105 起加大到 16）。 */
-    private static final double MAX_KNOCKBACK = 16.0D;
+    /** 【R1245】单次飞行内的层数：每撞一次 +1，落地 / 停止滑翔清零。
+     *  伤害与击飞都乘 {@link #STACK_GROWTH}^层数——越飞越猛，"大运"就该是这个体量。 */
+    private static final double STACK_GROWTH = 1.55D;
+    /** 【R1245】层数上限（防止长时间滞空把数值顶穿） */
+    private static final int MAX_STACKS = 9;
+    /** 【R1245】初始击飞下限（格/tick 量级）：哪怕刚起飞速度不高，第一下也要把人掀飞 */
+    private static final double BASE_KNOCK = 2.6D;
+    /** 【R1245】首撞伤害下限：第一下就得"像大运"，速度再低也不低于这个值 */
+    private static final float INITIAL_DAMAGE_MIN = 60.0F;
+    /** 【R1245】击飞上限随层数一起抬（16 → 16×1.55^层，封顶 96） */
+    private static final double MAX_KNOCKBACK_HARD = 96.0D;
+    /** 【R1245】每只佩戴者本轮飞行的层数 */
+    private static final java.util.Map<java.util.UUID, Integer> STACKS = new java.util.HashMap<>();
 
-    /** 原版鞘翅撞墙伤害系数：{@code max(0, 速度 × 10 − 3)}（与 LivingEntity 滑翔撞墙同一公式） */
-    private static final double ELYTRA_DAMAGE_SCALE = 10.0D;
-    private static final double ELYTRA_DAMAGE_BASE = 3.0D;
-
+    private static int stackOf(LivingEntity user) {
+        try {
+            java.util.UUID id = user.getUUID();
+            if (user.onGround() || !user.isFallFlying()) {
+                STACKS.remove(id); // 落地或不再滑翔 = 这一趟结束，层数归零
+                return 0;
+            }
+            int s = Math.min(MAX_STACKS, STACKS.getOrDefault(id, 0) + 1);
+            STACKS.put(id, s);
+            return s;
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("DaYunSmash", ignored);
+            return 0;
+        }
+    }
     /**
      * 对范围内非友方单位结算一次撞击（伤害 + 击飞，均按速度）。
      * @param level  服务端世界
@@ -83,12 +110,18 @@ public final class DaYunSmash {
             if (speed < MIN_SPEED) {
                 return; // 几乎静止：不结算
             }
-            // 伤害取两者较高：配置的「每格速度」与鞘翅撞墙同款公式（max(0, 速度×10−3)）
-            float configured = (float) Math.min(speed * MaidSmartConfig.DAYUN_SMASH_DAMAGE.get(), MAX_DAMAGE);
-            float elytra = (float) Math.max(0.0D, speed * ELYTRA_DAMAGE_SCALE - ELYTRA_DAMAGE_BASE);
-            float damage = Math.min(Math.max(configured, elytra), MAX_DAMAGE);
-            double knock = Math.min(speed * MaidSmartConfig.DAYUN_SMASH_KNOCKBACK.get(), MAX_KNOCKBACK);
-            int half = DaYunBreaker.halfOf(side);
+            // 【R1246】维特鲁姆公式：rel = 当前速度 / 原版鞘翅巡航
+            double rel = speed / ELYTRA_CRUISE;
+            int stacks = stackOf(user);
+            double growth = Math.pow(STACK_GROWTH, stacks);
+            double dmgScale = MaidSmartConfig.DAYUN_SMASH_DAMAGE.get() / DAMAGE_KNOB_BASE;
+            double knockScale = MaidSmartConfig.DAYUN_SMASH_KNOCKBACK.get() / KNOCK_KNOB_BASE;
+            // 伤害按动能 ∝ rel²；rel < 1 时仍保底 INITIAL_DAMAGE_MIN，第一下不会软
+            float damage = (float) (Math.max(INITIAL_DAMAGE_MIN * rel * rel, INITIAL_DAMAGE_MIN) * dmgScale * growth);
+            // 击飞按动量 ∝ rel
+            double knock = Math.min((BASE_KNOCK + KNOCK_PER_REL * rel * knockScale) * growth, MAX_KNOCKBACK_HARD);
+            // 【R1247】与开路同一口径：范围跟着速度一起放大
+            int half = DaYunBreaker.halfOf(DaYunBreaker.speedSide(side, speed));
             Set<UUID> done = new HashSet<>();
             for (BlockPos center : DaYunBreaker.coveredCenters(user, motion)) {
                 AABB box = new AABB(
@@ -124,6 +157,7 @@ public final class DaYunSmash {
                 ? user.damageSources().playerAttack(player)
                 : user.damageSources().mobAttack(user);
         target.hurt(src, damage);
+        com.maidsmart.PromaidAdvancements.awardToOwner(user, "item_da_yun");
         // 击飞方向：**以佩戴者为圆心 → 目标**（TNT 爆炸的口径），而不是顺着飞行方向单推。
         // 这样一次滑翔穿过一群敌人时，他们会以她/他为中心四散炸开。
         double dx = target.getX() - user.getX();

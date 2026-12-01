@@ -71,6 +71,10 @@ public final class FireworkTrailClient {
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onRender(RenderLevelStageEvent event) {
+        if (com.maidsmart.compat.SodiumIrisGuard.coreOverlayBlocked()) {
+            return;
+        }
+
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || ENDS.isEmpty()) {
             return;
         }

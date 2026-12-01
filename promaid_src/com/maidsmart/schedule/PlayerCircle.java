@@ -3,7 +3,7 @@ package com.maidsmart.schedule;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 
 /**
- * <p>【为什么需要单独记一件事】TLM 的 {@code SchedulePos} 只存"三个锚点 + configured + 维度"，
+ * <p>【为什么需要单独记一件事】女仆框架 的 {@code SchedulePos} 只存"三个锚点 + configured + 维度"，
  * 不记来源。而锚点有三个写入方：
  * <ol>
  *   <li><b>河童的罗盘</b>（{@code ItemKappaCompass}）——玩家亲手画；</li>
@@ -14,7 +14,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
  * </ol>
  * 三者写的是同一份存储（谁后写谁生效）。
  * <p>【口径】玩家画过的圈在本模组侧打上 {@link #PLAYER_TAG}；我们自己的自动锚定打
- * {@link #AUTO_TAG}。**只要 PLAYER 在，{@link #mayAutoAnchor} 就恒为 false**——排班/建造 的一切"自动拿当前位置当锚点"都被拦下，玩家画的圈一直有效，直到玩家自己再画一次（罗盘会重新打 PLAYER）或在 TLM GUI 里改、或把罗盘切到清除模式清掉（{@link #clearPlayerCircle}）。 <p>【不干预】本类只回答"这圈是不是玩家画的"，不参与各写入方的排序。开关 {@code misc.compassPriority}； 关掉 = 本类判定恒放行（回到旧行为）。
+ * {@link #AUTO_TAG}。**只要 PLAYER 在，{@link #mayAutoAnchor} 就恒为 false**——排班/建造 的一切"自动拿当前位置当锚点"都被拦下，玩家画的圈一直有效，直到玩家自己再画一次（罗盘会重新打 PLAYER）或在 女仆框架 GUI 里改、或把罗盘切到清除模式清掉（{@link #clearPlayerCircle}）。 <p>【不干预】本类只回答"这圈是不是玩家画的"，不参与各写入方的排序。开关 {@code misc.compassPriority}； 关掉 = 本类判定恒放行（回到旧行为）。
  */
 public final class PlayerCircle {
     /** 玩家亲手画过圈（罗盘 / 明确的"这块归你管"） */

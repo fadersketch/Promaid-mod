@@ -11,7 +11,7 @@ import net.minecraftforge.registries.ForgeRegistries;
  * 亮度与所持光源一致——套用雪傀儡套南瓜灯产生亮度的逻辑；此亮度不影响插火把"）：
  * 【诚实实现说明】1.20.1 原版【没有】实体发光机制（javap 字节码实证：SnowGolem 无
  * 任何亮度方法、Entity 无 getLightLevelDependentMagicValue、LightEngine 无实体分支——
- * "雪傀儡戴南瓜灯发光"是基岩版特性）；TLM 本体也无此工程。本特性用【隐藏的
+ * "雪傀儡戴南瓜灯发光"是基岩版特性）；女仆框架 本体也无此工程。本特性用【隐藏的
  * minecraft:light 光块跟随女仆】产出真实方块光——1.20.1 上唯一可靠的动态光路径：
  * - 每 10 tick（0.5 秒）检测：主手→副手读物品方块自己的 getLightEmission（m_60739_）
  *   ——火把 14 / 灯笼 15 / 萤石 15 / 菌光体 15 / 海晶灯 15 / 灵魂火把 10 / 灵魂灯笼 10 /
@@ -19,7 +19,7 @@ import net.minecraftforge.registries.ForgeRegistries;
  * - 有光：在女仆脚底格放 level=亮度 的隐藏光块（不可见、无碰撞、可含水），
  *   她走动时自动搬移（旧位置若仍是光块才移除——玩家自己放的光块不会被误删）；
  * - 无光：移除她的光块；进服/退服清理路径齐全（不残留）。
- * 【不影响插火把】（实测八百五十一口径）光块是**真实**放进世界的方块光（照明效果与
+ * 【不影响插火把】（早期内部八百五十一口径）光块是**真实**放进世界的方块光（照明效果与
  * 炉子/篝火同源，玩家看得见），但**插火把的"够不够暗"判定不再直接读世界亮度**——被动插火把 改走 {@link #ownLightUpperBound}（她自己的贡献只按上界排除；上界以内的读数用 {@link #realSourcesAround} 盘点真实光源定夺），防刷怪的去重改走 {@link #isOwnLightBlock}。 于是她举着火把照样会在环境暗的地方顺手补一根，而环境自己就亮的房间（炉子/灯笼/玩家放的 火把）依旧不插——兑现需求里那句「此亮度不影响插火把」。 总开关：misc.heldLightMaid（默认开）。
  */
 public final class MaidHeldLight {
@@ -27,7 +27,7 @@ public final class MaidHeldLight {
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     /** minecraft:light 光块——【懒解析】：类加载期（mod 启动）注册表未冻结，静态取
-     *  值为 null 会让整个模块静默死亡（实测二百三十五根因）；改为首次 tick 时取并缓存。 */
+     *  值为 null 会让整个模块静默死亡（早期内部二百三十五根因）；改为首次 tick 时取并缓存。 */
     private static net.minecraft.world.level.block.Block lightBlock = null;
     private static boolean lightBlockTried = false;
 
@@ -144,7 +144,7 @@ public final class MaidHeldLight {
         }
     }
 
-    /** 特殊光源白名单（注册名 → 光强）。实测二百三十九（反馈："其他光源都验证成功
+    /** 特殊光源白名单（注册名 → 光强）。早期内部二百三十九（反馈："其他光源都验证成功
      *  了，仅仅是火把/灵魂火把/红石火把这些特殊方块不行——为什么不能加个白名单"）：
      *  火把系（StandingAndWallBlockItem）与普通发光方块（标准 BlockItem）的解析
      *  路径确实有差异，白名单【优先于】通用 BlockItem 光强路径——命中即用登记值，
@@ -212,7 +212,7 @@ public final class MaidHeldLight {
 
     /** 她自己的隐藏光块在某一格能留下的**光度上界**（0 = 没举光源 / 已超出她的照射范围）。只读、
      *  零写入。扣"她自己那一份"这件事由调用方配合 {@link #realSourcesAround} 定夺——上界以内的
-     *  读数**可能**全是她自己照的，也可能只是把真实光源盖住了（实测八百五十一：旧版在这里直接
+     *  读数**可能**全是她自己照的，也可能只是把真实光源盖住了（早期内部八百五十一：旧版在这里直接
      *  `raw <= 上界 → 按 0 算`，于是她刚插下的那根真火把也被当成"她自己照的"抹掉，她就在火把
      *  旁边接着插）。 */
     public static int ownLightUpperBound(EntityMaid maid, ServerLevel level, net.minecraft.core.BlockPos p) {
@@ -274,7 +274,7 @@ public final class MaidHeldLight {
         return out;
     }
 
-    /** 这一格是不是**她自己**那个隐藏光块？（实测八百四十七）
+    /** 这一格是不是**她自己**那个隐藏光块？（早期内部八百四十七）
      *  <p>【谁在用】防刷怪"这只笼点过没有"的去重（{@code stillNeedsTorch}）：她站在刷怪笼旁时
      *  脚底那格会落进候选位，旧版把它当成"已经有够亮的东西守着它了" → 那只笼永远轮不到插火把。
      *  只排除她自己那一个（玩家放的光块、别的女仆的光块照旧算数）。 */
@@ -293,9 +293,33 @@ public final class MaidHeldLight {
     /** 记录每个女仆首次点亮位置（探针日志：一次/女仆，验证"照亮"确已发生） */
     private static final java.util.Set<java.util.UUID> LIT_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /**
+     * R1379：给**非女仆**实体（枪弹天使）借用同一套光块写法。
+     * <p>天使不在 {@link MaidRoster} 里，也不该进这张"手持光源"表，所以只把
+     * {@link #placeBlock} / {@link #clearBlock} 的"只写空气或本光块、绝不覆盖"口径暴露出去，
+     * 由调用方自己记位置、自己撤。{@code light} 会被钳到 1~15。
+     *
+     * @return 是否真的写入了（目标格被别的方块占着时返回 false）
+     */
+    public static boolean placeExternal(ServerLevel level, net.minecraft.core.BlockPos pos, int light) {
+        if (level == null || pos == null || lightBlock() == null) {
+            return false;
+        }
+        placeBlock(level, pos, light);
+        return level.m_8055_(pos).m_60734_() == lightBlock();
+    }
+
+    /** 撤掉 {@link #placeExternal} 写的那一格（仍是光块才清） */
+    public static void clearExternal(ServerLevel level, net.minecraft.core.BlockPos pos) {
+        if (level == null || pos == null) {
+            return;
+        }
+        clearBlock(level, pos);
+    }
+
     private static void placeBlock(ServerLevel level, net.minecraft.core.BlockPos pos, int light) {
         try {
-            // v1.1.0 实测二百七十一（反馈："女仆直接把女仆床拆掉"）：旧版 level.m_7731_
+            // 早期内部二百七十一（反馈："女仆直接把女仆床拆掉"）：旧版 level.m_7731_
             // 【直接替换】目标格方块——女仆睡觉时身体与床方块重叠，光块位置 = 床格，
             // 床被光块顶掉；女仆离开后光块又被清成空气，床彻底消失。放置前检查：目标
             // 格是空气或本光块才可写入，被床等任何方块占据 → 跳过（绝不覆盖）。

@@ -7,12 +7,12 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * v1.1.0 实测四百二十：内置日语语音包的客户端播放（自管声音实例）。1.21.1 NeoForge 版。
+ * 早期内部四百二十：内置日语语音包的客户端播放（自管声音实例）。1.21.1 NeoForge 版。
  *
- * 直接继承 TLM 的 MaidAISoundInstance——它已实现 OGG/Opus/MP3 三种格式解码
+ * 直接继承 女仆框架 的 MaidAISoundInstance——它已实现 OGG/Opus/MP3 三种格式解码
  * （getStream 按字节头判定），复用即可，无需自写解码。
  *
- * 音量：TLM 构造把音量硬编码 1.0（再经 MaidTtsVolumeMixin 乘「TTS 音量倍率」）。
+ * 音量：女仆框架 构造把音量硬编码 1.0（再经 MaidTtsVolumeMixin 乘「TTS 音量倍率」）。
  * 本类在构造后把音量覆盖为「TTS 倍率 × 内置包倍率」，让玩家能单独调内置语音包音量。
  * 1.21.1 音量字段 = AbstractSoundInstance.volume（protected，子类可直接写）。
  */
@@ -45,7 +45,7 @@ public class PromaidVoiceSoundInstance extends MaidAISoundInstance {
 
     /**
      * 【R1149】父类 {@code EntityBoundSoundInstance} 在实体 silent 时拒绝播放；
-     * TLM 让女仆睡觉时会把实体设为 silent，刚叫醒的这一拍客户端可能还没解除。
+     * 女仆框架 让女仆睡觉时会把实体设为 silent，刚叫醒的这一拍客户端可能还没解除。
      * 内置语音只认"真的睡在床上"（isSleeping）；叫醒语音由服务端先 stopSleeping，
      * 这里再强制放行，避免客户端姿态晚一拍把整条语音吞掉。
      */
@@ -65,7 +65,7 @@ public class PromaidVoiceSoundInstance extends MaidAISoundInstance {
 
     /**
      * S2C 包入口：服务端下发了 {女仆实体id, jar 内文件名} → 本地取字节播放，
-     * 并按音频时长开启「压制 TLM 原生语音包」窗口。
+     * 并按音频时长开启「压制 女仆框架 原生语音包」窗口。
      */
     public static void playFromPacket(int maidId, String file) {
         playOrQueue(maidId, file, true);

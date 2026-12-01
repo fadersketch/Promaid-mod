@@ -119,7 +119,7 @@ public final class PatrolFlight {
             if (!MaidBroomKit.isBroomTask(maid) && !onFlyingVehicle(maid)) {
                 return null;
             }
-            // R1116：home 模式就够——不再要求限制圈心有效。玩家在 GUI 里打开 home 时 TLM 只翻标志位、
+            // R1116：home 模式就够——不再要求限制圈心有效。玩家在 GUI 里打开 home 时 女仆框架 只翻标志位、
             // 不写圈心（{@code MaidConfigManager#setHomeModeEnable} 字节码实证），旧判据会让"只开 home
             // 没画圈"的直升机永远不生效、被 home 档按住悬停。航迹自己带目的地，不需要圈心。
             // 【R1121】航迹只对 home 女仆生效，跟随模式完全不用这条轨。
@@ -223,68 +223,91 @@ public final class PatrolFlight {
             if (c == null) {
                 return null;
             }
-            // 【R1128】投影点只从上一拍附近找（见 PatrolCurve.Path#nearestNear）：
-            // 航线两段靠得近时，全局最近点会在两段之间来回跳，胡萝卜一跳她就摆。
-            int lastIdx = c.hint;
-            int nearIdx = path.nearestNear(broomPos, lastIdx);
-            if (nearIdx < 0) {
-                return null;
-            }
-            Vec3 near = path.pointAt(nearIdx);
-            if (near == null) {
-                return null;
-            }
-            double deviation = broomPos.m_82554_(near);
-            double devH = Math.sqrt((broomPos.f_82479_ - near.f_82479_) * (broomPos.f_82479_ - near.f_82479_)
-                    + (broomPos.f_82481_ - near.f_82481_) * (broomPos.f_82481_ - near.f_82481_));
-            double speed = speedOf(maid);
-            double look = Math.min(LOOKAHEAD_MAX,
-                    LOOKAHEAD_BASE + speed * LOOKAHEAD_PER_SPEED);
-            if (deviation > FAR_FROM_PATH) {
-                look = Math.max(0.5, look * 0.4); // 偏太远：先把前视收短，别切大圈
-            }
-            // 【R1121】飞行载具的"胡萝卜"必须大于驾驶层的到位死区：`FLIGHT_ARRIVE = 3.0`。
-            // 静止时前视只有 2.5 格，目标落进死区 → 驾驶层判"到了"、不给油——直升机
-            // 就会停在第一个航迹点上不动（玩家实测）。6 格既出了死区，又不会切太大弯。
-            // 【R1128】偏离航迹时前视随偏离量收短（8 → 5）：夹角更大、切回更快，
-            // 不再"慢慢蹭回航线"；贴线时仍用 8 格，巡航不被拉成锯齿。
-            if (onFlyingVehicle(maid)) {
-                if (devH > 2.0) {
-                    look = clamp(VEHICLE_MIN_LOOKAHEAD - (devH - 2.0) * 0.75,
-                            VEHICLE_NEAR_LOOKAHEAD, VEHICLE_MIN_LOOKAHEAD);
-                } else {
-                    look = Math.max(look, VEHICLE_MIN_LOOKAHEAD);
-                }
-            }
-            Vec3 aim = path.aimFrom(nearIdx, look);
+            int[] hint = {c.hint};
+            Vec3 aim = trackAim(maid, path, broomPos, hint);
+            c.hint = hint[0];
             if (aim == null) {
                 return null;
             }
-            // 【R1128】横向阻尼（纯追踪的 D 项）：机身斜穿航线时仍带着横向动量，
-            // 越线以后只靠"再瞄一次"要等一个同样大的角度才拉回来，玩家看到的就是
-            // 在航线两侧来回摆。按横向误差变化率把胡萝卜沿偏离方向回推一点——
-            // 正在回线（rate<0）时少打舵，正在离开（rate>0）时多打舵。
-            if (onFlyingVehicle(maid) && devH > 0.4 && devH <= CROSS_DAMP_RANGE) {
-                Vec3 vel = velocityOf(maid);
-                if (vel != null) {
-                    double ux = (broomPos.f_82479_ - near.f_82479_) / devH;
-                    double uz = (broomPos.f_82481_ - near.f_82481_) / devH;
-                    double rate = vel.f_82479_ * ux + vel.f_82481_ * uz;
-                    double shift = clamp(-rate * CROSS_DAMP_TICKS, -look * 0.4, look * 0.4);
-                    if (Math.abs(shift) > 0.02) {
-                        aim = aim.m_82520_(ux * shift, 0.0, uz * shift);
-                    }
-                }
-            }
-            c.hint = nearIdx;
             // 高度：航迹点的 y 就是玩家打点时的高度。真被地形挡住时 steerTo 的脱困与危险绕行会兜住。
-            // 【v1.3.9.2】再加一道更轻的"自己让一让"：目标点若被方块占着就往空处挪几格
+            // 【早期内部.2】再加一道更轻的"自己让一让"：目标点若被方块占着就往空处挪几格
             // （见 PatrolAdapt.nudge；避让不改存档，只改这一拍往哪儿飞）。
-            // 【v1.3.9.3】从"只往上抬"扩成三维（上/左右/下）——头顶整片封死时也能绕。
+            // 【早期内部.3】从"只往上抬"扩成三维（上/左右/下）——头顶整片封死时也能绕。
             return PatrolAdapt.nudge(maid.m_9236_(), aim, PatrolAdapt.MAX_LIFT);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolFlight", ignored);
             return null;
         }
+    }
+
+    /**
+     * 纯追踪的核心：把 {@code pos} 投影到 {@code path} 上，返回"投影点往前 lookahead 格"的胡萝卜。
+     *
+     * <p>巡逻闭环航迹与临时飞行轨道（飞行绕行的单向轨道）**共用这一段**——两边的飞行手感必须
+     * 一致：沿曲线连续前移，不存在"到一个点停一下"。
+     *
+     * @param hint 1 元素数组：传入上一拍投影下标，回填本拍下标；可为 null
+     */
+    public static Vec3 trackAim(EntityMaid maid, PatrolCurve.Path path, Vec3 pos, int[] hint) {
+        if (maid == null || path == null || pos == null || path.size() < 2) {
+            return null;
+        }
+        // 【R1128】投影点只从上一拍附近找（见 PatrolCurve.Path#nearestNear）：
+        // 航线两段靠得近时，全局最近点会在两段之间来回跳，胡萝卜一跳她就摆。
+        int lastIdx = hint == null || hint.length == 0 ? -1 : hint[0];
+        int nearIdx = path.nearestNear(pos, lastIdx);
+        if (nearIdx < 0) {
+            return null;
+        }
+        Vec3 near = path.pointAt(nearIdx);
+        if (near == null) {
+            return null;
+        }
+        double deviation = pos.m_82554_(near);
+        double devH = Math.sqrt((pos.f_82479_ - near.f_82479_) * (pos.f_82479_ - near.f_82479_)
+                + (pos.f_82481_ - near.f_82481_) * (pos.f_82481_ - near.f_82481_));
+        double speed = speedOf(maid);
+        double look = Math.min(LOOKAHEAD_MAX,
+                LOOKAHEAD_BASE + speed * LOOKAHEAD_PER_SPEED);
+        if (deviation > FAR_FROM_PATH) {
+            look = Math.max(0.5, look * 0.4); // 偏太远：先把前视收短，别切大圈
+        }
+        // 【R1121】飞行载具的"胡萝卜"必须大于驾驶层的到位死区：`FLIGHT_ARRIVE = 3.0`。
+        // 静止时前视只有 2.5 格，目标落进死区 → 驾驶层判"到了"、不给油——直升机
+        // 就会停在第一个航迹点上不动（玩家实测）。6 格既出了死区，又不会切太大弯。
+        // 【R1128】偏离航迹时前视随偏离量收短（8 → 5）：夹角更大、切回更快，
+        // 不再"慢慢蹭回航线"；贴线时仍用 8 格，巡航不被拉成锯齿。
+        if (onFlyingVehicle(maid)) {
+            if (devH > 2.0) {
+                look = clamp(VEHICLE_MIN_LOOKAHEAD - (devH - 2.0) * 0.75,
+                        VEHICLE_NEAR_LOOKAHEAD, VEHICLE_MIN_LOOKAHEAD);
+            } else {
+                look = Math.max(look, VEHICLE_MIN_LOOKAHEAD);
+            }
+        }
+        Vec3 aim = path.aimFrom(nearIdx, look);
+        if (aim == null) {
+            return null;
+        }
+        // 【R1128】横向阻尼（纯追踪的 D 项）：机身斜穿航线时仍带着横向动量，
+        // 越线以后只靠"再瞄一次"要等一个同样大的角度才拉回来，玩家看到的就是
+        // 在航线两侧来回摆。按横向误差变化率把胡萝卜沿偏离方向回推一点——
+        // 正在回线（rate<0）时少打舵，正在离开（rate>0）时多打舵。
+        if (onFlyingVehicle(maid) && devH > 0.4 && devH <= CROSS_DAMP_RANGE) {
+            Vec3 vel = velocityOf(maid);
+            if (vel != null) {
+                double ux = (pos.f_82479_ - near.f_82479_) / devH;
+                double uz = (pos.f_82481_ - near.f_82481_) / devH;
+                double rate = vel.f_82479_ * ux + vel.f_82481_ * uz;
+                double shift = clamp(-rate * CROSS_DAMP_TICKS, -look * 0.4, look * 0.4);
+                if (Math.abs(shift) > 0.02) {
+                    aim = aim.m_82520_(ux * shift, 0.0, uz * shift);
+                }
+            }
+        }
+        if (hint != null && hint.length > 0) {
+            hint[0] = nearIdx;
+        }
+        return aim;
     }
 
     /** 取（必要时重建）这只女仆的航迹运行态 */

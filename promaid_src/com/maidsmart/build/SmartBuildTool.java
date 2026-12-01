@@ -83,7 +83,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
 
     @Override
     public String summary(EntityMaid maid) {
-        // 实测八百三十一：把**当前配置**的实时上限附在后面（旧版说明写死 "1-200 / ±12 / 0-8"，
+        // 早期内部八百三十一：把**当前配置**的实时上限附在后面（旧版说明写死 "1-200 / ±12 / 0-8"，
         // 玩家把上限调大后模型还在按老数字设计）；并明确两条规矩——JSON 只能进参数、不许写进
         // 聊天（就是模型把 JSON 当聊天内容发出来了）；
         // 大 / 自定义建筑走 smart_design。
@@ -124,7 +124,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
         String blueprint = result.blueprint().trim();
         boolean partial = "partial".equals(result.mode());
         if ("status".equals(result.action())) {
-            // v1.5.16：查询当前建造进度/缺料（不建造）
+            // 早期内部：查询当前建造进度/缺料（不建造）
             return this.queryStatus(maid, toolId, callback);
         }
         int quarters = 0;
@@ -140,7 +140,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
             // 不是内置/外部蓝图 → 尝试 JSON 蓝图
             steps = BlueprintLib.parseJson(blueprint);
             if (steps == null) {
-                // 实测八百三十一：JSON 走的是【现场 JSON】这条小上限路径（白名单 + ±maxRange +
+                // 早期内部八百三十一：JSON 走的是【现场 JSON】这条小上限路径（白名单 + ±maxRange +
                 // y≤maxHeight + maxBlocks）。大 / 自定义建筑应走 smart_design。旧版一律回
                 // "未知蓝图：<整份 JSON>"——模型既不知道错在哪，还可能把这串 JSON 当蓝图标名
                 // 转述给玩家（玩家看到聊天框里一堆方块与坐标）。现在把真实原因与下一步说清楚。
@@ -168,15 +168,15 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
             if (error != null) {
                 return callback.addToolResult(error, toolId);
             }
-            // v1.5.28：LLM 现场生成的蓝图【落盘】到 config/maid_smart/blueprints/
+            // 早期内部：LLM 现场生成的蓝图【落盘】到 config/maid_smart/blueprints/
             // ——之前生成完就丢，高科技别墅/海景房等从未进过手册；
             // 现在生成即保存，下次扫描自动注册，主人可以直接从手册复用
             BlueprintLib.saveJsonBlueprint(name, blueprint);
         }
         String desc = BlueprintLib.describe(blueprint, steps);
-        // v1.5.162：有进行中/暂停中的建造计划时拒绝重复下达——建造用暂停/继续控制，
+        // 早期内部：有进行中/暂停中的建造计划时拒绝重复下达——建造用暂停/继续控制，
         // 取消（删除区块标记）后才能重新开始
-        // v1.5.180：女仆绑定区块 = 唯一约束（多区块共存；LLM 下达自动绑定该女仆）
+        // 早期内部：女仆绑定区块 = 唯一约束（多区块共存；LLM 下达自动绑定该女仆）
         String boundId = BuildPlan.getBoundPlanId(maid);
         if (boundId != null) {
             String where = "";
@@ -192,18 +192,18 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
             return callback.addToolResult("女仆已经绑定了建造区块。" + where
                     + "请先在手册女仆管理里解绑，或取消该区块后再开始新的。", toolId);
         }
-        // v1.5.25：统一先居中；v1.5.162：不再沿用旧计划 origin / 自动识别半成品——
+        // 早期内部：统一先居中；早期内部：不再沿用旧计划 origin / 自动识别半成品——
         // 取消建造后旧建筑按障碍物处理（默认强制模式下被拆成掉落物重建）
         List<String> centered = BlueprintLib.centerSteps(steps);
         BlockPos origin = this.calcOrigin(maid);
-        // v1.5.25：过滤已建格 → 材料/障碍/截断全部基于未建部分，续建不重复计算。
+        // 早期内部：过滤已建格 → 材料/障碍/截断全部基于未建部分，续建不重复计算。
         List<String> pending = BlueprintLib.filterBuilt(maid.m_9236_(), origin, centered);
         if (pending.isEmpty()) {
             return callback.addToolResult("蓝图「" + name + "」已经全部建好啦，不需要重复建造。", toolId);
         }
-        // v1.5.162：默认强制执行——不再做障碍物预检（原"强制建造"开关已删除，
+        // 早期内部：默认强制执行——不再做障碍物预检（原"强制建造"开关已删除，
         // 渲染已给出建造范围 = 玩家自己的选择）：挡路方块由建造行为运行时拆成掉落物
-        // v1.5.24：材料以主人背包为准——确认后自动从主人背包交付给女仆
+        // 早期内部：材料以主人背包为准——确认后自动从主人背包交付给女仆
         net.minecraft.world.entity.player.Player owner = null;
         if (maid.m_269323_() instanceof net.minecraft.world.entity.player.Player p) {
             owner = p;
@@ -229,7 +229,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
                     + "2) 放弃建造（不调用工具，直接回复主人）。"
                     + "如果主人坚持全量建造，请告知主人需要补充哪些材料（放入自己的背包），并不要重复调用本工具。", toolId);
         }
-        // v1.5.144：partial 缺料【不再顺序截断】——全量下发，缺料步骤由建造行为
+        // 早期内部：partial 缺料【不再顺序截断】——全量下发，缺料步骤由建造行为
         // 延后（deferred）自动续建。旧版 break 截断把缺料步骤及其后所有步骤从计划
         // 永久丢弃 → 补料后重新下达又因原点漂移/已建判定错位重复建造，"生存续建"
         // 永远失败（瞭望塔日志实证：缺灯笼 → 5 秒"建造完成"）。只保留
@@ -284,7 +284,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
                 int y = Integer.parseInt(parts[1]);
                 int z = Integer.parseInt(parts[2]);
                 net.minecraft.world.level.block.Block block = net.minecraftforge.registries.ForgeRegistries.BLOCKS
-                        .getValue(net.minecraft.resources.ResourceLocation.parse(parts[3]));
+                        .getValue(new net.minecraft.resources.ResourceLocation(parts[3]));
                 BlockPos target = origin.m_7918_(x, y, z);
                 net.minecraft.world.level.block.state.BlockState state = maid.m_9236_().m_8055_(target);
                 if (block != null && (state.m_60734_() == block || BlueprintLib.isBuiltEquivalent(parts[3], state.m_60734_()))) {
@@ -295,7 +295,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
             } catch (NumberFormatException ignored) {
             }
         }
-        // 缺料：剩余需要 vs 背包持有（v1.5.24：主人创造模式视为材料充足）
+        // 缺料：剩余需要 vs 背包持有（早期内部：主人创造模式视为材料充足）
         net.minecraft.world.entity.player.Player qOwner = null;
         if (maid.m_269323_() instanceof net.minecraft.world.entity.player.Player p) {
             qOwner = p;
@@ -328,7 +328,7 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
         return callback.addToolResult(sb.toString(), toolId);
     }
 
-    /** 创建区块并绑定女仆（v1.5.180：LLM 下达 = 明确意图 → 自动绑定该女仆开工）；
+    /** 创建区块并绑定女仆（早期内部：LLM 下达 = 明确意图 → 自动绑定该女仆开工）；
      *  notice 非空时在工具结果前附带 */
     private LLMCallback startBuild(EntityMaid maid, List<String> steps, String name, String notice,
                                    String desc, String toolId, LLMCallback callback, String blueprintId) {
@@ -337,17 +337,17 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
         if (level == null) {
             return callback.addToolResult("内部错误：无法确定建造维度。", toolId);
         }
-        // v1.1.0 实测一百三十六：排班中的女仆任务由日程表管理，禁止外部指派建造
+        // 早期内部一百三十六：排班中的女仆任务由日程表管理，禁止外部指派建造
         if (com.maidsmart.schedule.ScheduleData.isOn(maid)) {
             return callback.addToolResult("该女仆正在排班中，任务由日程表管理——请先关闭她的排班再下达建造", toolId);
         }
-        // v1.5.180：已绑定区块 → 拒绝（女仆一次只绑一个区块；先解绑/取消）
+        // 早期内部：已绑定区块 → 拒绝（女仆一次只绑一个区块；先解绑/取消）
         if (BuildPlan.getBoundPlanId(maid) != null) {
             return callback.addToolResult("女仆已绑定区块。请先在手册女仆管理里解绑，或取消该区块后再下达。", toolId);
         }
-        // v1.5.13：以女仆自身为中心（步骤居中 + 原点 = 女仆脚下），隔空建造
+        // 早期内部：以女仆自身为中心（步骤居中 + 原点 = 女仆脚下），隔空建造
         BlockPos origin = this.calcOrigin(maid);
-        // v1.5.180：重叠检查——创建区块唯一硬性要求：不能与其他区块重叠
+        // 早期内部：重叠检查——创建区块唯一硬性要求：不能与其他区块重叠
         int[] sz = BlueprintLib.blueprintSize(steps);
         BuildPlan.PlanState overlap = BuildPlan.findOverlap(level, origin, sz[0], sz[1], sz[2], null);
         if (overlap != null) {
@@ -359,11 +359,11 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
         if (planId == null) {
             return callback.addToolResult("内部错误：建造计划未初始化，请稍后重试", toolId);
         }
-        // v1.5.180：自动绑定该女仆 + 切建筑任务 + 强制 WORK
+        // 早期内部：自动绑定该女仆 + 切建筑任务 + 强制 WORK
         BuildPlan.bindMaid(maid, planId);
         if (!BlueprintBuildExecutor.isBuildingTask(maid)) {
             com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager
-                    .findTask(net.minecraft.resources.ResourceLocation.parse("maid_smart:build"))
+                    .findTask(new net.minecraft.resources.ResourceLocation("maid_smart:build"))
                     .ifPresent(maid::setTask);
         }
         try {
@@ -385,9 +385,9 @@ public class SmartBuildTool implements ITool<SmartBuildTool.Result> {
         return String.join(", ", parts);
     }
 
-    /** 计算建造原点（v1.5.84）：女仆选择搭建的地点是【主人（玩家）所在方块】——
+    /** 计算建造原点（早期内部）：女仆选择搭建的地点是【主人（玩家）所在方块】——
      *  后续障碍判定/提示围绕玩家所在那一格描述；主人不在场时退回女仆脚下。
-     *  v1.5.88：可在配置面板切换（build.originPlayer：true=玩家脚下，false=女仆脚下） */
+     *  早期内部：可在配置面板切换（build.originPlayer：true=玩家脚下，false=女仆脚下） */
     public static BlockPos calcOrigin(EntityMaid maid) {
         if (com.maidsmart.config.MaidSmartConfig.BUILD_ORIGIN_PLAYER.get()) {
             net.minecraft.world.entity.LivingEntity owner = maid.m_269323_();

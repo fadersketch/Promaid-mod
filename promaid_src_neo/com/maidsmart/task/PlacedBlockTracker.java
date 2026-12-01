@@ -29,7 +29,7 @@ import java.util.function.Predicate;
  * 2. 【魂符收回暂停计时】：女仆不在任何维度的实体列表（被魂符收回/区块卸载）时，
  *    她名下的方块【暂停倒计时】（每 tick 记录剩余寿命，重载后从剩余时间继续）；
  *    女仆回到世界后计时恢复。
- * 3. 女仆站在方块上仍刷新计时（实测十八同款保护，防脚下塌陷摔落）。
+ * 3. 女仆站在方块上仍刷新计时（早期内部十八同款保护，防脚下塌陷摔落）。
  * 4. 女仆永久消失（死亡/删除）→ 名下方块立即到期回收（不再有主人，别挂着）。
  * 四套搭方块表（挖矿/伐木/搭路/自保）共用本类，各自一个实例（寿命/销毁回调不同）。
  */
@@ -42,16 +42,16 @@ public final class PlacedBlockTracker {
     private final Map<ResourceKey<Level>, Map<BlockPos, Mark>> placed = new HashMap<>();
     /** 寿命（tick，从配置读——构造时传入当前配置值；expirePlaced 每次重读以支持运行时改配置） */
     private final java.util.function.LongSupplier lifetimeSupplier;
-    /** 实测三百七十七：靠近刷新半径（水平，格）的平方。搭路/桥用 4.0
-     *  （实测二百零七防摔口径）；战斗方块用 0.5（仅同柱刷新——女仆在自己
+    /** 早期内部三百七十七：靠近刷新半径（水平，格）的平方。搭路/桥用 4.0
+     *  （早期内部二百零七防摔口径）；战斗方块用 0.5（仅同柱刷新——女仆在自己
      *  塔边打架不该给塔续命，否则战斗方块在她身边永不消失） */
     private final double nearRadiusSq;
-    /** 实测三百八十八：靠近刷新垂直带（格）。搭路/桥 6.0；战斗塔 12.0——
+    /** 早期内部三百八十八：靠近刷新垂直带（格）。搭路/桥 6.0；战斗塔 12.0——
      *  旧值 ±6 够不到 8 格塔顶脚下方的塔底两格，长狙击期塔底方块寿命到
      *  期溶解、塔从底下烂掉（站得再稳也没了根基） */
     private final double nearVertBand;
-    /** 实测四百二十二：主人（绑定女仆的主人）踩在上方也刷新寿命。
-     *  实测四百二十五：四套搭方块实例（搭路/挖矿/伐木/自保）全部开启——玩家跟在女仆
+    /** 早期内部四百二十二：主人（绑定女仆的主人）踩在上方也刷新寿命。
+     *  早期内部四百二十五：四套搭方块实例（搭路/挖矿/伐木/自保）全部开启——玩家跟在女仆
      *  后面挖矿/伐木/爬塔时，踩着她垫的方块不会突然到期消失而踩空坠落。 */
     private final boolean refreshOnOwnerStand;
 
@@ -74,7 +74,7 @@ public final class PlacedBlockTracker {
         this.nearRadiusSq = nearRadius * nearRadius;
         this.nearVertBand = vertBand;
         this.refreshOnOwnerStand = refreshOnOwnerStand;
-        ALL_INSTANCES.add(this); // 实测七十一：自动登记进全局表（供跨系统查询）
+        ALL_INSTANCES.add(this); // 早期内部七十一：自动登记进全局表（供跨系统查询）
     }
 
     /** 登记一个搭方块（绑定放置女仆） */
@@ -83,7 +83,7 @@ public final class PlacedBlockTracker {
         placed.computeIfAbsent(level.dimension(), k -> new HashMap<>())
                 .put(pos.immutable(), new Mark(lifetimeSupplier.getAsLong(),
                         key != null ? key.toString() : "", maid.getUUID()));
-        PlacedMarkNetworking.noteAdd(level, pos, key != null ? key.toString() : ""); // 实测一千〇六：金色描边同步（登记 + 预期方块 id）
+        PlacedMarkNetworking.noteAdd(level, pos, key != null ? key.toString() : ""); // 早期内部一千〇六：金色描边同步（登记 + 预期方块 id）
     }
 
     /** 该位置是否是本追踪器登记的方块（挡路判定/防误挖用） */
@@ -92,7 +92,7 @@ public final class PlacedBlockTracker {
         return marks != null && marks.containsKey(pos.immutable());
     }
 
-    /** v1.1.0 实测七十一（反馈："伐木状态+搭路开着，女仆会砍自己搭路的方块"）：
+    /** 早期内部七十一（反馈："伐木状态+搭路开着，女仆会砍自己搭路的方块"）：
      *  全部实例登记表——「是否女仆搭的方块」必须【跨系统】查询。旧版四套表各自为政，
      *  伐木只查伐木表 → 搭路垫的原木桥不在保护名单里；搭路选材又是"背包最多的
      *  可放置方块"（= 刚砍下的原木）→ 女仆把脚下的桥当树砍掉、自己摔下去。 */
@@ -110,7 +110,7 @@ public final class PlacedBlockTracker {
     }
 
     /**
-     * 实测三百六十六：该位置登记的【方块注册名】（任意实例；未登记返回 null）。
+     * 早期内部三百六十六：该位置登记的【方块注册名】（任意实例；未登记返回 null）。
      * 下塔拆块前的安全校验用——"当前方块 = 登记时的方块"才允许拆，
      * 玩家替换过的方块绝不碰（与到期销毁的 blockId 比对同口径）。
      */
@@ -127,7 +127,7 @@ public final class PlacedBlockTracker {
         return null;
     }
 
-    /** 实测三百六十六：移除单个登记（女仆主动拆掉自己的方块时调用——
+    /** 早期内部三百六十六：移除单个登记（女仆主动拆掉自己的方块时调用——
      *  防残留条目在到期扫描里空转/被 nearBlock 刷新永久滞留） */
     public static void untrackAny(Level level, BlockPos pos) {
         boolean hit = false;
@@ -138,11 +138,11 @@ public final class PlacedBlockTracker {
             }
         }
         if (hit) {
-            PlacedMarkNetworking.noteRemove(level, pos); // 实测一千〇六：描边同步（撤）
+            PlacedMarkNetworking.noteRemove(level, pos); // 早期内部一千〇六：描边同步（撤）
         }
     }
 
-    /** 实测一千〇六：某维度当前全部描边点（跨实例去重；进服/换维度补发全量用） */
+    /** 早期内部一千〇六：某维度当前全部描边点（跨实例去重；进服/换维度补发全量用） */
     public static java.util.List<BlockPos> snapshot(Level level) {
         java.util.Set<BlockPos> set = new java.util.LinkedHashSet<>();
         for (PlacedBlockTracker t : ALL_INSTANCES) {
@@ -202,15 +202,15 @@ public final class PlacedBlockTracker {
                 Map.Entry<BlockPos, Mark> e = it.next();
                 BlockPos pos = e.getKey();
                 Mark mark = e.getValue();
-                // 实测四十七：绑定女仆本人站上方块 → 恒刷新（她挖矿/伐木的"挖矿中"
+                // 早期内部四十七：绑定女仆本人站上方块 → 恒刷新（她挖矿/伐木的"挖矿中"
                 // 标记在空闲扫描期会短暂移除，但脚下还是自己的垫块——不刷新就塌）。
                 // 谓词 stoodOnCheck 覆盖其他场景（同任务姐妹借踩/搭路任意踩）。
                 EntityMaid owner = findMaid(server, mark.maidUuid());
                 boolean ownerOn = standsOn(owner, pos);
-                // 女仆站在上面 → 刷新寿命（防脚下塌陷；实测十八同款）
-                // 实测四百二十二：搭路实例额外——绑定女仆的【主人】踩在这块上也刷新
+                // 女仆站在上面 → 刷新寿命（防脚下塌陷；早期内部十八同款）
+                // 早期内部四百二十二：搭路实例额外——绑定女仆的【主人】踩在这块上也刷新
                 //（主人踩着桥走，每踩一块就把该块 CD 补满；主人不走远桥就不会断）
-                // v1.2.4【主人同款刷新】需求原文："将主人站在方块上采用和女仆同款的刷新机制。"
+                // 早期内部【主人同款刷新】需求原文："将主人站在方块上采用和女仆同款的刷新机制。"
                 // 旧版主人只有"脚下那一格"这一条（masterOnBlock），站的位置略偏 / 站在
                 // 1 格宽桥的边缘 / 刚走开半格，正在踩的那块就不再被刷新 → 寿命照走，
                 // 站久了自己脚下的桥烂掉（反馈："似乎只是重置了一次时间，站太久还是会掉下去"）。
@@ -220,7 +220,7 @@ public final class PlacedBlockTracker {
                     e.setValue(new Mark(lifetime, mark.blockId(), mark.maidUuid()));
                     continue;
                 }
-                // v1.1.0 实测二百零七（日志实证："从高处摔了下来" y=-60——女仆搭路贴上
+                // 早期内部二百零七（日志实证："从高处摔了下来" y=-60——女仆搭路贴上
                 // 主人后被顶出/上浮离开自己铺的桥，离开的瞬间 3 秒寿命到期回收，她正
                 // 悬在附近半空 → 脚下抽空坠落摔死）："站上面才延后"太窄——被自保/上浮/
                 // 传送扰动离开的刹那她很可能还依赖这块桥。绑定女仆靠近（水平 ≤4 格、
@@ -234,7 +234,7 @@ public final class PlacedBlockTracker {
                     // 等她回到世界再从剩余时间继续。
                     // 【女仆死亡】不走这里——死亡由 ProMaidExtension 的 LivingDeathEvent
                     // 直接调 reclaimAllFor()，把该女仆名下所有方块立即销毁并落地成掉落物
-                    //（见实测八百二十八），不会残留到"再也回收不了"。
+                    //（见早期内部八百二十八），不会残留到"再也回收不了"。
                     continue;
                 }
                 long remain = mark.remainTicks() - 1;
@@ -281,7 +281,7 @@ public final class PlacedBlockTracker {
     }
 
     /**
-     * v1.2.4【女仆与主人共用】"正站在 pos 上"——脚下那一格就是 pos，或者脚在 pos 上面一格
+     * 早期内部【女仆与主人共用】"正站在 pos 上"——脚下那一格就是 pos，或者脚在 pos 上面一格
      * （站在这块方块顶上）。旧版女仆/主人各写了一份同样的三行，现在合成一条，
      * 免得下次只改一边（本次的问题就出在两条判定不同款）。
      */
@@ -293,11 +293,11 @@ public final class PlacedBlockTracker {
         return feet.equals(pos) || feet.below().equals(pos);
     }
 
-    /** 实测二百零七：是否依赖该搭块——水平 ≤ 刷新半径、垂直差 ≤ 垂直带
+    /** 早期内部二百零七：是否依赖该搭块——水平 ≤ 刷新半径、垂直差 ≤ 垂直带
      *  （站在上面/刚离开/悬在附近都算；真正走远或高度差拉开才放手回收）。
-     *  实测三百七十七：半径参数化——桥类实例 4.0，战斗方块实例 0.5（同柱）。
-     *  实测三百八十八：垂直带参数化——战斗塔 12.0（覆盖满配 12 格塔）。
-     *  v1.2.4：入参从女仆放宽到任意活体——主人走的是同一条几何（blockedAtOwner 同款口径）。 */
+     *  早期内部三百七十七：半径参数化——桥类实例 4.0，战斗方块实例 0.5（同柱）。
+     *  早期内部三百八十八：垂直带参数化——战斗塔 12.0（覆盖满配 12 格塔）。
+     *  早期内部：入参从女仆放宽到任意活体——主人走的是同一条几何（blockedAtOwner 同款口径）。 */
     private boolean nearBlock(net.minecraft.world.entity.Entity e, BlockPos pos) {
         if (e == null) {
             return false;
@@ -309,7 +309,7 @@ public final class PlacedBlockTracker {
     }
 
     /**
-     * 实测四百二十二【搭路 CD·主人踩踏也重置】：绑定女仆的【主人】是否正踩在该方块上。
+     * 早期内部四百二十二【搭路 CD·主人踩踏也重置】：绑定女仆的【主人】是否正踩在该方块上。
      * 仅在 refreshOnOwnerStand 的实例（四套全部开启）生效。
      * 女仆离线（owner == null）时本判定必然 false——但那种情况方块本来就暂停倒计时。
      * 同维度才判（防另一维度的坐标巧合）。
@@ -322,7 +322,7 @@ public final class PlacedBlockTracker {
     /**
      * 就给这块续命，而不是只认"脚下那一格"。
      * 需求原文："将主人站在方块上采用和女仆同款的刷新机制。"
-     * 女仆那一侧一直是「站在上面 **或** 靠近半径内」两条（实测二百零七防摔口径），
+     * 女仆那一侧一直是「站在上面 **或** 靠近半径内」两条（早期内部二百零七防摔口径），
      * 主人只有前一条：他站在 1 格宽桥的边缘、或刚抬脚走到下一格、或站在桥头略偏的位置时，
      * 正在承重的那块已经不在"脚下/脚下一格"的严格口径里 → 计时继续走 → 3 秒后
      * 脚下抽空（反馈："站的时间太久还是会掉下去"）。同款之后，主人走在桥上 = 沿路的 桥体一路续命，真正走远（>半径或高度差超出）才开始回收。 只对 refreshOnOwnerStand 的实例生效；维度/存活/主人存在性与 masterOnBlock 同一套前置。
@@ -356,7 +356,7 @@ public final class PlacedBlockTracker {
      */
     private static void destroyAndReclaim(ServerLevel level, BlockPos pos, Mark mark,
                                           EntityMaid owner) {
-        PlacedMarkNetworking.noteRemove(level, pos); // 实测一千〇六：描边同步（撤——含"被玩家换过"这档）
+        PlacedMarkNetworking.noteRemove(level, pos); // 早期内部一千〇六：描边同步（撤——含"被玩家换过"这档）
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) {
             return;
@@ -367,14 +367,14 @@ public final class PlacedBlockTracker {
         }
         level.levelEvent(2001, pos, Block.getId(state));
         java.util.List<ItemStack> drops = reclaimDrops(state, level, pos);
-        // ---- v1.2.3-dbg 探针（查完删掉） ----
+        // ---- 早期内部-dbg 探针（查完删掉） ----
         String __probeKey = owner == null ? "-" : ("maid." + owner.getUUID());
         String __probeC0 = owner == null ? "-" : com.maidsmart.tool.MaidBuildBlockFilter.probeCounts(owner.getAvailableBackpackInv(), owner.getHandsInvWrapper());
         boolean handed = false;
         if (owner != null && !drops.isEmpty()) {
             try {
                 // 跨维度回收：直接操作女仆背包（IItemHandler 与位置无关）
-                // v1.2.4【落点=她真正装得下的格子】——旧版塞 getMaidInv()（原始 36 格）：
+                // 早期内部【落点=她真正装得下的格子】——旧版塞 getMaidInv()（原始 36 格）：
                 // 她的前 12/24 格一满，回收的方块就写进"背包等级之外"的格子，玩家界面里
                 // 看不见（实测：小背包女仆收的 20 个铜锭躺在第 12 格）。现在按背包等级截。
                 IItemHandler inv = owner.getAvailableBackpackInv();
@@ -385,7 +385,7 @@ public final class PlacedBlockTracker {
                     ItemStack remain = net.neoforged.neoforge.items.ItemHandlerHelper
                             .insertItemStacked(inv, stack, false);
                     if (!remain.isEmpty()) {
-                        // v1.2.4 实测六百三十六：她自己的背包满了，先试她身上的"额外容器"
+                        // 早期内部六百三十六：她自己的背包满了，先试她身上的"额外容器"
                         // （饰品栏里的精妙背包 / 旅行者背包，见 MaidExtraContainer）
                         remain = com.maidsmart.tool.MaidExtraContainer.overflow(owner, remain);
                     }
@@ -407,7 +407,7 @@ public final class PlacedBlockTracker {
     }
 
     /**
-     * v1.2.2 实测五百九十八【回收要"整体还她"，不能按挖掘掉落表打折】。
+     * 早期内部五百九十八【回收要"整体还她"，不能按挖掘掉落表打折】。
      * 旧版回收走 {@code Block.getDrops}——那是**挖掘口径**：萤石→萤石粉、草方块→泥土、
      * 石头→圆石、树叶→树苗/木棍、黏土→黏土球、矿石→原矿……可这些方块是女仆**从自己背包里
      * 拿出来垫的**（搭路 / 搭高 / 战斗垫脚 / 深井挖矿），她放下去的本来就是一件件"物品"，

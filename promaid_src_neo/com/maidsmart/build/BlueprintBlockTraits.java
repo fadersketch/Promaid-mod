@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 方块形状 / 材质族判定（v1.2.4 从 BlueprintLib 拆出）。
+ * 方块形状 / 材质族判定（早期内部 从 BlueprintLib 拆出）。
  * 
  * 半砖/高矮/宽窄/无碰撞判定、材质族名、方块功能名、台阶替代表——
  * 材料替代与摆放选位的依据。
@@ -64,7 +64,7 @@ public final class BlueprintBlockTraits {
         if (block == null) {
             return "\u4ed6"; // 他
         }
-        // v1.5.284：getKey 判空——未注册方块（外部蓝图/未装 mod 的方块）不 NPE
+        // 早期内部：getKey 判空——未注册方块（外部蓝图/未装 mod 的方块）不 NPE
         net.minecraft.resources.ResourceLocation key0 = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
         if (key0 == null) {
             return "\u4ed6"; // 他
@@ -130,7 +130,7 @@ public final class BlueprintBlockTraits {
         }
         // 照明：火把/灯笼/蜡烛/末地烛 + 无独立类的发光方块（glowstone/海晶灯/
         // 菌光体/南瓜灯——1.20.1 为纯 Block 实例，按注册名判定）
-        // v1.5.284：getKey 判空——未注册方块不 NPE
+        // 早期内部：getKey 判空——未注册方块不 NPE
         net.minecraft.resources.ResourceLocation key1 = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
         String bid = key1 == null ? "" : key1.toString();
         if (block instanceof net.minecraft.world.level.block.TorchBlock
@@ -194,7 +194,7 @@ public final class BlueprintBlockTraits {
         try {
             net.minecraft.nbt.CompoundTag stateTag = net.minecraft.nbt.NbtUtils.snbtToStructure(stateSnbt);
             if (!stateTag.contains("Name", 8)) {
-                // v1.5.371：state-only SNBT（{facing:"south",lit:"false"}）→ 把 Name 之外
+                // 早期内部：state-only SNBT（{facing:"south",lit:"false"}）→ 把 Name 之外
                 // 的属性【包进 Properties 子标签】——旧版只补 Name，facing/half/shape 等
                 // 全挂在顶层，readBlockState(readBlockState) 只读 Properties → 全部回落默认态
                 // （朝向全朝北/朝下）——机器/门/床/楼梯朝向全错的根因（"机器都用不了"）。
@@ -218,6 +218,15 @@ public final class BlueprintBlockTraits {
             }
             net.minecraft.world.level.block.state.BlockState parsed = net.minecraft.nbt.NbtUtils.readBlockState(
                     level.holderLookup(net.minecraft.core.registries.Registries.BLOCK), stateTag);
+            // 【R1201】伸出状态的活塞：蓝图导出时常把 extended=true 一起存下来，但活塞头
+            // （piston_head / moving_piston）是瞬态方块、解析期就被过滤，于是放出来是
+            // "没有头、也不会缩回"的无头活塞。统一以自然收回态落地（红石在完工时再伸）。
+            if (parsed != null && parsed.getBlock()
+                    instanceof net.minecraft.world.level.block.piston.PistonBaseBlock
+                    && parsed.getValue(net.minecraft.world.level.block.piston.PistonBaseBlock.EXTENDED)) {
+                parsed = parsed.setValue(
+                        net.minecraft.world.level.block.piston.PistonBaseBlock.EXTENDED, Boolean.FALSE);
+            }
             return parsed != null && !parsed.isAir() ? parsed : null;
         } catch (Exception e) {
              com.maidsmart.diag.Diag.swallow("BlueprintBlockTraits", e); return null;

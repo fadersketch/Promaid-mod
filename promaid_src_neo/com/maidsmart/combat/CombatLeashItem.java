@@ -8,13 +8,13 @@ import net.minecraft.world.item.TooltipFlag;
 import java.util.List;
 
 /**
- * 武装拴绳（v1.3.7 实测六百六十七）——粉丝点单的「武装直升机二号位」道具（1.21.1 版）。
+ * 武装拴绳（早期内部六百六十七）——粉丝点单的「武装直升机二号位」道具（1.21.1 版）。
  *
  * 需求原文："引入一个新道具，应该类似于一个不会扯断，而且长度只有一格的拴绳。可以将玩家和
  * 女仆锁在一起。使用方法跟拴绳一样，右击女仆就行。解除也是同样的方式。"
  *
  * 本类只负责"是个什么东西"：右击交互在 {@link GunnerTetherManager} 的 EntityInteract
- * 事件里（与指标石右击女仆同款骨架——事件比 TLM 的 mobInteract 先到，cancel 掉就不会
+ * 事件里（与指标石右击女仆同款骨架——事件比 女仆框架 的 mobInteract 先到，cancel 掉就不会
  * 误开女仆 GUI）。状态全在 GunnerTetherManager + 女仆 persistentData，物品本身不带状态：
  * 同一条拴绳可以反复用（不会扯断也不会耗尽）。
  *
@@ -32,5 +32,8 @@ public class CombatLeashItem extends Item {
                                 List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.maid_smart.combat_leash.desc1"));
         tooltip.add(Component.translatable("item.maid_smart.combat_leash.desc2"));
+        // R1506：来历暗线
+        tooltip.add(Component.translatable("item.maid_smart.combat_leash.lore1"));
+        tooltip.add(Component.translatable("item.maid_smart.combat_leash.lore2"));
     }
 }

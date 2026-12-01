@@ -14,8 +14,8 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
- * 蛋糕投喂与好感加成（实测一百二十五）：
- * - 女仆吃完蛋糕好感 +10——TLM 原版工作餐/家餐只按营养随机给 0~1 点，蛋糕没有额外
+ * 蛋糕投喂与好感加成（早期内部一百二十五）：
+ * - 女仆吃完蛋糕好感 +10——女仆框架 原版工作餐/家餐只按营养随机给 0~1 点，蛋糕没有额外
  *   价值；这里统一为"每次吃完一整块蛋糕 = +10 好感"（与 MaidCakeFavorMixin 同口径，
  *   玩家投喂和女仆自吃都算）。
  * - 玩家用蛋糕右击自己的女仆 = 女仆立刻触发吃掉事件：玩家手上蛋糕消失（消耗 1 个）、
@@ -37,10 +37,10 @@ public class MaidCakeEatHandler {
     private static volatile boolean PROBING = false;
 
     /**
-     * 【R1102·实测一千一百〇三】会把「可食用物品」直接喂给女仆并取消原交互的附属（反编译实证）：
-     * solmaid（生活调味料：酒狐萝贝）的 MaidFeeding 对**任意**女仆——包括野生未驯服的——
-     * 只要主手物品有食物属性就塞给她吃掉并 setCanceled：TLM 的驯服交互
-     * （EntityMaid.m_6071_ → tameMaid，蛋糕正是驯服物）根本走不到。我们让蛋糕可食用
+     * 【R1102·早期内部一千一百〇三】会把「可食用物品」直接喂给女仆并取消原交互的附属（反编译实证）：
+     * 喂食类外模（喂食类外模：喂食类外模）的 MaidFeeding 对**任意**女仆——包括野生未驯服的——
+     * 只要主手物品有食物属性就塞给她吃掉并 setCanceled：女仆框架 的驯服交互
+     * （女仆基类.m_6071_ → tameMaid，蛋糕正是驯服物）根本走不到。我们让蛋糕可食用
      * 之后正好武装了它——这类附属在场时蛋糕功能必须让出（与"别的模组改过蛋糕"同一条
      * 自动关闭口径，只是探测的信号不同：那边看蛋糕的食物属性，这边看附属名单 + 运行时抢答）。
      */
@@ -127,7 +127,7 @@ public class MaidCakeEatHandler {
     }
 
     /** 是否为蛋糕物品（与 MaidCakeEdibleMixin 同一判定口径：注册名 minecraft:cake）
-     *  实测四百四十八：misc.cakeEdible 关掉后本功能整体停用（与 mixin 同口径）。 */
+     *  早期内部四百四十八：misc.cakeEdible 关掉后本功能整体停用（与 mixin 同口径）。 */
     public static boolean isCake(ItemStack stack) {
         if (stack == null || stack.m_41619_()) {
             return false;
@@ -142,11 +142,11 @@ public class MaidCakeEatHandler {
 
     /** 吃完一整块蛋糕回血量（= 蛋糕营养 14，与 MaidCakeEdibleMixin 的 CAKE_FOOD
      *  同口径）——女仆不是 Player 没有 FoodData，喂蛋糕要走 m_5634_（heal）直接回血，
-     *  否则右键喂食只加好感不回复生命（实测一百二十八反馈） */
+     *  否则右键喂食只加好感不回复生命（早期内部一百二十八反馈） */
     private static final float CAKE_HEAL = 14.0F;
 
     /**
-     * 女仆吃完蛋糕（TLM 语义：onMaidEat 进食动画开始瞬间即生效——与 TLM 原版好感
+     * 女仆吃完蛋糕（女仆框架 语义：onMaidEat 进食动画开始瞬间即生效——与 女仆框架 原版好感
      * apply 时机一致）。notify=true 时（玩家投喂）额外弹蓝色气泡 + 主人系统消息；
      * 女仆自吃静默，只有回血粒子 + FavorabilityManager.add 的心形粒子反馈。
      */
@@ -157,7 +157,7 @@ public class MaidCakeEatHandler {
         // 回血：像喂驯养动物一样按营养回复生命（m_5634_ = heal，满血自动无效）
         maid.m_5634_(CAKE_HEAL);
         maid.getFavorabilityManager().add(CAKE_FAVOR_POINTS); // 自带升阶/心形粒子/事件
-        // 实测四百二十九：睡觉中不弹投喂气泡/消息（回血与好感照常结算）
+        // 早期内部四百二十九：睡觉中不弹投喂气泡/消息（回血与好感照常结算）
         if (notify && !maid.m_5803_()) {
             showCakeMessage(maid);
         }
@@ -172,7 +172,7 @@ public class MaidCakeEatHandler {
         }
         maid.getChatBubbleManager().addChatBubble(
                 TextChatBubbleData.type2(Component.m_237113_(text).m_130940_(ChatFormatting.LIGHT_PURPLE)));
-        // v1.3.0 实测六百五十五【"投喂蛋糕没有语音"】：全模组只有两个语音入口，一个在
+        // 早期内部六百五十五【"投喂蛋糕没有语音"】：全模组只有两个语音入口，一个在
         // ChatBubbleLimitMixin（拦的是 addTextChatBubble），另一个在排班闲聊行为——而本方法
         // 刻意走**直发 addChatBubble**（为了保住蓝色、跳过 5 秒限频，见类注释），于是它
         // 从来就没进过语音链路。这里显式补一次 speak()：气泡的颜色与限频行为一个字不动，
@@ -211,7 +211,7 @@ public class MaidCakeEatHandler {
     }
 
     /**
-     * 【R1102·实测一千一百〇三】低优先级哨兵：所有监听跑完、原版 mobInteract 之前，
+     * 【R1102·早期内部一千一百〇三】低优先级哨兵：所有监听跑完、原版 mobInteract 之前，
      * 看「野生女仆 + 我们的蛋糕」的交互是不是被【别的模组】取消并抢去喂了
      * （对方会把蛋糕塞进她手里并让她开吃）——是就当场自动关闭蛋糕功能。
      * 名单外的喂食型附属靠这一条兜底（第一个被抢的蛋糕收不回来，之后恢复正常）。

@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * AI 记忆管理器（v1.5.86）：事件源 + tick 调度 + 每日巩固。
+ * AI 记忆管理器（早期内部）：事件源 + tick 调度 + 每日巩固。
  * 事件源（取代旧 MaidMemoryManager 的 4 键 Map——旧数据不迁移，重新积累）：
  * - 喂食 → EVENT 段落（salience 7）
  * - 好感升级 → RELATION 段落（salience 9，永久）
@@ -25,8 +25,8 @@ import java.util.List;
  * - 对玩家周围的女仆触发 AiMemoryExtractor.maybeExtract（后台异步提取）
  * - 游戏日切换时生成"今日回顾"（纯规则零 LLM，对齐 DailyMemoryConsolidator）
  * per-maid 开关：Forge persistentData（"maid_smart_memory"，Byte；无 = 继承全局配置）。
- * ——TLM 的 TaskData 同步（TaskDataRegister.writeSyncData）强制把编码结果强转 CompoundTag
- * → 一点开关就 ClassCastException 崩溃（08:19 实测）。改用 persistentData 彻底绕开 TLM
+ * ——女仆框架 的 TaskData 同步（TaskDataRegister.writeSyncData）强制把编码结果强转 CompoundTag
+ * → 一点开关就 ClassCastException 崩溃（08:19 实测）。改用 persistentData 彻底绕开 女仆框架
  * 同步机制（开关只在服务端读写，无需同步客户端——手册记忆列表/详情都由服务端 isEnabled 取值）。
  */
 public class AiMemoryManager {
@@ -36,7 +36,7 @@ public class AiMemoryManager {
     private static final String PERSIST_TAG = "maid_smart_memory";
 
     /**
-     * v1.5.242：服务端开关磁盘备份（promaid_memory/toggles.json）——persistentData
+     * 早期内部：服务端开关磁盘备份（promaid_memory/toggles.json）——persistentData
      * 只随实体 NBT 保存，女仆实体被移除/重载/跨维度时可能丢失（丢失后 isEnabled
      * 回落全局配置 = "开"，"关了的开关又显示回开"的根因）。setEnabled 同时写
      * 磁盘，isEnabled 服务端在 persistentData 无标记时回落此备份。仅服务端写。
@@ -46,7 +46,7 @@ public class AiMemoryManager {
     private static java.nio.file.Path togglesFile = null;
 
     /**
-     * v1.5.226：客户端缓存服务端广播的开关状态。persistentData 只在服务端读写、
+     * 早期内部：客户端缓存服务端广播的开关状态。persistentData 只在服务端读写、
      * 不同步客户端——重开女仆配置界面时客户端 isEnabled 会读到过期旧值（关了的
      * 开关又显示回"开"）。服务端每次 setEnabled 后广播 MemoryStateSyncPacket，
      * 客户端写入此缓存；服务端不写此缓存（服务端始终读 persistentData 为准）。
@@ -54,7 +54,7 @@ public class AiMemoryManager {
     private static final java.util.Map<String, Boolean> CLIENT_STATE =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** v1.5.251：客户端缓存的灵魂 id（SyncPacket 附带；配置界面本地读记忆时
+    /** 早期内部：客户端缓存的灵魂 id（SyncPacket 附带；配置界面本地读记忆时
      *  按灵魂目录路由——全局共享存储，跨存档双向同步的显示侧） */
     private static final java.util.Map<String, String> CLIENT_SOUL_IDS =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -64,21 +64,21 @@ public class AiMemoryManager {
         CLIENT_STATE.put(maidUuid, enabled);
     }
 
-    /** v1.5.251：客户端缓存灵魂 id（仅客户端调用） */
+    /** 早期内部：客户端缓存灵魂 id（仅客户端调用） */
     public static void pushClientSoulId(String maidUuid, String soulId) {
         if (soulId != null) {
             CLIENT_SOUL_IDS.put(maidUuid, soulId);
         }
     }
 
-    /** v1.5.251：客户端查灵魂 id（无返回 null） */
+    /** 早期内部：客户端查灵魂 id（无返回 null） */
     public static String clientSoulId(String maidUuid) {
         return CLIENT_SOUL_IDS.get(maidUuid);
     }
 
-    /** v1.5.102：调度间隔从配置面板读取（memory.scanInterval，秒→tick） */
+    /** 早期内部：调度间隔从配置面板读取（memory.scanInterval，秒→tick） */
     private int tick = 0;
-    /** v1.5.191：维护周期累计 tick（每 maintenanceMin 分钟跑一次 runMaintenance） */
+    /** 早期内部：维护周期累计 tick（每 maintenanceMin 分钟跑一次 runMaintenance） */
     private long maintainTicks = 0;
 
     /** 女仆的 AI 记忆是否开启（per-maid 覆盖全局配置） */
@@ -87,7 +87,7 @@ public class AiMemoryManager {
         if (!com.maidsmart.config.MaidSmartConfig.AI_ENABLE.get()) {
             return false;
         }
-        // v1.5.226：客户端优先用服务端广播的缓存值（persistentData 不同步客户端，
+        // 早期内部：客户端优先用服务端广播的缓存值（persistentData 不同步客户端，
         // 直接读会拿到过期旧值导致开关显示回"开"）
         if (maid.m_9236_() != null && maid.m_9236_().m_5776_()) { // isClientSide
             Boolean cached = CLIENT_STATE.get(maid.m_20148_().toString());
@@ -95,7 +95,7 @@ public class AiMemoryManager {
                 return cached;
             }
         }
-        // v1.5.251b：服务端【磁盘优先】——Toggle 在实体未加载时也可写磁盘生效
+        // 早期内部b：服务端【磁盘优先】——Toggle 在实体未加载时也可写磁盘生效
         // （防御"远处/未加载女仆关不掉"：手册列表即使只能列出已加载实体，也防
         //  瞬间卸载/跨维度场景）；磁盘无记录再回落 persistentData
         if (maid.m_9236_() instanceof net.minecraft.server.level.ServerLevel sLevel) {
@@ -107,11 +107,11 @@ public class AiMemoryManager {
         }
         net.minecraft.nbt.CompoundTag pd = maid.getPersistentData();
         if (pd.m_128425_(PERSIST_TAG, 1)) { // contains(PERSIST_TAG, TAG_BYTE)
-            // v1.5.250【重大修复】：m_128441_(String) 是 containsKey 不是 getBoolean
+            // 早期内部【重大修复】：m_128441_(String) 是 containsKey 不是 getBoolean
             // ——旧代码这里返回"键是否存在"（putBoolean 后恒 true）→ 服务端
             // isEnabled 恒 true → Query 回包永远 Sync(true) → 客户端被覆盖回"开"
             // （"关了又自己打开"的根因）。getBoolean 等价实现 = getByte != 0。
-            // v1.2.0 实测四百八十三【修】：此处原先误用 m_128435_(=getTagType)——
+            // 早期内部四百八十三【修】：此处原先误用 m_128435_(=getTagType)——
             // 它返回 Tag 的类型 id，而 ByteTag.getId() 是常量 1（字节码 iconst_1/ireturn），
             // 所以 `!= 0` 恒为 true，等于上一版 bug 原样复发。必须读值：m_128445_(=getByte)。
             return pd.m_128445_(PERSIST_TAG) != 0;
@@ -122,7 +122,7 @@ public class AiMemoryManager {
     /** 设置 per-maid 开关（手册记忆页调用） */
     public static void setEnabled(EntityMaid maid, boolean enabled) {
         maid.getPersistentData().m_128379_(PERSIST_TAG, enabled); // putBoolean
-        // v1.5.242：磁盘备份（防 persistentData 丢失后开关回弹）
+        // 早期内部：磁盘备份（防 persistentData 丢失后开关回弹）
         if (maid.m_9236_() instanceof ServerLevel level) {
             DISK_TOGGLES.put(maid.m_20148_().toString(), enabled);
             saveDiskToggles(level);
@@ -131,7 +131,7 @@ public class AiMemoryManager {
                 maid.m_5446_() != null ? maid.m_5446_().getString() : "?", enabled);
     }
 
-    /** v1.5.251b：仅写磁盘的开关（实体未加载/找不到时用）——isEnabled 磁盘优先，
+    /** 早期内部b：仅写磁盘的开关（实体未加载/找不到时用）——isEnabled 磁盘优先，
      *  实体下次加载后立即读到新值 */
     public static void setEnabledDiskOnly(String maidUuid, boolean enabled, ServerLevel level) {
         DISK_TOGGLES.put(maidUuid, enabled);
@@ -139,7 +139,7 @@ public class AiMemoryManager {
         LOGGER.info("memory toggle(disk-only): maid={} enabled={}", maidUuid, enabled);
     }
 
-    // ---------- v1.5.242：开关磁盘备份 ----------
+    // ---------- 早期内部：开关磁盘备份 ----------
 
     /** 加载/定位 toggles.json（惰性；首次调用才读盘） */
     private static java.nio.file.Path togglesFile(ServerLevel level) {
@@ -174,7 +174,7 @@ public class AiMemoryManager {
         }
     }
 
-    // ---------- 实测八百二十九c：向量索引后台构建（可选，默认关） ----------
+    // ---------- 早期内部八百二十九c：向量索引后台构建（可选，默认关） ----------
 
     /** 向量化后台线程（单线程、守护线程；不阻塞服务器 tick）。 */
     private static final java.util.concurrent.ExecutorService EMBED_WORKER =
@@ -304,7 +304,7 @@ public class AiMemoryManager {
         if (!(maid.m_9236_() instanceof ServerLevel level)) {
             return;
         }
-        // v1.5.226：记忆关闭时事件源不再写入（否则关了开关记忆还在涨）
+        // 早期内部：记忆关闭时事件源不再写入（否则关了开关记忆还在涨）
         if (!isEnabled(maid)) {
             return;
         }
@@ -314,12 +314,12 @@ public class AiMemoryManager {
                 "food,user_profile", feedSalience(held, maid), System.currentTimeMillis(), level.m_46467_());
     }
 
-    /** TLM 的「女仆感兴趣的食物」标签（touhou_little_maid:maid_tamed_item）——原版蛋糕与各模组蛋糕族 */
+    /** 女仆框架 的「女仆感兴趣的食物」标签（女仆框架:maid_tamed_item）——原版蛋糕与各模组蛋糕族 */
     private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> MAID_INTEREST =
             net.minecraft.tags.ItemTags.create(new net.minecraft.resources.ResourceLocation(
                     "touhou_little_maid", "maid_tamed_item"));
 
-    /** 实测九百七十七【投喂重要度分档】：她感兴趣的食物（上面的 TLM 标签，含 minecraft:cake）最高 10；
+    /** 早期内部九百七十七【投喂重要度分档】：她感兴趣的食物（上面的 女仆框架 标签，含 minecraft:cake）最高 10；
      *  其次按营养 ≥8 的高价值食物 9；其余普通食物照旧 7。分档只改重要度，内容不变——
      *  同一种食物反复喂仍是同一 hash，会被合并而不是越堆越多。 */
     private static int feedSalience(ItemStack held, EntityMaid maid) {
@@ -339,7 +339,7 @@ public class AiMemoryManager {
         if (!(maid.m_9236_() instanceof ServerLevel level)) {
             return;
         }
-        // v1.5.226：记忆关闭时事件源不再写入
+        // 早期内部：记忆关闭时事件源不再写入
         if (!isEnabled(maid)) {
             return;
         }
@@ -361,7 +361,7 @@ public class AiMemoryManager {
             if (!maid.m_21824_() || maid.m_269323_() != player) {
                 return;
             }
-            // v1.5.226：记忆关闭时事件源不再写入
+            // 早期内部：记忆关闭时事件源不再写入
             if (!isEnabled(maid)) {
                 return;
             }
@@ -403,13 +403,13 @@ public class AiMemoryManager {
             return;
         }
         this.tick = 0;
-        // v1.5.190：防抖写盘——先批量落盘脏记忆（再扫描提取，提取回调里的写会再次标脏）
+        // 早期内部：防抖写盘——先批量落盘脏记忆（再扫描提取，提取回调里的写会再次标脏）
         AiMemoryStore.flushAll(System.currentTimeMillis());
         // Promaid AI 总开关关闭：只把已写内容落盘，停止维护/扫描（不再衰减、删除或发起任何 AI 调用）
         if (!com.maidsmart.config.MaidSmartConfig.AI_ENABLE.get()) {
             return;
         }
-        // v1.5.191：维护周期——旧版 prune 只挂在写入路径上，老记忆永远不衰减；
+        // 早期内部：维护周期——旧版 prune 只挂在写入路径上，老记忆永远不衰减；
         // 现在每 maintenanceMin 分钟对全部已加载存储跑一次 runMaintenance
         // （固化/年龄衰减/访问半衰/关系置信度衰减/error_mark 传播）
         this.maintainTicks += (long) com.maidsmart.config.MaidSmartConfig.MEMORY_SCAN_INTERVAL.get() * 20;
@@ -419,7 +419,7 @@ public class AiMemoryManager {
             com.maidsmart.memory.AiMemoryContext.invalidateAll();
         }
         for (ServerLevel level : server.m_129785_()) {
-            // 审计M1修复（v1.5.383）：孤儿建造计划清扫（自限频 5 分钟/次，
+            // 审计M1修复（早期内部）：孤儿建造计划清扫（自限频 5 分钟/次，
             // 无绑定女仆超 10 分钟的计划自动取消——释放 FORCED 票据与区块冻结）
             com.maidsmart.build.BuildPlan.sweepOrphans(level);
             long levelGameTime = level.m_46467_();
@@ -433,10 +433,10 @@ public class AiMemoryManager {
                     dailyConsolidate(maid, level, day, levelGameTime);
                     AiMemoryExtractor.maybeExtract(maid, server);
                     // 记忆归档——仅重试失败的索引边界（O(pending) 轻量）。
-                    // v1.5.379：索引生成收敛到真实睡眠收尾（onSleepFinished），
+                    // 早期内部：索引生成收敛到真实睡眠收尾（onSleepFinished），
                     // 熬夜过夜（时间自然跨日但没人睡觉）不再触发归档
                     AiMemoryArchiver.tick(maid, level);
-                    // 实测八百二十九c：向量索引后台构建（默认关；memory.vectorEnable 开 + 配好端点才跑）
+                    // 早期内部八百二十九c：向量索引后台构建（默认关；memory.vectorEnable 开 + 配好端点才跑）
                     maybeBuildVectors(com.maidsmart.soul.SoulBindingService.storeFor(maid, level));
                 });
             }
@@ -444,7 +444,7 @@ public class AiMemoryManager {
     }
 
     /**
-     * 审计M3/M4修复（v1.5.383）：女仆实体离开关卡（卸载/换维度/移除）时：
+     * 审计M3/M4修复（早期内部）：女仆实体离开关卡（卸载/换维度/移除）时：
      * - M3：立即落盘其记忆存储——CACHE 是 WeakHashMap（键=UUID 弱可达），卸载后
      *   store 被 GC 会丢失尚未 flush 的脏数据（最多 20 秒窗口内的写入）
      * - M4：清理按实体键控的行为缓存（挖矿锚点/感知危险缓存——长会话泄漏）
@@ -462,7 +462,7 @@ public class AiMemoryManager {
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("AiMemoryManager", ignored);
         }
         java.util.UUID maidUuid = maid.m_20148_();
-        AiMemoryContext.forget(maidUuid); // 实测八百二十九c：清召回闸门缓存
+        AiMemoryContext.forget(maidUuid); // 早期内部八百二十九c：清召回闸门缓存
         com.maidsmart.dialogue.PerceptionManager.forget(maidUuid);
         com.maidsmart.dialogue.ReplyFeedbackTracker.forgetMaid(maidUuid);
         com.maidsmart.dialogue.ProactiveDialogueManager.forgetMaid(maidUuid);
@@ -476,7 +476,7 @@ public class AiMemoryManager {
         com.maidsmart.task.MaidMineBehavior.forgetUuid(maidUuid);
         com.maidsmart.task.MaidWoodBehavior.forget(maid.m_19879_());
         com.maidsmart.task.MaidWoodBehavior.forgetUuid(maidUuid);
-        // v1.2.0 实测四百八十三【同步 1.21.1】：飞行作战的滑翔/俯冲状态是 static 表——
+        // 早期内部四百八十三【同步 1.21.1】：飞行作战的滑翔/俯冲状态是 static 表——
         // 女仆卸载/死亡时若行为没走到 stop()（LivingEntity.remove 只 clearMemories，
         // 不 stopAll），残留会让该 UUID 永久"俯冲中"：再也进不了飞行作战 +
         // 空中禁传送/落地缓冲全线卡死。本方法（EntityLeaveLevelEvent）是既有的
@@ -484,21 +484,21 @@ public class AiMemoryManager {
         com.maidsmart.combat.MaidFlightCombatBehavior.forget(maidUuid);
         // 重锤跃起/落地缓冲的 static 表同样按 UUID 清，避免残留到下一次召唤
         com.maidsmart.combat.MaidMaceSmashBehavior.forget(maidUuid);
-        // 实测五百四十四：激流突进（MaidTridentSpinBehavior）的表同样要清——它现在会让空袭
-        // 让位、并豁免自动传送，残留 = 该女仆再也飞不起来（与上面 实测四百八十三 同一类漏同步）。
+        // 早期内部五百四十四：激流突进（MaidTridentSpinBehavior）的表同样要清——它现在会让空袭
+        // 让位、并豁免自动传送，残留 = 该女仆再也飞不起来（与上面 早期内部四百八十三 同一类漏同步）。
         com.maidsmart.combat.MaidTridentSpinBehavior.forget(maidUuid);
-        // v1.2.2 实测六百〇八：飞行跟随同理——它还会替她换胸甲，收不到 stop() 就永远不还。
+        // 早期内部六百〇八：飞行跟随同理——它还会替她换胸甲，收不到 stop() 就永远不还。
         com.maidsmart.combat.MaidFlightFollowBehavior.forget(maidUuid);
-        // v1.2.4 实测六百四十（六百四十一 起口径不变）：激流推进剂窗口（MaidRiptideBoost 的）也照
+        // 早期内部六百四十（六百四十一 起口径不变）：激流推进剂窗口（MaidRiptideBoost 的）也照
         // 这条办——窗口只在飞行链路的每 tick 里被驱动，人走了就该摘掉，否则表里留一条陈旧的 UUID。
         com.maidsmart.combat.MaidRiptideBoost.forget(maidUuid);
         com.maidsmart.combat.MaidFlightKit.setGliding(maid, false);
     }
 
     /**
-     * 睡一觉自动处理（移植自 Sphantosis 的 start_role_sleep → wrap-up →
+     * 睡一觉自动处理（移植自 法术类 的 start_role_sleep → wrap-up →
      * archiver.tick(force_day_index=True) 链路）。
-     * v1.5.379：改用 SleepFinishedTimeEvent——只有全员真实睡过夜、时间被
+     * 早期内部：改用 SleepFinishedTimeEvent——只有全员真实睡过夜、时间被
      * 跳到清晨才触发（服务端事件）；PlayerWakeUpEvent 会在白天躺床即起、
      * 入睡失败等情况下误触发，且周期跨日兜底会让"熬夜"也归档，均已排除。
      * 对周围女仆：生成刚结束这一天的「日」级日记 + 3日/周/月按边界 + 短期→长期提升。
@@ -523,7 +523,7 @@ public class AiMemoryManager {
     }
 
     /**
-     * 会话收尾（v1.5.380：补齐 Sphantosis 睡眠语义的【真人玩家】维度）。
+     * 会话收尾（早期内部：补齐 法术类 睡眠语义的【真人玩家】维度）。
      * 原项目是面向真人玩家的 AI 聊天记忆系统，wrap-up 同时覆盖"角色入睡"
      * 与"真人玩家结束一天下线睡觉"（状态机 active/sleeping/offline）。
      * MC 里真人睡觉 = 退出游戏：玩家登出时对周围女仆做当日收尾归档——
@@ -532,7 +532,7 @@ public class AiMemoryManager {
      */
     @SubscribeEvent
     public void onPlayerLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
-        // v1.2.0：指标石会话清理（无论记忆功能是否开启）——玩家下线 → 解绑并还原女仆任务，
+        // 早期内部：指标石会话清理（无论记忆功能是否开启）——玩家下线 → 解绑并还原女仆任务，
         // 防"人走了女仆还卡在临时建造任务上"
         try {
             if (event.getEntity() instanceof ServerPlayer sp) {
@@ -600,7 +600,7 @@ public class AiMemoryManager {
         for (int i = 0; i < top; i++) {
             sb.append("难忘的事：").append(AiMemoryModels.clip(today.get(i).content(), 120)).append("。");
         }
-        // v1.1.0：每日关心点（规则推导"下次该怎么对主人"，随每日回顾注入；
+        // 早期内部：每日关心点（规则推导"下次该怎么对主人"，随每日回顾注入；
         // 主动会话按环境关键词检索记忆——记忆↔主动对话联动）
         if (com.maidsmart.config.MaidSmartConfig.MEMORY_CARE_POINTS.get()) {
             java.util.List<String> cares = CarePointGenerator.generate(store,

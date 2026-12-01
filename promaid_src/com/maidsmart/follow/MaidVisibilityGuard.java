@@ -74,7 +74,7 @@ public final class MaidVisibilityGuard {
                 return;
             }
             if (!MaidResyncCommand.resyncToOwner(owner, maid)) {
-                return; // 她的界面开着（重建会让 TLM 容器槽位抓着一只已删实体）→ 下一轮再试
+                return; // 她的界面开着（重建会让 女仆框架 容器槽位抓着一只已删实体）→ 下一轮再试
             }
             LAST_FIX.put(id, now);
             log(now, id, maid, "主人客户端没有她 → 已当场重建（防「建模卡掉、幽灵状态」）");

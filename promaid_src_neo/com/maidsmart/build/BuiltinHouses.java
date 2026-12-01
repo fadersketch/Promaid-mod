@@ -4,12 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 内置蓝图生成器（v1.5.366 改版）：
+ * 内置蓝图生成器（早期内部 改版）：
  * - 3 个经典生存小屋（方块 500~700，原木/雪原/沙漠三种材质风，每屋标配：
- *   门、火把、熔炉、工作台、床、箱子、玻璃窗——v1.5.366 删 12 个同款盒）；
+ *   门、火把、熔炉、工作台、床、箱子、玻璃窗——早期内部 删 12 个同款盒）；
  * - 12 种不同结构建筑（方块 500~5000，A字架/瞭望塔/灯塔/庭院/谷仓/高脚屋/
- *   风车/地堡/树屋/坡地阶梯/双子屋/城堡门楼——v1.5.366 新增）；
- * - 3 个进阶别墅（方块 2000~2600，石质/玻璃/陶瓦——v1.5.366 删 7 个同款盒）。
+ *   风车/地堡/树屋/坡地阶梯/双子屋/城堡门楼——早期内部 新增）；
+ * - 3 个进阶别墅（方块 2000~2600，石质/玻璃/陶瓦——早期内部 删 7 个同款盒）。
  *
  * 全部程序化生成（无外部文件）：公共模板（地基/墙壳/三角屋顶/平顶/门窗/家具）
  * 参数化出不同尺寸与风格；材料均为生存易得方块；生成的步骤保证支撑
@@ -20,7 +20,7 @@ public final class BuiltinHouses {
     }
 
     /**
-     * v1.5.284：线程安全加固——旧版共享可变静态 List + 非同步 HashMap：
+     * 早期内部：线程安全加固——旧版共享可变静态 List + 非同步 HashMap：
      * 并发 get()（缓存未命中时同时 generate）会串步产生脏蓝图。S 改 ThreadLocal
      * （每线程独立生成缓冲，零阻塞、不改任何生成器逻辑），CACHE 改
      * ConcurrentHashMap（get→generate→put 原子可见）。
@@ -70,7 +70,7 @@ public final class BuiltinHouses {
     }
 
     /** 正面开门洞（两格高）+ 门；doorZ 门所在 z，doorX 门中心 x。
-     *  v1.5.300：门【落地】——调用方传 y0（地面），旧版传 y0+1：门离地 1 格、
+     *  早期内部：门【落地】——调用方传 y0（地面），旧版传 y0+1：门离地 1 格、
      *  地基垫在门下，看起来像"悬空的门"（反馈："蓝图里的门摆放很有问题，
      *  根本不像一个正常的门"）；同时清掉门内一格地基，玩家可从地面直接走进来。 */
     private static void door(int x, int y, int z, int w, int d, int doorX, String facing) {
@@ -145,7 +145,7 @@ public final class BuiltinHouses {
     /**
      * 床：{@code (x,z)} 是**床头**（睡觉/掉落都以 head 为准），床脚落在床头的
      * {@code facing 反方向}一格。
-     * <p>【v1.3.0 实测八百一十五：旧版四向全反了】原版的配对不变量是
+     * <p>【早期内部八百一十五：旧版四向全反了】原版的配对不变量是
      * <b>{@code head == foot.relative(facing)}</b>（{@code BedBlock.getNeighbourDirection}
      * / {@code setPlacedBy} 字节码实证，蓝图数据也一致：{@code foot(4,6,7,facing=west)}
      * 的床头在 {@code (-1,0,0)} 即 west 方向）。旧版把床脚放在了 {@code facing 正方向} （正好反过来）→ 两格互不认账，邻居更新时 {@code updateShape} 各自找不到配对半扇， 双双变成空气 = **建好的床整张消失**。现在按不变量放：床脚在床头的 facing 反方向。
@@ -239,8 +239,8 @@ public final class BuiltinHouses {
         box(0, y0, 0, w - 1, y0, d - 1, foundation);
         // 墙（y0+1 起，wallH 高）
         shell(0, y0 + 1, 0, w, wallH, d, wall);
-        // 正面（z=0）：门居中 + 两窗（v1.5.300：门落地——y0 地面高度）
-        // v1.5.366：门 x 传【墙原点 0】（旧版传 doorX，door() 内部再 +doorX →
+        // 正面（z=0）：门居中 + 两窗（早期内部：门落地——y0 地面高度）
+        // 早期内部：门 x 传【墙原点 0】（旧版传 doorX，door() 内部再 +doorX →
         // 门被放到 x=2*doorX=屋外一格，门"不在正面墙上"）
         int doorX = w / 2;
         door(0, y0, 0, w, d, doorX, doorFacing);
@@ -273,8 +273,8 @@ public final class BuiltinHouses {
         return done();
     }
 
-    // ==================== 生存小屋（v1.5.366：删雷同，保留 3 种材质系） ====================
-    // v1.5.366：旧 15 个小屋全是 smallHouse 同款盒（仅材质不同，反馈："种类很多但构造都
+    // ==================== 生存小屋（早期内部：删雷同，保留 3 种材质系） ====================
+    // 早期内部：旧 15 个小屋全是 smallHouse 同款盒（仅材质不同，反馈："种类很多但构造都
     // 大差不差"）——删 12 个，保留 3 种材质风格（原木/雪原/沙漠），新增 12 种不同结构建筑。
     /** 1. 橡木原木小屋（经典原木风） */
     private static List<String> oakLogCabin() {
@@ -295,7 +295,7 @@ public final class BuiltinHouses {
         return base;
     }
 
-    // ==================== v1.5.366：新增 12 种不同结构建筑 ====================
+    // ==================== 早期内部：新增 12 种不同结构建筑 ====================
 
     /** A 字架小屋——两面斜墙交汇成屋脊（三角截面），两端山墙封板，门开在山墙 */
     private static List<String> aFrameHut() {
@@ -751,7 +751,7 @@ public final class BuiltinHouses {
         box(1, y0 + 1, 1, w - 2, y0 + 1, d - 2, "minecraft:oak_planks");
         box(1, y0 + 4, 1, w - 2, y0 + 4, d - 2, "minecraft:oak_planks");
         box(1, y0 + 7, 1, w - 2, y0 + 7, d - 2, "minecraft:oak_planks");
-        // 一楼正面：大门 + 大窗（v1.5.300：门落地——y0 地面高度；v1.5.366：门 x 传墙
+        // 一楼正面：大门 + 大窗（早期内部：门落地——y0 地面高度；早期内部：门 x 传墙
         // 原点 0——旧版传 doorX 导致门被放到 x=2*doorX=屋外一格）
         int doorX = w / 2;
         door(0, y0, 0, w, d, doorX, doorFacing);
@@ -865,8 +865,8 @@ public final class BuiltinHouses {
         return done();
     }
 
-    // ==================== 进阶别墅（v1.5.366：删雷同，保留 3 种风格） ====================
-    // v1.5.366：旧 10 个别墅全是 villa 同款盒（仅材质不同）——删 7 个，保留
+    // ==================== 进阶别墅（早期内部：删雷同，保留 3 种风格） ====================
+    // 早期内部：旧 10 个别墅全是 villa 同款盒（仅材质不同）——删 7 个，保留
     // 石质山景 / 现代玻璃 / 陶瓦地中海 三种风格。
 
     /** 7. 石质别墅（山岩风格） */
@@ -887,7 +887,7 @@ public final class BuiltinHouses {
                 "minecraft:white_terracotta", "minecraft:stone_slab", "minecraft:red_terracotta", "north", true);
     }
 
-    // ==================== 农场蓝图（v1.5.369：仿 MCBlanky《10 个 1 分钟农场》全新版） ====================
+    // ==================== 农场蓝图（早期内部：仿 MCBlanky《10 个 1 分钟农场》全新版） ====================
     // 6 座生存农场：仙人掌塔 / 超级熔炉组 / 无限岩浆泉 / 高效作物农场 / 自动伐木场 / 全自动养鸡场。
     // 设计原则：无实体（矿车/生物无法由女仆放置，原视频用漏斗矿车的熔炉组改为纯漏斗）；
     // 红石尽量简化可靠（拉杆/红石粉/火把/漏斗，避开 0-tick 观察者时钟的建造期时序问题）；
@@ -896,7 +896,7 @@ public final class BuiltinHouses {
     /** 1. 仙人掌塔农场（farm_cactus）——11×11 石砖围墙两层塔式：
      *  沙环 + 仙人掌 + 栅栏断顶环（y=3/y=7，离地 3 格碰碎第 3 格）+ 四角水流 +
      *  正中 3×3 收集井（漏斗→箱子，梯子下井）。无红石，全自动。
-     *  v1.5.369：仿 MCBlanky 视频仙人掌农场，加高成两层塔（视频同款"盖整座仙人掌塔"思路）。 */
+     *  早期内部：仿 MCBlanky 视频仙人掌农场，加高成两层塔（视频同款"盖整座仙人掌塔"思路）。 */
     private static List<String> cactusTower() {
         reset();
         // 收集井（正中 3×3，3 格深 y=0..-2）：先清空井内，再放机器
@@ -1253,9 +1253,9 @@ public final class BuiltinHouses {
 
     // ==================== 对外入口 ====================
 
-    /** v1.5.275：内置蓝图生成结果缓存——右击手册每次打开都调 buildCatalogEntries →
+    /** 早期内部：内置蓝图生成结果缓存——右击手册每次打开都调 buildCatalogEntries →
      *  19 个内置每次重新生成（每轮 600~2100 步字符串拼接）→ 明显卡顿。
-     *  步骤列表只读（无人修改）→ 静态缓存安全。v1.5.284：HashMap → ConcurrentHashMap */
+     *  步骤列表只读（无人修改）→ 静态缓存安全。早期内部：HashMap → ConcurrentHashMap */
     private static final java.util.Map<String, List<String>> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 全部内置小屋/别墅：id → 生成器（带缓存） */
@@ -1276,7 +1276,7 @@ public final class BuiltinHouses {
             case "maid_smart:house_oak_log": return oakLogCabin();
             case "maid_smart:house_sandstone": return sandstoneHut();
             case "maid_smart:house_snowy": return snowyLogHouse();
-            // v1.5.366：新增 12 种不同结构建筑
+            // 早期内部：新增 12 种不同结构建筑
             case "maid_smart:house_aframe": return aFrameHut();
             case "maid_smart:house_watchtower": return watchtower();
             case "maid_smart:house_lighthouse": return lighthouse();
@@ -1289,13 +1289,13 @@ public final class BuiltinHouses {
             case "maid_smart:house_hillside": return hillsideHut();
             case "maid_smart:house_dual": return dualCabin();
             case "maid_smart:house_gatehouse": return gatehouse();
-            // v1.5.366：别墅保留 3 种风格
+            // 早期内部：别墅保留 3 种风格
             case "maid_smart:villa_stone": return stoneVilla();
             case "maid_smart:villa_glass": return glassModernVilla();
             case "maid_smart:villa_terracotta": return terracottaVilla();
-            // v1.5.300：红石机器只留自动熔炉组（纯漏斗定向无红石，100% 可靠）
+            // 早期内部：红石机器只留自动熔炉组（纯漏斗定向无红石，100% 可靠）
             case "maid_smart:machine_furnace_array": return furnaceArray();
-            // v1.5.369：6 座生存农场（仿 MCBlanky《10 个 1 分钟农场》全新版）
+            // 早期内部：6 座生存农场（仿 MCBlanky《10 个 1 分钟农场》全新版）
             case "maid_smart:farm_cactus": return cactusTower();
             case "maid_smart:farm_superfurnace": return superFurnace();
             case "maid_smart:farm_lavafountain": return lavaFountain();
@@ -1328,9 +1328,9 @@ public final class BuiltinHouses {
             case "maid_smart:villa_stone": return "石质山景别墅";
             case "maid_smart:villa_glass": return "现代玻璃别墅";
             case "maid_smart:villa_terracotta": return "陶瓦地中海别墅";
-            // v1.5.300：只留自动熔炉组
+            // 早期内部：只留自动熔炉组
             case "maid_smart:machine_furnace_array": return "自动熔炉组";
-            // v1.5.369：6 座生存农场
+            // 早期内部：6 座生存农场
             case "maid_smart:farm_cactus": return "仙人掌塔农场";
             case "maid_smart:farm_superfurnace": return "超级熔炉组";
             case "maid_smart:farm_lavafountain": return "无限岩浆泉";
@@ -1342,8 +1342,8 @@ public final class BuiltinHouses {
         }
     }
 
-    // ==================== 红石机器（v1.5.287，v1.5.300 精简） ====================
-    // v1.5.300：反馈"红石机器基本都不能用，先全都删了，只保留一个自动熔炉组"——
+    // ==================== 红石机器（早期内部，早期内部 精简） ====================
+    // 早期内部：反馈"红石机器基本都不能用，先全都删了，只保留一个自动熔炉组"——
     // 甘蔗机/南瓜机（观察者+活塞脉冲时序在建造环境不可靠）/昼夜自动灯已删除，
     // 只保留纯漏斗定向的自动熔炉组（无红石，100% 可靠）。
 

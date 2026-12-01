@@ -41,7 +41,7 @@ public final class BrewRecipeResolver {
     private static final Map<Potion, Step> REVERSE = new HashMap<>();
     /** 已初始化标记（PotionBrewing 静态表在类加载时填充，首次使用时惰性构建） */
     private static volatile boolean built = false;
-    /** v1.1.0 实测二百七十九：反射构建失败原因（诊断用，成功后清空） */
+    /** 早期内部二百七十九：反射构建失败原因（诊断用，成功后清空） */
     public static volatile String lastError = "";
 
     private BrewRecipeResolver() {
@@ -112,7 +112,7 @@ public final class BrewRecipeResolver {
         return ItemStack.EMPTY;
     }
 
-    /** v1.1.0 实测二百七十九：Forge patch 后 Mix.from/to 是 Holder.Reference，
+    /** 早期内部二百七十九：Forge patch 后 Mix.from/to 是 Holder.Reference，
      *  解包出注册对象本体（value = Holder.value()）；本体直传 */
     private static Object unwrapHolder(Object o) {
         if (o instanceof net.minecraft.core.Holder<?> h) {
@@ -161,7 +161,7 @@ public final class BrewRecipeResolver {
     }
 
     /**
-     * 基底判定：v1.1.0 实测二百八十改为只认 water。
+     * 基底判定：早期内部二百八十改为只认 water。
      * 旧版（water 或 awkward）的隐患：awkward 基底的链不含 water→awkward 步，
      * processTargeted 空槽补水瓶后 progressOf(水瓶)=-1（不在链上）→ 水瓶被收走
      * → 再补再收的死循环（原版绝大多数药水从 awkward 起步，仅 weakness 等少数
@@ -196,7 +196,7 @@ public final class BrewRecipeResolver {
         return !REVERSE.isEmpty();
     }
 
-    /** v1.1.0 实测三百二十四：反查表大小（诊断日志用——表空 = 定向模式整体退化
+    /** 早期内部三百二十四：反查表大小（诊断日志用——表空 = 定向模式整体退化
      *  为"不下料"，而 ensureBuilt 失败完全静默，玩家只看到女仆空做动作） */
     public static int tableSize() {
         ensureBuilt();

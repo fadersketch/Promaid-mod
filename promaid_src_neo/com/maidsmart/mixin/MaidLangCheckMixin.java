@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * - 翻译结果仍不符 → 放行原文（不再循环翻译，也不提示"已放弃"）；
  * - 日志搜 "lang translate" 看重试/原文。
  *
- * <p>v1.3.2 R948：旧版只查中文目标（{@code !target.startsWith("zh") → return}），
+ * <p>早期内部 R948：旧版只查中文目标（{@code !target.startsWith("zh") → return}），
  * 于是"目标不是中文"时模型飘回中文没有任何兜底。现在判据按目标语言走
  * （{@link com.maidsmart.dialogue.OutputLanguage#matches}），目标语言也跟着设定走（旧版写死"翻译成简体中文"）。
  *
@@ -47,7 +47,7 @@ public abstract class MaidLangCheckMixin {
             }
             int retry = RETRIES.merge(cb, 1, Integer::sum);
             ci.cancel(); // 拦截本次回复（不显示原文）
-            // v1.5.250【软化：审查打回 → 内嵌翻译】旧版：追加强化提示词重刷
+            // 早期内部【软化：审查打回 → 内嵌翻译】旧版：追加强化提示词重刷
             // （最多 2 次，超限放弃——烧 token 且打断对话流）。新版：把原文
             // 交给 LLM 翻译成目标语言，翻译结果直接作为最终回复（一次翻译，
             // 不循环）

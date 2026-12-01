@@ -11,38 +11,38 @@ import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * v1.5.189：被动插火把（玩家贴身辅助）——core 行为，非工作状态。
+ * 早期内部：被动插火把（玩家贴身辅助）——core 行为，非工作状态。
  *
  * 主人周围 5×5 的黑暗格（有效亮度 < 阈值，默认 7，方块光与天光取大者）自动插火把：
  * 包里有火把（见 TORCH_IDS）且脚下有实心支撑时放置，消耗 1 个火把 + 挥手一次。
- * 总开关：combat.torchPlacerEnable（默认开）+ 阈值可调；插一根后间隔 2 秒（实测八百五十一）。
+ * 总开关：combat.torchPlacerEnable（默认开）+ 阈值可调；插一根后间隔 2 秒（早期内部八百五十一）。
  *
- * v1.1.0 实测五十二【亮度口径修复】：旧版只读方块光——白天地表方块光恒 0，跟着主人走路一路狂插火把。
+ * 早期内部五十二【亮度口径修复】：旧版只读方块光——白天地表方块光恒 0，跟着主人走路一路狂插火把。
  * 改为 effective = max(方块光, 天光 - getSkyDarken)（原版合并亮度口径，详见 tick 内注释）。
  *
- * 实测八百四十七：包里（含精妙背包）优先、主/副手兜底且**不搬动**任何槽位；候选格取"最暗的能放下格"。
- * 实测八百五十一：她自己的手持光源只按上界排除、真实光源（含她刚插下的那根）照到的格子不再重复插。
+ * 早期内部八百四十七：包里（含精妙背包）优先、主/副手兜底且**不搬动**任何槽位；候选格取"最暗的能放下格"。
+ * 早期内部八百五十一：她自己的手持光源只按上界排除、真实光源（含她刚插下的那根）照到的格子不再重复插。
  */
 public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    /** 实测八百五十一：扫描节奏（tick）——每这么多 tick 才排一次扫描；"插"的间隔另由 torchCooldown 管 */
+    /** 早期内部八百五十一：扫描节奏（tick）——每这么多 tick 才排一次扫描；"插"的间隔另由 torchCooldown 管 */
     private static final int SCAN_GAP = 10;
 
     private int torchCooldown = 0;
-    /** v1.5.227：canUse 首调诊断标记（只打第一条） */
+    /** 早期内部：canUse 首调诊断标记（只打第一条） */
     private boolean canUseLogged = false;
 
     public MaidTorchPlacerBehavior() {
         super(java.util.Collections.emptyMap(), Integer.MAX_VALUE, Integer.MAX_VALUE);
-        // v1.5.227 诊断：行为构造 = 类被加载 + 实例被创建
+        // 早期内部 诊断：行为构造 = 类被加载 + 实例被创建
         LOGGER.info("torch-placer constructed");
     }
 
     @Override
     protected boolean m_6114_(ServerLevel level, EntityMaid maid) {
-        // v1.5.227 诊断：canUse 被 Brain 调用过一次后不再刷（只打第一条）
+        // 早期内部 诊断：canUse 被 Brain 调用过一次后不再刷（只打第一条）
         if (!this.canUseLogged) {
             this.canUseLogged = true;
             LOGGER.info("torch-placer canUse first-call: enabled={}",
@@ -52,9 +52,9 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.5.228【重大修复】：canStillUse 必须重写为 true——原版 1.20.1 Behavior 的
+     * 早期内部【重大修复】：canStillUse 必须重写为 true——原版 1.20.1 Behavior 的
      * canStillUse 默认返回【false】！行为 tryStart 后下一 tick 立即被 tickOrStop
-     * 停掉，tick() 永远不执行。插火把行为从 v1.5.189 诞生起就没 tick 过。
+     * 停掉，tick() 永远不执行。插火把行为从 早期内部 诞生起就没 tick 过。
      */
     @Override
     protected boolean m_6737_(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -68,7 +68,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
             this.torchCooldown--;
             return;
         }
-        // 实测八百五十一【扫描节奏闸】：每 SCAN_GAP tick 才排一次扫描——旧版每 tick 都扫 25 格
+        // 早期内部八百五十一【扫描节奏闸】：每 SCAN_GAP tick 才排一次扫描——旧版每 tick 都扫 25 格
         //（"插"被冷却挡着而已）；扫描里现在多了一次"真实光源盘点"，不设闸会在没料时白烧 CPU。
         if (gameTime % SCAN_GAP != 0L) {
             return;
@@ -84,7 +84,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
         }
         int threshold = com.maidsmart.config.MaidSmartConfig.TORCH_DARK_THRESHOLD.get();
         net.minecraft.core.BlockPos base = owner.m_20183_();
-        // v1.1.0 实测三十五（反馈："检索间隔隔得有点儿嫌久"）：扫描范围 3×3 → 5×5
+        // 早期内部三十五（反馈："检索间隔隔得有点儿嫌久"）：扫描范围 3×3 → 5×5
         //（主人脚下半径 2 格）——3×3 只有一格宽的跟随带，走路时边缘暗格根本轮不到
         // 检索；5×5 覆盖正常走路节奏的暗区。每轮仍只插【一根】（插最暗格），节奏
         // 由冷却控制，不会一次连插一片。
@@ -93,11 +93,11 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
         // 深夜 11、暴雨白天也升到 8+——白天/雨天不插，夜晚地表 15-11=4 照插，
         // 地下天光 0 走方块光口径不变。阈值 7 的语义从此才真正成立。
         int skyDarken = level.m_7445_();
-        // 实测八百四十七【候选格：25 格里挑最暗的**可放**格】——旧版只取唯一的"最暗一格"，
+        // 早期内部八百四十七【候选格：25 格里挑最暗的**可放**格】——旧版只取唯一的"最暗一格"，
         // 拿到之后才判空气/被占/支撑，任一不过就整轮 return：矿道贴墙（最暗那格是墙）、
         // 家具/箱子多（最暗那格是家具）、主人刚好站在那格上 → 她永远不插。现在三关前移：
         // 只在**真能放下**的格子里比亮度，最暗的那一格放不了就看第二暗的。
-        // 实测八百五十一【亮度口径改版】——她自己的手持光源（脚底光块）只按**上界**排除：
+        // 早期内部八百五十一【亮度口径改版】——她自己的手持光源（脚底光块）只按**上界**排除：
         // 某格"读数 ≤ 她自己的上界"时真实值未知（可能全是她自己照的，也可能盖着真实光源）
         // → 这批格子进 masked，等下面那次"真实光源盘点"定夺。
         net.minecraft.core.BlockPos target = null;
@@ -117,13 +117,13 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
                     continue; // 够亮：天光够，或方块光的**真实读数**够（她自己的光不算数）
                 }
                 darkCells++;
-                // 目标格可放（空气/可替换）——实测五百三十六：被主人碰撞箱占着也不插
+                // 目标格可放（空气/可替换）——早期内部五百三十六：被主人碰撞箱占着也不插
                 if (!level.m_8055_(p).m_60795_()
                         || com.maidsmart.tool.MaidPlaceGuard.blockedAtOwner(maid, p)) {
                     blockedCells++;
                     continue;
                 }
-                // v1.1.0 修复：脚下必须是【有支撑面】的实体方块——旧版只判"非空气"，
+                // 早期内部 修复：脚下必须是【有支撑面】的实体方块——旧版只判"非空气"，
                 // 于是火把会插在短草/花/已有火把（无碰撞方块）上悬空。改用原版放置规则
                 // 判定（isFaceSturdy 朝上），与玩家手动插火把口径一致。
                 net.minecraft.core.BlockPos below = p.m_7918_(0, -1, 0);
@@ -131,7 +131,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
                     blockedCells++; // 悬空 / 无支撑面（草、火把、雪层等都不行）
                     continue;
                 }
-                // 实测一千〇一十二：支撑面是她自己垫的临时方块（挖矿垫脚/搭路，10 秒后
+                // 早期内部一千〇一十二：支撑面是她自己垫的临时方块（挖矿垫脚/搭路，10 秒后
                 // 连同火把一起回收）→ 不插。玩家要的是"别把火把钉在自己刚放的石头上"。
                 if (com.maidsmart.task.PlacedBlockTracker.isAnyPlaced(level, below)) {
                     blockedCells++;
@@ -151,7 +151,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
                 }
             }
         }
-        // 实测八百五十一【真实光源盘点】：只在她自己的光盖住读数（masked 非空）时才做——
+        // 早期内部八百五十一【真实光源盘点】：只在她自己的光盖住读数（masked 非空）时才做——
         // 盘点一次主人周围 reach+2 格内的真实发光方块（排除她自己的隐藏光块），给每个 masked
         // 格定夺：有真实光源能给它留下 ≥ 阈值的光 → 这地方已经有灯了（不插，也就是"别再挨着
         // 火把插一根"）；否则按暗格候选（真实方块光未知但 < 阈值，按天光估亮度）。
@@ -180,7 +180,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
             }
         }
         if (target == null) {
-            // 实测八百四十七：两种"不插"分开记一句（限频；状态变化立刻记）——下一轮日志
+            // 早期内部八百四十七：两种"不插"分开记一句（限频；状态变化立刻记）——下一轮日志
             // 搜「插火把」就能一眼看出是"周围够亮 / 已被真实光源照到"还是"暗但一个都放不了"。
             if (darkCells > 0) {
                 diag(maid, gameTime, "noSpot", "周围有 " + darkCells + " 个暗格：放不了 " + blockedCells
@@ -189,10 +189,10 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
             }
             return; // 周围够亮，或暗格全都放不了 / 都已被真实光源照到
         }
-        // 找背包火把并放置（v1.1.0 实测五：兼容灵魂火把等——普通火把优先，
+        // 找背包火把并放置（早期内部五：兼容灵魂火把等——普通火把优先，
         // 没有才退而求其次；放置用对应火把自己的方块而不是写死 f_50081_）
-        // v1.1.0 实测二百三十一（审计：主副手识别）：背包没有则用主手/副手拿的
-        // 实测八百四十七【口径钉死】：**包里（含精妙背包，findTorch 里 pull 已问过）
+        // 早期内部二百三十一（审计：主副手识别）：背包没有则用主手/副手拿的
+        // 早期内部八百四十七【口径钉死】：**包里（含精妙背包，findTorch 里 pull 已问过）
         // 有就绝不动她的槽位**——不要求手持、也不把火把在手与包之间搬来搬去；
         // 手上拿着只是"也行"的兜底。放置/扣料/挥手三步，见下。
         int slot = findTorch(maid);
@@ -207,7 +207,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
             fromHands = true;
         }
         if (torch.m_41619_()) {
-            // 实测八百四十七：留痕——背包、精妙背包（pull 已问）、双手都没有火把
+            // 早期内部八百四十七：留痕——背包、精妙背包（pull 已问）、双手都没有火把
             diag(maid, gameTime, "noTorch", "身上一根火把都没有（背包 / 精妙背包 / 主手 / 副手都问过了）→ 不插");
             return; // 背包和手上都没有火把
         }
@@ -218,10 +218,10 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
         if (!level.m_7731_(target, placedBlock.m_49966_(), 3)) {
             return; // 放不下（被占 / 已经是同一种方块）→ 一根都不扣，下轮再看
         }
-        // v1.1.0 实测十六（审查 P2）：消耗改 extractItem——旧版直缩 getStackInSlot
+        // 早期内部十六（审查 P2）：消耗改 extractItem——旧版直缩 getStackInSlot
         // 返回栈，handler 返回副本时扣不掉（无限插火把刷方块）；与工程其他消耗点统一。
         //
-        // 【实测七百六十二·issue #19 三修】上面那条注释说的坑其实只堵了一半：extractItem 在
+        // 【早期内部七百六十二·issue #19 三修】上面那条注释说的坑其实只堵了一半：extractItem 在
         // **坏包装层**下会"返回副本却不真扣"，于是火把照插、材料一件没少——与搭路/战斗放置
         // 完全同一形状。现在改成"扣完核对槽位总数真的减了 1"（extractOneHonest）；扣不到就把
         // 刚放下的那根**拆掉回滚**——宁可这次不插，也绝不放一根不扣一根。顺序仍是"先放后扣"，
@@ -242,14 +242,14 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
             level.m_7471_(target, false); // 回滚：没付账就不留这一根（removeBlock 不掉落）
             return;
         }
-        // 实测八百四十七【只挥手一次】：v1.2.2 实测五百九十七 起这里还有一记
+        // 早期内部八百四十七【只挥手一次】：早期内部五百九十七 起这里还有一记
         // BombPose.showGated（副手短暂举起那根火把的"拟真"表现）——开发者本轮明确
         // 「不再要求原来的拟真行为」「不再要求对火把在手和包的位置进行变动」→ 删掉，
         // 只留下面这一次挥手（"播放一次动作"）+ 上面的扣 1 根。
         maid.m_6674_(net.minecraft.world.InteractionHand.MAIN_HAND);
-        // 实测八百五十一【插的间隔】：10 tick（0.5 秒）→ 40 tick（2 秒）——开发者实机看到"连插、
+        // 早期内部八百五十一【插的间隔】：10 tick（0.5 秒）→ 40 tick（2 秒）——开发者实机看到"连插、
         // 一点间隔都没有"（夜晚/地下周围总有暗格，0.5 秒一根就等于连插）；回调到 2 秒一根。
-        // 历史沿革：30 tick（1.5 秒）→ 15 → 10（实测三十五"检索间隔隔得有点儿嫌久"时压下来的）。
+        // 历史沿革：30 tick（1.5 秒）→ 15 → 10（早期内部三十五"检索间隔隔得有点儿嫌久"时压下来的）。
         this.torchCooldown = 40; // 2 秒
     }
 
@@ -257,7 +257,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
      * （灵魂火把第二；含常见模组火把的注册名，找不到的自动跳过）。
      * 灵魂火把亮度 10 比普通火把 14 低，但在下界/驱猪场景有独特价值——
      * 有普通火把绝不用它（玩家指定优先级）。
-     * v1.1.0 实测十六（审查 P2）：移出 redstone_torch——它亮度只有 7（临界）且
+     * 早期内部十六（审查 P2）：移出 redstone_torch——它亮度只有 7（临界）且
      * 【会发射红石信号】：黑暗中自动"照明"会意外激活附近的红石灯/活塞/门/
      * TNT 类机关，作为照明清单成员风险不对称，不配当自动放置的备选。
      */
@@ -292,19 +292,19 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
 
     /**
      * 背包里找火把槽位（普通火把优先——按 TORCH_IDS 顺序逐档找）。
-     * v1.1.0 实测五：旧版只认 minecraft:torch（f_42000_），灵魂火把在背包里
+     * 早期内部五：旧版只认 minecraft:torch（f_42000_），灵魂火把在背包里
      * 也当"没有火把"处理；现在全清单兼容且保持优先级。
      */
     private static int findTorch(EntityMaid maid) {
         try {
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包里没有火把 →
-            // 先请 TLM 从精妙背包/旅行者背包搬一把进来（谓词 = 本类自己的火把清单，
+            // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包里没有火把 →
+            // 先请 女仆框架 从精妙背包/旅行者背包搬一把进来（谓词 = 本类自己的火把清单，
             // 与下面逐档匹配同一份 TORCH_IDS；搬进来后照原样返回背包槽位，调用方无需改）
             com.maidsmart.tool.MaidExtraContainer.pull(maid,
                     s -> !s.m_41619_() && isTorchItem(s), 1);
             net.minecraftforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
             for (String torchId : TORCH_IDS) {
-                Item torchItem = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(torchId));
+                Item torchItem = ForgeRegistries.ITEMS.getValue(new ResourceLocation(torchId));
                 if (torchItem == null) {
                     continue; // 该火把未注册（模组未装）——跳过这档
                 }
@@ -321,7 +321,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 实测八百四十七【限频留痕】：只在"这一轮的结论变了"或"距上次 ≥ 10 秒"时记一句，
+     * 早期内部八百四十七【限频留痕】：只在"这一轮的结论变了"或"距上次 ≥ 10 秒"时记一句，
      * 搜「插火把」即可看到她为什么一根都没插（没有料 / 暗但一个都放不了）。
      * 口径与额外容器那条取物留痕一致（状态变化立刻记 + 时间窗防刷屏）。
      */
@@ -347,7 +347,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.5.215：诊断——主人脚下 3×3 里最暗的方块亮度（LightLayer.BLOCK，0-15） */
+    /** 早期内部：诊断——主人脚下 3×3 里最暗的方块亮度（LightLayer.BLOCK，0-15） */
     private static int darkestAround(ServerLevel level, net.minecraft.core.BlockPos base) {
         int darkest = 15;
         for (int dx = -1; dx <= 1; dx++) {

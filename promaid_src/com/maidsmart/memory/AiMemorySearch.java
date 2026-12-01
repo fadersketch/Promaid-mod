@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * 记忆检索（v1.5.86 起，对齐 maidsoulcore；实测八百二十九c 补齐 v3 的检索能力）。
+ * 记忆检索（早期内部 起，对齐 maidsoulcore；早期内部八百二十九c 补齐 v3 的检索能力）。
  * <p>多路召回 + RRF 融合（score = Σ 1/(k + rank)，k 见 memory.rrfK）：
  * <ul>
  *   <li><b>p 段落</b>：{@link AiMemoryBm25}（原来手搓 n-gram 打分 → 换成 BM25 + CJK 分词）；</li>

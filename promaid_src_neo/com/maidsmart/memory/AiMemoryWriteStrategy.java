@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 写入策略（v1.5.86，对齐 maidsoulcore 的 MemoryWriteStrategy）：
+ * 写入策略（早期内部，对齐 maidsoulcore 的 MemoryWriteStrategy）：
  * 按类型 + tags 决策记忆分层 / salience 下限 / 保护 / 永久。
  *
  * - layer：short_context（默认）→ user_profile / relationship_event / world_fact /

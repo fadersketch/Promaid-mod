@@ -32,7 +32,7 @@ import java.util.List;
  *       位置取**，不信客户端发来的坐标——这样"打点=你站的地方"这条规格不可能被伪造）。</li>
  *   <li>{@link ConnectPatrolPacket}（C2S）：把首尾接成闭环（真查一遍净空，失败就报原因）。</li>
  *   <li>{@link RequestPatrolPacket}（C2S）：界面开着时定时拉一版（只回几何，不重跑净空）。</li>
- * </ul> <p>【安全】【服务端铁律】带 {@code Screen} 的代码一律在客户端专类（{@code PatrolChartScreen}）， 这里的 handle 里只做 {@code ctx.enqueueWork} + 数据读写；开屏由一个纯客户端 lambda 完成。 <p>只对**自己的**物品生效（校验玩家手上那一格就是巡逻航图）。标记坐标由**服务端**取玩家 自己的位置（空中/地面都行），客户端从不发坐标；打点与改书都**不**跑净空校验， 「连接」也只卡几何——挡路方块降级为提示（v1.3.9.2，见 {@link PatrolValidation}）。
+ * </ul> <p>【安全】【服务端铁律】带 {@code Screen} 的代码一律在客户端专类（{@code PatrolChartScreen}）， 这里的 handle 里只做 {@code ctx.enqueueWork} + 数据读写；开屏由一个纯客户端 lambda 完成。 <p>只对**自己的**物品生效（校验玩家手上那一格就是巡逻航图）。标记坐标由**服务端**取玩家 自己的位置（空中/地面都行），客户端从不发坐标；打点与改书都**不**跑净空校验， 「连接」也只卡几何——挡路方块降级为提示（早期内部.2，见 {@link PatrolValidation}）。
  */
 @EventBusSubscriber(modid = "promaid", bus = EventBusSubscriber.Bus.MOD)
 public final class PatrolNetworking {
@@ -49,7 +49,7 @@ public final class PatrolNetworking {
         r.playToServer(MarkPatrolPointPacket.TYPE,
                 StreamCodec.ofMember(MarkPatrolPointPacket::encode, MarkPatrolPointPacket::decode),
                 MarkPatrolPointPacket::handle);
-        // v1.3.9：标记态（开始/结束）与它下发到客户端的状态（预览据此高亮 + 画牵引线）
+        // 早期内部：标记态（开始/结束）与它下发到客户端的状态（预览据此高亮 + 画牵引线）
         r.playToServer(StartMarkingPacket.TYPE,
                 StreamCodec.ofMember(StartMarkingPacket::encode, StartMarkingPacket::decode),
                 StartMarkingPacket::handle);
@@ -62,7 +62,7 @@ public final class PatrolNetworking {
         r.playToServer(RequestPatrolPacket.TYPE,
                 StreamCodec.ofMember(RequestPatrolPacket::encode, RequestPatrolPacket::decode),
                 RequestPatrolPacket::handle);
-        // v1.3.9：书操作（新建/删除/改名/选中）+ 女仆名单与绑定/解绑
+        // 早期内部：书操作（新建/删除/改名/选中）+ 女仆名单与绑定/解绑
         r.playToServer(BookOpPacket.TYPE,
                 StreamCodec.ofMember(BookOpPacket::encode, BookOpPacket::decode),
                 BookOpPacket::handle);
@@ -75,12 +75,30 @@ public final class PatrolNetworking {
         r.playToServer(FlyToTargetPacket.TYPE,
                 StreamCodec.ofMember(FlyToTargetPacket::encode, FlyToTargetPacket::decode),
                 FlyToTargetPacket::handle);
+        // 金色临时目标点：C2S 开始/锁定/取消 + S2C 状态
+        r.playToServer(TempTargetPacket.TYPE,
+                StreamCodec.ofMember(TempTargetPacket::encode, TempTargetPacket::decode),
+                TempTargetPacket::handle);
+        r.playToClient(TempTargetStatePacket.TYPE,
+                StreamCodec.ofMember(TempTargetStatePacket::encode, TempTargetStatePacket::decode),
+                TempTargetStatePacket::handle);
+        // R1166：绕行轨道的调试可视化（S2C）
+        r.playToClient(FlightTrackPacket.TYPE,
+                StreamCodec.ofMember(FlightTrackPacket::encode, FlightTrackPacket::decode),
+                FlightTrackPacket::handle);
+        // R1171：右击女仆 → 飞行指令面板（S2C 开屏）+ 面板里点目标点（C2S）
+        r.playToClient(OpenMaidFlightPacket.TYPE,
+                StreamCodec.ofMember(OpenMaidFlightPacket::encode, OpenMaidFlightPacket::decode),
+                OpenMaidFlightPacket::handle);
+        r.playToServer(FlyMaidToTargetPacket.TYPE,
+                StreamCodec.ofMember(FlyMaidToTargetPacket::encode, FlyMaidToTargetPacket::decode),
+                FlyMaidToTargetPacket::handle);
     }
 
     /* ==================== C2S：书操作（新建/删除/改名/选中） ==================== */
 
     /**
-     * v1.3.9【巡逻航图 · 书架操作】
+     * 早期内部【巡逻航图 · 书架操作】
      *
      * <p>动作：{@code create}（新建一条空轨道并选中）/ {@code delete}（删一条）/
      * {@code rename}（改名）/ {@code select}（切换当前编辑的那条）/
@@ -146,7 +164,7 @@ public final class PatrolNetworking {
                             return;
                         }
                         PatrolChartData.writeBook(stack, book);
-                        // 【实测七百九十八】删轨道 = 连她脑子里那份深拷一起作废（
+                        // 【早期内部七百九十八】删轨道 = 连她脑子里那份深拷一起作废（
                         // 女仆还在沿它飞）。① 记进全服"已删除账本"（她不在已加载区块也能在下次被读到
                         // 时自行作废）；② 当场把已加载、绑着这条的立刻解绑，她马上回默认状态。
                         int cut = PatrolRevocation.revokeAndUnbind(player.getServer(), gone.id());
@@ -172,11 +190,11 @@ public final class PatrolNetworking {
                         }
                         PatrolChartData.writeBook(stack, book);
                     }
-                    // 【v1.3.9.1】删除标记改成服务端动作。
+                    // 【早期内部.1】删除标记改成服务端动作。
                     // 原来客户端本地改完再整本 SavePatrolPacket 写回——那条路要求客户端那份镜像
                     // 与服务端一致；一旦包的载荷有问题（见 sendBookOnly 的诊断），本地那份就会把
                     // 服务端的数据整本覆盖掉。改成"客户端只发意图"，镜像是从物品读回来的，不会打架。
-                    // v1.3.9.2：delpoint = 删最后一个；delat = 删第 N 个（"标记管理"页里逐条删）。
+                    // 早期内部.2：delpoint = 删最后一个；delat = 删第 N 个（"标记管理"页里逐条删）。
                     case "delpoint" -> {
                         PatrolRoute r = book.byId(p.id);
                         if (r == null || r.size() == 0) {
@@ -282,7 +300,7 @@ public final class PatrolNetworking {
     /* ==================== S2C：女仆名单 ==================== */
 
     /**
-     * v1.3.9：把"当前有哪些女仆在用这本航图的哪条轨道"发给客户端（界面里的女仆名单用）。
+     * 早期内部：把"当前有哪些女仆在用这本航图的哪条轨道"发给客户端（界面里的女仆名单用）。
      *
      * <p>只报**这位玩家自己的**女仆（与排班表 {@code ScheduleNetworking.openFor} 同口径），
      * 并带上"她绑的是哪条 id"——界面据此显示"这条轨道被谁用着"，也让玩家在名单里
@@ -338,7 +356,7 @@ public final class PatrolNetworking {
     /* ==================== C2S：女仆绑定 / 解绑（界面里点） ==================== */
 
     /**
-     * v1.3.9【界面内绑定/解绑】——「跟建造模式的女仆管理同款，
+     * 早期内部【界面内绑定/解绑】——「跟建造模式的女仆管理同款，
      * 可以将女仆绑到某个区块。」
      *
      * <p>旧版解绑只能"潜行 + 右键女仆"，那个手势既不显眼、又踩了两个坑（服务端两条交互入口
@@ -406,7 +424,7 @@ public final class PatrolNetworking {
                     return;
                 }
                 if (route.size() < PatrolRoute.MIN_POINTS || !route.closed()) {
-                    // 【v1.3.9.3：强制绑定，门禁降级为提醒】原来这两条是"不绑"的硬拦；按玩家要求
+                    // 【早期内部.3：强制绑定，门禁降级为提醒】原来这两条是"不绑"的硬拦；按玩家要求
                     // （「连接方面就不要再加入门禁了，强制连接，后果由玩家自己负责。原来那些门禁
                     // 可以作为一个提醒」）改成照绑 + 提醒。注意：她会不会真的飞仍由 PatrolFlight.effective
                     // 判（≥3 点且闭环才生效）——数据先落到她身上，玩家补完点/连接后自然生效。
@@ -496,7 +514,7 @@ public final class PatrolNetworking {
     /**
      * 这位玩家**自己的、活着的**女仆（按"离玩家近→远"排）。
      *
-     * <p>【v1.3.9：从 64 格放宽到整个维度】
+     * <p>【早期内部：从 64 格放宽到整个维度】
      *
      * 结果"她在家门口、我站在航图边上"就绑不上。轨道是写在**她身上**的，人在哪都不影响，
      * 所以这里跟手册同口径：全维度、只筛"自己的 + 活着"。
@@ -504,17 +522,44 @@ public final class PatrolNetworking {
     private static List<com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid> ownMaids(
             ServerPlayer player) {
         try {
+            // R1755：不再用 ±3000 万格的巨型 AABB 走实体分块查询——1.21.1 的分块存储
+            // 对这种跨 20 万区块的查询会漏实体（粉丝实测：超平坦、女仆就在身边，
+            // 航图里一只都扫不到）。改为直接遍历本维度的全部已加载实体，
+            // 同口径只筛「自己的 + 活着」；归属判定加 UUID 兜底。
             List<com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid> maids =
-                    player.level().getEntitiesOfClass(
-                            com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid.class,
-                            WHOLE_DIMENSION, m -> m.isAlive() && m.getOwner() == player);
+                    new ArrayList<>();
+            for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid m
+                    : com.maidsmart.tool.MaidRoster.in(player.getServer(),
+                            (net.minecraft.server.level.ServerLevel) player.level())) {
+                if (m.isAlive() && isOwnMaid(m, player)) {
+                    maids.add(m);
+                }
+            }
             maids.sort(java.util.Comparator
                     .comparingDouble((com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid m)
                             -> m.distanceToSqr(player))
                     .thenComparing(m -> com.maidsmart.tool.PromaidLog.nameOf(m)));
+            com.maidsmart.tool.PromaidLog.log("巡逻航图", "全维度女仆扫描：本维度 "
+                    + maids.size() + " 只自己的女仆（"
+                    + player.getName().getString() + "）");
             return maids;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
             return new ArrayList<>();
+        }
+    }
+
+    /** R1755：归属判定——直接引用比不中时用 UUID 兜底（getOwner 解析不到也不会认错主人）。 */
+    private static boolean isOwnMaid(
+            com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid,
+            ServerPlayer player) {
+        if (maid.getOwner() == player) {
+            return true;
+        }
+        try {
+            java.util.UUID ownerId = maid.getOwnerUUID();
+            return ownerId != null && ownerId.equals(player.getUUID());
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+            return false;
         }
     }
 
@@ -550,7 +595,7 @@ public final class PatrolNetworking {
             }
             PatrolBook book = PatrolChartData.readBook(stack);
             PatrolRoute sel = book.selected();
-            // 【v1.3.9.2 界面只报几何】净空已不是门槛，界面里也就不再显示"有方块挡路"这类提示
+            // 【早期内部.2 界面只报几何】净空已不是门槛，界面里也就不再显示"有方块挡路"这类提示
             // （）。净空只在点「连接」那一下回一句黄字提醒，
             // 以及 /maid_smart broom_patrol status 里查。
             PatrolGeometry.Report rep = PatrolValidation.geometryOnly(sel);
@@ -621,16 +666,32 @@ public final class PatrolNetworking {
     }
 
     /**
+     * 严格归属（多人的最后一道闸）：只有女仆的**主人本人**能让她执行航图指令。
+     *
+     * <p>{@link #findEligibleMaid} 已经只从"自己的女仆 / 自己同乘或拴着的女仆"里挑，这里再按
+     * {@code getOwner() == player} 复核一次——防同乘玩家（B 坐 A 的女仆开的飞机副驾）在
+     * 以后改动或新增链路时被误当成"可指挥者"。
+     */
+    private static boolean ownedBy(ServerPlayer player,
+            com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid) {
+        try {
+            return maid != null && maid.getOwner() == player;
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+            return false;
+        }
+    }
+
+    /**
      * 【R1124】「飞过去」前置条件：返回 null = 她能飞；否则返回给玩家的具体原因。
      * 只判"她这身装备 / 这辆车能不能飞"，关系判断仍由 {@link #findEligibleMaid} 负责。
      */
-    private static String flyBlockedReason(
+    public static String flyBlockedReason(
             com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid) {
         try {
             net.minecraft.world.entity.Entity mount = maid.getVehicle();
             if (mount instanceof com.github.tartaricacid.touhoulittlemaid.entity.item.EntityBroom) {
                 // 扫帚只会被"扫帚模式"的自己驱动；换任务后它不会自己飞。
-                // R1125：玩家驾驶 + 女仆同乘（原版 TLM 扫帚）也放行——「飞过去」期间由她接管。
+                // R1125：玩家驾驶 + 女仆同乘（原版 女仆框架 扫帚）也放行——「飞过去」期间由她接管。
                 if (com.maidsmart.combat.MaidBroomKit.isBroomTask(maid)) {
                     return null;
                 }
@@ -675,6 +736,109 @@ public final class PatrolNetworking {
     }
 
     /**
+     * 按 UUID 在玩家附近找自己的女仆。右击面板是"对着某一只"打开的，之后几拍她可能被吹偏，
+     * 所以给 64 格窗；找不到 = 她跑远了/换维度了，指令作废。
+     */
+    static com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maidById(
+            ServerPlayer player, String id) {
+        try {
+            if (player == null || id == null || id.isEmpty()) {
+                return null;
+            }
+            java.util.UUID u = java.util.UUID.fromString(id);
+            for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid m
+                    : player.level().getEntitiesOfClass(
+                    com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid.class,
+                    player.getBoundingBox().inflate(64.0),
+                    x -> x.getUUID().equals(u))) {
+                return m;
+            }
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+        }
+        return null;
+    }
+
+    /**
+     * 取消这一轮瞄准。从"右击女仆"面板进来的（绑定了女仆）还要把**这一趟飞行指令**一起解除，
+     * 也就是玩家口径的"右击解除打标和运作状态"；从航图里直接进的临时目标保持旧口径（只退模式）。
+     */
+    private static void cancelAim(ServerPlayer player) {
+        try {
+            java.util.UUID bound = PatrolMarking.boundMaid(player);
+            if (bound != null) {
+                com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid =
+                        maidById(player, bound.toString());
+                if (maid != null) {
+                    PatrolTempTarget.clearForMaid(maid, "玩家取消", false);
+                    MaidTravelTarget.cancel(maid, "玩家取消");
+                    player.sendSystemMessage(Component.literal(
+                            "§7已解除临时目标与飞行指令（" + com.maidsmart.tool.PromaidLog.nameOf(maid) + "）"));
+                }
+            } else {
+                player.sendSystemMessage(Component.literal("§7已取消设置临时目标点。"));
+            }
+            PatrolMarking.stop(player);
+            sendMarking(player, false, "");
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+        }
+    }
+
+    /** 准星方块 → 书里的普通目标点（红色菱形）；放完不退出，可连续放置 */
+    private static void lockBookTarget(ServerPlayer player, ItemStack stack, TempTargetPacket p) {
+        try {
+            double dx = player.getX() - (p.x + 0.5);
+            double dy = player.getY() - (p.y + 0.5);
+            double dz = player.getZ() - (p.z + 0.5);
+            double range = p.op == TempTargetPacket.OP_LOCK_MAP
+                    ? TempTargetPacket.MAP_LOCK_RANGE
+                    : com.maidsmart.build.IndexStoneService.LOCK_RANGE;
+            if (dx * dx + dy * dy + dz * dz > range * range) {
+                player.sendSystemMessage(Component.literal("§c这一格太远了，走近一点再按中键。"));
+                return;
+            }
+            Vec3 at = new Vec3(p.x + 0.5, p.y + 0.5, p.z + 0.5);
+            PatrolBook book = PatrolChartData.readBook(stack);
+            PatrolTarget t = book.addTarget(at, dimensionOf(player));
+            if (t == null) {
+                player.sendSystemMessage(Component.literal(
+                        "§c目标点已满（上限 " + PatrolBook.MAX_TARGETS + " 个），先去目标点页删几个"));
+                return;
+            }
+            PatrolChartData.sign(stack, player);
+            PatrolChartData.writeBook(stack, book);
+            sendBook(player, stack, false, false);
+            player.sendSystemMessage(Component.literal(String.format(
+                    "§c◆ 目标点「%s」已记录 (%.1f, %.1f, %.1f)（共 %d 个）",
+                    t.displayName(), at.x, at.y, at.z, book.targets().size())));
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+        }
+    }
+
+    /** 右击女仆：把"这只女仆的飞行指令面板"发给主人（条件与原因一起带上，界面只负责显示） */
+    public static void openMaidFlight(ServerPlayer player,
+            com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid,
+            InteractionHand hand) {
+        try {
+            if (player == null || maid == null) {
+                return;
+            }
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack == null || stack.isEmpty() || !PatrolChartKit.isChart(stack)) {
+                return;
+            }
+            String blocked = flyBlockedReason(maid);
+            PatrolBook book = PatrolChartData.readBook(stack);
+            boolean offHand = hand == InteractionHand.OFF_HAND;
+            PacketDistributor.sendToPlayer(player,
+                    new OpenMaidFlightPacket(maid.getUUID().toString(),
+                            com.maidsmart.tool.PromaidLog.nameOf(maid),
+                            blocked == null, blocked == null ? "" : blocked,
+                            offHand, book.save(), dimensionOf(player)));
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+        }
+    }
+
+    /**
      * 这位玩家自己的女仆 → {uuid, 显示名, 绑定的轨道id}。
      *
      * <p>【口径】全维度、自己的、活着的（见 {@link #ownMaids}）——与手册的"建造/女仆管理"那套同源，
@@ -704,12 +868,12 @@ public final class PatrolNetworking {
         try {
             ItemStack stack = player.getItemInHand(hand);
             boolean offHand = hand == InteractionHand.OFF_HAND;
-            // 旧档迁移的落点：如果这本书还是 v1.3.8 的单条结构，readBook 已经把它包成第一条；
+            // 旧档迁移的落点：如果这本书还是 早期内部 的单条结构，readBook 已经把它包成第一条；
             // 这里顺手写回一次，玩家下次打开就不用再迁（幂等）。
             PatrolBook book = PatrolChartData.readBook(stack);
             PatrolChartData.writeBook(stack, book);
             PatrolChartData.refreshMarked(stack); // 【R1129】旧版打过点的书补"用过"标志
-            // 【v1.3.9】右键回到界面 = 标记这一段结束（
+            // 【早期内部】右键回到界面 = 标记这一段结束（
             //
             boolean wasMarking = PatrolMarking.active(player);
             String markId = PatrolMarking.routeId(player);
@@ -743,7 +907,7 @@ public final class PatrolNetworking {
          */
         public final boolean open;
         public final boolean offHand;
-        /** 整本书（多条轨道 + 当前选中）—— v1.3.9 起不再只发单条 */
+        /** 整本书（多条轨道 + 当前选中）—— 早期内部 起不再只发单条 */
         public final net.minecraft.nbt.CompoundTag book;
         public final List<String> problems;
         public final List<String> notes;
@@ -797,7 +961,7 @@ public final class PatrolNetworking {
         }
     }
 
-    /* ==================== C2S：保存（v1.3.9.1 已删除） ==================== */
+    /* ==================== C2S：保存（早期内部.1 已删除） ==================== */
     //
     // 【为什么删掉 SavePatrolPacket】它原本让客户端"本地改完标记 → 整本写回"。
     // 那条路的前提是"客户端那份镜像和服务端一致"；一旦包的载荷有问题（玩家实测就是这种：
@@ -808,7 +972,7 @@ public final class PatrolNetworking {
     /* ==================== C2S：开始 / 结束标记 ==================== */
 
     /**
-     * v1.3.9【开始标记 / 结束标记】——
+     * 早期内部【开始标记 / 结束标记】——
      * 「在这个轨道上面，可以点击按钮"开始标记"。开始标记之后玩家会暂时退出那个界面，系统也会提示玩家，
      * 这个时候可以开始进行标记了，点击鼠标中键进行标记。注意，如果你没有点击这个开始标记这个方式，
      * 那么你使用中键是没有任何用处的。」
@@ -851,14 +1015,17 @@ public final class PatrolNetworking {
                     player.sendSystemMessage(Component.literal("§e已结束标记。"));
                     return;
                 }
-                Boolean off = chartOffHand(player);
-                if (off == null) {
+                // 【打标只认主手】副手拿着航图不算：打标要的是"此刻手上这件东西"——
+                // 切到别的东西就当暂时放下（客户端不再发中键包），切回航图接着用。
+                ItemStack stack = heldChart(player, false);
+                if (stack == null) {
                     PatrolMarking.stop(player);
                     sendMarking(player, false, "");
-                    player.sendSystemMessage(Component.literal("§c巡逻航图不在手上——先拿在手里再点「开始标记」"));
+                    player.sendSystemMessage(Component.literal(
+                            "§c打标要把巡逻航图拿在主手——副手不算，标记未开始"));
                     return;
                 }
-                ItemStack stack = heldChart(player, off);
+                final boolean off = false;
                 if (!PatrolChartData.canUse(stack, player)) {
                     // R1130：标记态是"玩家自己的状态"，不绑航图——换手拿别人的书也能走到这里。
                     PatrolMarking.stop(player);
@@ -875,7 +1042,7 @@ public final class PatrolNetworking {
                             "§c✦ 开始标记目标点——退出界面后按 §e鼠标中键§c 记录一个红色目标点"));
                     player.sendSystemMessage(Component.literal(
                             "§7可以连续按；再右键航图回来就能在「目标点管理」里看到，并选「飞过去」"));
-                    sendBook(player, stack, off, false);
+                    sendBook(player, stack, false, false);
                     return;
                 }
                 PatrolRoute route = book.byId(p.routeId);
@@ -903,7 +1070,7 @@ public final class PatrolNetworking {
                         "§f手持航图、飞到位置上，按 §e鼠标中键§f 打一个标记（§7不用潜行§f）"));
                 player.sendSystemMessage(Component.literal(
                         "§7打够了：§e再次右键空气§7 回到界面，点「§a连接§7」把首尾接成闭环"));
-                sendBook(player, stack, off, false);
+                sendBook(player, stack, false, false);
             });
         }
 
@@ -954,14 +1121,37 @@ public final class PatrolNetworking {
         }
     }
 
+    /**
+     * 【R1182】外部原因强制结束标记态（武装拴绳断链、解除挂载等）——状态机与客户端
+     * 的高亮/瞄准一起收，别把玩家留在"还在打标"的界面上。
+     *
+     * <p>只做减法：本来没在标记就一个字都不动（不会凭空给谁发一句提示）。
+     * 与 {@code openFor} 里"右键回到界面 = 标记结束"同一套收尾（{@link PatrolMarking#stop}
+     * + {@link #sendMarking}），口径只有这一处。
+     */
+    public static void stopMarking(ServerPlayer player, String why) {
+        try {
+            if (player == null || !PatrolMarking.active(player)) {
+                return;
+            }
+            PatrolMarking.stop(player);
+            sendMarking(player, false, "");
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "§7标记模式已结束（" + (why == null || why.isEmpty() ? "状态已解除" : why) + "）"));
+            com.maidsmart.tool.PromaidLog.log("巡逻航图", "标记强制结束("
+                    + (why == null ? "" : why) + ")：玩家=" + player.getName().getString());
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+        }
+    }
+
     /* ==================== C2S：打点（仅标记态） ==================== */
 
     /**
-     * v1.3.9【中键打点】——
+     * 早期内部【中键打点】——
      * 「应该改成直接拿着此物品进行中键的时候就算标记一个标记。」+「如果你没有点击这个开始标记
      * 这个方式，那么你使用中键是没有任何用处的。」
      *
-     * <p>v1.3.9.2：一度按玩家意见加过"必须站在地面上"这道闸；随后玩家实测反馈
+     * <p>早期内部.2：一度按玩家意见加过"必须站在地面上"这道闸；随后玩家实测反馈
      * 「玩家在空中使用鼠标中键进行标记还是没用的」——拦住的正是这道闸。现已**撤掉**：
      * 拿着航图 + 处于标记态，空中地面都能记（高度原样记下）。也不再要求潜行，
      * 并且**不看 {@code onGround}**（骑扫帚时那个位本来就不可靠：乘客的 onGround 是从车辆那边
@@ -996,17 +1186,16 @@ public final class PatrolNetworking {
                             "§7现在不在标记状态——右键航图进去，在轨道管理里点「§a开始标记§7」后再按中键"));
                     return;
                 }
-                Boolean off = chartOffHand(player);
-                if (off == null) {
-                    PatrolMarking.stop(player);
-                    sendMarking(player, false, "");
-                    player.sendSystemMessage(Component.literal("§c巡逻航图不在手上了，标记已结束"));
+                // 【打标只认主手】主手不是这本能改的航图 → 静默忽略这一次，**不结束标记态**：
+                // 玩家把东西切走了就当暂时放下，切回来中键照旧；也不发提示（切物品不是错误）。
+                ItemStack stack = heldChart(player, false);
+                if (stack == null || !PatrolChartData.canUse(stack, player)) {
                     return;
                 }
                 // 每次真的收到打点包都留一行（日志搜「巡逻航图」）——空中打点曾被误判过，
                 // 有这一行就能一眼看出"包到没到、落点在哪、当时是不是骑着扫帚"。
                 try {
-                    com.maidsmart.tool.PromaidLog.log("巡逻航图", "srv 收到打点包 off=" + off
+                    com.maidsmart.tool.PromaidLog.log("巡逻航图", "srv 收到打点包 主手"
                             + " onGround=" + player.onGround()
                             + " riding=" + (player.getVehicle() == null ? "否"
                                     : player.getVehicle().getType().toString())
@@ -1014,15 +1203,14 @@ public final class PatrolNetworking {
                                     player.getX(), player.getY(), player.getZ()));
                 } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
                 }
-                ItemStack stack = heldChart(player, off);
-                if (!PatrolChartData.canUse(stack, player)) {
-                    PatrolMarking.stop(player);
-                    sendMarking(player, false, "");
-                    player.sendSystemMessage(Component.literal("§c这本航图署的不是你的名字，标记已结束"));
-                    return;
-                }
                 PatrolBook book = PatrolChartData.readBook(stack);
                 String rid = PatrolMarking.routeId(player);
+                // 临时目标模式：收集方式是"对准方块按中键"，中键包本身不带坐标
+                if (PatrolMarking.TEMP_TARGET_MODE.equals(rid)) {
+                    player.sendSystemMessage(Component.literal(
+                            "§7设置临时目标请对准方块按 §e鼠标中键§7（绿色光柱/方块/菱形 → 金色）；§e右键§7 退出"));
+                    return;
+                }
                 // 【R1113】目标点模式：一次中键 = 新增一个目标点（不碰任何轨道）
                 if (PatrolMarking.TARGET_MODE.equals(rid)) {
                     Vec3 at = new Vec3(player.getX(), player.getY(), player.getZ());
@@ -1038,7 +1226,7 @@ public final class PatrolNetworking {
                     player.sendSystemMessage(Component.literal(String.format(
                             "§c◆ 目标点「%s」已记录 (%.1f, %.1f, %.1f)",
                             t.displayName(), at.x, at.y, at.z)));
-                    sendBook(player, stack, off, false);
+                    sendBook(player, stack, false, false);
                     return;
                 }
                 PatrolRoute route = rid.isEmpty() ? book.selected() : book.byId(rid);
@@ -1071,7 +1259,7 @@ public final class PatrolNetworking {
                         "§a✦ 「%s」第 %d 个标记已记录 (%.1f, %.1f, %.1f) %s%s",
                         rname, n, at.x, at.y, at.z, tail,
                         rep.problems().isEmpty() ? "" : " §e｜" + rep.problems().get(0))));
-                sendBook(player, stack, off, false);
+                sendBook(player, stack, false, false);
             });
         }
 
@@ -1086,10 +1274,10 @@ public final class PatrolNetworking {
     /**
      * 「连接」按钮：把首尾接成闭环。
      *
-     * <p>【v1.3.9.3：强制连接，门禁降级为提醒】
+     * <p>【早期内部.3：强制连接，门禁降级为提醒】
      *
      * 把 {@code closed} 置真；点数不够 / 坡度太陡 / 自交 / 半径超限都只是事后念一句 ⚠（见 handle）。
-     * 净空（挡路方块）从 v1.3.9.2 起就只提示了，飞的时候 {@link PatrolAdapt} 抬一抬、
+     * 净空（挡路方块）从 早期内部.2 起就只提示了，飞的时候 {@link PatrolAdapt} 抬一抬、
      * {@code MaidBroomDrive.steerTo} 脱困与危险绕行再兜一道。
      */
     public static class ConnectPatrolPacket implements CustomPacketPayload {
@@ -1098,7 +1286,7 @@ public final class PatrolNetworking {
 
         public final boolean offHand;
         public final boolean disconnect;
-        /** 哪条轨道（v1.3.9：一本航图里可能有好几条） */
+        /** 哪条轨道（早期内部：一本航图里可能有好几条） */
         public final String id;
 
         public ConnectPatrolPacket(boolean offHand, boolean disconnect, String id) {
@@ -1140,7 +1328,7 @@ public final class PatrolNetworking {
                     sendBook(player, stack, p.offHand, false);
                     return;
                 }
-                // 【v1.3.9.3：连接强制，不再有门槛】
+                // 【早期内部.3：连接强制，不再有门槛】
                 //
                 // ⇒ 标记不够 / 坡度太陡 / 自交 / 半径超限 一律**照连不误**：原来的每一项判据在下面
                 //   逐条念成 ⚠ 提醒。能不能飞由她自己兜底（PatrolAdapt 抬升 + steerTo 脱困/绕行）。
@@ -1152,7 +1340,7 @@ public final class PatrolNetworking {
                                     + " 个，围不成一个环——按你说的先连上了，但这样她起飞不了"));
                 }
                 route.setClosed(true);
-                // 【v1.3.9.3「连接时让线避开方块」】就地把整条线烘一遍：每个标记该往哪挪算出来
+                // 【早期内部.3「连接时让线避开方块」】就地把整条线烘一遍：每个标记该往哪挪算出来
                 // 存进 lift（不改 points——玩家打的记号还在原地）。三维避让：先抬、抬不动往
                 // 四边挪、四面堵着才往下沉（
                 //
@@ -1320,6 +1508,12 @@ public final class PatrolNetworking {
                                         + "或用武装拴绳把自己拴在能飞的女仆下面"));
                         return;
                     }
+                    if (!ownedBy(player, maid)) {
+                        // 多人防护：同乘玩家（副驾）绝不能指挥别人家的女仆
+                        player.sendSystemMessage(Component.literal(
+                                "§c她不是你的女仆——航图指令只有主人本人能下"));
+                        return;
+                    }
                     // 【R1124】她能飞吗：没有鞘翅/推进剂、没有扫帚、载具没电都直接告诉玩家，
                     // 不再"点了没反应"。
                     String blocked = flyBlockedReason(maid);
@@ -1331,6 +1525,8 @@ public final class PatrolNetworking {
                                         + " 不能飞过去：" + blocked));
                         return;
                     }
+                    // 换目标 = 上一趟作废（玩家口径：中途切换目标，临时目标点消失）
+                    PatrolTempTarget.clearForPlayer(player, "切换到其它目标点");
                     MaidTravelTarget.set(maid, t.pos());
                     player.sendSystemMessage(Component.literal(String.format(
                             "§a✈ %s 开始飞往目标点「%s」(%.1f, %.1f, %.1f)",
@@ -1344,6 +1540,430 @@ public final class PatrolNetworking {
         @Override
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
             return TYPE;
+        }
+    }
+
+    /* ==================== C2S / S2C：金色临时目标点 ==================== */
+
+    /**
+     * 目标点栏的「设置临时目标」——op = 开始瞄方块 / 锁定一次 / 取消。
+     *
+     * <p>坐标由客户端长射线命中后给出（与指标石同一条路、同样的 512 格上限）；服务端照旧把
+     * "能不能飞"再判一遍：关系（{@link #findEligibleMaid}）与装备（{@link #flyBlockedReason}）。
+     * 锁定成功 = 唯一一个临时目标 + 立刻 {@link MaidTravelTarget#set}，客户端随后画金色菱形。
+     */
+    public static class TempTargetPacket implements CustomPacketPayload {
+
+        public static final int OP_START = 0;
+        public static final int OP_LOCK = 1;
+        public static final int OP_CANCEL = 2;
+        /** R1638：从 Xaero 世界地图取的点——不按准星 512 格限，改按地图取点上限。 */
+        public static final int OP_LOCK_MAP = 3;
+        /** R1638：地图取点距离上限（格）——地图能看多远就允许多远，仍留一道防呆。 */
+        public static final double MAP_LOCK_RANGE = 4096.0D;
+
+        /** 目标做成什么：金色临时目标（立刻起飞）/ 写进书里的普通目标点（红色菱形） */
+        public static final int MODE_TEMP = 0;
+        public static final int MODE_BOOK = 1;
+
+        public static final CustomPacketPayload.Type<TempTargetPacket> TYPE =
+                new CustomPacketPayload.Type<>(
+                        ResourceLocation.fromNamespaceAndPath("maid_smart", "patrol_temp_target"));
+
+        public final boolean offHand;
+        public final int op;
+        /** START 才有意义；LOCK/CANCEL 传 0（服务端记得这一轮是什么模式） */
+        public final int mode;
+        /** START 才有意义：从"右击女仆"面板进来时指定女仆；空 = 自动找同行/拴着的 */
+        public final String maidId;
+        public final int x;
+        public final int y;
+        public final int z;
+
+        public TempTargetPacket(boolean offHand, int op, int x, int y, int z) {
+            this(offHand, op, MODE_TEMP, "", x, y, z);
+        }
+
+        public TempTargetPacket(boolean offHand, int op, int mode, String maidId,
+                                int x, int y, int z) {
+            this.offHand = offHand;
+            this.op = op;
+            this.mode = mode;
+            this.maidId = maidId == null ? "" : maidId;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+
+        public static void encode(TempTargetPacket p, FriendlyByteBuf buf) {
+            buf.writeBoolean(p.offHand);
+            buf.writeByte(p.op);
+            buf.writeByte(p.mode);
+            buf.writeUtf(p.maidId, 48);
+            buf.writeInt(p.x);
+            buf.writeInt(p.y);
+            buf.writeInt(p.z);
+        }
+
+        public static TempTargetPacket decode(FriendlyByteBuf buf) {
+            return new TempTargetPacket(buf.readBoolean(), buf.readByte(),
+                    buf.readByte(), buf.readUtf(48),
+                    buf.readInt(), buf.readInt(), buf.readInt());
+        }
+
+        public static void handle(TempTargetPacket p, IPayloadContext ctx) {
+            ctx.enqueueWork(() -> {
+                try {
+                    if (!(ctx.player() instanceof ServerPlayer player)) {
+                        return;
+                    }
+                    if (p.op == OP_CANCEL) {
+                        cancelAim(player);
+                        return;
+                    }
+                    // 【打标只认主手】START 是进入打标态的入口，副手不算；LOCK 在切走物品时静默忽略
+                    // （标记态保留，切回航图继续）。
+                    ItemStack stack = heldChart(player, false);
+                    if (stack == null || !PatrolChartData.canUse(stack, player)) {
+                        if (p.op == OP_START) {
+                            PatrolMarking.stop(player);
+                            sendMarking(player, false, "");
+                            player.sendSystemMessage(Component.literal(
+                                    "§c打标要把巡逻航图拿在主手——副手不算"));
+                        }
+                        return;
+                    }
+                    if (p.op == OP_START) {
+                        if (p.mode == MODE_BOOK) {
+                            // 普通目标点（准星方块）：与临时目标同一个手势，产物写进书里，不绑定女仆
+                            PatrolMarking.bind(player, null);
+                            PatrolMarking.start(player, PatrolMarking.BLOCK_TARGET_MODE);
+                            sendMarking(player, true, PatrolMarking.BLOCK_TARGET_MODE);
+                            player.sendSystemMessage(Component.literal(
+                                    "§a✦ 开始放置目标点——对准方块按 §e鼠标中键§a 锁定（绿色光柱）"));
+                            player.sendSystemMessage(Component.literal(
+                                    "§7可以连着放；§e右键§7 退出（再右键航图回界面）"));
+                            return;
+                        }
+                        com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid =
+                                p.maidId.isEmpty() ? findEligibleMaid(player)
+                                        : maidById(player, p.maidId);
+                        if (maid == null) {
+                            PatrolMarking.stop(player);
+                            sendMarking(player, false, "");
+                            player.sendSystemMessage(Component.literal(
+                                    "§c现在没有可执行的女仆——要和她同乘扫帚/直升机，"
+                                            + "或用武装拴绳把自己拴在能飞的女仆下面"));
+                            return;
+                        }
+                        if (!ownedBy(player, maid)) {
+                            PatrolMarking.stop(player);
+                            sendMarking(player, false, "");
+                            player.sendSystemMessage(Component.literal(
+                                    "§c她不是你的女仆——航图指令只有主人本人能下"));
+                            return;
+                        }
+                        String blocked = flyBlockedReason(maid);
+                        if (blocked != null) {
+                            PatrolMarking.stop(player);
+                            sendMarking(player, false, "");
+                            player.sendSystemMessage(Component.literal(
+                                    "§c" + com.maidsmart.tool.PromaidLog.nameOf(maid)
+                                            + " 不能飞过去：" + blocked));
+                            return;
+                        }
+                        PatrolMarking.bind(player, maid.getUUID());
+                        PatrolMarking.start(player, PatrolMarking.TEMP_TARGET_MODE);
+                        sendMarking(player, true, PatrolMarking.TEMP_TARGET_MODE);
+                        player.sendSystemMessage(Component.literal(
+                                "§a✦ 开始设置临时目标点——对准方块按 §e鼠标中键§a 锁定"
+                                        + "（绿色光柱 / 方块 / 菱形），锁定后变金色、她立刻起飞"));
+                        player.sendSystemMessage(Component.literal(
+                                "§7设完不会退出：可以接着按中键换一个（永远只有 1 个）；"
+                                        + "§e右键§7 = 退出这个模式（再右键航图回界面）"));
+                        player.sendSystemMessage(Component.literal(
+                                "§7打标只认§e主手§7那本航图——切到别的东西时中键无效，切回来继续"));
+                        return;
+                    }
+                    if (p.op != OP_LOCK && p.op != OP_LOCK_MAP) {
+                        return;
+                    }
+                    String rid = PatrolMarking.routeId(player);
+                    if (PatrolMarking.BLOCK_TARGET_MODE.equals(rid)) {
+                        lockBookTarget(player, stack, p);
+                        return;
+                    }
+                    if (!PatrolMarking.TEMP_TARGET_MODE.equals(rid)) {
+                        player.sendSystemMessage(Component.literal(
+                                "§7当前不在设置临时目标的状态——回航图重新点「设置临时目标」"));
+                        return;
+                    }
+                    // 与指标石同一个距离口径（客户端长射线也是这个上限）
+                    double dx = player.getX() - (p.x + 0.5);
+                    double dy = player.getY() - (p.y + 0.5);
+                    double dz = player.getZ() - (p.z + 0.5);
+                    // R1638：从 Xaero 地图取的点走 OP_LOCK_MAP，改用地图取点上限。
+                    double range = p.op == OP_LOCK_MAP
+                            ? MAP_LOCK_RANGE
+                            : com.maidsmart.build.IndexStoneService.LOCK_RANGE;
+                    if (dx * dx + dy * dy + dz * dz > range * range) {
+                        // 太远不结束模式：走近再按一次中键即可
+                        player.sendSystemMessage(Component.literal("§c这一格太远了，走近一点再按中键。"));
+                        return;
+                    }
+                    java.util.UUID bound = PatrolMarking.boundMaid(player);
+                    com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid =
+                            bound == null ? findEligibleMaid(player)
+                                    : maidById(player, bound.toString());
+                    if (maid == null) {
+                        PatrolMarking.stop(player);
+                        sendMarking(player, false, "");
+                        player.sendSystemMessage(Component.literal(
+                                "§c已经不在可飞行的状态（不再同行/拴绳），临时目标未设置。"));
+                        return;
+                    }
+                    if (!ownedBy(player, maid)) {
+                        PatrolMarking.stop(player);
+                        sendMarking(player, false, "");
+                        player.sendSystemMessage(Component.literal(
+                                "§c她不是你的女仆——航图指令只有主人本人能下，临时目标未设置。"));
+                        return;
+                    }
+                    String blocked = flyBlockedReason(maid);
+                    if (blocked != null) {
+                        PatrolMarking.stop(player);
+                        sendMarking(player, false, "");
+                        player.sendSystemMessage(Component.literal(
+                                "§c" + com.maidsmart.tool.PromaidLog.nameOf(maid)
+                                        + " 不能飞过去：" + blocked));
+                        return;
+                    }
+                    Vec3 at = new Vec3(p.x + 0.5, p.y + 0.5, p.z + 0.5);
+                    PatrolTempTarget.set(player, maid, at, dimensionOf(player));
+                    MaidTravelTarget.set(maid, at);
+                    // 设完**不退出**打标态：玩家可以接着按中键换一个（临时目标永远只有 1 个），
+                    // 想收手就自己右键（OP_CANCEL）。
+                    player.sendSystemMessage(Component.literal(String.format(
+                            "§6◆ 临时目标点已设置 (%.1f, %.1f, %.1f)——%s 立刻起飞（金色标记）",
+                            at.x, at.y, at.z,
+                            com.maidsmart.tool.PromaidLog.nameOf(maid))));
+                } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+                }
+            });
+        }
+
+        @Override
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /* ==================== 右击女仆：飞行指令面板 ==================== */
+
+    /**
+     * S2C：打开"这只女仆的飞行指令面板"。
+     *
+     * <p>整本书一起发过去（与 {@link OpenPatrolPacket} 同一份 {@code book.save()}），界面直接列
+     * 目标点；{@code canFly=false} 时界面只显示原因、所有「飞过去」变暗。
+     */
+    public static class OpenMaidFlightPacket implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<OpenMaidFlightPacket> TYPE =
+                new CustomPacketPayload.Type<>(
+                        ResourceLocation.fromNamespaceAndPath("maid_smart", "open_maid_flight"));
+
+        public final String maidId;
+        public final String maidName;
+        public final boolean canFly;
+        public final String reason;
+        public final boolean offHand;
+        public final net.minecraft.nbt.CompoundTag book;
+        public final String playerDim;
+
+        public OpenMaidFlightPacket(String maidId, String maidName, boolean canFly, String reason,
+                                    boolean offHand, net.minecraft.nbt.CompoundTag book,
+                                    String playerDim) {
+            this.maidId = maidId == null ? "" : maidId;
+            this.maidName = maidName == null ? "" : maidName;
+            this.canFly = canFly;
+            this.reason = reason == null ? "" : reason;
+            this.offHand = offHand;
+            this.book = book;
+            this.playerDim = playerDim == null ? "" : playerDim;
+        }
+
+        public static void encode(OpenMaidFlightPacket p, FriendlyByteBuf buf) {
+            buf.writeUtf(p.maidId, 48);
+            buf.writeUtf(p.maidName, 128);
+            buf.writeBoolean(p.canFly);
+            buf.writeUtf(p.reason, 256);
+            buf.writeBoolean(p.offHand);
+            buf.writeNbt(p.book);
+            buf.writeUtf(p.playerDim, 128);
+        }
+
+        public static OpenMaidFlightPacket decode(FriendlyByteBuf buf) {
+            return new OpenMaidFlightPacket(buf.readUtf(48), buf.readUtf(128),
+                    buf.readBoolean(), buf.readUtf(256), buf.readBoolean(),
+                    buf.readNbt(), buf.readUtf(128));
+        }
+
+        public static void handle(OpenMaidFlightPacket p, IPayloadContext ctx) {
+            ctx.enqueueWork(
+                    () -> com.maidsmart.client.PromaidClientSetup.openMaidFlightScreen(p));
+        }
+
+        @Override
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** C2S：让面板上指定的那只女仆飞往书里的某个目标点 */
+    public static class FlyMaidToTargetPacket implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<FlyMaidToTargetPacket> TYPE =
+                new CustomPacketPayload.Type<>(
+                        ResourceLocation.fromNamespaceAndPath("maid_smart", "patrol_maid_fly_to"));
+
+        public final String maidId;
+        public final String targetId;
+        public final boolean offHand;
+
+        public FlyMaidToTargetPacket(String maidId, String targetId, boolean offHand) {
+            this.maidId = maidId == null ? "" : maidId;
+            this.targetId = targetId == null ? "" : targetId;
+            this.offHand = offHand;
+        }
+
+        public static void encode(FlyMaidToTargetPacket p, FriendlyByteBuf buf) {
+            buf.writeUtf(p.maidId, 48);
+            buf.writeUtf(p.targetId, 64);
+            buf.writeBoolean(p.offHand);
+        }
+
+        public static FlyMaidToTargetPacket decode(FriendlyByteBuf buf) {
+            return new FlyMaidToTargetPacket(buf.readUtf(48), buf.readUtf(64),
+                    buf.readBoolean());
+        }
+
+        public static void handle(FlyMaidToTargetPacket p, IPayloadContext ctx) {
+            ctx.enqueueWork(() -> {
+                try {
+                    if (!(ctx.player() instanceof ServerPlayer player)) {
+                        return;
+                    }
+                    ItemStack stack = editableChart(player, p.offHand);
+                    if (stack == null) {
+                        return;
+                    }
+                    PatrolTarget t = PatrolChartData.readBook(stack).targetById(p.targetId);
+                    if (t == null) {
+                        player.sendSystemMessage(Component.literal("§c这个目标点已经不在这本航图里了"));
+                        return;
+                    }
+                    String dim = dimensionOf(player);
+                    if (!t.dimension().isEmpty() && !t.dimension().equals(dim)) {
+                        player.sendSystemMessage(Component.literal(
+                                "§c目标点在其他维度（" + t.dimension() + "），飞不过去"));
+                        return;
+                    }
+                    com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid =
+                            maidById(player, p.maidId);
+                    if (maid == null) {
+                        player.sendSystemMessage(Component.literal(
+                                "§c找不到那只女仆了——走到她旁边再右键一次航图"));
+                        return;
+                    }
+                    if (!ownedBy(player, maid)) {
+                        player.sendSystemMessage(Component.literal(
+                                "§c她不是你的女仆——航图指令只有主人本人能下"));
+                        return;
+                    }
+                    String blocked = flyBlockedReason(maid);
+                    if (blocked != null) {
+                        player.sendSystemMessage(Component.literal(
+                                "§c" + com.maidsmart.tool.PromaidLog.nameOf(maid)
+                                        + " 不能飞过去：" + blocked));
+                        return;
+                    }
+                    PatrolTempTarget.clearForPlayer(player, "切换到其它目标点");
+                    MaidTravelTarget.set(maid, t.pos());
+                    player.sendSystemMessage(Component.literal(String.format(
+                            "§a✈ %s 开始飞往目标点「%s」(%.1f, %.1f, %.1f)",
+                            com.maidsmart.tool.PromaidLog.nameOf(maid), t.displayName(),
+                            t.x(), t.y(), t.z())));
+                } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+                }
+            });
+        }
+
+        @Override
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** S2C：临时目标的当前状态（{@code active=false} 表示这个玩家已经没有金色标记了）。 */
+    public static class TempTargetStatePacket implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<TempTargetStatePacket> TYPE =
+                new CustomPacketPayload.Type<>(
+                        ResourceLocation.fromNamespaceAndPath("maid_smart", "patrol_temp_target_state"));
+
+        public final boolean active;
+        public final int x;
+        public final int y;
+        public final int z;
+        public final String dimension;
+
+        public TempTargetStatePacket(boolean active, int x, int y, int z, String dimension) {
+            this.active = active;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.dimension = dimension == null ? "" : dimension;
+        }
+
+        public static void encode(TempTargetStatePacket p, FriendlyByteBuf buf) {
+            buf.writeBoolean(p.active);
+            buf.writeInt(p.x);
+            buf.writeInt(p.y);
+            buf.writeInt(p.z);
+            buf.writeUtf(p.dimension, 128);
+        }
+
+        public static TempTargetStatePacket decode(FriendlyByteBuf buf) {
+            return new TempTargetStatePacket(buf.readBoolean(),
+                    buf.readInt(), buf.readInt(), buf.readInt(), buf.readUtf(128));
+        }
+
+        public static void handle(TempTargetStatePacket p, IPayloadContext ctx) {
+            ctx.enqueueWork(() ->
+                    com.maidsmart.client.PromaidClientSetup.updatePatrolTempTarget(p));
+        }
+
+        @Override
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** 服务端：把这个玩家的临时目标状态发给他的客户端（没有就发 active=false）。 */
+    public static void sendTempTargetState(ServerPlayer player) {
+        try {
+            if (player == null) {
+                return;
+            }
+            Vec3 pos = PatrolTempTarget.posFor(player);
+            String dim = PatrolTempTarget.dimFor(player);
+            PacketDistributor.sendToPlayer(player,
+                    new TempTargetStatePacket(pos != null,
+                            pos == null ? 0 : (int) Math.floor(pos.x),
+                            pos == null ? 0 : (int) Math.floor(pos.y),
+                            pos == null ? 0 : (int) Math.floor(pos.z),
+                            dim));
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
         }
     }
 
@@ -1432,7 +2052,7 @@ public final class PatrolNetworking {
         }
     }
 
-    // 【v1.3.9.1 删掉了 sanitize / COORD_LIMIT】那一套是防"客户端伪造坐标/点数"的——但客户端
+    // 【早期内部.1 删掉了 sanitize / COORD_LIMIT】那一套是防"客户端伪造坐标/点数"的——但客户端
     // 压根不再往服务端发坐标、也不整本写回了：标记坐标由服务端取玩家自己的位置，点数上限由
     // PatrolRoute.add 挡。留着只会是死代码。
 
@@ -1454,5 +2074,82 @@ public final class PatrolNetworking {
             out.add(buf.readUtf(512));
         }
         return out;
+    }
+
+    /* ==================== R1166：飞行绕行轨道可视化（S2C） ==================== */
+
+    /** 把这只女仆的绕行轨道发给她的主人（clear=true = 擦掉）。只发主人，别的玩家不受影响。 */
+    public static void sendFlightTrack(com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid,
+                                       List<Vec3> pts, int idx, boolean clear) {
+        try {
+            if (maid == null) {
+                return;
+            }
+            if (!(maid.getOwner() instanceof ServerPlayer owner)) {
+                return;
+            }
+            List<Vec3> copy = clear || pts == null ? List.of() : new ArrayList<>(pts);
+            PacketDistributor.sendToPlayer(owner,
+                    new FlightTrackPacket(maid.getUUID(), idx, clear, copy));
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("PatrolNetworking", ignored);
+        }
+    }
+
+    /** 调试可视化：一条折线 + 每个节点的框（当前节点黄色、终点绿色） */
+    public static class FlightTrackPacket implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<FlightTrackPacket> TYPE =
+                new CustomPacketPayload.Type<>(
+                        ResourceLocation.fromNamespaceAndPath("maid_smart", "flight_track"));
+
+        public final java.util.UUID maid;
+        public final int idx;
+        public final boolean clear;
+        public final List<Vec3> pts;
+
+        public FlightTrackPacket(java.util.UUID maid, int idx, boolean clear, List<Vec3> pts) {
+            this.maid = maid;
+            this.idx = idx;
+            this.clear = clear;
+            this.pts = pts == null ? new ArrayList<>() : pts;
+        }
+
+        public static void encode(FlightTrackPacket p, FriendlyByteBuf buf) {
+            buf.writeLong(p.maid.getMostSignificantBits());
+            buf.writeLong(p.maid.getLeastSignificantBits());
+            buf.writeInt(p.idx);
+            buf.writeBoolean(p.clear);
+            int n = Math.min(p.pts.size(), 512);
+            buf.writeVarInt(n);
+            for (int i = 0; i < n; i++) {
+                Vec3 v = p.pts.get(i);
+                buf.writeDouble(v.x);
+                buf.writeDouble(v.y);
+                buf.writeDouble(v.z);
+            }
+        }
+
+        public static FlightTrackPacket decode(FriendlyByteBuf buf) {
+            java.util.UUID id = new java.util.UUID(buf.readLong(), buf.readLong());
+            int idx = buf.readInt();
+            boolean clear = buf.readBoolean();
+            int n = Math.max(0, Math.min(buf.readVarInt(), 512));
+            List<Vec3> pts = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                pts.add(new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()));
+            }
+            return new FlightTrackPacket(id, idx, clear, pts);
+        }
+
+        public static void handle(FlightTrackPacket p, IPayloadContext ctx) {
+            ctx.enqueueWork(() ->
+                    com.maidsmart.client.PromaidClientSetup.updateFlightTrack(p));
+        }
+
+        @Override
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
     }
 }

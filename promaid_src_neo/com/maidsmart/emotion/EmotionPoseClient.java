@@ -5,8 +5,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 情绪姿势客户端状态（v1.1.0 实测二百八十六）——按墙钟记录每只女仆的
- * 姿势开始/结束时刻，EmotionPoseMixin 在 TLM 动画最终骨骼覆盖层里按
+ * 情绪姿势客户端状态（早期内部二百八十六）——按墙钟记录每只女仆的
+ * 姿势开始/结束时刻，EmotionPoseMixin 在 女仆框架 动画最终骨骼覆盖层里按
  * 进度（淡入→保持→淡出）播放摸头/抱抱姿势。
  *
  * 服务端只发一次同步包（开始时刻），客户端自行到期清理——丢包最坏结果

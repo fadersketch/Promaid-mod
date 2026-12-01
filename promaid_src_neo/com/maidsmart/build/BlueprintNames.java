@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 方块/物品中文名（v1.2.4 从 BlueprintLib 拆出）。
+ * 方块/物品中文名（早期内部 从 BlueprintLib 拆出）。
  * 
  * 显式中文名表 CN_NAMES（约 180 条）+ 颜色/基名拼装表，产出界面与提示里的中文名。
  */
@@ -133,7 +133,7 @@ public final class BlueprintNames {
         cn("minecraft:daylight_detector", "阳光探测器"); cn("minecraft:lever", "拉杆");
         cn("minecraft:redstone_lamp", "红石灯"); cn("minecraft:redstone_block", "红石块");
         cn("minecraft:redstone_torch", "红石火把"); cn("minecraft:redstone_repeater", "红石中继器");
-        // v1.5.287：红石机器蓝图用件补全中文名（缺省会显示英文 id）
+        // 早期内部：红石机器蓝图用件补全中文名（缺省会显示英文 id）
         cn("minecraft:redstone_wire", "红石粉"); cn("minecraft:repeater", "红石中继器");
         cn("minecraft:comparator", "红石比较器"); cn("minecraft:observer", "观察者");
         cn("minecraft:hopper", "漏斗"); cn("minecraft:sticky_piston", "粘性活塞");
@@ -159,8 +159,8 @@ public final class BlueprintNames {
         cn("minecraft:farmland", "耕地"); cn("minecraft:grass_path", "土径");
         cn("minecraft:water", "水"); cn("minecraft:lava", "岩浆");
         cn("minecraft:fire", "火"); cn("minecraft:water_bucket", "水桶");
-        cn("minecraft:lava_bucket", "岩浆桶"); // v1.5.318：材料表/缺料提示用
-        cn("minecraft:minecart", "矿车"); // v1.5.320：轰炸机启动工具（完工自动放置）
+        cn("minecraft:lava_bucket", "岩浆桶"); // 早期内部：材料表/缺料提示用
+        cn("minecraft:minecart", "矿车"); // 早期内部：轰炸机启动工具（完工自动放置）
         cn("minecraft:kelp", "海带"); cn("minecraft:sugar_cane", "甘蔗");
         cn("minecraft:cactus", "仙人掌"); cn("minecraft:lily_pad", "睡莲");
         cn("minecraft:vine", "藤蔓"); cn("minecraft:fern", "蕨类");

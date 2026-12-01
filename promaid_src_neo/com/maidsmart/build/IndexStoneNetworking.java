@@ -15,7 +15,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import java.util.List;
 
 /**
- * 指标石网络层（v1.2.0，1.21.1 NeoForge 版）。
+ * 指标石网络层（早期内部，1.21.1 NeoForge 版）。
  *
  * - C2S LockRequestPacket：客户端把"长射线锁定/解锁"的位置发给服务端
  *   （绿框跟随指针是纯客户端实时渲染；真正锁定必须由服务端记录会话 + 校验不可锁空气）。

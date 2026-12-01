@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * AI 记忆存储（v1.5.86，对齐 maidsoulcore v2 的四表 jsonl + 生命周期维护）。
+ * AI 记忆存储（早期内部，对齐 maidsoulcore v2 的四表 jsonl + 生命周期维护）。
  * 落盘：<世界目录>/promaid_memory/<女仆UUID>/ 下五张 jsonl（逐行 JSON，可人工检查）：
  * - paragraphs.jsonl：段落（记忆本体）
  * - entities.jsonl   ：实体（自动 upsert，出现次数累计）
@@ -32,21 +32,21 @@ import java.util.WeakHashMap;
 public final class AiMemoryStore {
     /** 女仆 UUID → 存储实例（弱引用防泄漏；服务端与提取回调共用同一实例） */
     private static final Map<Object, AiMemoryStore> CACHE = new WeakHashMap<>();
-    /** v1.5.190：防抖写盘——批量 flush 的最小间隔（毫秒）与上次批量时间 */
+    /** 早期内部：防抖写盘——批量 flush 的最小间隔（毫秒）与上次批量时间 */
     private static final long FLUSH_INTERVAL_MS = 500L;
     private static long LAST_FLUSH = 0L;
-    /** v1.5.102：衰减周期（天）/衰减保留重要度从配置面板读取（memory.decayDays/decaySalience） */
+    /** 早期内部：衰减周期（天）/衰减保留重要度从配置面板读取（memory.decayDays/decaySalience） */
 
-    /** v1.5.231b：写入诊断日志节流（10 秒一条，latest.log 搜 "memory write"） */
+    /** 早期内部b：写入诊断日志节流（10 秒一条，latest.log 搜 "memory write"） */
     private static long LAST_WRITE_LOG = 0L;
 
     private final Path dir;
-    /** v1.1.0：情绪快照缓存（5 秒 TTL——每次 addParagraph 都读盘 affect.json 是
+    /** 早期内部：情绪快照缓存（5 秒 TTL——每次 addParagraph 都读盘 affect.json 是
      *  高频 IO 热点，缓存后批量写入只读一次盘；AffectManager 事件写入后最多 5 秒
      *  内反映，可接受） */
     private long affectCacheTime = 0L;
     private String affectSnapshotJson = null;
-    /** v1.5.251：来源世界（维度名，写入段落时自动加 world: 标签；非 final——
+    /** 早期内部：来源世界（维度名，写入段落时自动加 world: 标签；非 final——
      *  首次 of() 未带世界名时后续可补充注入） */
     private volatile String worldId;
     private final List<AiMemoryModels.Paragraph> paragraphs = new ArrayList<>();
@@ -56,11 +56,11 @@ public final class AiMemoryStore {
     private final List<AiMemoryModels.Profile> profiles = new ArrayList<>();
     private AiMemoryModels.Meta meta = AiMemoryModels.Meta.empty();
     private boolean dirty = false;
-    /** 多级记忆索引库（日/3日/周/月日记式摘要，移植自 Sphantosis memory_index_db） */
+    /** 多级记忆索引库（日/3日/周/月日记式摘要，移植自 法术类 memory_index_db） */
     private final AiMemoryIndexStore indexStore;
     /** 跳表时间索引（游戏 tick → 段落 hash，O(log n) 范围查询；load 后重建） */
     private final AiMemorySkipList timeIndex = new AiMemorySkipList();
-    /** 实测八百二十九c：结构化画像条目（移植自 maidsoulcore v3 UserProfile$ProfileItem） */
+    /** 早期内部八百二十九c：结构化画像条目（移植自 maidsoulcore v3 UserProfile$ProfileItem） */
     private final List<AiMemoryModels.ProfileItem> profileItems = new ArrayList<>();
     /** 对话续写队列（崩溃安全，移植自 ConversationContinuityStore） */
     private final AiMemoryContinuityStore continuityStore;
@@ -85,7 +85,7 @@ public final class AiMemoryStore {
         return of(maidUuid, rootDir, null);
     }
 
-    /** v1.5.251：带世界标注的版本。目录变化时自动重建（灵魂绑定后目录从世界
+    /** 早期内部：带世界标注的版本。目录变化时自动重建（灵魂绑定后目录从世界
      *  目录切到全局灵魂目录——旧 store 指向旧目录必须重建，旧数据已落盘） */
     public static synchronized AiMemoryStore of(java.util.UUID maidUuid, Path rootDir, String worldId) {
         Path dir = rootDir.resolve(maidUuid.toString());
@@ -100,7 +100,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * v1.5.190：批量落盘——把当前所有脏 store 一次性写入。
+     * 早期内部：批量落盘——把当前所有脏 store 一次性写入。
      * 由 AiMemoryManager 的 tick 调度调用（每 scanInterval 秒一次）：
      * 内部用固定间隔（500ms）防抖，避免高频连续写入被拆成多次磁盘 IO。
      */
@@ -109,11 +109,32 @@ public final class AiMemoryStore {
             return;
         }
         LAST_FLUSH = nowMs;
-        for (AiMemoryStore s : CACHE.values()) {
+        // R1686：CACHE 是 WeakHashMap —— GC 清键会在**任意访问**（包括迭代器 next()）时原地删条目，
+        // 边迭代边删 = ConcurrentModificationException；退出存档时的全量落盘正好撞上这个窗口。
+        // 先拍快照再遍历；连拍快照本身也可能被 GC 打断，失败就重试两轮（这一轮跳过也不丢数据，
+        // 脏标记还在，下一轮继续落盘）。
+        java.util.List<AiMemoryStore> snapshot = snapshotStores();
+        if (snapshot == null) {
+            LAST_FLUSH = nowMs - FLUSH_INTERVAL_MS; // 视为本轮未落盘，下一 tick 立刻再试
+            return;
+        }
+        for (AiMemoryStore s : snapshot) {
             if (s != null && s.dirty) {
                 s.save();
             }
         }
+    }
+
+    /** R1686：给 CACHE（WeakHashMap）拍一份稳定快照；连续两次被 GC 清键打断就返回 null。 */
+    private static java.util.List<AiMemoryStore> snapshotStores() {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return new java.util.ArrayList<>(CACHE.values());
+            } catch (java.util.ConcurrentModificationException e) {
+                com.maidsmart.diag.Diag.swallow("AiMemoryStore.snapshot", e);
+            }
+        }
+        return null;
     }
 
     // ---------- 读取 ----------
@@ -196,7 +217,7 @@ public final class AiMemoryStore {
             Files.writeString(this.dir.resolve("meta.json"),
                     AiMemoryModels.GSON.toJson(this.meta), StandardCharsets.UTF_8);
             this.indexStore.save();
-            // 实测八百二十九c：索引清单——记录本份段落集合指纹；指纹没变就不重写，减少磁盘 IO。
+            // 早期内部八百二十九c：索引清单——记录本份段落集合指纹；指纹没变就不重写，减少磁盘 IO。
             String manifestFingerprint = factsFingerprint();
             if (!manifestFingerprint.equals(this.lastManifestFingerprint)) {
                 AiMemoryAudit.writeManifest(this.dir, manifestFingerprint, this.indexStore.all().size());
@@ -227,16 +248,16 @@ public final class AiMemoryStore {
     // ---------- 写入 ----------
 
     /** 写入一段记忆（精确去重：同 hash 合并 salience 取 max；永久标记合并保留）
-     *  v1.5.95：冲突覆盖——同一 fact:xxx 的新段落若 salience 更高（置信度更高/更新），
+     *  早期内部：冲突覆盖——同一 fact:xxx 的新段落若 salience 更高（置信度更高/更新），
      *  旧段落标记 deleted（不再注入/检索），实现"主人喜欢红茶 → 主人戒了红茶"的覆盖。
-     *  v1.5.190：写盘改防抖批量（memory.lazySave 开启时只标脏，由 AiMemoryManager
+     *  早期内部：写盘改防抖批量（memory.lazySave 开启时只标脏，由 AiMemoryManager
      *  tick 调 flushAll 统一落盘）——不再每次写入都全量重写 6 个 jsonl。 */
     public synchronized void addParagraph(AiMemoryModels.Paragraph p) {
-        // v1.5.251：自动标注来源世界（world:xxx 进 tags；已标注的不重复）
+        // 早期内部：自动标注来源世界（world:xxx 进 tags；已标注的不重复）
         if (this.worldId != null && !this.worldId.isEmpty()) {
             p = p.withWorld(this.worldId);
         }
-        // v1.1.0：情绪快照写入 metadata（{"affect":{...}}，仅新写入的空白 metadata；
+        // 早期内部：情绪快照写入 metadata（{"affect":{...}}，仅新写入的空白 metadata；
         // 旧记忆保持原样——向后兼容，merge 时保留旧快照）
         if (com.maidsmart.config.MaidSmartConfig.MEMORY_AFFECT_SNAPSHOT.get()
                 && (p.metadata() == null || p.metadata().isBlank())) {
@@ -247,7 +268,7 @@ public final class AiMemoryStore {
                         p.salience(), p.accessCount(), p.lastAccessed(), p.permanent(), p.deleted(), p.protectedUntil());
             }
         }
-        // v1.5.231b：记忆写入诊断（10 秒节流）——"关了开关记忆还在涨"的排查：
+        // 早期内部b：记忆写入诊断（10 秒节流）——"关了开关记忆还在涨"的排查：
         // 看关闭后段落数是否仍在增长（latest.log 搜 "memory write"）
         long now = System.currentTimeMillis();
         if (now - LAST_WRITE_LOG > 10000) {
@@ -267,8 +288,8 @@ public final class AiMemoryStore {
                 return;
             }
         }
-        // v1.5.95：冲突覆盖（同 fact key、新 salience 更高 → 旧段落作废）
-        // v1.5.96：可配置开关 memory.conflictOverride（关 = 回退旧版仅去重）
+        // 早期内部：冲突覆盖（同 fact key、新 salience 更高 → 旧段落作废）
+        // 早期内部：可配置开关 memory.conflictOverride（关 = 回退旧版仅去重）
         String newFactKey = com.maidsmart.config.MaidSmartConfig.MEMORY_CONFLICT_OVERRIDE.get()
                 ? factKeyOf(p.tags()) : null;
         if (newFactKey != null) {
@@ -314,7 +335,7 @@ public final class AiMemoryStore {
     }
 
     /** 段落合并：salience 取 max、保留永久/保护、时间取新
-     *  v1.5.190：accessCount 取 max 不再求和——旧版求和导致每次检索 touch
+     *  早期内部：accessCount 取 max 不再求和——旧版求和导致每次检索 touch
      *  都翻倍（合并 old=N 与 touched=N+1 → 2N+1），检索几次就指数膨胀 */
     private static AiMemoryModels.Paragraph mergeParagraph(AiMemoryModels.Paragraph a,
                                                            AiMemoryModels.Paragraph b) {
@@ -343,7 +364,7 @@ public final class AiMemoryStore {
         return String.join(",", tags);
     }
 
-    /** v1.5.191：是否带错误标记（error_mark = 主人否定的直接记录；error_affected = 被传播标记的同类内容） */
+    /** 早期内部：是否带错误标记（error_mark = 主人否定的直接记录；error_affected = 被传播标记的同类内容） */
     public static boolean hasErrorTag(AiMemoryModels.Paragraph p) {
         String tags = p.tags();
         if (tags == null) {
@@ -353,7 +374,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * v1.5.191：主人认可某个话题 → 强化对应记忆（salience+1、访问+1、刷新时间）。
+     * 早期内部：主人认可某个话题 → 强化对应记忆（salience+1、访问+1、刷新时间）。
      * 匹配规则：段落内容包含该话题文本（话题来自主动对话对段落内容的 clip，故
      * 原段落 content 必以该文本开头/包含之）。找到第一条即强化。
      */
@@ -385,7 +406,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * v1.5.190：统一脏标记——防抖写盘开启时只标脏（由 flushAll 批量落盘）；
+     * 早期内部：统一脏标记——防抖写盘开启时只标脏（由 flushAll 批量落盘）；
      * 关闭时保持旧行为（立即写盘，可靠性优先）。
      */
     private void markDirty() {
@@ -466,7 +487,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * upsert 结构化画像条目（实测八百二十九c）：同类同 key 合并——保留更高置信度、刷新时间、
+     * upsert 结构化画像条目（早期内部八百二十九c）：同类同 key 合并——保留更高置信度、刷新时间、
      * 内容取新的非空值。同类同 key 视为同一条（"偏好|drink" 只会有一条，不会越堆越多）。
      */
     public synchronized void upsertProfileItem(AiMemoryModels.ProfileItem item) {
@@ -496,7 +517,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * 实测八百二十九c：纠错——把某条记忆替换成修正版（移植自 maidsoulcore MemoryV3Store.correct）。
+     * 早期内部八百二十九c：纠错——把某条记忆替换成修正版（移植自 maidsoulcore MemoryV3Store.correct）。
      * 旧段落标 deleted（不再注入/检索），新内容作为一条新段落写入并打 corrected 标记，
      * 同时追加审计日志（谁、何时、改了什么）。返回新段落 hash；旧 hash 不存在返回 null。
      */
@@ -587,7 +608,7 @@ public final class AiMemoryStore {
                     if (a.isPermanent() && b.isPermanent()) {
                         continue;
                     }
-                    // v1.5.103：bucket 是快照，可能引用已被前面配对合并移除的段落——
+                    // 早期内部：bucket 是快照，可能引用已被前面配对合并移除的段落——
                     // 跳过不在当前列表里的，杜绝 indexOf(keep)=-1 → set(-1) 抛 IOOBE 崩服
                     if (!this.paragraphs.contains(a) || !this.paragraphs.contains(b)) {
                         continue;
@@ -598,7 +619,7 @@ public final class AiMemoryStore {
                         if (drop.permanent()) {
                             keep = keep.permanent() ? keep : drop;
                         }
-                        // v1.5.103：合并内容（drop 的独有细节并入 keep，clip 600）——
+                        // 早期内部：合并内容（drop 的独有细节并入 keep，clip 600）——
                         // 旧版只 remove(drop) 不并入，drop 的内容直接丢失；hash 随合并内容重算
                         String mergedContent = AiMemoryModels.clip(keep.content() + "；" + drop.content(), 1000);
                         long nowMs = System.currentTimeMillis();
@@ -659,7 +680,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * v1.5.190：安全清理并立即落盘——防抖写盘开启时也要在卸载/迁移等
+     * 早期内部：安全清理并立即落盘——防抖写盘开启时也要在卸载/迁移等
      * 需要立即持久化的场景强制写盘。
      */
     public synchronized void saveNow() {
@@ -667,7 +688,7 @@ public final class AiMemoryStore {
         this.save();
     }
 
-    // ---------- v1.5.191 维护周期（runMaintenance，由 AiMemoryManager 定时调度） ----------
+    // ---------- 早期内部 维护周期（runMaintenance，由 AiMemoryManager 定时调度） ----------
 
     /** 维护结果摘要（供日志/调试面板） */
     public record MaintenanceReport(int solidified, int decayed, int halfLived,
@@ -687,7 +708,12 @@ public final class AiMemoryStore {
      * 对 CACHE 中所有已加载存储执行维护（由 AiMemoryManager 每 maintenanceMin 分钟调用）。
      */
     public static synchronized void maintainAll(long now) {
-        for (AiMemoryStore s : CACHE.values()) {
+        // R1686：同 flushAll —— WeakHashMap 的 GC 原地清键会在迭代中触发 CME，先拍快照。
+        java.util.List<AiMemoryStore> snapshot = snapshotStores();
+        if (snapshot == null) {
+            return; // 极端情况：这一轮维护跳过，下一轮再来
+        }
+        for (AiMemoryStore s : snapshot) {
             if (s != null) {
                 s.runMaintenance(now);
             }
@@ -837,7 +863,7 @@ public final class AiMemoryStore {
         }
     }
 
-    // ---------- v1.5.192 手动调试（Promaid 手册·链路调试面板动作） ----------
+    // ---------- 早期内部 手动调试（Promaid 手册·链路调试面板动作） ----------
 
     /** 按 hash 标记段落作废（调试面板"标记删除"）；返回是否命中 */
     public synchronized boolean markDeletedByHash(String hash) {
@@ -916,7 +942,7 @@ public final class AiMemoryStore {
     }
 
 
-    // ---------- 实测九百七十四：按稳定键调试（链路调试面板的选中身份） ----------
+    // ---------- 早期内部九百七十四：按稳定键调试（链路调试面板的选中身份） ----------
 
     /** 调试键：hash@创建时刻。内容相同的两条段落 hash 相同，必须再带创建时刻才唯一——
      *  旧版只按 hash 定位，同内容的两条会被当成同一条改。 */
@@ -1089,7 +1115,7 @@ public final class AiMemoryStore {
 
     // ---------- 读取访问（供检索/注入） ----------
 
-    /** v1.1.0：存储目录（<root>/<女仆UUID>）——人格种子/情绪快照按此定位 */
+    /** 早期内部：存储目录（<root>/<女仆UUID>）——人格种子/情绪快照按此定位 */
     public Path dir() {
         return this.dir;
     }
@@ -1106,7 +1132,7 @@ public final class AiMemoryStore {
 
     /**
      * 短期→长期转移：给段落打 long_term 标记（AiMemoryArchiver 整簇调用）。
-     * long_term 段落豁免衰减遗忘（对齐 Sphantosis 转移进长期库后不再随短期遗忘）。
+     * long_term 段落豁免衰减遗忘（对齐 法术类 转移进长期库后不再随短期遗忘）。
      */
     public synchronized boolean markLongTermByHash(String hash) {
         for (int i = 0; i < this.paragraphs.size(); i++) {
@@ -1125,7 +1151,7 @@ public final class AiMemoryStore {
         return false;
     }
 
-    /** v1.1.0：当前情绪快照 JSON（5 秒 TTL 缓存；无 affect.json/异常返回 null） */
+    /** 早期内部：当前情绪快照 JSON（5 秒 TTL 缓存；无 affect.json/异常返回 null） */
     private String currentAffectSnapshot() {
         long now = System.currentTimeMillis();
         if (now - this.affectCacheTime < 5000L && this.affectSnapshotJson != null) {
@@ -1171,13 +1197,13 @@ public final class AiMemoryStore {
 
     public synchronized void setMeta(AiMemoryModels.Meta m) {
         this.meta = m;
-        // v1.5.190：提取位置是关键状态（丢了会重复提取）——防抖写盘也立即落盘
+        // 早期内部：提取位置是关键状态（丢了会重复提取）——防抖写盘也立即落盘
         this.dirty = true;
         this.save();
     }
 
-    /** v1.5.103：清空全部记忆（段落/关系/实体/片段/画像 + 元数据）——手册"清空记忆"按钮用
-     *  v1.5.190：同时清除工作笔记文件（防止"全部记忆已清空"后笔记还残留在上下文里） */
+    /** 早期内部：清空全部记忆（段落/关系/实体/片段/画像 + 元数据）——手册"清空记忆"按钮用
+     *  早期内部：同时清除工作笔记文件（防止"全部记忆已清空"后笔记还残留在上下文里） */
     public synchronized void clearAll() {
         this.paragraphs.clear();
         this.entities.clear();
@@ -1202,7 +1228,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * v1.1.0：按 tag 标记段落作废（离婚/关系反转撤销用）——
+     * 早期内部：按 tag 标记段落作废（离婚/关系反转撤销用）——
      * deleted 段落自动从注入/检索/记忆面板过滤；同段落 hash 的画像证据一并清理。
      */
     public synchronized int markDeletedByTag(String tag) {
@@ -1225,7 +1251,7 @@ public final class AiMemoryStore {
     }
 
     /**
-     * v1.1.0：按谓词停用关系三元组（离婚撤"妻子/恋人"关系用）——
+     * 早期内部：按谓词停用关系三元组（离婚撤"妻子/恋人"关系用）——
      * inactive 关系自动从注入（AiMemoryContext）/检索（AiMemorySearch）过滤。
      */
     public synchronized int deactivateRelationsByPredicate(String predicate) {

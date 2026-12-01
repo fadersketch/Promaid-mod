@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * remember（v1.5.95，借鉴 maidsoulcore PlannerAgent 的 memory_event 工具）：
+ * remember（早期内部，借鉴 maidsoulcore PlannerAgent 的 memory_event 工具）：
  * LLM 在对话中【当场决定】记什么——与被动提取（攒 12 条后台批量）互补。
  *
  * 玩家明确说"记住/以后别忘/我的偏好是…"或对话中出现对长期互动重要的信息时，
@@ -73,7 +73,7 @@ public class RememberTool implements ITool<RememberTool.Result> {
 
     @Override
     public LLMCallback onCall(String toolId, Result result, LLMCallback callback) {
-        // v1.5.96：工具开关（配置面板 aitools.remember——接更强 agent 时可关闭让位）
+        // 早期内部：工具开关（配置面板 aitools.remember——接更强 agent 时可关闭让位）
         if (!com.maidsmart.config.MaidSmartConfig.TOOL_REMEMBER.get()) {
             return callback.addToolResult("remember 工具已被禁用（配置面板 AI 工具页可开启）。", toolId);
         }
@@ -112,14 +112,14 @@ public class RememberTool implements ITool<RememberTool.Result> {
             case "relation" -> AiMemoryType.RELATION;
             case "promise" -> AiMemoryType.PROMISE;
             case "emotion" -> AiMemoryType.EMOTION;
-            case "event" -> AiMemoryType.EVENT; // v1.5.190：event 不再落 PREFERENCE
+            case "event" -> AiMemoryType.EVENT; // 早期内部：event 不再落 PREFERENCE
             default -> AiMemoryType.PREFERENCE; // preference
         };
         AiMemoryWriteStrategy.Plan plan = AiMemoryWriteStrategy.plan(memType, importance, tags);
         AiMemoryModels.Paragraph p = AiMemoryModels.Paragraph.create(plan.layer(), "maid",
                 content, String.join(",", plan.tags()), plan.salience(), plan.permanent(), now, gameTime);
         store.addParagraph(p);
-        // v1.5.190：event 类同时建事件片段（与提取器 EVENT 行同构）
+        // 早期内部：event 类同时建事件片段（与提取器 EVENT 行同构）
         if (memType == AiMemoryType.EVENT) {
             store.upsertEpisode(AiMemoryModels.Episode.create("remember", content,
                     "", gameTime - 100, gameTime, importance / 10.0, p.hash(), now));
@@ -129,7 +129,7 @@ public class RememberTool implements ITool<RememberTool.Result> {
             store.upsertRelation(AiMemoryModels.Relation.create("主人", type, content,
                     importance / 10.0, p.hash(), plan.permanent(), now));
         }
-        // v1.5.190：画像聚合——只对刻画主人的类型（偏好/边界/特质/关系/承诺）聚合；
+        // 早期内部：画像聚合——只对刻画主人的类型（偏好/边界/特质/关系/承诺）聚合；
         // event/emotion 是单次事件，不该污染"主人画像"（旧版全部塞进画像）
         if (memType == AiMemoryType.PREFERENCE || memType == AiMemoryType.RELATION
                 || memType == AiMemoryType.PROMISE) {

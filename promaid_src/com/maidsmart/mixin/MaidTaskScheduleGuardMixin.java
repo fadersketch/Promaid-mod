@@ -9,11 +9,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * v1.1.0 实测一百三十六/一百三十八：排班开启的女仆【禁止手动改任务与工作模式】——
+ * 早期内部一百三十六/一百三十八：排班开启的女仆【禁止手动改任务与工作模式】——
  * 源头拦截。
  * 背景（反馈："理论上排班中的女仆玩家不应该可以手动修改她的任务的"、"排班名义上
- * 不允许玩家切换模式，但 TLM 本身能切，禁用调整变成无用"）：排班书自己的快捷设置/
- * 批量应用早已拦截，但 TLM 原版 GUI 是【直接调 EntityMaid.setTask / setSchedule】，
+ * 不允许玩家切换模式，但 女仆框架 本身能切，禁用调整变成无用"）：排班书自己的快捷设置/
+ * 批量应用早已拦截，但 女仆框架 原版 GUI 是【直接调 女仆基类.setTask / setSchedule】，
  * 绕过拦截——手动改动与调度重试互相顶（任务），或工作模式（DAY/NIGHT/ALL 作息）被
  * 玩家改走、段内去抖键命中后排班不纠正。
  * 判定：排班开启（ScheduleData.isOn）且非【自动系统】的调用（ScheduleSwitchGuard
@@ -38,7 +38,7 @@ public abstract class MaidTaskScheduleGuardMixin {
         }
     }
 
-    /** v1.1.0 实测一百三十八：工作模式（作息 DAY/NIGHT/ALL）同样上锁——TLM 原版 GUI
+    /** 早期内部一百三十八：工作模式（作息 DAY/NIGHT/ALL）同样上锁——女仆框架 原版 GUI
      *  切作息直接调 setSchedule，此前只守了 setTask，作息调整形同虚设 */
     @Inject(method = "setSchedule", at = @At("HEAD"), cancellable = true)
     private void maidsmart$blockManualScheduleWhileScheduled(MaidSchedule schedule, CallbackInfo ci) {
@@ -61,8 +61,8 @@ public abstract class MaidTaskScheduleGuardMixin {
     }
 
     /** 拦截时：日志 + 女仆气泡（统一措辞覆盖任务与作息）+ 客户端重同步——
-     *  v1.1.0 实测一百九十一（反馈："TLM 右击女仆之后的面板里面直接调整女仆的工作
-     *  任务仍然是可行的，排班所设计的不可更换排版成了笑话"）：TLM 面板换任务先在
+     *  早期内部一百九十一（反馈："女仆框架 右击女仆之后的面板里面直接调整女仆的工作
+     *  任务仍然是可行的，排班所设计的不可更换排版成了笑话"）：女仆框架 面板换任务先在
      *  【客户端实体】上本地 setTask 再发包——服务端 setTask 被本守卫拦截（运行日志
      *  "手动修改任务被拦截"实证），但客户端实体已被改且无任何同步包来纠正，面板
      *  永远显示"已改成功"（女仆实际照旧）——观感 = 排班锁失效。拒绝时主动把当前
@@ -71,7 +71,7 @@ public abstract class MaidTaskScheduleGuardMixin {
         com.maidsmart.tool.PromaidLog.log("排班",
                 com.maidsmart.tool.PromaidLog.nameOf(maid)
                         + " 手动修改" + what + "被拦截（排班开启，由日程表管理）：" + detail);
-        // 客户端实体扳回：TLM 面板改的是客户端本地实体，服务端拦了但客户端会脱钩
+        // 客户端实体扳回：女仆框架 面板改的是客户端本地实体，服务端拦了但客户端会脱钩
         try {
             if (maid.m_269323_() instanceof net.minecraft.server.level.ServerPlayer sp) {
                 com.maidsmart.schedule.ScheduleNetworking.sendResync(sp, maid);

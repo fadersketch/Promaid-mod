@@ -122,6 +122,7 @@ public final class MaidTravelTarget {
             if (now > r.until || !r.dimension.equals(dimensionOf(maid))) {
                 MAP.remove(id);
                 CLOSE_SINCE.remove(id);
+                PatrolTempTarget.clearForMaid(maid, "超时或换维度", false);
                 return null;
             }
             Vec3 p = current != null ? current : positionOf(maid);
@@ -210,6 +211,8 @@ public final class MaidTravelTarget {
             boolean had = MAP.remove(id) != null;
             ARRIVED.remove(id);
             CLOSE_SINCE.remove(id);
+            com.maidsmart.flight.FlightTrack.forget(maid); // R1162：这一趟的绕行轨道一起作废
+            PatrolTempTarget.clearForMaid(maid, why, false);
             if (had) {
                 com.maidsmart.tool.PromaidLog.log("飞过去", com.maidsmart.tool.PromaidLog.nameOf(maid)
                         + " 本次飞行取消（" + why + "）");
@@ -229,7 +232,9 @@ public final class MaidTravelTarget {
     private static void finish(EntityMaid maid, UUID id, Req r, Vec3 at, long now, String why) {
         MAP.remove(id);
         CLOSE_SINCE.remove(id);
+        com.maidsmart.flight.FlightTrack.forget(maid); // R1162：到点收掉绕行轨道
         ARRIVED.put(id, now);
+        PatrolTempTarget.clearForMaid(maid, "已到达目标点", true);
         announceArrived(maid, r, at, why);
     }
 

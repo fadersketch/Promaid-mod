@@ -14,13 +14,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 女仆放置方块的金色描边（纯客户端渲染，实测一千〇六，1.21.1 NeoForge 版）。
+ * 女仆放置方块的金色描边（纯客户端渲染，早期内部一千〇六，1.21.1 NeoForge 版）。
  * 服务端 {@code PlacedMarkNetworking} 发"哪些格要描边、预期是哪块方块"（进服全量 + 逐批增删），
  * 这里维护位置表并按帧画金色线框；退出世界清空（静态表不能跨世界残留）。
  * <p>生命周期与方块硬绑定：每帧比对"当前方块 id"与"登记时 id"。方块没了（空气）或被换成别的
  * 方块 → 这一帧立刻不画；方块还在 → 照画。这里【只隐藏、不删条目】——客户端看到的一帧可能是
  * 预测/回滚，真正删条目由服务端撤框包决定，避免"方块还在、框却永久没了"。
- * 渲染管线与 {@code IndexStonePreviewClient} 同款（AFTER_TRANSLUCENT_BLOCKS + TLM
+ * 渲染管线与 {@code IndexStonePreviewClient} 同款（AFTER_TRANSLUCENT_BLOCKS + 女仆框架
  * RenderHelper.renderLine + 相机相对坐标）。只画棱线不画填充（口径就是"描边"）；
  * 96 格内、单帧最多 {@code MAX_DRAW} 格，帧开销有界。
  */
@@ -35,9 +35,9 @@ public final class PlacedMarkClient {
     private static final double DRAW_DIST_SQ = 96.0 * 96.0;
 
     private static boolean registered = false;
-    /** 实测一千〇六·续三：链路诊断——首批增量到没到（进世界/换维度时复位） */
+    /** 早期内部一千〇六·续三：链路诊断——首批增量到没到（进世界/换维度时复位） */
     private static boolean loggedFirstIncr = false;
-    /** 实测一千〇六·续三：链路诊断——首帧 + 每 30 秒一条"在画"心跳（进世界/换维度时复位） */
+    /** 早期内部一千〇六·续三：链路诊断——首帧 + 每 30 秒一条"在画"心跳（进世界/换维度时复位） */
     private static boolean loggedFirstDraw = false;
     private static long lastDrawLogTick = 0L;
     /** 客户端跳过"已消失/已替换"描边的日志节流 */
@@ -63,14 +63,14 @@ public final class PlacedMarkClient {
     }
 
     private static int unpackY(long v) {
-        // 实测一千〇六·续四：12 位【有符号】还原（-2048..2047）。旧版按无符号取——
+        // 早期内部一千〇六·续四：12 位【有符号】还原（-2048..2047）。旧版按无符号取——
         // 负 Y 解成 4055+，距离闸把整张表跳过，金框永远画不出来（实机日志实证）。
         int y = (int) ((v >> 26) & 0xFFF);
         return y >= 0x800 ? y - 0x1000 : y;
     }
 
     private static int unpackZ(long v) {
-        // 实测一千〇六·续四：26 位【有符号】还原。旧版按无符号取——负 Z 解成 67108823+（同上）。
+        // 早期内部一千〇六·续四：26 位【有符号】还原。旧版按无符号取——负 Z 解成 67108823+（同上）。
         int z = (int) (v & 0x3FFFFFF);
         return z >= 0x2000000 ? z - 0x4000000 : z;
     }
@@ -121,6 +121,10 @@ public final class PlacedMarkClient {
 
     @net.neoforged.bus.api.SubscribeEvent
     public static void onRender(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
+        if (com.maidsmart.compat.SodiumIrisGuard.coreOverlayBlocked()) {
+            return;
+        }
+
         if (POS.isEmpty()) {
             return;
         }

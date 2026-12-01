@@ -40,11 +40,11 @@ public final class MaidSeatNetworking {
         r.playToClient(SyncPacket.TYPE,
                 StreamCodec.ofMember(SyncPacket::encode, SyncPacket::decode),
                 SyncPacket::handle);
-        // 【实测七百四十一·点1】指挥棒左击换座（C2S，单包、无回执）。
+        // 【早期内部七百四十一·点1】指挥棒左击换座（C2S，单包、无回执）。
         r.playToServer(SwapSeatPacket.TYPE,
                 StreamCodec.ofMember(SwapSeatPacket::encode, SwapSeatPacket::decode),
                 SwapSeatPacket::handle);
-        // 【实测七百四十二·点1】换座前发的"这一辆车这一小会儿放行登乘"（S2C，单包、单 int）。
+        // 【早期内部七百四十二·点1】换座前发的"这一辆车这一小会儿放行登乘"（S2C，单包、单 int）。
         r.playToClient(ArmRemountPacket.TYPE,
                 StreamCodec.ofMember(ArmRemountPacket::encode, ArmRemountPacket::decode),
                 ArmRemountPacket::handle);
@@ -97,11 +97,11 @@ public final class MaidSeatNetworking {
     }
 
     /**
-     * 【实测七百四十一·点1】请求"把我换到另一个座位"（主驾 ↔ 副驾来回换）。
+     * 【早期内部七百四十一·点1】请求"把我换到另一个座位"（主驾 ↔ 副驾来回换）。
      *
      * <p>
      *
-     * SWB 的座位表算（客户端那半只负责发这一下）。
+     * 载具外模 的座位表算（客户端那半只负责发这一下）。
      */
     public static class SwapSeatPacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<SwapSeatPacket> TYPE =

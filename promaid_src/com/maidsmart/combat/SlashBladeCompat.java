@@ -11,12 +11,12 @@ import java.util.Optional;
 /**
  * 拔刀剑（SlashBlade: Resharped）兼容层——**全反射，可选模组**。
  *
- * 【根因】① TLM 的拔刀斩触发被硬编码门控在它自己的攻击任务上（{@code swingSlashBlade} 里
- * {@code maid.getTask().getUid().equals(TaskAttack.UID)}）；我们的飞行任务 UID 不是
- * {@code touhou_little_maid:attack} → 恒 false → **空袭里挥刀，拔刀斩一次都不触发**（1.21.1 的 TLM
+ * 【根因】① 女仆框架 的拔刀斩触发被硬编码门控在它自己的攻击任务上（{@code swingSlashBlade} 里
+ * {@code maid.getTask().getUid().equals(攻击任务.UID)}）；我们的飞行任务 UID 不是
+ * {@code 女仆框架:attack} → 恒 false → **空袭里挥刀，拔刀斩一次都不触发**（1.21.1 的 女仆框架
  * 1.5.3 完全没有拔刀剑兼容代码，本层在那边反而同时补上地面与空袭）。② 我们的命中结算只吃原版
  * {@code ATTACK_DAMAGE}，缺拔刀剑的 {@code SLASHBLADE_DAMAGE} 倍率。
- * 【改法】在**我们自己**的挥刀点复刻 TLM 给地面攻击补的那一下——{@code AttackManager.doSlash(maid,
+ * 【改法】在**我们自己**的挥刀点复刻 女仆框架 给地面攻击补的那一下——{@code AttackManager.doSlash(maid,
  * roll, ZERO, false, false, comboRatio=1.0, KnockBacks.smash)} + 写 BLADESTATE 动作时间。
  * {@code doSlash} 生成的 {@code EntitySlashEffect} 自己按完整公式结算伤害，② 的缺口被同一调用补上——
  * **不要**再往 {@code hitOne} 里乘倍率（否则叠乘超模）。
@@ -67,7 +67,7 @@ public final class SlashBladeCompat {
         return st == Boolean.TRUE;
     }
 
-    /** 该物品是不是拔刀剑（与 TLM `SlashBladeCompat.isSlashBladeItem` 同判据：instanceof ItemSlashBlade） */
+    /** 该物品是不是拔刀剑（与 女仆框架 `SlashBladeCompat.isSlashBladeItem` 同判据：instanceof ItemSlashBlade） */
     public static boolean isSlashBlade(ItemStack stack) {
         if (stack == null || stack.m_41619_() || !isLoaded()) {
             return false;
@@ -80,8 +80,8 @@ public final class SlashBladeCompat {
     }
 
     /**
-     * 空袭挥刀时的拔刀斩——照搬 TLM 给女仆地面攻击做的那一段（`SlashBladeCompat#swingSlashBlade`
-     * 反编译逐点一致），只是不再要求任务 UID 是 `touhou_little_maid:attack`。
+     * 空袭挥刀时的拔刀斩——照搬 女仆框架 给女仆地面攻击做的那一段（`SlashBladeCompat#swingSlashBlade`
+     * 反编译逐点一致），只是不再要求任务 UID 是 `女仆框架:attack`。
      *
      * @return true = 确实触发了拔刀斩（调用方可用于日志/调试）
      */
@@ -97,7 +97,7 @@ public final class SlashBladeCompat {
             int roll = maid.m_217043_().m_188503_(60) - 30;
             doSlashMethod.invoke(null, maid, (float) roll, Vec3.f_82478_,
                     Boolean.FALSE, Boolean.FALSE, 1.0d, smashKnockback);
-            // TLM 同款：记一次 lastActionTime，让拔刀剑自己的 onEntitySwing 不再插手这一刀
+            // 女仆框架 同款：记一次 lastActionTime，让拔刀剑自己的 onEntitySwing 不再插手这一刀
             bladeState(blade).ifPresent(state -> {
                 try {
                     setLastActionTime.invoke(state, maid.m_9236_().m_46467_());

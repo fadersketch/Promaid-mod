@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * 【R1134】排班表远程开的「女仆配置」里，点「饰品 / 背包 / 任务」那几个页签没反应。
  *
- * <p>根因（javap 实证）：页签按钮发的是 TLM 自己的 {@code OpenMaidGuiMessage(maidId, tabId)}，
+ * <p>根因（javap 实证）：页签按钮发的是 女仆框架 自己的 {@code OpenMaidGuiMessage(maidId, tabId)}，
  * 它的处理器里**另有一道 5 格距离闸**——{@code stillValid = 同营 && !睡 && 活 && player.distanceTo(maid) < 5.0}，
  * 不满足直接丢弃，**不发任何提示**。排班表那条路玩家站在几十格外，主界面是我们替他开的
  * （{@code RemoteMaidGui} 让容器 {@code stillValid} 放行），可这个**换页**请求照样被这道 5 格闸拦掉，
@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "com.github.tartaricacid.touhoulittlemaid.network.message.OpenMaidGuiMessage")
 public abstract class MaidGuiPacketRemoteMixin {
 
-    /** {@code stillValid(Player, EntityMaid)}：只把"距离 < 5 格"这一条在远程会话里放行 */
+    /** {@code stillValid(Player, 女仆基类)}：只把"距离 < 5 格"这一条在远程会话里放行 */
     @Inject(method = "stillValid(Lnet/minecraft/world/entity/player/Player;"
             + "Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/EntityMaid;)Z",
             at = @At("RETURN"), cancellable = true, remap = false)
@@ -32,7 +32,7 @@ public abstract class MaidGuiPacketRemoteMixin {
                                                  CallbackInfoReturnable<Boolean> cir) {
         try {
             if (cir.getReturnValueZ() || player == null || maid == null) {
-                return; // TLM 自己说"行" → 一个字不改
+                return; // 女仆框架 自己说"行" → 一个字不改
             }
             if (!maid.m_6084_() || maid.m_5803_() || !maid.m_21830_(player)) {
                 return; // 死了 / 正在睡 / 不再同营：距离之外的条件照旧把关

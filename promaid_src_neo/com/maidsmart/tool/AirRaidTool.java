@@ -26,7 +26,7 @@ import net.minecraft.world.entity.LivingEntity;
  * 战斗（这是既有设计），而玩家看到回报才知道该给她配什么。
  * ── 停止（action=stop）──
  * 清掉空袭本轮的运行状态（{@code MaidFlightCombatBehavior.forget}，它同时清空袭专用索敌
- * 的锁定）+ 清 ATTACK_TARGET/setTarget + 切回 TLM「攻击」任务（落地继续近战）。
+ * 的锁定）+ 清 ATTACK_TARGET/setTarget + 切回 女仆框架「攻击」任务（落地继续近战）。
  * 刻意**不收翅**（不清滑翔位）：让她自己滑翔落地，避免半空突然自由落体。
  */
 public class AirRaidTool implements ITool<AirRaidTool.Result> {

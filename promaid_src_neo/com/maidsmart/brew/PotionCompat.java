@@ -8,7 +8,7 @@ import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 
 /**
- * 1.21.1 药水数据组件适配层（v1.21.1 移植）——PotionUtils 在 1.21 已删除，
+ * 1.21.1 药水数据组件适配层（早期内部 移植）——PotionUtils 在 1.21 已删除，
  * 药水信息改为 DataComponents.POTION_CONTENTS 数据组件承载。本类提供与旧
  * PotionUtils 等价的读取/写入入口，调用点无需关心 Holder 包装。
  */

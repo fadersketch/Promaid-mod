@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 【实测八百一十五·罗盘优先】河童的罗盘 → 女仆：记下"这个圈是玩家亲手画的"。
+ * 【早期内部八百一十五·罗盘优先】河童的罗盘 → 女仆：记下"这个圈是玩家亲手画的"。
  *
  * <p>【为什么用 mixin 而不是自己写交互】罗盘的右键写锚点全在 {@code ItemKappaCompass} 内部
  * （{@code setWorkPos/setIdlePos/setSleepPos + setConfigured + restrictTo}），且**清除模式

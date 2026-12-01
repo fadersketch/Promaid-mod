@@ -192,7 +192,7 @@ public final class MaidFlightHazardGuard {
      * 由 {@code MaidFlightCombatBehavior.tickRangedAir} 每 tick 在**最后**调一次
      * （姿态/速度都摆完之后，所以这一句有最终话语权）。
      *
-     * <p>【实测七百〇四】脚下那一格与"正前方"都按她的碰撞箱宽度判（见 {@link DangerBlocks#cellDangerousBoxed}）
+     * <p>【早期内部七百〇四】脚下那一格与"正前方"都按她的碰撞箱宽度判（见 {@link DangerBlocks#cellDangerousBoxed}）
      * ——旧版只探中轴一格，她擦着岩浆湖边缘下沉时判不出来。
      */
     public static void antiSink(EntityMaid maid) {

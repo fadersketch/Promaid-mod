@@ -11,26 +11,26 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * v1.5.66：建造区块冻结——建造期间区块内"方块时间静止"：
+ * 早期内部：建造区块冻结——建造期间区块内"方块时间静止"：
  * 强制加载保持（放置方块需要区块存在），但 randomTick 被 ChunkFreezeMixin 拦截
- * （树叶不衰减消失、草不传播、作物不生长）；红石不激活由 v1.5.57 静默放置保证。
+ * （树叶不衰减消失、草不传播、作物不生长）；红石不激活由 早期内部 静默放置保证。
  * 计划完成/取消时解冻，一切恢复正常。
  *
- * v1.5.180：多区块共存——冻结/树叶保护按 planId 分桶（每区块独立），
+ * 早期内部：多区块共存——冻结/树叶保护按 planId 分桶（每区块独立），
  * 任一区块释放只解自己的冻结，其他区块冻结不受影响。
  */
 public final class ChunkFreeze {
     /** 维度 → {planId → 冻结区块集合} */
     private static final Map<ResourceKey<Level>, Map<String, Set<Long>>> FROZEN = new HashMap<>();
 
-    /** v1.5.67：蓝图树叶位置（永久豁免随机刻度衰减——装饰树被"打印"出来后不消失，
+    /** 早期内部：蓝图树叶位置（永久豁免随机刻度衰减——装饰树被"打印"出来后不消失，
      *  女仆逐块放置的树不算自然树，树叶 distance 超限会在 randomTick 时掉落消失） */
     private static final Map<ResourceKey<Level>, Map<String, Set<Long>>> PROTECTED_LEAVES = new HashMap<>();
 
     private ChunkFreeze() {
     }
 
-    /** v1.5.67：注册蓝图内全部树叶位置（计划激活时；重启后随计划恢复自动重新注册） */
+    /** 早期内部：注册蓝图内全部树叶位置（计划激活时；重启后随计划恢复自动重新注册） */
     public static void protectLeaves(net.minecraft.server.level.ServerLevel level,
                                      String planId, java.util.List<String> plan, net.minecraft.core.BlockPos origin) {
         Set<Long> set = new HashSet<>();
@@ -71,7 +71,7 @@ public final class ChunkFreeze {
         return (long) (x & 0xFFFFF) << 42 | (long) (y & 0x1FFFFF) << 21 | (z & 0x1FFFFF);
     }
 
-    /** 冻结单个区块计划区域（v1.5.180：按 planId 分桶，多区块共存） */
+    /** 冻结单个区块计划区域（早期内部：按 planId 分桶，多区块共存） */
     public static void freeze(ServerLevel level, String planId, int minCx, int maxCx, int minCz, int maxCz) {
         Set<Long> set = new HashSet<>();
         for (int cx = minCx; cx <= maxCx; cx++) {

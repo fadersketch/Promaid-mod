@@ -22,12 +22,12 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * AI 记忆提取器（v1.5.86，后台异步，对齐 maidsoulcore 的 MemoryExtractorAgent）。
+ * AI 记忆提取器（早期内部，后台异步，对齐 maidsoulcore 的 MemoryExtractorAgent）。
  *
  * 流程（全程不阻塞游戏主线程）：
- * 1. 服务端 tick 扫描女仆聊天历史（TLM getHistory，public API），攒满 threshold 条新对话
- * 2. 自建 HTTP 请求 LLM（复用 TLM 的站点配置：LLM_HTTP_CLIENT / ChatCompletion /
- *    ChatCompletionResponse）——【不经 TLM 的 LLMCallback】，不烧玩家 token 配额、
+ * 1. 服务端 tick 扫描女仆聊天历史（女仆框架 getHistory，public API），攒满 threshold 条新对话
+ * 2. 自建 HTTP 请求 LLM（复用 女仆框架 的站点配置：LLM_HTTP_CLIENT / ChatCompletion /
+ *    ChatCompletionResponse）——【不经 女仆框架 的 LLMCallback】，不烧玩家 token 配额、
  *    不污染女仆历史、无气泡/TTS 副作用
  * 3. HttpClient.sendAsync 后台线程执行 → 完成回调切回服务器线程写记忆
  *
@@ -35,19 +35,19 @@ import java.util.UUID;
  * 提取请求超过 5 分钟视为卡死允许重试。
  */
 public final class AiMemoryExtractor {
-    /** 进行中的提取（女仆 UUID → 开始时间戳）；v1.5.102：超时从配置面板读取（memory.extractTimeoutMin） */
+    /** 进行中的提取（女仆 UUID → 开始时间戳）；早期内部：超时从配置面板读取（memory.extractTimeoutMin） */
     private static final Map<UUID, Long> EXTRACTING = new HashMap<>();
 
-    /** v1.5.131：提取失败诊断日志（服务器日志可见真实原因：401/超时/站点禁用） */
+    /** 早期内部：提取失败诊断日志（服务器日志可见真实原因：401/超时/站点禁用） */
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    /** 实测八百二十九c：待总结对话的"在飞"批次（UUID → 轮），成功后从续写队列摘除。 */
+    /** 早期内部八百二十九c：待总结对话的"在飞"批次（UUID → 轮），成功后从续写队列摘除。 */
     private static final java.util.Map<UUID, List<AiMemoryContinuityStore.Turn>> INFLIGHT =
             new java.util.concurrent.ConcurrentHashMap<>();
-    /** 实测八百二十九c：崩溃恢复补发的限频（UUID → 上次尝试毫秒）。 */
+    /** 早期内部八百二十九c：崩溃恢复补发的限频（UUID → 上次尝试毫秒）。 */
     private static final java.util.Map<String, Long> LAST_RECOVERY =
             new java.util.concurrent.ConcurrentHashMap<>();
-    /** 实测八百二十九c：摘要计数（每 N 次刷一次记忆快照）。 */
+    /** 早期内部八百二十九c：摘要计数（每 N 次刷一次记忆快照）。 */
     private static final java.util.Map<String, Integer> SUMMARY_COUNT =
             new java.util.concurrent.ConcurrentHashMap<>();
     /** 记忆提取/归档共用并发上限：多女仆同 tick 不一起打爆 API。 */
@@ -68,7 +68,7 @@ public final class AiMemoryExtractor {
     private AiMemoryExtractor() {
     }
 
-    /** v1.2.1：提取是否进行中（手册链路调试面板显示用） */
+    /** 早期内部：提取是否进行中（手册链路调试面板显示用） */
     public static boolean isExtracting(UUID maidUuid) {
         return EXTRACTING.containsKey(maidUuid);
     }
@@ -110,7 +110,7 @@ public final class AiMemoryExtractor {
     }
 
     /** 记忆根目录：<世界目录>/promaid_memory
-     *  v1.5.250【SRG 修复+迁移】：LevelResource.PLAYER_ADVANCEMENTS_DIR 是 "advancements" 不是
+     *  早期内部【SRG 修复+迁移】：LevelResource.PLAYER_ADVANCEMENTS_DIR 是 "advancements" 不是
      *  ROOT——旧版记忆数据写到了 <世界>/advancements/promaid_memory（读写一致能
      *  工作，但位置错误）；ROOT 是 ROOT（"."）。首次启动把旧目录搬到世界
      *  根目录，搬不动则回退旧位置（数据不丢）。 */
@@ -141,7 +141,7 @@ public final class AiMemoryExtractor {
         if (!AiMemoryManager.isEnabled(maid)) {
             return;
         }
-        // TLM 全局 LLM / 单女仆 LLM 关闭：提取是独立的 HTTP 调用，不会经过 chat 入口，
+        // 女仆框架 全局 LLM / 单女仆 LLM 关闭：提取是独立的 HTTP 调用，不会经过 chat 入口，
         // 必须在这里显式拦住，否则玩家关了 LLM 仍会持续烧 token。
         if (!com.github.tartaricacid.touhoulittlemaid.config.subconfig.AIConfig.LLM_ENABLED.get()
                 || !com.maidsmart.memory.LlmEnableManager.isEnabled(maid)) {
@@ -163,18 +163,18 @@ public final class AiMemoryExtractor {
         if (!(site instanceof LLMOpenAISite os) || !os.enabled()) {
             return; // 仅 OpenAI 兼容站点支持自建请求；站点缺失/禁用静默跳过
         }
-        // v1.5.198：记忆 API 绑定——配置面板可填独立 地址/密钥/模型（格式同 TLM）；
-        // 留空 = 跟随 TLM 女仆当前 LLM 站点（默认行为不变）
+        // 早期内部：记忆 API 绑定——配置面板可填独立 地址/密钥/模型（格式同 女仆框架）；
+        // 留空 = 跟随 女仆框架 女仆当前 LLM 站点（默认行为不变）
         String model = pick(cm.getLLMModel(), com.maidsmart.config.MaidSmartConfig.MEMORY_API_MODEL.get());
         if (model == null || model.isBlank()) {
             return;
         }
-        // v1.5.251：绑定灵魂的女仆读写全局灵魂目录（跨存档双向同步）
+        // 早期内部：绑定灵魂的女仆读写全局灵魂目录（跨存档双向同步）
         AiMemoryStore store = maid.level() instanceof net.minecraft.server.level.ServerLevel sLevel
                 ? com.maidsmart.soul.SoulBindingService.storeFor(maid, sLevel)
                 : AiMemoryStore.of(id, memoryRoot(server));
         long last = store.meta().lastExtractedTime();
-        // 实测八百二十九c：崩溃恢复——上次没总结完的对话（关服/崩溃遗留）优先补发一次
+        // 早期内部八百二十九c：崩溃恢复——上次没总结完的对话（关服/崩溃遗留）优先补发一次
         if (com.maidsmart.config.MaidSmartConfig.MEMORY_CONTINUITY_ENABLE.get()) {
             if (recoverPending(maid, server, os, model, store, maid.level().getGameTime())) {
                 return; // 正在补发旧批次，本 tick 不再开新批次
@@ -186,7 +186,7 @@ public final class AiMemoryExtractor {
                 fresh.add(msg);
             }
         }
-        // v1.5.190：聊天历史被清空保护——watermark 兜底推进到当前最新消息，
+        // 早期内部：聊天历史被清空保护——watermark 兜底推进到当前最新消息，
         // 避免"清掉历史 → 新对话永远攒不满 8 条"的静默丢失（原版清聊天记录
         // 只影响对话历史，不影响已存的 promaid_memory；此处只是不让提取器卡死）
         long newestInHistory = 0;
@@ -255,12 +255,12 @@ public final class AiMemoryExtractor {
         PARTIAL.put(id, state);
         long gameTime = maid.level().getGameTime();
         int maxChars = com.maidsmart.config.MaidSmartConfig.MEMORY_MAX_MESSAGE_CHARS.get();
-        // v1.1.0：双 agent——摘要与事实/事件分两次独立 prompt（更聚焦、互不阻塞）；
+        // 早期内部：双 agent——摘要与事实/事件分两次独立 prompt（更聚焦、互不阻塞）；
         // memory.dualAgent 关闭时回退单 agent 合并版（原行为）
         String prompt = buildPrompt(batch, maxChars);
         String summaryPrompt = buildSummaryPrompt(batch, maxChars);
         String factsPrompt = buildFactsPrompt(batch, maxChars);
-        // 实测八百二十九c：发请求前把这批对话挂进续写队列（关服/崩溃后仍能补发）。
+        // 早期内部八百二十九c：发请求前把这批对话挂进续写队列（关服/崩溃后仍能补发）。
         // 重试同一批时不重复入队，避免续写队列堆积重复轮次。
         if (!retry) {
             continuityEnqueue(store, id, batch, gameTime);
@@ -269,13 +269,13 @@ public final class AiMemoryExtractor {
                 store, newestTime, gameTime, state);
     }
 
-    /** v1.5.198：记忆 API 自定义回退——自定义值非空用自定义，否则跟随 TLM 站点 */
+    /** 早期内部：记忆 API 自定义回退——自定义值非空用自定义，否则跟随 女仆框架 站点 */
     private static String pick(String tlmValue, String custom) {
         return custom != null && !custom.isBlank() ? custom.trim() : tlmValue;
     }
 
     /** 仅纯文本对话消息（跳过工具调用/系统消息）。
-     *  v1.5.231b：跳过【纯模组注入】的 user 消息——部分模组
+     *  早期内部b：跳过【纯模组注入】的 user 消息——部分模组
      *  会把"当前状态/信任值/恐惧值/心情"模板拼进玩家消息；若整条消息几乎全是
      *  注入特征（含状态字段 + 短），判定为纯注入，不参与记忆提取（否则 LLM 会
      *  反复把注入内容提取成"玩家重复设定"——"记忆系统认为玩家在多次重复设定"）。 */
@@ -296,7 +296,7 @@ public final class AiMemoryExtractor {
         return true;
     }
 
-    /** v1.5.231b：消息是否【几乎全是】模组注入的状态描述 */
+    /** 早期内部b：消息是否【几乎全是】模组注入的状态描述 */
     private static boolean isInjectedStatusOnly(String text) {
         String t = text.trim();
         if (t.length() > 120) {
@@ -319,12 +319,12 @@ public final class AiMemoryExtractor {
         return buildPromptBase(batch, maxChars, true, true);
     }
 
-    /** v1.1.0：双 agent·摘要 agent（SUMMARY/IMPORTANCE/TAGS） */
+    /** 早期内部：双 agent·摘要 agent（SUMMARY/IMPORTANCE/TAGS） */
     private static String buildSummaryPrompt(List<LLMMessage> batch, int maxChars) {
         return buildPromptBase(batch, maxChars, true, false);
     }
 
-    /** v1.1.0：双 agent·事实 agent（TAGS/FACT/EVENT） */
+    /** 早期内部：双 agent·事实 agent（TAGS/FACT/EVENT） */
     private static String buildFactsPrompt(List<LLMMessage> batch, int maxChars) {
         return buildPromptBase(batch, maxChars, false, true);
     }
@@ -338,7 +338,7 @@ public final class AiMemoryExtractor {
         if (includeSummary) {
             sb.append("SUMMARY: 一句话摘要（这段对话发生了什么）\n");
             sb.append("IMPORTANCE: 1-5（这段对话整体重要度）\n");
-            // 实测八百二十九c：记忆快照——女仆第一人称的一段"心里话"（≤400字，
+            // 早期内部八百二十九c：记忆快照——女仆第一人称的一段"心里话"（≤400字，
             // 与 AiMemorySnapshotStore.MAX_CHARS 一致），每 N 次摘要才真正落盘
             // （memory.snapshotEveryN）；没有深刻经历写 none。
             sb.append("SNAPSHOT: 用女仆第一人称、不超过400字写下最近最深刻的一件事的心里话"
@@ -347,7 +347,7 @@ public final class AiMemoryExtractor {
         sb.append("TAGS: tag1,tag2（英文小写，如 relationship,preference,world）\n");
         if (includeFacts) {
             sb.append("FACT: category|key|confidence|content（每行一条；category 只能是 preference,boundary,trait,relation,promise；key 简短英文；confidence 1-5；content 中文一句话，可直接进入用户画像）\n");
-            // v1.3.0(beta)【移植自 Sphantosis 的事件元数据】EVENT 行补两个字段：
+            // 早期内部【移植自 法术类 的事件元数据】EVENT 行补两个字段：
             //   attention（注意力等级 A/B/C/D）+ open（事件是否未结束 1/0）。
             sb.append("EVENT: salience|attention|open|content（每行一条；salience 1-10；"
                     + "attention 是 A/B/C/D 单字母；open 是 1 或 0；content 中文一句话）\n\n");
@@ -360,7 +360,7 @@ public final class AiMemoryExtractor {
         }
         sb.append("规则：\n");
         sb.append("- 不要记录寒暄、临时语气词、模型自夸、无意义重复\n");
-        // v1.5.231b：部分模组会把"当前状态/信任值/恐惧值/心情"之类的状态描述注入进
+        // 早期内部b：部分模组会把"当前状态/信任值/恐惧值/心情"之类的状态描述注入进
         // 玩家消息——这些不是主人说的话/设定，忽略，不要提取
         sb.append("- 对话里模组注入的状态描述（如\"当前状态\"\"信任值\"\"恐惧值\"\"心情\"等）"
                 + "不是主人的真实表达，忽略它们，不要提取为设定/事实\n");
@@ -526,7 +526,7 @@ public final class AiMemoryExtractor {
         String customUrl = com.maidsmart.config.MaidSmartConfig.MEMORY_API_URL.get();
         boolean useCustom = customUrl != null && !customUrl.isBlank();
         String url = useCustom ? customUrl.trim() : site.url();
-        // 自定义 URL 时只认自定义 key/headers：旧版会回落到 TLM 的密钥并把它发给自定义端点。
+        // 自定义 URL 时只认自定义 key/headers：旧版会回落到 女仆框架 的密钥并把它发给自定义端点。
         String key = useCustom
                 ? com.maidsmart.config.MaidSmartConfig.MEMORY_API_KEY.get()
                 : site.secretKey();
@@ -569,7 +569,7 @@ public final class AiMemoryExtractor {
     }
 
 
-    // ---------- 实测八百二十九c：续写队列 / 快照 / 崩溃恢复 ----------
+    // ---------- 早期内部八百二十九c：续写队列 / 快照 / 崩溃恢复 ----------
 
     /** 把这一批对话转成续写队列的轮，并挂进"在飞"表。 */
     private static void continuityEnqueue(AiMemoryStore store, UUID id, List<LLMMessage> batch, long gameTime) {
@@ -742,7 +742,7 @@ public final class AiMemoryExtractor {
         return new Extraction(s.summary(), s.importance(), s.tags(), f.facts(), f.events());
     }
 
-    /** v1.1.0：摘要部分（SUMMARY/IMPORTANCE/TAGS） */
+    /** 早期内部：摘要部分（SUMMARY/IMPORTANCE/TAGS） */
     private record SummaryParts(String summary, int importance, List<String> tags) {
     }
 
@@ -774,7 +774,7 @@ public final class AiMemoryExtractor {
         return new SummaryParts(summary, importance, tags);
     }
 
-    /** v1.1.0：事实/事件部分（FACT/EVENT） */
+    /** 早期内部：事实/事件部分（FACT/EVENT） */
     private record FactParts(List<String> facts, List<String> events) {
     }
 
@@ -804,7 +804,7 @@ public final class AiMemoryExtractor {
             writeParagraph(store, AiMemoryType.SUMMARY, ex.summary(),
                     mergeTags(ex.tags(), "summary"), ex.importance() * 2, now, gameTime);
         }
-        maybeUpdateSnapshot(store, content, ex.summary(), id); // 实测八百二十九c：单 agent 路也刷快照
+        maybeUpdateSnapshot(store, content, ex.summary(), id); // 早期内部八百二十九c：单 agent 路也刷快照
         for (String fact : ex.facts()) {
             writeFact(store, fact, now, gameTime);
         }
@@ -817,7 +817,7 @@ public final class AiMemoryExtractor {
         // 水位线/续写队列由 agentFinished 在整批成功后统一推进
     }
 
-    /** v1.1.0：双 agent·摘要写入（SUMMARY/IMPORTANCE/TAGS + 实测八百二十九c 的 SNAPSHOT 快照） */
+    /** 早期内部：双 agent·摘要写入（SUMMARY/IMPORTANCE/TAGS + 早期内部八百二十九c 的 SNAPSHOT 快照） */
     private static void handleSummary(AiMemoryStore store, String content, long gameTime, UUID id) {
         SummaryParts s = parseSummaryParts(content);
         long now = System.currentTimeMillis();
@@ -829,7 +829,7 @@ public final class AiMemoryExtractor {
         com.maidsmart.memory.AiMemoryContext.invalidate(id);
     }
 
-    /** v1.1.0：双 agent·事实/事件写入（FACT/EVENT + TAGS；upsert/prune 在此） */
+    /** 早期内部：双 agent·事实/事件写入（FACT/EVENT + TAGS；upsert/prune 在此） */
     private static void handleFacts(AiMemoryStore store, String content, long gameTime, UUID id) {
         FactParts f = parseFactParts(content);
         SummaryParts s = parseSummaryParts(content); // 事实 prompt 也带 TAGS 行，供 EVENT 段打标
@@ -895,7 +895,7 @@ public final class AiMemoryExtractor {
         // 画像聚合（personId = owner）
         store.upsertProfile(AiMemoryModels.Profile.create("owner",
                 "（" + categoryLabel(category) + "）" + content, p.hash(), now));
-        // 实测八百二十九c：结构化画像条目（同类同 key 去重合并，带置信度）
+        // 早期内部八百二十九c：结构化画像条目（同类同 key 去重合并，带置信度）
         store.upsertProfileItem(AiMemoryModels.ProfileItem.create(
                 category, key, content, (int) Math.round(confidence), p.hash(), now));
         // relation 类 FACT 进关系三元组
@@ -917,7 +917,7 @@ public final class AiMemoryExtractor {
 
     /**
      * EVENT 行：{@code salience|content}（旧两段式）或
-     * {@code salience|attention|open|content}（v1.3.0(beta)：移植自 Sphantosis 的事件元数据）。
+     * {@code salience|attention|open|content}（早期内部：移植自 法术类 的事件元数据）。
      *
      * <p>两种都认：老模型仍可能只回两段，解析到就按"attention=C、open=0"处理——
      * 绝不因为模型没听话就丢掉整条事件。开标记 {@code open:1} 会进段落 tags，
@@ -952,7 +952,7 @@ public final class AiMemoryExtractor {
         if (content.isEmpty() || content.equalsIgnoreCase("none")) {
             return;
         }
-        // 实测八百二十九c：世界事件策略——过滤原版背景噪音（路遇/刷怪），抬升危险/承诺类重要度
+        // 早期内部八百二十九c：世界事件策略——过滤原版背景噪音（路遇/刷怪），抬升危险/承诺类重要度
         if (com.maidsmart.config.MaidSmartConfig.MEMORY_EVENT_POLICY.get()) {
             String tagStr = String.join(",", tags) + (open ? ",open:1" : "");
             if (!AiMemoryEventPolicy.shouldPersist(content, salience, tagStr)) {

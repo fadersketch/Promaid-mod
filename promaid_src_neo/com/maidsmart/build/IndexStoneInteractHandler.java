@@ -8,7 +8,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
- * 指标石右键女仆交互（v1.2.0，1.21.1 版）——手持指标石右击自己的女仆：
+ * 指标石右键女仆交互（早期内部，1.21.1 版）——手持指标石右击自己的女仆：
  * 已锁方块 → 绑定；已绑定同一只 → 解绑；绑另一只 → 换绑。
  * 未锁方块 → 拒绝并提示。骨架同 BrewManualInteractHandler。
  */

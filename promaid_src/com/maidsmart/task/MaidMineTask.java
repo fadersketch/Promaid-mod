@@ -18,7 +18,7 @@ import java.util.List;
  * 这是主模组缺失、社区呼声最高的任务。
  */
 public class MaidMineTask implements IMaidTask {
-    public static final ResourceLocation UID = ResourceLocation.parse("maid_smart:mine");
+    public static final ResourceLocation UID = new ResourceLocation("maid_smart:mine");
 
     @Override
     public ResourceLocation getUid() {
@@ -27,7 +27,7 @@ public class MaidMineTask implements IMaidTask {
 
     @Override
     public ItemStack getIcon() {
-        return new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("minecraft:diamond_pickaxe")));
+        return new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation("minecraft:diamond_pickaxe")));
     }
 
     @Override
@@ -37,14 +37,14 @@ public class MaidMineTask implements IMaidTask {
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(EntityMaid maid) {
-        // 必须返回可变列表：TLM 的 MaidBrain.registerWorkGoals 会往里追加行为
+        // 必须返回可变列表：女仆框架 的 女仆大脑.registerWorkGoals 会往里追加行为
         return new ArrayList<>(List.of(Pair.of(5, new MaidMineBehavior())));
     }
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createRideBrainTasks(EntityMaid maid) {
-        // v1.5.25：坐下/坐垫/骑乘时（TLM 把 activity 切到 RIDE_WORK）任务行为仍运行。
-        // TLM 默认 createRideBrainTasks 返回空列表 → 坐下后任务全部停止（"不站桩"的
+        // 早期内部：坐下/坐垫/骑乘时（女仆框架 把 activity 切到 RIDE_WORK）任务行为仍运行。
+        // 女仆框架 默认 createRideBrainTasks 返回空列表 → 坐下后任务全部停止（"不站桩"的
         // 终极保险：坐下 = 物理不动，但任务照常执行）
         return new ArrayList<>(List.of(Pair.of(5, new MaidMineBehavior())));
     }
@@ -59,7 +59,7 @@ public class MaidMineTask implements IMaidTask {
      * 返回 true，女仆挖矿时它每 60~120 tick 用【随机 5 格内目标、速度 0.3】覆盖我们
      * 设向矿的 WALK_TARGET → 女仆被反复拉去随机散步、"走一步停一下"、效率极低
      * （与距离无关）。挖矿移动完全由本行为经 WALK_TARGET→MoveToTargetSink 驱动，
-     * 不需要随机散步；TLM 伐木不受影响（它用直接导航 navigation.moveTo，不经过
+     * 不需要随机散步；女仆框架 伐木不受影响（它用直接导航 navigation.moveTo，不经过
      * WALK_TARGET）。关闭后散步/看向/DoNothing 整个 MaidRunOne 不再启动。
      */
     @Override

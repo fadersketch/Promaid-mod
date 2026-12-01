@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 超越维度联动的网络层：让**纯客户端**的配置面板（{@code PromaidConfigScreen}）能改**服务端**规则。
+ * 存储外模联动的网络层：让**纯客户端**的配置面板（{@code PromaidConfigScreen}）能改**服务端**规则。
  * 面板改的 {@code ModConfigSpec} 只在客户端内存 + 客户端 toml 生效、到不了服务端（本 mod 没有
  * config 同步包），而规则文件 {@code config/promaid_bd_rules.json} 与"某只女仆要不要产出回收"的
  * {@code persistentData} 都是服务端的——所以要一条 C2S 通道（照 {@code MaidSeatNetworking} 骨架）。

@@ -18,7 +18,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 /**
- * Promaid 手册网络（v1.5.16）：SimpleChannel，两个包：
+ * Promaid 手册网络（早期内部）：SimpleChannel，两个包：
  * - S2C OpenBlueprintBookPacket：服务端打开手册时下发蓝图目录（id/名称/描述），
  *   客户端收到后直接打开 BlueprintBookScreen（无需 Menu 容器）
  * - C2S SelectBlueprintPacket：玩家点击目录条目，服务端执行建造
@@ -26,7 +26,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 @EventBusSubscriber(modid = "promaid", bus = EventBusSubscriber.Bus.MOD)
 public final class BlueprintBookNetworking {
         static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
-    /** v1.5.252v：手册速度/ETA 诊断日志节流（每 5 秒一条，latest.log 搜 "hud book"） */
+    /** 早期内部v：手册速度/ETA 诊断日志节流（每 5 秒一条，latest.log 搜 "hud book"） */
     private static long lastBookLogMs = 0L;
 
     /** 目录包（73+ 蓝图 × 材料清单 + 200 女仆）可达数百 KB——连接层帧上限 2MB
@@ -63,19 +63,19 @@ public final class BlueprintBookNetworking {
         r.playToServer(BlueprintBookBuildPackets.ProjectionRequestPacket.TYPE, StreamCodec.ofMember(BlueprintBookBuildPackets.ProjectionRequestPacket::encode, BlueprintBookBuildPackets.ProjectionRequestPacket::decode), BlueprintBookBuildPackets.ProjectionRequestPacket::handle);
         r.playToClient(BlueprintBookBuildPackets.ProjectionDataPacket.TYPE, StreamCodec.ofMember(BlueprintBookBuildPackets.ProjectionDataPacket::encode, BlueprintBookBuildPackets.ProjectionDataPacket::decode), BlueprintBookBuildPackets.ProjectionDataPacket::handle);
         r.playToClient(BlueprintBookBuildPackets.RegionSyncPacket.TYPE, StreamCodec.ofMember(BlueprintBookBuildPackets.RegionSyncPacket::encode, BlueprintBookBuildPackets.RegionSyncPacket::decode), BlueprintBookBuildPackets.RegionSyncPacket::handle);
-        // v1.1.0 实测四百二十：内置日语语音包播放（S2C——只发女仆实体 id + jar 内文件名）
+        // 早期内部四百二十：内置日语语音包播放（S2C——只发女仆实体 id + jar 内文件名）
         r.playToClient(BlueprintBookBuildPackets.PlayJarVoicePacket.TYPE, StreamCodec.ofMember(BlueprintBookBuildPackets.PlayJarVoicePacket::encode, BlueprintBookBuildPackets.PlayJarVoicePacket::decode), BlueprintBookBuildPackets.PlayJarVoicePacket::handle);
-        // v1.1.0 实测四百二十一：冷却可视化（S2C）——复活倒计时 / 回魂符冷却每秒快照
+        // 早期内部四百二十一：冷却可视化（S2C）——复活倒计时 / 回魂符冷却每秒快照
         r.playToClient(BlueprintBookBuildPackets.CooldownHudPacket.TYPE, StreamCodec.ofMember(BlueprintBookBuildPackets.CooldownHudPacket::encode, BlueprintBookBuildPackets.CooldownHudPacket::decode), BlueprintBookBuildPackets.CooldownHudPacket::handle);
-        // 实测九百七十二：记忆图谱数据（C2S 请求 → S2C 结构化行，供手册「记忆图谱」页画图）
+        // 早期内部九百七十二：记忆图谱数据（C2S 请求 → S2C 结构化行，供手册「记忆图谱」页画图）
         r.playToServer(BlueprintBookEntityPackets.MemoryGraphRequestPacket.TYPE, StreamCodec.ofMember(BlueprintBookEntityPackets.MemoryGraphRequestPacket::encode, BlueprintBookEntityPackets.MemoryGraphRequestPacket::decode), BlueprintBookEntityPackets.MemoryGraphRequestPacket::handle);
-        // 实测九百七十五：女仆日记（C2S 请求 → S2C 结构化行，供手册「日记本」页画目录与正文）
+        // 早期内部九百七十五：女仆日记（C2S 请求 → S2C 结构化行，供手册「日记本」页画目录与正文）
         r.playToServer(BlueprintBookEntityPackets.MaidDiaryRequestPacket.TYPE, StreamCodec.ofMember(BlueprintBookEntityPackets.MaidDiaryRequestPacket::encode, BlueprintBookEntityPackets.MaidDiaryRequestPacket::decode), BlueprintBookEntityPackets.MaidDiaryRequestPacket::handle);
         r.playToClient(BlueprintBookEntityPackets.MaidDiaryResponsePacket.TYPE, StreamCodec.ofMember(BlueprintBookEntityPackets.MaidDiaryResponsePacket::encode, BlueprintBookEntityPackets.MaidDiaryResponsePacket::decode), BlueprintBookEntityPackets.MaidDiaryResponsePacket::handle);
         r.playToClient(BlueprintBookEntityPackets.MemoryGraphResponsePacket.TYPE, StreamCodec.ofMember(BlueprintBookEntityPackets.MemoryGraphResponsePacket::encode, BlueprintBookEntityPackets.MemoryGraphResponsePacket::decode), BlueprintBookEntityPackets.MemoryGraphResponsePacket::handle);
     }
 
-    /** v1.1.0 实测四百二十一：把冷却快照发给单个玩家（CooldownHudTracker 用） */
+    /** 早期内部四百二十一：把冷却快照发给单个玩家（CooldownHudTracker 用） */
     public static void sendCooldownHud(ServerPlayer player, java.util.List<String[]> entries) {
         try {
             PacketDistributor.sendToPlayer(player, new BlueprintBookBuildPackets.CooldownHudPacket(entries));
@@ -83,28 +83,28 @@ public final class BlueprintBookNetworking {
         }
     }
 
-    /** v1.5.100b：全部女仆列表（记忆页用——不限距离、不限任务）：
-     *  {uuid, 名字, 记忆开关 "1"/"0", 段落数}——v1.5.167 加第 4 字段段落数
+    /** 早期内部b：全部女仆列表（记忆页用——不限距离、不限任务）：
+     *  {uuid, 名字, 记忆开关 "1"/"0", 段落数}——早期内部 加第 4 字段段落数
      *  （记忆调试面板可视化：女仆列表直接显示各自记忆量）
-     *  v1.5.178：加第 5/6/7 字段——任务 UID、绑定区块显示名（所在维度计划名）、
+     *  早期内部：加第 5/6/7 字段——任务 UID、绑定区块显示名（所在维度计划名）、
      *  建筑状态（建造中/缺料:xx/暂停；非建筑女仆为空）——女仆管理页绑定显示用 */
     public static List<String[]> collectAllMaids(net.minecraft.server.level.ServerLevel level) {
         List<String[]> all = new ArrayList<>();
         java.nio.file.Path memRoot = com.maidsmart.memory.AiMemoryExtractor.memoryRoot(level.getServer());
-        // v1.5.180：绑定显示名按【女仆绑定的区块】查（多区块共存）
+        // 早期内部：绑定显示名按【女仆绑定的区块】查（多区块共存）
         java.util.Map<String, Integer> counts = nameCounts(level.getServer());
         for (net.minecraft.world.entity.Entity e : com.maidsmart.tool.MaidRoster.inAsEntities(level)) {
             if (!(e instanceof EntityMaid m) || !m.isAlive()) {
                 continue;
             }
-            // v1.5.167：段落数（读 store 计数；失败给 "?" 不阻塞列表——只在打开手册时
+            // 早期内部：段落数（读 store 计数；失败给 "?" 不阻塞列表——只在打开手册时
             // 读一次，AiMemoryStore 有 WeakHashMap 缓存，后续请求零开销）
             String count = "?";
             try {
                 count = String.valueOf(com.maidsmart.soul.SoulBindingService.storeFor(m, level).paragraphs().size());
             } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintBookNetworking", ignored);
             }
-            // v1.5.178：任务 UID + 绑定区块显示名 + 建筑状态（女仆管理页绑定/解绑用）
+            // 早期内部：任务 UID + 绑定区块显示名 + 建筑状态（女仆管理页绑定/解绑用）
             String taskUid = m.getTask() == null || m.getTask().getUid() == null
                     ? "" : m.getTask().getUid().getPath();
             String bindName = "";
@@ -129,7 +129,7 @@ public final class BlueprintBookNetworking {
                     taskUid, bindName, bState,
                     BuildPlan.isExplicitForeman(m) ? "1" : "0",
                     BuildPlan.getBoundPlanId(m) == null ? "" : BuildPlan.getBoundPlanId(m),
-                    // v1.0.3：第 10 字段 = per-maid LLM 开关（女仆记忆页「LLM:开/关」）
+                    // 早期内部：第 10 字段 = per-maid LLM 开关（女仆记忆页「LLM:开/关」）
                     com.maidsmart.memory.LlmEnableManager.isEnabled(m) ? "1" : "0"});
             if (all.size() >= 200) {
                 break; // 极端数量保护
@@ -139,7 +139,7 @@ public final class BlueprintBookNetworking {
         return all;
     }
 
-    /** v1.5.178：维度中文名（区块列表显示用） */
+    /** 早期内部：维度中文名（区块列表显示用） */
     private static String dimName(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim) {
         if (dim == null) {
             return "?";
@@ -157,7 +157,7 @@ public final class BlueprintBookNetworking {
         }
     }
 
-    /** v1.5.178：任务 UID → 中文名（女仆管理页显示用） */
+    /** 早期内部：任务 UID → 中文名（女仆管理页显示用） */
     public static String taskNameCn(String uid) {
         if (uid == null || uid.isEmpty()) {
             return "空闲";
@@ -170,7 +170,7 @@ public final class BlueprintBookNetworking {
             case "woodcut":
                 return "PM伐木";
             case "cook":
-                return "烧制"; // v1.1.0 实测一百六十一：烹饪改名
+                return "烧制"; // 早期内部一百六十一：烹饪改名
             case "brew":
                 return "酿造";
             case "attack":
@@ -195,11 +195,11 @@ public final class BlueprintBookNetworking {
     }
 
     /**
-     * v1.5.180：所有有效建造区块（跨维度展平，每区块一行）→
+     * 早期内部：所有有效建造区块（跨维度展平，每区块一行）→
      * {planId, 显示名, 维度名, 状态, x, y, z, 宽W, 高H, 深D, blueprintId, 创建X, 创建Y, 创建Z}。
      * 显示名按建筑名去重编号：同名区块 → 「小木屋」「小木屋2」「小木屋3」。
      * 尺寸为方块范围（客户端据此判定玩家在哪个区块内）。
-     * v1.5.279：追加【创建坐标】= 玩家创建区块时的原点（PlanState.origin，玩家
+     * 早期内部：追加【创建坐标】= 玩家创建区块时的原点（PlanState.origin，玩家
      * 站的位置）——与 box min（r[0..2]，蓝图包围盒）不同，用于区块打标签显示。 */
     public static List<String[]> collectBuildRegions(net.minecraft.server.MinecraftServer server) {
         List<String[]> regions = new ArrayList<>();
@@ -215,7 +215,7 @@ public final class BlueprintBookNetworking {
                 }
                 String display = displayName(counts, ps);
                 String status = ps.paused ? "暂停中" : "建造中";
-                // v1.5.188：x/y/z 用区块 box 的 min 角（r[0..2]，planRegion 精确范围）——
+                // 早期内部：x/y/z 用区块 box 的 min 角（r[0..2]，planRegion 精确范围）——
                 // 旧版用 origin（蓝图中心）导致红色区块框整体偏移、实际搭建"超出区块"，
                 // 客户端 inPlanRegion 判定也跟着错（区块内右击跳转不到详情页）
                 regions.add(new String[]{ps.planId, display, dimName(lv.dimension()), status,
@@ -225,14 +225,14 @@ public final class BlueprintBookNetworking {
                         String.valueOf(ps.origin.getX()),
                         String.valueOf(ps.origin.getY()),
                         String.valueOf(ps.origin.getZ()),
-                        // v1.1.0 实测九十七：r[14] 朝向（0~3 × 90°）——客户端橙影按 id#quarters 取点云
+                        // 早期内部九十七：r[14] 朝向（0~3 × 90°）——客户端橙影按 id#quarters 取点云
                         String.valueOf(ps.quarters)});
             }
         }
         return regions;
     }
 
-    /** v1.5.180：跨维度同名建筑编号统计（「X」「X2」「X3」） */
+    /** 早期内部：跨维度同名建筑编号统计（「X」「X2」「X3」） */
     private static java.util.Map<String, Integer> nameCounts(net.minecraft.server.MinecraftServer server) {
         java.util.Map<String, Integer> m = new java.util.HashMap<>();
         if (server == null) {
@@ -250,7 +250,7 @@ public final class BlueprintBookNetworking {
         return m;
     }
 
-    /** v1.5.180：区块显示名（按统计编号） */
+    /** 早期内部：区块显示名（按统计编号） */
     private static String displayName(java.util.Map<String, Integer> counts, BuildPlan.PlanState ps) {
         String base = ps.name;
         if (base == null || base.isEmpty()) {
@@ -260,7 +260,7 @@ public final class BlueprintBookNetworking {
         return base + (c > 1 ? String.valueOf(c) : "");
     }
 
-    /** v1.5.43：周围建造女仆状态行 {uuid, 名字, 状态}（状态：建造中/缺料:xx/暂停/待命） */
+    /** 早期内部：周围建造女仆状态行 {uuid, 名字, 状态}（状态：建造中/缺料:xx/暂停/待命） */
     public static List<String[]> collectMaidStatus(ServerPlayer player) {
         List<String[]> maids = new ArrayList<>();
         net.minecraft.world.phys.AABB box = player.getBoundingBox().inflate(128.0);
@@ -280,8 +280,8 @@ public final class BlueprintBookNetworking {
                 }
             }
             maids.add(new String[]{m.getUUID().toString(), m.getDisplayName().getString(), status,
-                    BuildPlan.isExplicitForeman(m) ? "1" : "0"}); // v1.5.69：工头标记（v1.5.72 严格判断，无工头时无人标记）
-            // v1.5.63：女仆管理面板上限（配置面板建造页可调，v1.0.4 起服务端也读
+                    BuildPlan.isExplicitForeman(m) ? "1" : "0"}); // 早期内部：工头标记（早期内部 严格判断，无工头时无人标记）
+            // 早期内部：女仆管理面板上限（配置面板建造页可调，早期内部 起服务端也读
             // 配置——旧版服务端硬编码 30，调大 BUILD_MAX_MAIDS 无效）
             int maxMaids = Math.max(1, com.maidsmart.config.MaidSmartConfig.BUILD_MAX_MAIDS.get());
             if (maids.size() >= maxMaids) {
@@ -291,8 +291,8 @@ public final class BlueprintBookNetworking {
         return maids;
     }
 
-    /** v1.5.162：当前进行中计划的区块标记（{x,y,z,宽,高,深}；无计划时 x = Integer.MIN_VALUE）。
-     * v1.5.180：多区块共存——客户端判定改用 regions 列表（带尺寸），此单值方法
+    /** 早期内部：当前进行中计划的区块标记（{x,y,z,宽,高,深}；无计划时 x = Integer.MIN_VALUE）。
+     * 早期内部：多区块共存——客户端判定改用 regions 列表（带尺寸），此单值方法
      * 保留仅作兼容（返回玩家所在区块或第一个区块）。
      */
     public static int[] collectRegion(net.minecraft.server.level.ServerLevel level) {
@@ -318,16 +318,16 @@ public final class BlueprintBookNetworking {
         return r;
     }
 
-    /** v2.0：玩家是否位于当前计划区块内（v1.5.180：多区块——任一区块命中即 true） */
+    /** 早期内部：玩家是否位于当前计划区块内（早期内部：多区块——任一区块命中即 true） */
     public static boolean playerInPlanRegion(net.minecraft.server.level.ServerLevel level,
                                              net.minecraft.world.entity.player.Player player) {
         return findPlayerPlan(level, player) != null;
     }
 
     /**
-     * v1.5.180：玩家所在区块（多区块共存——遍历该维度所有区块，范围公式与
+     * 早期内部：玩家所在区块（多区块共存——遍历该维度所有区块，范围公式与
      * 客户端一致：[ox-W/2, ox-W/2+W) × [oy, oy+H) × [oz-D/2, oz-D/2+D)）。不在任何区块内返回 null。
-     * <p>实测九百八十五：判定放宽到「**接触到**区块」——紧贴边界外一格也算（与客户端
+     * <p>早期内部九百八十五：判定放宽到「**接触到**区块」——紧贴边界外一格也算（与客户端
      * {@code BlueprintBookScreen.playerPlanId} 同口径；只有一格高的建筑玩家永远进不去体积内）。
      */
     public static BuildPlan.PlanState findPlayerPlan(net.minecraft.server.level.ServerLevel level,
@@ -352,14 +352,14 @@ public final class BlueprintBookNetworking {
         return null;
     }
 
-    /** v1.5.180：玩家所在区块的蓝图 id（区块外返回 null；客户端据此定位详情页条目） */
+    /** 早期内部：玩家所在区块的蓝图 id（区块外返回 null；客户端据此定位详情页条目） */
     public static String currentPlanId(net.minecraft.server.level.ServerLevel level,
                                        net.minecraft.world.entity.player.Player player) {
         BuildPlan.PlanState ps = findPlayerPlan(level, player);
         return ps == null ? null : ps.blueprintId;
     }
 
-    /** v1.5.43：玩家附近最近的女仆（SelectBlueprintPacket 与 BuildControlPacket 共用） */
+    /** 早期内部：玩家附近最近的女仆（SelectBlueprintPacket 与 BuildControlPacket 共用） */
     private static EntityMaid findMaidNear(ServerPlayer player) {
         net.minecraft.world.phys.AABB box = player.getBoundingBox().inflate(32.0);
         List<EntityMaid> maids = player.level().getEntitiesOfClass(EntityMaid.class, box);
@@ -379,47 +379,47 @@ public final class BlueprintBookNetworking {
         PacketDistributor.sendToPlayer(player, pkt);
     }
 
-    /** v1.5.62：手册面板进度行文本（v1.5.180：按玩家所在区块；区块外 = 空）。
-     *  v1.5.179：实时缺料统计需玩家背包 */
+    /** 早期内部：手册面板进度行文本（早期内部：按玩家所在区块；区块外 = 空）。
+     *  早期内部：实时缺料统计需玩家背包 */
     public static String buildProgressText(net.minecraft.server.level.ServerLevel level,
                                            net.minecraft.world.entity.player.Player owner) {
         BuildPlan.PlanState ps = findPlayerPlan(level, owner);
         return ps == null ? "" : BuildPlan.statusText(level, ps, owner);
     }
 
-    /** v1.5.65：进度百分比（v1.5.180：按玩家所在区块；-1 = 区块外）——进度条绘制用 */
+    /** 早期内部：进度百分比（早期内部：按玩家所在区块；-1 = 区块外）——进度条绘制用 */
     public static int buildProgressPct(net.minecraft.server.level.ServerLevel level,
                                        net.minecraft.world.entity.player.Player player) {
         BuildPlan.PlanState ps = findPlayerPlan(level, player);
         return ps == null ? -1 : BuildPlan.progressPct(ps);
     }
 
-    /** v1.5.252ad：打开手册速度诊断日志（latest.log 搜 "hud book"，BlueprintBookItem 调用） */
+    /** 早期内部ad：打开手册速度诊断日志（latest.log 搜 "hud book"，BlueprintBookItem 调用） */
     public static void logBookSpeed(String tag, String planId, String speedBps, int etaSec) {
         LOGGER.info("hud book: {} plan={} speedBps={} etaSec={}",
                 tag, planId == null ? "null" : planId,
                 speedBps == null || speedBps.isEmpty() ? "(空)" : speedBps, etaSec);
     }
 
-    /** v1.5.62：控制操作后回发状态快照（客户端面板即时刷新） */
+    /** 早期内部：控制操作后回发状态快照（客户端面板即时刷新） */
     public static void sendProgressUpdate(ServerPlayer player) {        if (player == null || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
             return;
         }
-        // v1.5.162：计划区块标记（中心点 + 尺寸，兼容字段）
+        // 早期内部：计划区块标记（中心点 + 尺寸，兼容字段）
         int[] r = collectRegion(level);
-        // v1.5.180：按玩家所在区块发状态（区块外 → 空进度文本 + planId=null）
+        // 早期内部：按玩家所在区块发状态（区块外 → 空进度文本 + planId=null）
         BuildPlan.PlanState ps = findPlayerPlan(level, player);
-        // v1.5.252s：进度条旁显示 块/秒 + 预计完成时间（复用 HUD 统计）
+        // 早期内部s：进度条旁显示 块/秒 + 预计完成时间（复用 HUD 统计）
         double[] se = ps == null ? null : com.maidsmart.build.BuildHudTracker.speedEtaOf(ps.planId);
         int etaSec = se == null ? -1 : (int) Math.round(se[1]);
         String speedBps = se == null ? "" : String.format("%.1f", se[0]);
-        // v1.5.252v：限频诊断（每 5 秒一条）——验证手册收到的速度/ETA 值
+        // 早期内部v：限频诊断（每 5 秒一条）——验证手册收到的速度/ETA 值
         long nowMs = System.currentTimeMillis();
         if (nowMs - lastBookLogMs > 5000L) {
             lastBookLogMs = nowMs;
             LOGGER.info("hud book: plan={} speedBps={} etaSec={}",
                     ps == null ? "null" : ps.planId, speedBps.isEmpty() ? "(空)" : speedBps, etaSec);
-        }        // v1.5.178：全部女仆 + 有效建造区块（女仆管理页轮询刷新）
+        }        // 早期内部：全部女仆 + 有效建造区块（女仆管理页轮询刷新）
         PacketDistributor.sendToPlayer(player, new BlueprintBookBuildPackets.ProgressUpdatePacket(
                         ps == null ? "" : BuildPlan.statusText(level, ps, player),
                         collectMaidStatus(player),
@@ -430,7 +430,7 @@ public final class BlueprintBookNetworking {
                         ps == null ? null : ps.planId, etaSec, speedBps));
     }
 
-    /** v1.5.94：重发完整目录包（删除蓝图后刷新手册目录用，构建逻辑与手册右键一致） */
+    /** 早期内部：重发完整目录包（删除蓝图后刷新手册目录用，构建逻辑与手册右键一致） */
     public static void sendCatalog(ServerPlayer player) {
         if (player == null) {
             return;
@@ -439,7 +439,7 @@ public final class BlueprintBookNetworking {
         for (Map.Entry<String[], Map<String, int[]>> e
                 : BlueprintLib.buildCatalogEntriesWithMaterials(player).entrySet()) {
             String[] base = e.getKey();
-            // v1.5.159：占地尺寸（区块显示预览用）——v1.5.375 走缓存（启动预热）
+            // 早期内部：占地尺寸（区块显示预览用）——早期内部 走缓存（启动预热）
             int[] size = BlueprintLib.blueprintSizeCached(base[0], BlueprintLib.getBlueprint(base[0]));
             entries.add(new BlueprintBookBuildPackets.Entry(base[0], base[1], base[2],
                     new ArrayList<>(e.getValue().entrySet().stream()
@@ -449,11 +449,11 @@ public final class BlueprintBookNetworking {
         }
         net.minecraft.server.level.ServerLevel sl = player.level() instanceof net.minecraft.server.level.ServerLevel l
                 ? l : null;
-        // v1.5.162：计划区块标记（中心点 + 尺寸，兼容字段）
+        // 早期内部：计划区块标记（中心点 + 尺寸，兼容字段）
         int[] region = collectRegion(sl);
-        // v1.5.180：玩家所在区块（区块内右击 → 详情页；区块外 → 目录）
+        // 早期内部：玩家所在区块（区块内右击 → 详情页；区块外 → 目录）
         BuildPlan.PlanState here = sl == null ? null : findPlayerPlan(sl, player);
-        // v1.5.252z：打开手册立即显示速度/ETA（不等 2 秒轮询）
+        // 早期内部z：打开手册立即显示速度/ETA（不等 2 秒轮询）
         double[] se = here == null ? null : com.maidsmart.build.BuildHudTracker.speedEtaOf(here.planId);
         int openEta = se == null ? -1 : (int) Math.round(se[1]);
         String openBps = se == null ? "" : String.format("%.1f", se[0]);
@@ -468,22 +468,22 @@ public final class BlueprintBookNetworking {
                         openEta, openBps, 0));
     }
 
-    // ==================== v1.0.3:per-maid 大语言模型开关 ====================
+    // ==================== 早期内部:per-maid 大语言模型开关 ====================
 
-    /** v1.5.95：服务端收集女仆记忆为文本行（段落/关系/画像/开关）。
-     *  v1.5.167：加记忆系统调试块（存储目录/统计/来源分布）+ 段落重要度颜色分级
+    /** 早期内部：服务端收集女仆记忆为文本行（段落/关系/画像/开关）。
+     *  早期内部：加记忆系统调试块（存储目录/统计/来源分布）+ 段落重要度颜色分级
      *  （可视化：金色 ≥8 / 绿色 ≥5 / 灰色 <5）+ 访问次数——"记忆调试面板"。 */
     static List<String> collectMemoryLines(EntityMaid maid, net.minecraft.server.level.ServerLevel level) {
         List<String> lines = new ArrayList<>();
         boolean enabled = com.maidsmart.memory.AiMemoryManager.isEnabled(maid);
-        // v1.5.242：手册记忆页显示诊断（每次打开）——验证服务端真实开关状态，
+        // 早期内部：手册记忆页显示诊断（每次打开）——验证服务端真实开关状态，
         // 与 persistentData/磁盘备份的读取结果对得上
         org.slf4j.LoggerFactory.getLogger(BlueprintBookNetworking.class)
                 .info("memory display: maid={} enabled={}",
                         maid.getDisplayName() != null ? maid.getDisplayName().getString() : "?", enabled);
-        // v1.5.100b：开关切换已在本页（女仆记忆列表行的"记忆"按钮），不再把提示塞进记忆行
+        // 早期内部b：开关切换已在本页（女仆记忆列表行的"记忆"按钮），不再把提示塞进记忆行
         lines.add((enabled ? "\u00a7a记忆开启" : "\u00a77记忆关闭"));
-        // v1.5.228：记忆关闭时【不显示任何记忆内容】——"关了但记忆还在列表里"的
+        // 早期内部：记忆关闭时【不显示任何记忆内容】——"关了但记忆还在列表里"的
         // 直接体感来源；只保留开关行 + 提示 + 清空入口说明
         if (!enabled) {
             lines.add("\u00a77（记忆已关闭——在女仆列表点\u00a7a记忆:开\u00a77可重新开启；");
@@ -491,7 +491,7 @@ public final class BlueprintBookNetworking {
             return lines;
         }
         com.maidsmart.memory.AiMemoryStore store = com.maidsmart.soul.SoulBindingService.storeFor(maid, level);
-        // v1.5.167：调试块——存储目录（世界目录/promaid_memory/<uuid>，过长截断）+ 统计
+        // 早期内部：调试块——存储目录（世界目录/promaid_memory/<uuid>，过长截断）+ 统计
         String root = com.maidsmart.memory.AiMemoryExtractor.memoryRoot(level.getServer())
                 .resolve(maid.getUUID().toString()).toString().replace('\\', '/');
         if (root.length() > 64) {
@@ -550,7 +550,7 @@ public final class BlueprintBookNetworking {
             }
             lines.add(sb.toString());
         }
-        // 实测九百七十六：日记已独立成「日记」页（目录 + 逐日正文），这里只留一行入口——
+        // 早期内部九百七十六：日记已独立成「日记」页（目录 + 逐日正文），这里只留一行入口——
         // 旧版在记忆页里再列 6 篇摘要，与日记页重复
         if (com.maidsmart.config.MaidSmartConfig.MEMORY_INDEX_ENABLE.get()) {
             lines.add("\u00a7d女仆日记\u00a77：共 " + store.index().all().size()
@@ -565,21 +565,21 @@ public final class BlueprintBookNetworking {
                         + "（\u7f6e\u4fe1\u5ea6" + String.format(java.util.Locale.ROOT, "%.1f", r.confidence()) + "）");
             }
         }
-        // 段落（按重要度降序；v1.5.167：颜色分级可视化 + 访问次数）
+        // 段落（按重要度降序；早期内部：颜色分级可视化 + 访问次数）
         paras.sort(java.util.Comparator
                 .comparingInt(com.maidsmart.memory.AiMemoryModels.Paragraph::salience).reversed()
                 .thenComparingLong(com.maidsmart.memory.AiMemoryModels.Paragraph::lastAccessed));
         for (com.maidsmart.memory.AiMemoryModels.Paragraph p : paras) {
             String color = p.salience() >= 8 ? "\u00a7e"
                     : (p.salience() >= 5 ? "\u00a7a" : "\u00a77");
-            // v1.5.382：【长期】标记（long_term——年龄+重要度达标沉淀的长期记忆）
+            // 早期内部：【长期】标记（long_term——年龄+重要度达标沉淀的长期记忆）
             String tag = (p.isPermanent() ? "\u00a7b\u3010\u6c38\u4e45\u3011" : "")
                     + (p.tags().contains("long_term") ? "\u00a7d\u3010\u957f\u671f\u3011" : "");
             String acc = p.accessCount() > 0
                     ? "\u00a78·\u8bbf\u95ee" + p.accessCount() + "\u6b21 " : "";
             lines.add(tag + color + "[\u91cd\u8981\u5ea6" + p.salience() + "] \u00a7f"
                     + p.content() + acc
-                    // v1.5.251：来源世界 + 获得时间
+                    // 早期内部：来源世界 + 获得时间
                     + com.maidsmart.memory.AiMemoryModels.memoryMeta(p));
         }
         // 画像
@@ -592,10 +592,10 @@ public final class BlueprintBookNetworking {
         return lines;
     }
 
-    // ================= v1.5.192 女仆工作链路调试（Promaid 手册） =================
+    // ================= 早期内部 女仆工作链路调试（Promaid 手册） =================
 
     /**
-     * v1.5.192：服务端收集"工作链路 + 各项状况"调试快照为文本行。
+     * 早期内部：服务端收集"工作链路 + 各项状况"调试快照为文本行。
      * 链路：任务 / 日程 / 拾取 / 卡住原因；状态：血 / 好感 / 位置 / 背包；
      * 情绪：PAD + 亲密冲突思念；记忆统计；主动对话阶段；工作笔记；绑定区块。
      */
@@ -659,7 +659,7 @@ public final class BlueprintBookNetworking {
                     + " · 提取水位=" + meta.lastExtractedTime());
             // 主动对话阶段
             lines.add(com.maidsmart.dialogue.ProactiveDialogueManager.stageInfo(maid));
-            // v1.2.1：人格 / 人设统一（TLM 原版人设检测 → 补充/完整模式）
+            // 早期内部：人格 / 人设统一（女仆框架 原版人设检测 → 补充/完整模式）
             try {
                 boolean pOn = com.maidsmart.config.MaidSmartConfig.MEMORY_PERSONA.get();
                 String pname = com.maidsmart.persona.PersonaPackage.personaName(store.dir());
@@ -679,7 +679,7 @@ public final class BlueprintBookNetworking {
                 lines.add(pLine.toString());
             } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintBookNetworking", ignored);
             }
-            // v1.1.0：双 agent 提取 + 每日关心点
+            // 早期内部：双 agent 提取 + 每日关心点
             try {
                 boolean dual = com.maidsmart.config.MaidSmartConfig.MEMORY_DUAL_AGENT.get();
                 boolean extracting = com.maidsmart.memory.AiMemoryExtractor.isExtracting(maid.getUUID());
@@ -692,7 +692,7 @@ public final class BlueprintBookNetworking {
             // 工作笔记
             String note = com.maidsmart.memory.WorkingNoteTool.readNote(maid);
             if (!note.isBlank()) {
-                // 实测九百七十一：工作笔记同样放宽（客户端折行分页显示全文）
+                // 早期内部九百七十一：工作笔记同样放宽（客户端折行分页显示全文）
             lines.add("工作笔记: " + com.maidsmart.memory.AiMemoryModels.clip(note, 320));
             }
             // 绑定区块/建筑状态（从 allMaids 冗余字段读不到——直接查 BuildPlan）
@@ -706,7 +706,7 @@ public final class BlueprintBookNetworking {
         return lines;
     }
 
-    /** v1.5.192 / 实测九百七十四：可调试记忆对象行 {type, key, info, text, state}
+    /** 早期内部 / 早期内部九百七十四：可调试记忆对象行 {type, key, info, text, state}
      *  段落（type=para，key=hash@创建时刻，state 空或 deleted）按重要度降序
      *  + 关系（type=rel，key=三元组 hash，state 空或 inactive）按置信度降序。
      *  已作废的段落照样列出——旧版走 paragraphs()（过滤已删），删掉就再也选不中，恢复必然失败。 */
@@ -743,7 +743,7 @@ public final class BlueprintBookNetworking {
         return rows;
     }
 
-    /** v1.5.192 / 实测九百七十四：回发调试快照（请求与动作成功后共用）——
+    /** 早期内部 / 早期内部九百七十四：回发调试快照（请求与动作成功后共用）——
      *  note = 上一步动作的回执（画在面板里，不再往聊天栏刷屏），null = 无回执 */
     static void sendDebugResponse(ServerPlayer player, EntityMaid maid,
                                           net.minecraft.server.level.ServerLevel level, String uuid, String note) {
@@ -752,7 +752,7 @@ public final class BlueprintBookNetworking {
                         collectDebugRows(maid, level), note));
     }
 
-    /** 实测九百七十五：女仆日记（多级记忆索引）——结构化行，供手册「日记本」页画目录与正文。
+    /** 早期内部九百七十五：女仆日记（多级记忆索引）——结构化行，供手册「日记本」页画目录与正文。
      *  行格式：`STAT|篇数|最小日|最大日` · `DIARY|级别|起日|止日|字数|正文`（新的在前）；
      *  正文里 `|` 换 `/`、去掉颜色码，单篇封顶 2000 字、最多 400 篇（包不能无限涨）。 */
     static List<String> collectDiary(EntityMaid maid, net.minecraft.server.level.ServerLevel level) {
@@ -789,19 +789,19 @@ public final class BlueprintBookNetworking {
         return out;
     }
 
-    /** 实测九百七十五：日记字段清洗（分隔符与颜色码都不许进包） */
+    /** 早期内部九百七十五：日记字段清洗（分隔符与颜色码都不许进包） */
     private static String diaryField(String s) {
         return s == null ? "" : s.replace("|", "/").replace("\u00a7", "");
     }
 
-    /** 实测九百七十五：回发日记数据（请求成功后调用） */
+    /** 早期内部九百七十五：回发日记数据（请求成功后调用） */
     static void sendDiaryResponse(ServerPlayer player, EntityMaid maid,
                                           net.minecraft.server.level.ServerLevel level, String uuid) {
         PacketDistributor.sendToPlayer(player, new BlueprintBookEntityPackets.MaidDiaryResponsePacket(
                 uuid, collectDiary(maid, level)));
     }
 
-    /** 实测九百七十二：记忆图谱数据（结构化行，供手册「记忆图谱」页画图，不传原文——只传统计与结构）。
+    /** 早期内部九百七十二：记忆图谱数据（结构化行，供手册「记忆图谱」页画图，不传原文——只传统计与结构）。
      *  行格式：`STAT|段落|有效关系|日记|永久|长期|最小日|最大日` · `HIST|重要度0~10|条数` ·
      *  `TIME|起日|止日|级别码|字数`（级别码 0 日 / 1 三日 / 2 周 / 3 月）·
      *  `EDGE|主体|谓词|客体|置信度` · `NODE|实体|度数`；坏行由客户端跳过。 */
@@ -874,7 +874,7 @@ public final class BlueprintBookNetworking {
         return out;
     }
 
-    /** 实测九百七十二：实体度数累加（关系网圆环布局按度数取前 N 个实体） */
+    /** 早期内部九百七十二：实体度数累加（关系网圆环布局按度数取前 N 个实体） */
     private static void bumpDegree(java.util.Map<String, Integer> degree, String name) {
         if (name == null || name.isBlank()) {
             return;
@@ -882,7 +882,7 @@ public final class BlueprintBookNetworking {
         degree.merge(name, 1, Integer::sum);
     }
 
-    /** 实测九百七十二：图谱字段清洗——`|` 是行内分隔符、`§` 是颜色码，两者都不能带进数据行 */
+    /** 早期内部九百七十二：图谱字段清洗——`|` 是行内分隔符、`§` 是颜色码，两者都不能带进数据行 */
     private static String graphField(String s) {
         if (s == null) {
             return "";
@@ -890,7 +890,7 @@ public final class BlueprintBookNetworking {
         return s.replace('|', '/').replace('\u00a7', ' ').trim();
     }
 
-    /** 实测九百七十二：日记级别 → 图谱级别码（0 日 / 1 三日 / 2 周 / 3 月） */
+    /** 早期内部九百七十二：日记级别 → 图谱级别码（0 日 / 1 三日 / 2 周 / 3 月） */
     private static int graphLevelCode(String level) {
         if ("3日".equals(level)) {
             return 1;
@@ -904,7 +904,7 @@ public final class BlueprintBookNetworking {
         return 0;
     }
 
-    /** 实测九百七十二：回发记忆图谱（请求成功后调用） */
+    /** 早期内部九百七十二：回发记忆图谱（请求成功后调用） */
     static void sendGraphResponse(ServerPlayer player, EntityMaid maid,
                                   net.minecraft.server.level.ServerLevel level, String uuid) {
         PacketDistributor.sendToPlayer(player,
@@ -912,10 +912,10 @@ public final class BlueprintBookNetworking {
                         collectMemoryGraph(maid, level)));
     }
 
-    // ==================== v1.1.0 实测八十二：蓝图投影 ====================
+    // ==================== 早期内部八十二：蓝图投影 ====================
 
     /**
-     * v1.1.0 实测九十五：向玩家同步当前建造区块行（ProMaidExtension 每秒 HUD 广播块内调用）。
+     * 早期内部九十五：向玩家同步当前建造区块行（ProMaidExtension 每秒 HUD 广播块内调用）。
      *
      * <p>【联机·服务端】旧版把**全服务器所有人**的建造区块（名字 + 坐标 + 尺寸）每秒发给**每个玩家**
      * ——多人在线时既泄露别人的工地位置，又让无关玩家地图上无条件画出别人的红框。现改为只发给
@@ -959,7 +959,7 @@ public final class BlueprintBookNetworking {
             if (ps == null) {
                 return false;
             }
-            // 【实测九百六十八】创建者本人：创建后到绑女仆前这段窗口里，他不在区块内也要收到自己的
+            // 【早期内部九百六十八】创建者本人：创建后到绑女仆前这段窗口里，他不在区块内也要收到自己的
             // 区块（旧版只认「站在区块内 / 区块里有他绑的女仆」，于是刚确认完走出区块那行就断了 →
             // 客户端把框清掉；女仆一绑上并加载就恢复——现场正是这个顺序）。
             if (ps.creatorUuid != null && !ps.creatorUuid.isEmpty()

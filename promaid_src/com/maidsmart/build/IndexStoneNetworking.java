@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 指标石网络层（v1.2.0）：SimpleChannel，两个包。
+ * 指标石网络层（早期内部）：SimpleChannel，两个包。
  *
  * - C2S LockRequestPacket：客户端把"视线锁定/解锁"的位置发给服务端
  *   （绿框跟随指针是【纯客户端】实时渲染；真正锁定必须由服务端记录会话，

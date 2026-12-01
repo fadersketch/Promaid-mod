@@ -42,7 +42,7 @@ public class SmartReportTool implements ITool<SmartReportTool.Result> {
         EntityMaid maid = callback.getMaid();
         int favorability = maid.getFavorability();
         int level = favorability < 64 ? 0 : (favorability < 192 ? 1 : (favorability < 384 ? 2 : 3));
-        // v1.5.190：getTask() 可能为 null（刚召出/数据未就绪）——旧版直接
+        // 早期内部：getTask() 可能为 null（刚召出/数据未就绪）——旧版直接
         // getTask().getUid() 会 NPE 崩服务端线程（LLM 随时可能调 smart_report）
         String taskUid = "（空闲）";
         try {

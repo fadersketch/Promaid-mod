@@ -14,7 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * working_note（v1.5.95，借鉴 maidsoulcore WorkingNoteStore）：
+ * working_note（早期内部，借鉴 maidsoulcore WorkingNoteStore）：
  * LLM 跨对话的"工作笔记"——当前进行中的任务/约定/待办（与长期记忆不同：
  * 工作笔记是临时的、可覆盖的、主动更新的）。
  *
@@ -84,12 +84,12 @@ public class WorkingNoteTool implements ITool<WorkingNoteTool.Result> {
 
     @Override
     public LLMCallback onCall(String toolId, Result result, LLMCallback callback) {
-        // v1.5.96：工具开关（配置面板 aitools.workingNote）
+        // 早期内部：工具开关（配置面板 aitools.workingNote）
         if (!com.maidsmart.config.MaidSmartConfig.TOOL_WORKING_NOTE.get()) {
             return callback.addToolResult("working_note 工具已被禁用（配置面板 AI 工具页可开启）。", toolId);
         }
         EntityMaid maid = callback.getMaid();
-        // v1.5.190：与 remember/query_memory 一致——记忆功能关闭时拒绝读写笔记
+        // 早期内部：与 remember/query_memory 一致——记忆功能关闭时拒绝读写笔记
         // （旧版笔记绕过记忆开关，关了记忆笔记还在上下文里注入）
         if (!com.maidsmart.memory.AiMemoryManager.isEnabled(maid)) {
             return callback.addToolResult("记忆功能已关闭（女仆配置界面可开启）。", toolId);

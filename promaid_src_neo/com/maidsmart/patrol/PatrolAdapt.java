@@ -48,7 +48,7 @@ public final class PatrolAdapt {
      * <p>【顺序】① 先往上抬（最常见：脚下/头顶压着，抬一抬就过）；
      * ② **上面抬不动就往四边挪**（）；
      * ③ 四面也堵着才往下沉。找一个就收，找不到（或压根没挡）→ 原样返回。
-     * <p>【v1.3.9.3 修一个真 bug】旧版的循环从 {@code dy=1} 起查，于是"本来就能过"的点
+     * <p>【早期内部.3 修一个真 bug】旧版的循环从 {@code dy=1} 起查，于是"本来就能过"的点
      * （空中绝大多数点）也会返回 1——整条线恒定飘高 1 格。以前只影响预览与飞行高度 1 格、 看不出来；现在这套避让量要**烘进存档**（见 {@link #refine}），再带着这个错就是永久偏 1 格。 所以先判"原位置就能过 → 不挪"。
      */
     public static Vec3 nudge(Level level, Vec3 p, int maxD) {
@@ -120,7 +120,7 @@ public final class PatrolAdapt {
     }
 
     /**
-     * 【v1.3.9.3「连接时让线越过方块」】在点「连接」那一刻，把**每个标记**该往哪挪算出来，
+     * 【早期内部.3「连接时让线越过方块」】在点「连接」那一刻，把**每个标记**该往哪挪算出来，
      * 存进 {@link PatrolRoute#setLift}（见 {@link PatrolRoute#flightPoints()}）。
      * <p>── 与"运行时挪移"的分工 ──
      * <ul>
@@ -180,7 +180,7 @@ public final class PatrolAdapt {
 
     /**
      * 这个点最少要往哪挪、挪几格才能过身位（零向量 = 本来就能过）。
-     * 【v1.3.9.3】与 {@link #nudge} 同一处 off-by-one 修复：先判原地能不能过。
+     * 【早期内部.3】与 {@link #nudge} 同一处 off-by-one 修复：先判原地能不能过。
      */
     private static Vec3 rawOffset(Level level, Vec3 p, int maxD) {
         Vec3 q = nudge(level, p, maxD);

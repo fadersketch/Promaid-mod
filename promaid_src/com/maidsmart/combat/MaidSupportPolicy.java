@@ -79,7 +79,7 @@ public final class MaidSupportPolicy {
                 || com.maidsmart.compat.EnigmaticLegacyCompat.isAdvancedPotion(s);
     }
 
-    /** 饮用形态（原版药水瓶 / 神秘遗物 common_potion、ultimate_potion） */
+    /** 饮用形态（原版药水瓶 / 召唤术外模 common_potion、ultimate_potion） */
     public static boolean drinkable(ItemStack s) {
         if (s == null || s.m_41619_()) {
             return false;
@@ -88,7 +88,7 @@ public final class MaidSupportPolicy {
                 || com.maidsmart.compat.EnigmaticLegacyCompat.isDrinkForm(s);
     }
 
-    /** 投掷形态（原版喷溅/滞留 / 神秘遗物 splash、lingering） */
+    /** 投掷形态（原版喷溅/滞留 / 召唤术外模 splash、lingering） */
     public static boolean throwable(ItemStack s) {
         if (s == null || s.m_41619_()) {
             return false;
@@ -134,9 +134,9 @@ public final class MaidSupportPolicy {
     }
 
     /**
-     * 药水效果全表：注册表效果 + NBT 自定义效果 + 神秘遗物进阶药水效果。
+     * 药水效果全表：注册表效果 + NBT 自定义效果 + 召唤术外模进阶药水效果。
      * <p>原版药水的两路合并顺序与旧版 {@code potionEffectsOf} 逐字节一致；
-     * 神秘遗物仅在 {@code EnigmaticPotion} NBT 在场时追加。
+     * 召唤术外模仅在 {@code 神秘药水类} NBT 在场时追加。
      */
     public static List<MobEffectInstance> effectsOf(ItemStack s) {
         List<MobEffectInstance> out = new java.util.ArrayList<>();
@@ -148,7 +148,7 @@ public final class MaidSupportPolicy {
             if (p != null) {
                 out.addAll(p.m_43488_()); // Potion.getEffects
             }
-            out.addAll(PotionUtils.m_43571_(s)); // CustomPotionEffects
+            out.addAll(PotionUtils.m_43571_(s)); // 自定义弹药效果
             if (com.maidsmart.compat.EnigmaticLegacyCompat.isAdvancedPotion(s)) {
                 out.addAll(com.maidsmart.compat.EnigmaticLegacyCompat.effects(s));
             }
@@ -179,7 +179,17 @@ public final class MaidSupportPolicy {
         try {
             String pid = potionId(s);
             if (pid == null) {
-                return "unknown";
+                // 【R1254】没有 Potion 注册名（模组自定义效果药水）：按效果集合造键。
+                // 以前一律返回 "unknown"，所有这类药水共用同一条 CD——喝过一瓶，
+                // 其余全被挡到那瓶的效果结束，看起来就是「喝一次之后再也不喝」。
+                java.util.List<String> fx = new java.util.ArrayList<>();
+                for (net.minecraft.world.effect.MobEffectInstance e : effectsOf(s)) {
+                    net.minecraft.resources.ResourceLocation id =
+                            net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS.getKey(e.m_19544_());
+                    fx.add((id == null ? "?" : id.toString()) + "#" + e.m_19564_());
+                }
+                java.util.Collections.sort(fx);
+                return "fx:" + String.join(";", fx);
             }
             int dot = pid.indexOf(':');
             String ns = dot >= 0 ? pid.substring(0, dot + 1) : "minecraft:";
@@ -231,7 +241,7 @@ public final class MaidSupportPolicy {
             return true;
         }
         Item milk = ForgeRegistries.ITEMS.getValue(
-                ResourceLocation.parse("minecraft:milk_bucket"));
+                new ResourceLocation("minecraft:milk_bucket"));
         return milk != null && it == milk;
     }
 
@@ -390,7 +400,7 @@ public final class MaidSupportPolicy {
                 if (effects.isEmpty()) {
                     return Cat.OFF;
                 }
-                for (MobEffectInstance e : effects) { // Potion 注册表 + 自定义 + 神秘遗物
+                for (MobEffectInstance e : effects) { // Potion 注册表 + 自定义 + 召唤术外模
                     ResourceLocation k = ForgeRegistries.MOB_EFFECTS.getKey(e.m_19544_());
                     if (k != null) {
                         effIds.add(k.toString());
@@ -427,7 +437,7 @@ public final class MaidSupportPolicy {
                     r = undead ? 3 : 0; // 伤害药水对亡灵是回血
                     break;
                 case "minecraft:regeneration":
-                    // 实测八百一十七·十四：亡灵免疫再生——原版 LivingEntity.canBeAffected 直接拒收
+                    // 早期内部八百一十七·十四：亡灵免疫再生——原版 LivingEntity.canBeAffected 直接拒收
                     // （1.20.1 = MobType.UNDEAD + MobEffects.f_19605_；1.21.1 = 实体类型标签
                     // ignores_poison_and_regen + MobEffects.REGENERATION），所以亡灵档算「禁用」。
                     r = undead ? 0 : 3; break;
@@ -489,7 +499,7 @@ public final class MaidSupportPolicy {
      * <p>两点实证：<br>
      * ① 女仆自己<b>不是亡灵</b>——javap：{@code LivingEntity.m_6336_}（getMobType）
      *    默认返回 {@code f_21640_}（非亡灵），只有 Zombie 这类覆写为 {@code f_21641_}（亡灵）；
-     *    {@code EntityMaid} 两个都不覆写 → {@code isInvertedHealAndHarm()=false}。
+     *    {@code 女仆基类} 两个都不覆写 → {@code isInvertedHealAndHarm()=false}。
      *    所以她自用一律走<b>通用表</b>，与「亡灵支援表」无关。<br>
      * ② 与「支援女仆」<b>同一份白名单</b>：。 <p>开关 {@code combat.aidSelfUse}（默认开）：关掉 = 恒 {@code true}， 自用退回旧行为（不看两张表，仍按效果自动挑 + 治疗食物名单）。
      */
@@ -605,7 +615,7 @@ public final class MaidSupportPolicy {
             if (pid == null) {
                 return "";
             }
-            // 神秘遗物带命名空间（enigmaticlegacy:ultimate_healing）——展示只留 id 段
+            // 召唤术外模带命名空间（enigmaticlegacy:ultimate_healing）——展示只留 id 段
             if (com.maidsmart.compat.EnigmaticLegacyCompat.isAdvancedPotion(s)) {
                 int dot = pid.indexOf(':');
                 return dot >= 0 ? pid.substring(dot + 1) : pid;
@@ -653,7 +663,7 @@ public final class MaidSupportPolicy {
     }
 
     /**
-     * 实测八百一十七·十四：这瓶药水对亡灵是不是「无效」（再生系）——面板亡灵档提醒用。
+     * 早期内部八百一十七·十四：这瓶药水对亡灵是不是「无效」（再生系）——面板亡灵档提醒用。
      * 与 {@link #harmfulToUndead} 分开：那是「扣血」，这是「白喝」。原版
      * {@code LivingEntity.canBeAffected} 对亡灵直接拒收 REGENERATION（同拒收中毒），
      * 所以给亡灵灌再生药水是整瓶白费、一滴血不回。

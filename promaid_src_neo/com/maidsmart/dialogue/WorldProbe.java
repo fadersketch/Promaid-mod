@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 世界探查引擎（v1.5.196，移植 PatchouliAI SpatialPerceptionTool + BuildingPlanner +
+ * 世界探查引擎（早期内部，移植 PatchouliAI SpatialPerceptionTool + BuildingPlanner +
  * QueryExecutor 的纯逻辑部分）。
  *
  * 给 LLM 提供"先查后做"的环境信息：
@@ -567,7 +567,7 @@ public final class WorldProbe {
         return sb.toString();
     }
 
-    /** 威胁数量（v1.5.196 给 build_site/世界简报用）：对女仆/主人携带仇恨的生物 + 敌对生物 */
+    /** 威胁数量（早期内部 给 build_site/世界简报用）：对女仆/主人携带仇恨的生物 + 敌对生物 */
     public static int countThreats(EntityMaid maid, double radius) {
         ServerLevel lv = level(maid);
         if (lv == null) {

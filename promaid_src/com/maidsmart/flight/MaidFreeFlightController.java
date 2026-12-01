@@ -18,13 +18,13 @@ import java.util.UUID;
  * {@code setNoGravity(true)} + 每 tick 直接给速度，形成"悬停 + 平滑位移"的创造飞行手感。
  * 【为什么挂在事件上而不是 brain 行为】最初写的是 core 行为（priority 40，与其它附加行为同一条
  * 注册链）。现场诊断显示：行为**被实例化了**，但它的 {@code checkExtraStartConditions} **从来没有
- * 被调用过**。这里先用 {@code MaidTickEvent} 事件驱动实现同一套逻辑：不依赖大脑调度。
- * （TLM 的 {@code MaidTickEvent} 在 {@code EntityMaid.tick()} 里**早于** brain tick 发出，
+ * 被调用过**。这里先用 {@code 女仆 tick 事件} 事件驱动实现同一套逻辑：不依赖大脑调度。
+ * （女仆框架 的 {@code 女仆 tick 事件} 在 {@code 女仆基类.tick()} 里**早于** brain tick 发出，
  * 所以我们的速度设置在原版 travel 之前生效。）
  * 【飞行力学：一阶，绝不累加】转向照抄扫帚模式那套已实测的公式
  * （{@code speed = min(1, dist / 1.5)}，分量限速 0.35/0.22，{@code dist < 0.35} 直接零速悬停）：速度
  * **直接由距离算**，不做任何累加——一旦接管了 travel（没有原版 0.91 阻力），增量式推进就是无阻尼
- * 谐振子，表现为"升空后空中上下摆动"。一阶系统数学上不可能振荡。 【安全底线】收工时若她还在半空 → 先"软着陆"（保持无重力、缓慢下降），落地或超时才交还重力； 异常也保持悬停，绝不因为一次异常摔死她（她只有 20 血）。 ── 1.20.1 精简版与 1.21.1 的差异（逐条对照，只有三处）── <ol> <li><b>资格探测只有两路</b>：重力归零启发式（没有 {@code Attributes.GRAVITY}）与数据组件两路 （1.20.5+ 才有）已砍，见 {@link MaidFreeFlightKit} 的类注释；</li> <li><b>名字是 SRG</b>：本树手工编译、无 refmap，原版成员一律用运行时名（{@code m_xxxxx_}、 {@code f_xxxxx_}）；TLM 自己的方法保持可读名（如 {@code isMaidInSittingPose}）；</li> <li><b>Forge 的持久数据是 {@code maid.getPersistentData()} 的默认方法</b>（readable，无需强转）。</li> </ol> 其余（状态机、软着陆、智能待命、朝向 QoL、战斗档、赶路档、"在主人身边干活"、表寿命回收、遗留 无重力交还）与 1.21.1 树逐字一致——它们全是纯数学与事件驱动，不碰版本差异。
+ * 谐振子，表现为"升空后空中上下摆动"。一阶系统数学上不可能振荡。 【安全底线】收工时若她还在半空 → 先"软着陆"（保持无重力、缓慢下降），落地或超时才交还重力； 异常也保持悬停，绝不因为一次异常摔死她（她只有 20 血）。 ── 1.20.1 精简版与 1.21.1 的差异（逐条对照，只有三处）── <ol> <li><b>资格探测只有两路</b>：重力归零启发式（没有 {@code Attributes.GRAVITY}）与数据组件两路 （1.20.5+ 才有）已砍，见 {@link MaidFreeFlightKit} 的类注释；</li> <li><b>名字是 SRG</b>：本树手工编译、无 refmap，原版成员一律用运行时名（{@code m_xxxxx_}、 {@code f_xxxxx_}）；女仆框架 自己的方法保持可读名（如 {@code isMaidInSittingPose}）；</li> <li><b>Forge 的持久数据是 {@code maid.getPersistentData()} 的默认方法</b>（readable，无需强转）。</li> </ol> 其余（状态机、软着陆、智能待命、朝向 QoL、战斗档、赶路档、"在主人身边干活"、表寿命回收、遗留 无重力交还）与 1.21.1 树逐字一致——它们全是纯数学与事件驱动，不碰版本差异。
  */
 public final class MaidFreeFlightController {
 
@@ -79,7 +79,7 @@ public final class MaidFreeFlightController {
      *
      * 【给"走位型"链路让位用】搭路（{@code BridgeUpBehavior}）是一边铺方块一边用走路的 move
      * 驱动她，与我们的飞行抢移动。作者给"飞行跟随"已经加过同款让位，这里照同一套写法给创造飞行补上。
-     * 注意**不含"落地待命"档**（STANDBY）：那一档她已经落地、由 TLM 正常跟随，搭路该照常工作。
+     * 注意**不含"落地待命"档**（STANDBY）：那一档她已经落地、由 女仆框架 正常跟随，搭路该照常工作。
      */
     public static boolean isControlling(EntityMaid maid) {
         if (maid == null) {
@@ -352,7 +352,7 @@ public final class MaidFreeFlightController {
 
     /**
      * 替代主人（专用服务器验收入口）——照上游「飞行跟随」的 {@code /maid_smart flyfollow} 先例。
-     * TLM 的 {@code getOwner()} 走 PlayerList，专用服务器上没有玩家就恒为 null。键用弱引用，女仆卸载即回收。
+     * 女仆框架 的 {@code getOwner()} 走 PlayerList，专用服务器上没有玩家就恒为 null。键用弱引用，女仆卸载即回收。
      */
     private static final Map<EntityMaid, LivingEntity> SUB_OWNER =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -492,7 +492,7 @@ public final class MaidFreeFlightController {
 
     public static void tick(EntityMaid maid) {
         try {
-            // 【先挡客户端】MaidTickEvent 两侧都会发（EntityMaid.tick 在客户端也跑），而本方法
+            // 【先挡客户端】女仆 tick 事件 两侧都会发（女仆基类.tick 在客户端也跑），而本方法
             // 从头到尾都是**服务端写操作**：setNoGravity、每 tick 写速度、清 brain 记忆、停导航。
             // 放在客户端跑 = 每 tick 和同步下来的位置/速度打架。所以这里是这条链唯一的分侧口。
             if (maid == null || maid.m_9236_().m_5776_()) {
@@ -528,7 +528,7 @@ public final class MaidFreeFlightController {
                 tickSoftLand(maid, ownerHere ? owner : null);
                 return;
             }
-            // ② 落地待命：这一档她就是个普通女仆（交给 TLM 跟随），只在"该起飞"时接管
+            // ② 落地待命：这一档她就是个普通女仆（交给 女仆框架 跟随），只在"该起飞"时接管
             if (st == ST_STANDBY) {
                 if (!allowed) {
                     forget(maid);
@@ -1005,7 +1005,7 @@ public final class MaidFreeFlightController {
         }
     }
 
-    /** 彻底放手：清掉这只女仆的全部状态，把重力与控制权交回 TLM */
+    /** 彻底放手：清掉这只女仆的全部状态，把重力与控制权交回 女仆框架 */
     private static void forget(EntityMaid maid) {
         try {
             UUID id = maid.m_20148_();
@@ -1063,7 +1063,7 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 她当前要打的敌人（TLM 攻击任务写在 brain 的 {@code ATTACK_TARGET}；兜底认 {@code Mob#getTarget}）。
+     * 她当前要打的敌人（女仆框架 攻击任务写在 brain 的 {@code ATTACK_TARGET}；兜底认 {@code Mob#getTarget}）。
      *
      * 【为什么要认它】用户实机反馈的**冲突 bug**：一般战斗模式下她**想在地面走向敌人并攻击**，
      * 而创造飞行却要求她**飞向主人**——两套逻辑打架。正确姿态是：**飞行是她的"移动层"，要跟着她
@@ -1092,7 +1092,7 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 替代敌人（无头/专用服验收入口，同"替代主人"的思路）：为"没有真主人⇒TLM 战斗 AI 不跑⇒拿不到
+     * 替代敌人（无头/专用服验收入口，同"替代主人"的思路）：为"没有真主人⇒女仆框架 战斗 AI 不跑⇒拿不到
      * 攻击目标"的场景留一个可验收的口子。
      */
     private static final Map<EntityMaid, LivingEntity> SUB_ENEMY =
@@ -1229,7 +1229,7 @@ public final class MaidFreeFlightController {
         return net.minecraft.util.Mth.m_14177_(cur + Math.signum(diff) * YAW_STEP);
     }
 
-    /** 抢移动：清走路目标 + 停导航（她不是乘客，TLM 的寻路仍在跑） */
+    /** 抢移动：清走路目标 + 停导航（她不是乘客，女仆框架 的寻路仍在跑） */
     private static void suppressWalk(EntityMaid maid) {
         try {
             maid.m_6274_().m_21936_(MemoryModuleType.f_26370_);

@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 /**
- * v1.2.0（1.20.1，客户端）：暴露 `ElytraModel` 的左右翅膀部件。
+ * 早期内部（1.20.1，客户端）：暴露 `ElytraModel` 的左右翅膀部件。
  *
  * 字段名用 SRG（反编译实证：1.20.1 的 ElytraModel 构造里
  * `this.f_102533_ = root.getChild("left_wing")` / `this.f_102532_ = ...("right_wing")`）。

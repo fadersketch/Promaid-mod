@@ -7,7 +7,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * v1.5.394 实测八百零五：「大运」的两首 BGM 声音事件注册（NeoForge 1.21.1）。
+ * 早期内部八百零五：「大运」的两首 BGM 声音事件注册（NeoForge 1.21.1）。
  *
  * <p>照搬 hatmod 的 {@code HatSounds}：{@link SoundEvent#createVariableRangeEvent} +
  * 一条 {@code DeferredRegister}。声音文件在 {@code assets/maid_smart/sounds/bgm_da_yun_1.ogg}

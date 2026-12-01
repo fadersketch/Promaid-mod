@@ -20,7 +20,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  * 气泡/TTS 通道）+ 60 秒内不再找床睡。魂符收回时（ToItem）清掉这条冷却——收放魂符不带着
  * "不想睡"的状态。
  *
- * <p>60 秒的断路由两处共同执行：TLM 自带的 {@code MaidBedTask}（女仆床）由
+ * <p>60 秒的断路由两处共同执行：女仆框架 自带的 {@code 睡觉任务}（女仆床）由
  * {@code MaidBedWakeBlockMixin} 拦，本模组的 {@code MaidBedInteropBehavior}（原版床）
  * 在 {@code checkExtraStartConditions} 里查同一份表。
  *

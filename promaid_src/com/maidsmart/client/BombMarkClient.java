@@ -97,6 +97,10 @@ public final class BombMarkClient {
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onRender(net.minecraftforge.client.event.RenderLevelStageEvent event) {
+        if (com.maidsmart.compat.SodiumIrisGuard.worldOverlayBlocked()) {
+            return;
+        }
+
         if (BLOCKS.isEmpty() && ENTITIES.isEmpty()) {
             return;
         }
@@ -133,7 +137,7 @@ public final class BombMarkClient {
 
     /* ---------------- 画 ---------------- */
 
-    /** 亮粉（v1.2.2 实测五百八十九：→ 填充加重 + 加棱线 + 加浮字） */
+    /** 亮粉（早期内部五百八十九：→ 填充加重 + 加棱线 + 加浮字） */
     private static final float PINK_R = 1.0f;
     private static final float PINK_G = 0.47f;
     private static final float PINK_B = 0.80f;
@@ -174,7 +178,7 @@ public final class BombMarkClient {
         }
     }
 
-    /** 12 条棱（照蓝图/指标石预览的实现：TLM RenderHelper.renderLine） */
+    /** 12 条棱（照蓝图/指标石预览的实现：女仆框架 RenderHelper.renderLine） */
     private static void drawBoxEdges(PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer buf,
                                      double x0, double y0, double z0, double x1, double y1, double z1) {
         float r = 1.0f;

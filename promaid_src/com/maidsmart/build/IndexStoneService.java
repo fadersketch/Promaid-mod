@@ -39,8 +39,8 @@ public final class IndexStoneService {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    /** 临时建造任务 UID（隐藏任务，不在 TLM 任务面板显示） */
-    public static final ResourceLocation TASK_UID = ResourceLocation.parse("maid_smart:index_build");
+    /** 临时建造任务 UID（隐藏任务，不在 女仆框架 任务面板显示） */
+    public static final ResourceLocation TASK_UID = new ResourceLocation("maid_smart:index_build");
 
     /** 女仆 persistentData：本系统指派的临时建造任务标记（完成/取消时清除） */
     public static final String TAG_INDEX_ACTIVE = "maid_smart_index_build_active";
@@ -58,7 +58,7 @@ public final class IndexStoneService {
     public static final String TAG_INDEX_GLOW = "maid_smart_index_glow";
 
     /**
-     * TLM 存女仆任务用的 NBT 键字面值（EntityMaid 私有常量 TASK_TAG）。
+     * 女仆框架 存女仆任务用的 NBT 键字面值（女仆基类 私有常量 TASK_TAG）。
      * CFR 反编译实证：1.20.1 与 1.21.1 都是 "MaidTask"。
      * 收回魂符时要把快照里的它还原成原任务，否则放出来立刻回到临时建造。
      */
@@ -118,7 +118,7 @@ public final class IndexStoneService {
     /** 女仆 UUID → 执行本次临时建造的玩家 UUID（反向索引，女仆 tick 查会话用） */
     private static final Map<UUID, UUID> MAID_TO_PLAYER = new ConcurrentHashMap<>();
 
-    /** 任务抓回的事件戳（实测一千〇六；每 40 tick 至多纠一次，防与别的 setTask 拉锯） */
+    /** 任务抓回的事件戳（早期内部一千〇六；每 40 tick 至多纠一次，防与别的 setTask 拉锯） */
     private static final Map<UUID, Long> PIN_LAST = new ConcurrentHashMap<>();
 
     // ==================== 方块锁定 ====================
@@ -127,7 +127,7 @@ public final class IndexStoneService {
      * 锁定/解锁切换。返回 true = 已锁定，false = 已解锁/被拒。
      * 校验：不可锁空气；已有未完成任务时不允许改锁（契约 6：任务完成前不能开下一个）。
      * pos == null 表示"解锁"。
-     * v1.2.0 实测四百八十五【锁定期间不可改选】：锁定的语义就是"期间只认这一格"——
+     * 早期内部四百八十五【锁定期间不可改选】：锁定的语义就是"期间只认这一格"——
      * 右击别的方块一律无效（要保持锁定、不换点），必须先右击锁定方块解锁。
      * 这里做服务端兜底（客户端钩子已拦截，防伪造包 / 其它入口绕过）。
      */
@@ -199,11 +199,11 @@ public final class IndexStoneService {
             msg(player, "\u00a76指标石：已解除绑定（锁定框保留，可重新绑定）。");
             return;
         }
-        // 实测八百【实验版判据移植：指标石不接骑乘、守家模式的女仆】+ 实测八百一十九【坐着可绑】
+        // 早期内部八百【实验版判据移植：指标石不接骑乘、守家模式的女仆】+ 早期内部八百一十九【坐着可绑】
         // 位置刻意放在"已绑定 → 解绑"分支**之后**：解绑永远可用，这里只拦新增绑定。
         // ㈠ 骑乘中：她的位置由坐骑每拍覆写，临时搭建的取物/移动/放块会与那条链路互相拉锯
         //     （同 BuildContainerFetchBehavior 的既有拒绝口径）。
-        //     【实测八百一十九·玩家要求"指标石可以绑坐着的女仆"】原本这条连着 isMaidInSittingPose
+        //     【早期内部八百一十九·玩家要求"指标石可以绑坐着的女仆"】原本这条连着 isMaidInSittingPose
         //     一起拒——坐姿只是她自己坐下的姿势位，位置不被任何坐骑链路覆写，搭建的瞬移/放置
         //     照常能走（蓝图建造里她本来就是坐着施工的），没有拒的理由，现按玩家口径放开。
         // ㈡ 守家模式：守家 = 留在工作圈内，与"跑过去搭这几个方块"天然互斥。
@@ -406,6 +406,7 @@ public final class IndexStoneService {
         }
         com.maidsmart.tool.PromaidLog.log("指标石", name(maid)
                 + " 临时建造开始：" + prev + " -> " + TASK_UID + " 格数=" + s.cells.size());
+        com.maidsmart.PromaidAdvancements.award(player, "item_index_stone");
     }
 
     /**
@@ -434,10 +435,10 @@ public final class IndexStoneService {
         // 还原任务
         try {
             var prev = com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager
-                    .findTask(ResourceLocation.parse(prevUid)).orElse(null);
+                    .findTask(new ResourceLocation(prevUid)).orElse(null);
             if (prev == null) {
                 prev = com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager
-                        .findTask(ResourceLocation.parse("touhou_little_maid:idle")).orElse(null);
+                        .findTask(new ResourceLocation("touhou_little_maid:idle")).orElse(null);
             }
             if (prev != null) {
                 var target = prev;
@@ -470,7 +471,7 @@ public final class IndexStoneService {
     }
 
     /**
-     * 实测一千〇六【真·最高优先级】：临时搭建期间，每 tick 由常驻 core 行为调用——
+     * 早期内部一千〇六【真·最高优先级】：临时搭建期间，每 tick 由常驻 core 行为调用——
      * ① 移动钉死（与建造任务同款）：站桩标记 + home 让位 + 清移动目标 / 停导航 / 清水平速度；
      * ② 任务钉死：任务被任何来源（排班 / 玩家 / 第三方）改走 → 抓回 index_build。
      * 只有我们自己的收尾 / 取消路径会先清标记再还原，绝不与之打架；抓回限频 40 tick。
@@ -612,7 +613,7 @@ public final class IndexStoneService {
     }
 
     /**
-     * v1.2.0：女仆自愈——她身上带着本系统的"临时建造中"标记，但**已经没有对应会话**
+     * 早期内部：女仆自愈——她身上带着本系统的"临时建造中"标记，但**已经没有对应会话**
      * （魂符收回时 NBT 被一起存进魂符，放回来后标记还在，而会话早已结算）。
      * 清标记 + 还原她原来任务；**绝不触碰主人的任何会话**（那可能已属于另一只女仆）。
      */
@@ -689,7 +690,7 @@ public final class IndexStoneService {
     }
 
     /**
-     * v1.2.0：女仆死亡事件（LivingDeathEvent）——EntityLeaveLevelEvent 在死亡时
+     * 早期内部：女仆死亡事件（LivingDeathEvent）——EntityLeaveLevelEvent 在死亡时
      * 时机不保证（部分模组先复活再移除），这里直接兜一层：死了就结束本次搭建。
      * 幂等（failSession 自带幂等），两者同时触发也只结算一次。
      */
@@ -707,12 +708,12 @@ public final class IndexStoneService {
     }
 
     /**
-     * v1.2.0【收回后"建造不停 / 放出来卡住"根因修复】：女仆被收进魂符 → 结束本次
+     * 早期内部【收回后"建造不停 / 放出来卡住"根因修复】：女仆被收进魂符 → 结束本次
      * 临时搭建，并且**必须连魂符里那份 NBT 快照一起清洗**。
-     * 【为什么清活体数据不够】TLM 的 `ItemSmartSlab.storeMaidData` 是
+     * 【为什么清活体数据不够】女仆框架 的 `ItemSmartSlab.storeMaidData` 是
      * 【先给女仆拍 NBT 快照、再 post ToItem 事件】（CFR 反编译实证，1.20.1 与
      * 1.21.1 同一顺序）：
-     * ``` CompoundTag data = stack.getCompound("MaidInfo"); maid.save(data);                    // ← 快照此刻已写好 post(new ToItem(maid, stack, data)); // ← 我们在这里 ``` 也就是说本方法执行时，魂符里已经躺着一份"任务 = maid_smart:index_build、 persistentData 里建造标记 = true"的快照。只清活体 persistentData 改不到它。 放出来时 TLM `maid.load(快照)`（1.20.1 `m_20258_`）会： ① 读 `MaidTask` → `setTask(index_build)`：隐藏的临时建造任务当场复活， 而此刻会话早已结算 → 她又在"没有会话"的状态下进入临时建造； ② 读回 `ForgeData` 里的 `maid_smart_index_build_active=true` → 行为 canUse 通过 → 只能靠 selfHealStale 自愈，而自愈路径会在**行为 tick 内部**调 `setTask` → TLM `refreshBrain` 重建整个 Brain = 行为被换掉（未定义行为， 项目在 `IndexStoneBuildBehavior.finish` 的注释里已明确记录该风险）→ 女仆僵在原地（反馈的"再放出来建模被卡掉"）。 修法：把快照里的 `MaidTask` 写回【原任务】、把建造标记整段删掉——放出来就是 一只干净的原任务女仆，行为不会被复活。 @param snapshot TLM 即将存进物品的那份女仆 NBT（`event.getData()`，**同一对象引用**， 改它才有效；不是副本） @param soulSlab 本次 ToItem 是否为"女仆 → 魂符"（相机/胶卷等存女仆物品也共用 该事件：那种情况只清洗快照、不结束会话——玩家只是拍个照，不该 把正在进行的搭建判死刑）
+     * ``` CompoundTag data = stack.getCompound("MaidInfo"); maid.save(data);                    // ← 快照此刻已写好 post(new ToItem(maid, stack, data)); // ← 我们在这里 ``` 也就是说本方法执行时，魂符里已经躺着一份"任务 = maid_smart:index_build、 persistentData 里建造标记 = true"的快照。只清活体 persistentData 改不到它。 放出来时 女仆框架 `maid.load(快照)`（1.20.1 `m_20258_`）会： ① 读 `MaidTask` → `setTask(index_build)`：隐藏的临时建造任务当场复活， 而此刻会话早已结算 → 她又在"没有会话"的状态下进入临时建造； ② 读回 `ForgeData` 里的 `maid_smart_index_build_active=true` → 行为 canUse 通过 → 只能靠 selfHealStale 自愈，而自愈路径会在**行为 tick 内部**调 `setTask` → 女仆框架 `refreshBrain` 重建整个 Brain = 行为被换掉（未定义行为， 项目在 `IndexStoneBuildBehavior.finish` 的注释里已明确记录该风险）→ 女仆僵在原地（反馈的"再放出来建模被卡掉"）。 修法：把快照里的 `MaidTask` 写回【原任务】、把建造标记整段删掉——放出来就是 一只干净的原任务女仆，行为不会被复活。 @param snapshot 女仆框架 即将存进物品的那份女仆 NBT（`event.getData()`，**同一对象引用**， 改它才有效；不是副本） @param soulSlab 本次 ToItem 是否为"女仆 → 魂符"（相机/胶卷等存女仆物品也共用 该事件：那种情况只清洗快照、不结束会话——玩家只是拍个照，不该 把正在进行的搭建判死刑）
      */
     public static void onMaidRecalled(EntityMaid maid, net.minecraft.nbt.CompoundTag snapshot,
                                       boolean soulSlab) {
@@ -726,7 +727,7 @@ public final class IndexStoneService {
         }
         if (soulSlab && building) {
             try {
-                // 实体马上就被 TLM discard，所以这里不还原任务、只清标记（原任务改在快照里）
+                // 实体马上就被 女仆框架 discard，所以这里不还原任务、只清标记（原任务改在快照里）
                 failSession(maid, "女仆被收回", false);
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("IndexStoneService", ignored);
             }
@@ -735,7 +736,7 @@ public final class IndexStoneService {
     }
 
     /**
-     * v1.2.0：清洗魂符快照里的"临时建造"残留（见 {@link #onMaidRecalled} 的根因说明）。
+     * 早期内部：清洗魂符快照里的"临时建造"残留（见 {@link #onMaidRecalled} 的根因说明）。
      *
      * 自守护：**只有快照里的任务确实是我们那个隐藏任务时才动**——女仆身上没在临时
      * 建造，或这枚物品存的不是女仆，就一个字段都不碰（绝不改写别人的 NBT）。

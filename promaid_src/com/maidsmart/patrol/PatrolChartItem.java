@@ -17,9 +17,9 @@ import net.minecraft.world.level.Level;
  *       点「连接」把首尾接成闭环。</li>
  *   <li><b>「开始标记」之后退出界面</b>：手持航图，按<b>鼠标中键</b>记一个标记
  *       （不用潜行；空中地面都行，落点就是你此刻的位置）。没点过「开始标记」时中键**没有任何用处**。</li>
- *   <li><b>标记管理页</b>（v1.3.9.2）：列出这条轨道上的每一个标记，可逐条删 / 删最后一个 / 清空。</li>
+ *   <li><b>标记管理页</b>（早期内部.2）：列出这条轨道上的每一个标记，可逐条删 / 删最后一个 / 清空。</li>
  *   <li><b>再次右键</b>回到界面 → 点「连接」：**没有门槛**，点了就闭环；原来的点数/坡度/自交/
- *       半径/挡路方块判据都只回一句 ⚠ 提醒（v1.3.9.3，
+ *       半径/挡路方块判据都只回一句 ⚠ 提醒（早期内部.3，
  *       {@link PatrolAdapt} 抬一抬，她自己也会绕开（见 {@code MaidBroomDrive.steerTo}）。</li>
  * </ol>
  * <p>标记只在**手持航图**时于世界里可见（菱形核 + 地面光环 + 竖针，首点青绿、末点品红； 右键女仆不再有任何巡逻含义（绑定/解绑都在界面里点）。 <p>光效只在**真正打过有效标记**之后出现（R1129）：没用过的航图是普通物品，用过之后永远带附魔光、金色名字与署名，且只认原作者。
@@ -57,6 +57,8 @@ public class PatrolChartItem extends Item {
     public void m_7373_(ItemStack stack, Level level,
                         java.util.List<net.minecraft.network.chat.Component> tooltip,
                         net.minecraft.world.item.TooltipFlag flag) {
+        tooltip.add(net.minecraft.network.chat.Component.m_237115_("item.maid_smart.patrol_chart.lore1"));
+        tooltip.add(net.minecraft.network.chat.Component.m_237115_("item.maid_smart.patrol_chart.lore2"));
         if (!PatrolChartData.marked(stack)) {
             return;
         }
@@ -82,6 +84,7 @@ public class PatrolChartItem extends Item {
             // 服务端发 S2C 开屏（照 ScheduleBookItem → ScheduleNetworking.openFor 的口径）。
             // 这一下同时"结束标记"（）。
             PatrolNetworking.openFor(sp, hand);
+            com.maidsmart.PromaidAdvancements.award(sp, "item_patrol_chart");
         }
         return new InteractionResultHolder<>(
                 level.m_5776_() ? InteractionResult.SUCCESS : InteractionResult.CONSUME,

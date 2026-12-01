@@ -16,15 +16,15 @@ import net.minecraftforge.items.IItemHandlerModifiable;
 import java.util.function.Predicate;
 
 /**
- * 任务工具自动装备（v1.5.90）。
+ * 任务工具自动装备（早期内部）。
  * 把"挖矿自动装备镐子"的机制推广到原 mod 的全部战斗任务：女仆主手没有当前
  * 任务需要的工具时，自动从背包（getMaidInv）换到主手：
  * - maid_smart:mine（挖矿）→ 镐（挑等级最高的一把：钻石 &gt; 铁 &gt; 石 &gt; 木/金）
- * - touhou_little_maid:attack（攻击）→ 近战武器（带攻击力属性的物品：剑/斧/三叉戟）
- * - touhou_little_maid:ranged_attack（弓）→ 弓
- * - touhou_little_maid:crossbow_attack（弩）→ 弩
- * - touhou_little_maid:trident_attack（三叉戟）→ 三叉戟
- * 【关键修复】v1.5.89 旧版 equipPickaxe 把镐写进了错误的位置：getMaidInv() 是
+ * - 女仆框架:attack（攻击）→ 近战武器（带攻击力属性的物品：剑/斧/三叉戟）
+ * - 女仆框架:ranged_attack（弓）→ 弓
+ * - 女仆框架:crossbow_attack（弩）→ 弩
+ * - 女仆框架:trident_attack（三叉戟）→ 三叉戟
+ * 【关键修复】早期内部 旧版 equipPickaxe 把镐写进了错误的位置：getMaidInv() 是
  * 36 格背包（MaidBackpackHandler），不是主手！女仆的主手/副手是独立的
  * getHandsInvWrapper()（Forge EntityHandsInvWrapper，slot 0 = 主手）。旧版把镐
  * 塞进背包 slot 0，真正的主手依然是空的 → "镐放背包没装备"依旧存在。
@@ -35,16 +35,16 @@ public final class MaidToolAutoEquip {
     }
 
     /** 主手没有当前任务需要的工具时，从背包装备一把；换好/已是合适工具返回 true。
-     *  v1.5.140：换武器按【任务词条匹配】——主手物品符合当前任务类型（攻击=近战
+     *  早期内部：换武器按【任务词条匹配】——主手物品符合当前任务类型（攻击=近战
      *  武器、弓=弓、弩=弩、三叉戟=三叉戟、弹幕=御币）就不换（玩家战术安排优先）；
      *  不符合词条（攻击模式拿弓 / 弓模式拿剑）→ 从背包挑评分最高的一把换。
-     *  v1.5.167：评分统一为武器评分（weaponScore）——DPS（最终结算，算不出则
+     *  早期内部：评分统一为武器评分（weaponScore）——DPS（最终结算，算不出则
      *  DPH）> 耐久 > 附魔词条数，所有战斗任务共用。挖矿机制不变
      *  （ensurePickaxeIfEmpty + ensureForTarget 按目标矿升级，评分=耐久>附魔）。 */
     public static boolean ensureForTask(EntityMaid maid) {
         try {
             ResourceLocation uid = maid.getTask().getUid();
-            // v1.5.99c：SRG 实测（javap 字节码）：m_135827_ = getNamespace（返回
+            // 早期内部c：SRG 实测（javap 字节码）：m_135827_ = getNamespace（返回
             // 构造器参数 1 存入的 f_135804_），m_135815_ = getPath。旧版颠倒 →
             // ns 拿到 path、path 拿到 namespace → 任何任务都匹配不上 → 自动装备
             // 从未生效（"挖矿不装备镐/攻击不装备武器"的另一重根因）。
@@ -53,11 +53,11 @@ public final class MaidToolAutoEquip {
             Predicate<ItemStack> need;
             java.util.function.ToLongFunction<ItemStack> scorer;
             if ("maid_smart".equals(ns) && "mine".equals(path)) {
-                // v1.5.109：挖矿【只保证主手有镐】——空手/非镐才从背包装一把，绝不追求
+                // 早期内部：挖矿【只保证主手有镐】——空手/非镐才从背包装一把，绝不追求
                 // 背包最高级（无条件切最高级 = 反馈的换镐问题，由每 tick 的
                 // MaidToolAutoEquipBehavior 反复触发）。按目标矿换镐交给
                 // MaidMineBehavior.ensureForTarget：手中够用不换、不够才换能挖的。
-                // v1.5.172：挖矿【不再任务级自动换镐】——反馈"一切换到挖矿模式
+                // 早期内部：挖矿【不再任务级自动换镐】——反馈"一切换到挖矿模式
                 // 就判定换镐太心急"：换镐完全改为【发现矿石后】由
                 // MaidMineBehavior.ensureForTarget 判定（找到目标矿时检查手中镐能否
                 // 挖，不够才从背包装备能挖的）；空手状态等发现矿石再说
@@ -66,7 +66,7 @@ public final class MaidToolAutoEquip {
                 switch (path) {
                     case "attack" -> {
                         need = MaidToolAutoEquip::isMeleeWeapon;
-                        // v1.5.167：近战评分 = 武器评分（DPS>耐久>附魔）——旧版
+                        // 早期内部：近战评分 = 武器评分（DPS>耐久>附魔）——旧版
                         // meleeScore 只看攻击力（满耐久无附魔的剑压过半耐久锋利剑）。
                         scorer = MaidToolAutoEquip::weaponScore;
                     }
@@ -79,55 +79,58 @@ public final class MaidToolAutoEquip {
                         scorer = MaidToolAutoEquip::weaponScore;
                     }
                     case "trident_attack" -> {
-                        need = s -> s.m_41720_() instanceof TridentItem;
+                        // 【R1275】激流三叉戟不进来：它压根投不出去（原版字节码实证，
+                        // 见 MaidFlightKit.isRiptide），换到主手只是举起来又放下。
+                        need = s -> s.m_41720_() instanceof TridentItem
+                                && !com.maidsmart.combat.MaidFlightKit.isRiptide(s);
                         scorer = MaidToolAutoEquip::weaponScore;
                     }
                     case "danmaku_attack" -> {
-                        // v1.5.166：弹幕任务自动装备御币——主手不是御币就从背包
+                        // 早期内部：弹幕任务自动装备御币——主手不是御币就从背包
                         // 掏一把（旧版 default 直接 return false：弹幕女仆空手/拿剑
                         // 时永远不掏出御币，弹幕任务形同虚设）
                         need = com.github.tartaricacid.touhoulittlemaid.item.ItemHakureiGohei::isGohei;
                         scorer = MaidToolAutoEquip::weaponScore;
                     }
                     case "fishing" -> {
-                        // v1.1.0 终审二（反馈：钓鱼也不会自己换钓鱼竿，优先级应与武器一致）：
-                        // TLM TaskFishing 的条件就是主手 FISHING_ROD_CAST（javap 实证）——
+                        // 早期内部 终审二（反馈：钓鱼也不会自己换钓鱼竿，优先级应与武器一致）：
+                        // 女仆框架 TaskFishing 的条件就是主手 FISHING_ROD_CAST（javap 实证）——
                         // 主手不是钓鱼竿时任务根本不开始。词条匹配与武器同款：符合不换、
                         // 不符合从背包装一把（评分按武器评分：耐久>附魔）。
                         need = s -> s.m_41720_() instanceof net.minecraft.world.item.FishingRodItem;
                         scorer = MaidToolAutoEquip::weaponScore;
                     }
                     case "gun_attack" -> {
-                        // v1.1.0：枪械任务（TACZ/卓越前线）自动装枪——主手不是枪就从
-                        // 背包掏一把（开枪/换弹由 TLM gun_attack 任务负责，这里只管装备）。
+                        // 早期内部：枪械任务（枪械外模/载具外模）自动装枪——主手不是枪就从
+                        // 背包掏一把（开枪/换弹由 女仆框架 gun_attack 任务负责，这里只管装备）。
                         // 评分 = 武器评分 + 背包有弹药的枪加成（同分时优先弹药充足的枪）；
-                        // v1.1.0 终审二：能量枪（二次灾变等）自带充能不吃弹药——加分判定
+                        // 早期内部 终审二：能量枪（二次灾变等）自带充能不吃弹药——加分判定
                         // 对能量枪恒真，否则评分垫底永远装不上（"二次灾变用不了"的一环）
                         final EntityMaid gunMaid = maid;
                         need = com.maidsmart.combat.GunCompat::isGun;
                         scorer = stack -> {
                             long base = weaponScore(stack);
-                            // v1.3.0 实测六百六十六：改成**按这把枪**判"喂得上弹吗"（旧版是
+                            // 早期内部六百六十六：改成**按这把枪**判"喂得上弹吗"（旧版是
                             // "背包里有任意弹药就算"——于是对得上弹的那把和对不上的那把同分，
                             // 甚至装了打不响的那把，见 GunCompat.isGunReady 的类注释；
                             // 能量武器的免检由枪械 mod 自己的判定回答，不再这里另写一份）
-                            // v1.3.3 实测一千〇三：判据升为 isGunReady——弹药只在精妙背包里
+                            // 早期内部一千〇三：判据升为 isGunReady——弹药只在精妙背包里
                             // （可从额外容器补给）的那把枪也享受加成，保证"补得上弹的那把"
                             // 被换到主手（她拿的就是我们供得上的那把）。
                             boolean ready = com.maidsmart.combat.GunCompat.isGunReady(gunMaid, stack);
                             return base + (ready ? 1_000_000L : 0L);
                         };
-                        // v1.3.3 实测一千〇三【精妙背包弹药桥】：枪任务期间持续盯着——哪把枪
+                        // 早期内部一千〇三【精妙背包弹药桥】：枪任务期间持续盯着——哪把枪
                         // 喂不上也换不上、而弹药在她的额外容器（饰品栏里的精妙背包/旅行者背包）
-                        // 里时，请 TLM 搬一组进她自己的背包（TACZ/SBW 的换弹只扫她自己背包那一份，
+                        // 里时，请 女仆框架 搬一组进她自己的背包（枪械外模/SBW 的换弹只扫她自己背包那一份，
                         // javap 实证）。本行为是 core 行为、任何 activity 每 tick 都跑
                         // （见 MaidToolAutoEquipBehavior），枪打空后很快补上。
                         ensureGunAmmoFromExtra(maid);
                     }
                     case "shears" -> {
-                        // v1.1.0 实测一百八十四（反馈："剪刀模式下，女仆不会尝试拿起
+                        // 早期内部一百八十四（反馈："剪刀模式下，女仆不会尝试拿起
                         // 包里面的剪刀。这边替换的逻辑应该跟挖矿模式是一样的"）：
-                        // TLM TaskShears 的换装只在 onFunctionCallSwitch（任务切换瞬间）
+                        // 女仆框架 TaskShears 的换装只在 onFunctionCallSwitch（任务切换瞬间）
                         // 触发（javap 实证：主手不能执行 SHEARS_HARVEST ToolAction →
                         // tryEquipFromBackpack，装不上 → MISSING_REQUIRED_ITEM）——排班
                         // 直接 setTask、背包装剪刀后再切任务等路径全漏掉，表现为"剪刀
@@ -140,25 +143,34 @@ public final class MaidToolAutoEquip {
                         return false; // 其他任务（待命/工作）不需要工具
                     }
                 }
+            } else if (com.maidsmart.combat.MaidSpearTask.UID.equals(uid)) {
+                // 【R1275】长矛作战的评分不能走通用 weaponScore：那是"伤害 × 攻速"的
+                // DPS。长矛的伤害来自 长矛外模 的蓄力结算（基础伤害 + 相对速度），
+                // 攻速只是挥砍节奏——金矛攻速最高、基础伤害最低（SpearStats：金
+                // 0.0 / 铁 2.0 / 钻石 3.0 / 下界合金 4.0），按 DPS 排会把金矛顶到最
+                // 前面（实测反馈"拿了金矛不用下界合金矛"）。主手那把长矛符合同类
+                // 词条时照旧不换（尊重玩家安排），只有主手不是长矛才进背包挑。
+                need = com.maidsmart.combat.SpearCoreCompat::isSpear;
+                scorer = MaidToolAutoEquip::spearScore;
             } else if (com.maidsmart.combat.MaidSpellCompat.isSpellTask(maid)) {
-                // v1.2.0 实测五百五十九 → v1.2.4 实测六百三十二【法术任务下完全不动主手】。
-                // 【五百五十九当时改了什么】万法皆通的两个法术任务（近战法术/远程法术）
+                // 早期内部五百五十九 → 早期内部六百三十二【法术任务下完全不动主手】。
+                // 【五百五十九当时改了什么】权威血量的两个法术任务（近战法术/远程法术）
                 // isWeapon **恒 true**（javap 实证: 方法体只有 iconst_1; ireturn）——走"任务自带
                 // 判据"对我们等于"万物皆武器"，旧路径会把背包里最高 DPS 的冷兵器（剑/斧）塞进
                 // 法术模式的主手。当时收紧为两条：① 她得**真的带着法术装备**才开放切换；
                 // ② 换也只换**法术装备**（附属 provider 认的法术书/法器）。
                 // 【六百三十二：② 这一条本身就是干涉】反馈原文：「法术战斗模式会把诡厄巫法的
-                // 聚晶袋当作主武器，把剑放主手他会自己换成聚晶袋」。聚晶袋（Goety `FocusBag`） 正是附属 `GoetyProvider` 认的"法术书"（反编译实证：`isSpellBook = item instanceof FocusBag`）——于是"只换法术装备"落到 Goety 上就是"每 tick 把玩家的 剑换成袋子"。为什么这只有坏处： ① 施法**不需要**她主手拿东西：Goety 走附属自己的数据 （`MaidGoetySpellData.getSpellBook()/getCurrentStaff()/getCurrentFocus()`） + `FocusBagItemHandler` 读袋内容，法杖由 `findSpellStaff` 扫 `maid.getAvailableInv(true)` 得到，附属还有 `WandUtilMixin` 把 Goety 的 `findWand/findFocus` 直接替换成她数据里那两件；ISS 那条我们更早就实证 "不看主手"（法术书放饰品栏照样放）。⇒ 把袋子塞进主手是**零收益**动作。 ② 主手却是"近战那一半"的伤害来源：`SimplifiedSpellCaster.executeCombat` （近战法术任务每 tick 的入口）施法之后紧跟着 `doHurtTarget` + `swing(MAIN_HAND)`——主手拿什么就打什么伤害。换成聚晶袋 = 她的近战掉到 拳头级，玩家放剑的意图被每 tick 抹掉。 ③ 主手还是某些 provider 的**施法前提**：`SlashBladeProvider .processContinuousCasting` 取 `maid.getMainHandItem()`，不是拔刀剑就直接 return（现场日志 "continuous aborted: mainHand is not slashblade"）， `initiateCasting` 也拿主手那把刀做连段。而拔刀剑默认在 `combat.spellGearIgnore` 里 → 它不符合我们的"法术装备"词条 → 只要她背包里 还有**别的** provider 的装备，我们就会把刀从她手里换走 → 附属吟唱当场断。 ④ 附属从不写她的手：整个 jar `setItemInHand` 零引用，只有 4 处**读**主手 （SlashBladeProvider ×3、SimplifiedSpellCaster ×1）——"主手拿什么"是玩家 与附属的事，不是我们的。 【所以】法术任务下本方法一律返回 false：不换武器、也不介入她的换装节奏。 这个分支**必须显式留着**——法术任务实现了 `IAttackTask`（`IRangedAttackTask`）， 少了它就会落到下面的"模组战斗任务"分支，走附属恒真的 `isWeapon` → 又变成 "万物皆武器"（五百五十九 之前的老毛病）。`maidHasSpells` 仍由自主参战闸门 （`AutoCombatPools`）使用，不因本条失去消费者。
+                // 聚晶袋当作主武器，把剑放主手他会自己换成聚晶袋」。聚晶袋（召唤术外模 `FocusBag`） 正是附属 `召唤术外模Provider` 认的"法术书"（反编译实证：`isSpellBook = item instanceof FocusBag`）——于是"只换法术装备"落到 召唤术外模 上就是"每 tick 把玩家的 剑换成袋子"。为什么这只有坏处： ① 施法**不需要**她主手拿东西：召唤术外模 走附属自己的数据 （`Maid召唤术外模SpellData.getSpellBook()/getCurrentStaff()/getCurrentFocus()`） + `FocusBagItemHandler` 读袋内容，法杖由 `findSpellStaff` 扫 `maid.getAvailableInv(true)` 得到，附属还有 `WandUtilMixin` 把 召唤术外模 的 `findWand/findFocus` 直接替换成她数据里那两件；ISS 那条我们更早就实证 "不看主手"（法术书放饰品栏照样放）。⇒ 把袋子塞进主手是**零收益**动作。 ② 主手却是"近战那一半"的伤害来源：`SimplifiedSpellCaster.executeCombat` （近战法术任务每 tick 的入口）施法之后紧跟着 `doHurtTarget` + `swing(MAIN_HAND)`——主手拿什么就打什么伤害。换成聚晶袋 = 她的近战掉到 拳头级，玩家放剑的意图被每 tick 抹掉。 ③ 主手还是某些 provider 的**施法前提**：`SlashBladeProvider .processContinuousCasting` 取 `maid.getMainHandItem()`，不是拔刀剑就直接 return（现场日志 "continuous aborted: mainHand is not slashblade"）， `initiateCasting` 也拿主手那把刀做连段。而拔刀剑默认在 `combat.spellGearIgnore` 里 → 它不符合我们的"法术装备"词条 → 只要她背包里 还有**别的** provider 的装备，我们就会把刀从她手里换走 → 附属吟唱当场断。 ④ 附属从不写她的手：整个 jar `setItemInHand` 零引用，只有 4 处**读**主手 （SlashBladeProvider ×3、SimplifiedSpellCaster ×1）——"主手拿什么"是玩家 与附属的事，不是我们的。 【所以】法术任务下本方法一律返回 false：不换武器、也不介入她的换装节奏。 这个分支**必须显式留着**——法术任务实现了 `攻击任务接口`（`IRangedAttackTask`）， 少了它就会落到下面的"模组战斗任务"分支，走附属恒真的 `isWeapon` → 又变成 "万物皆武器"（五百五十九 之前的老毛病）。`maidHasSpells` 仍由自主参战闸门 （`AutoCombatPools`）使用，不因本条失去消费者。
                 return false;
             } else {
-                // v1.1.0 实测一百零三：模组战斗任务（拔刀剑/slashblade/ef_tlm/truepower
-                // 等）自动装备武器——旧版只处理 touhou_little_maid 命名空间，模组任务
+                // 早期内部一百零三：模组战斗任务（拔刀剑/slashblade/ef_tlm/truepower
+                // 等）自动装备武器——旧版只处理 女仆框架 命名空间，模组任务
                 // 全部 return false → 拔刀剑模式不会自动装到主手。修复：检测任务是否
-                // 实现 IAttackTask，若是则用任务自带的 isWeapon 方法匹配武器。
+                // 实现 攻击任务接口，若是则用任务自带的 isWeapon 方法匹配武器。
                 if (maid.getTask() instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask atk) {
-                    // v1.1.0 实测一百四十八：走兼容判定（CombatTaskCompat.isWeapon）——
+                    // 早期内部一百四十八：走兼容判定（CombatTaskCompat.isWeapon）——
                     // ef_tlm:fight_mode_task 未覆写 isWeapon（默认恒 false），必须用
-                    // isWeaponCap 反射，否则史诗战斗武器永远不会被自动装备
+                    // isWeaponCap 反射，否则战斗动画外模武器永远不会被自动装备
                     need = s -> !s.m_41619_()
                             && com.maidsmart.combat.CombatTaskCompat.isWeapon(maid, atk, s);
                     scorer = MaidToolAutoEquip::weaponScore;
@@ -166,14 +178,14 @@ public final class MaidToolAutoEquip {
                     return false;
                 }
             }
-            // v1.5.140：按任务词条匹配——符合不换，不符合才换（挑最高分）
+            // 早期内部：按任务词条匹配——符合不换，不符合才换（挑最高分）
             return equipIfMismatched(maid, need, scorer);
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidToolAutoEquip", ignored);
             return false;
         }
     }
 
-    /** v1.3.3 实测一千〇三【精妙背包弹药桥】：枪械任务每 tick 的补弹入口——把"额外容器
+    /** 早期内部一千〇三【精妙背包弹药桥】：枪械任务每 tick 的补弹入口——把"额外容器
      *  （饰品栏里的精妙背包/旅行者背包）里的弹药"搬进她自己的背包。唯一实现在
      *  {@code GunCompat#fetchAmmoIfNeeded}（与飞行/扫帚的枪械状态机共用，不各写一份）；
      *  没装枪械 mod / 没额外容器 / 弹药本来就够时不产生任何行为。 */
@@ -185,8 +197,8 @@ public final class MaidToolAutoEquip {
         }
     }
 
-    /** v1.5.140：词条匹配——主手物品符合任务类型 → 不换；不符合 → 从背包装备最高分。
-     *  v1.5.169：主手符合词条但【即将用坏】（剩余耐久 ≤10%）→ 不算"正在使用"，
+    /** 早期内部：词条匹配——主手物品符合任务类型 → 不换；不符合 → 从背包装备最高分。
+     *  早期内部：主手符合词条但【即将用坏】（剩余耐久 ≤10%）→ 不算"正在使用"，
      *  自动从背包装备下一把（equip 内部把快坏主手视为零分强制让位）。 */
     private static boolean equipIfMismatched(EntityMaid maid, Predicate<ItemStack> need,
                                              java.util.function.ToLongFunction<ItemStack> scorer) {
@@ -210,8 +222,8 @@ public final class MaidToolAutoEquip {
         long curScore = (!cur.m_41619_() && need.test(cur) && !isNearlyBroken(cur))
                 ? scorer.applyAsLong(cur) : Long.MIN_VALUE;
         // 背包里挑：评分最高的一把（战斗按 DPS>附魔>耐久、镐按 等级对标/质量>附魔>耐久）
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】（issue #20 的正题：自动选取
-        // 武器/工具与精妙背包的适配）——她自己的背包里没有符合词条的 → 先请 TLM 的额外容器
+        // 早期内部六百三十九【先判背包，再判精妙背包】（issue #20 的正题：自动选取
+        // 武器/工具与精妙背包的适配）——她自己的背包里没有符合词条的 → 先请 女仆框架 的额外容器
         // 系统从精妙背包/旅行者背包搬一组进来（pull 先扫她自己的背包，有就什么都不做）。
         // 没装在饰品栏/没开女仆饰品时不产生任何行为（extraContainers 返回 null 直接早退）。
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> need.test(s)
@@ -225,10 +237,10 @@ public final class MaidToolAutoEquip {
                 continue;
             }
             if (brokeByDurability(maid, stack)) {
-                continue; // 实测九百八十二：刚被耐久用爆过的这一种先不再补给她
+                continue; // 早期内部九百八十二：刚被耐久用爆过的这一种先不再补给她
             }
             if (isNearlyBroken(stack)) {
-                continue; // v1.5.168：黑名单保护——即将用坏的物品不切（耐久恢复自动解除）
+                continue; // 早期内部：黑名单保护——即将用坏的物品不切（耐久恢复自动解除）
             }
             long score = scorer.applyAsLong(stack);
             if (score > bestScore) {
@@ -261,7 +273,7 @@ public final class MaidToolAutoEquip {
         if (isPickaxe(cur) && canHarvest(cur, target) && !isNearlyBroken(cur)) {
             return true; // 手中够用且未即将用坏，不换
         }
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：同上——换镐前先问一次精妙背包
+        // 早期内部六百三十九【先判背包，再判精妙背包】：同上——换镐前先问一次精妙背包
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isPickaxe(s) && canHarvest(s, target)
                 && !isNearlyBroken(s) && !brokeByDurability(maid, s), -1);
         IItemHandlerModifiable inv = maid.getAvailableBackpackInv();
@@ -273,10 +285,10 @@ public final class MaidToolAutoEquip {
                 continue;
             }
             if (brokeByDurability(maid, stack)) {
-                continue; // 实测九百八十二：刚被耐久用爆过的这一种先不再补给她
+                continue; // 早期内部九百八十二：刚被耐久用爆过的这一种先不再补给她
             }
             if (isNearlyBroken(stack)) {
-                continue; // v1.5.168：黑名单保护——即将用坏的镐不切（耐久恢复自动解除）
+                continue; // 早期内部：黑名单保护——即将用坏的镐不切（耐久恢复自动解除）
             }
             long score = targetPickaxeScore(stack);
             if (score > bestScore) {
@@ -300,7 +312,7 @@ public final class MaidToolAutoEquip {
             if (isPickaxe(cur) && canHarvest(cur, target)) {
                 return true;
             }
-            // 实测九百七十七：副手也算「手上」——镐临时挂在副手（换手 / 骨粉施肥）时不再误判
+            // 早期内部九百七十七：副手也算「手上」——镐临时挂在副手（换手 / 骨粉施肥）时不再误判
             if (isPickaxe(maid.m_21206_()) && canHarvest(maid.m_21206_(), target)) {
                 return true;
             }
@@ -311,7 +323,7 @@ public final class MaidToolAutoEquip {
                     return true;
                 }
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包里没有能挖的镐 →
+            // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包里没有能挖的镐 →
             // 再看精妙背包/旅行者背包（只读探针，不搬动；真换镐时由 ensureForTarget 搬）
             return com.maidsmart.tool.MaidExtraContainer.contains(maid,
                     s -> isPickaxe(s) && canHarvest(s, target));
@@ -320,7 +332,7 @@ public final class MaidToolAutoEquip {
         return false;
     }
 
-    /** 实测八百六十九【没镐不启动】：手/背包（含精妙背包）里是否有任意一把镐——挖矿入口闸用。
+    /** 早期内部八百六十九【没镐不启动】：手/背包（含精妙背包）里是否有任意一把镐——挖矿入口闸用。
      *  只看物品类型，不看能不能挖某种矿（那是 canHarvestWithHandOrBackpack）。 */
     public static boolean hasAnyPickaxe(EntityMaid maid) {
         try {
@@ -328,7 +340,7 @@ public final class MaidToolAutoEquip {
             if (isPickaxe(hands.getStackInSlot(0))) {
                 return true;
             }
-            // 实测九百七十七：副手也探一遍（主手为空但副手挂镐 = 有镐）
+            // 早期内部九百七十七：副手也探一遍（主手为空但副手挂镐 = 有镐）
             if (isPickaxe(maid.m_21206_())) {
                 return true;
             }
@@ -353,13 +365,13 @@ public final class MaidToolAutoEquip {
         return digger.m_8096_(state);
     }
 
-    /** v1.1.0：是否为斧（伐木任务用） */
+    /** 早期内部：是否为斧（伐木任务用） */
     private static boolean isAxe(ItemStack stack) {
         return !stack.m_41619_() && stack.m_41720_() instanceof net.minecraft.world.item.AxeItem;
     }
 
-    /** v1.1.0：女仆背包是否有任意枪械弹药（枪械评分加成用——弹药充足的枪优先装备）。
-     *  v1.2.0 实测五百六十八：弹药箱也算——这里只是同分排序偏好，粗判即可
+    /** 早期内部：女仆背包是否有任意枪械弹药（枪械评分加成用——弹药充足的枪优先装备）。
+     *  早期内部五百六十八：弹药箱也算——这里只是同分排序偏好，粗判即可
      *  （真正的可用性判定在 GunCompat.hasGunAndAmmo，那边才做"箱对得上枪"的精判） */
     private static boolean gunHasAmmoInBackpack(EntityMaid maid) {
         try {
@@ -371,7 +383,7 @@ public final class MaidToolAutoEquip {
                     return true;
                 }
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：弹药也认精妙背包里的
+            // 早期内部六百三十九【先判背包，再判精妙背包】：弹药也认精妙背包里的
             //（同一套口径——"她带了多少弹药"不该因为装在精妙背包里就归零）
             return com.maidsmart.tool.MaidExtraContainer.contains(maid,
                     s -> com.maidsmart.combat.GunCompat.isAmmo(s)
@@ -381,7 +393,7 @@ public final class MaidToolAutoEquip {
         return false;
     }
 
-    /** v1.1.0：主手或背包中是否有能砍该木材的斧（findWood 过滤用——与镐判定同构） */
+    /** 早期内部：主手或背包中是否有能砍该木材的斧（findWood 过滤用——与镐判定同构） */
     public static boolean canHarvestWoodWithHandOrBackpack(EntityMaid maid, BlockState target) {
         try {
             IItemHandlerModifiable hands = (IItemHandlerModifiable) maid.getHandsInvWrapper();
@@ -401,7 +413,7 @@ public final class MaidToolAutoEquip {
                     return true;
                 }
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：同上（斧）
+            // 早期内部六百三十九【先判背包，再判精妙背包】：同上（斧）
             return com.maidsmart.tool.MaidExtraContainer.contains(maid,
                     s -> isAxe(s) && canHarvest(s, target));
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidToolAutoEquip", ignored);
@@ -410,7 +422,7 @@ public final class MaidToolAutoEquip {
     }
 
     /**
-     * v1.1.0 终审三：该木材女仆到底能不能挖——空手也能挖（木材无挖掘等级）。
+     * 早期内部 终审三：该木材女仆到底能不能挖——空手也能挖（木材无挖掘等级）。
      * 保守起见对"模组木材带挖掘等级 tag（mineable/axe 之外还挂了 needs_X_tool）"
      * 的极端情况仍要求手/背包有斧；原版全部木材/竹永远 true（空手慢挖）。
      * 注：BlockState.requiresCorrectToolForDrops 的 SRG 名在编译环境不可考
@@ -418,17 +430,17 @@ public final class MaidToolAutoEquip {
      * 需要工具的门槛，直接按"木材恒可挖"处理——只在斧判定异常时从宽放行。
      */
     public static boolean canHarvestWoodOrBareHand(EntityMaid maid, BlockState target) {
-        // v1.1.0 终审三：空手也能挖——木材（logs/bamboo 标签 + 名单）不设工具门槛。
+        // 早期内部 终审三：空手也能挖——木材（logs/bamboo 标签 + 名单）不设工具门槛。
         // 本方法保留为扫描层的"极端情况闸门"：日后遇到确实需要斧的模组木材，
         // 在这里补挖掘等级判定即可；当前一律放行（与玩家空手砍原木一致）。
         return true;
     }
 
     /**
-     * v1.1.0：主手任意换一把斧（不看目标——伐木找树前用：树无挖掘等级，
+     * 早期内部：主手任意换一把斧（不看目标——伐木找树前用：树无挖掘等级，
      * 任何斧都能砍任何树）。主手已是斧且未快坏 → 不换；背包有斧（评分最高、
      * 跳过快坏的）→ 装备。返回是否现在"手上有斧"。
-     * v1.1.0 终审三（反馈：空手也能挖，不因空手拒绝工作）——本方法只负责
+     * 早期内部 终审三（反馈：空手也能挖，不因空手拒绝工作）——本方法只负责
      * "有斧就用斧"的提速决策，调用方对 false（没斧）继续空手干活即可。
      */
     public static boolean ensureAnyAxe(EntityMaid maid) {
@@ -445,7 +457,7 @@ public final class MaidToolAutoEquip {
             maid.m_8061_(EquipmentSlot.OFFHAND, cur);
             return true;
         }
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：换斧前先问一次精妙背包
+        // 早期内部六百三十九【先判背包，再判精妙背包】：换斧前先问一次精妙背包
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isAxe(s) && !isNearlyBroken(s)
                 && !brokeByDurability(maid, s), -1);
         IItemHandlerModifiable inv = maid.getAvailableBackpackInv();
@@ -472,7 +484,7 @@ public final class MaidToolAutoEquip {
     }
 
     /**
-     * v1.1.0：伐木【按需换斧】——手持斧能砍目标木材且未即将用坏 → 零开销不换
+     * 早期内部：伐木【按需换斧】——手持斧能砍目标木材且未即将用坏 → 零开销不换
      * （玩家亲手放的斧只要能砍就绝不触发切换，与挖矿换镐同规则）；
      * 空手/非斧/砍不动 → 从背包装备一把能砍的斧。
      */
@@ -482,7 +494,7 @@ public final class MaidToolAutoEquip {
         if (isAxe(cur) && canHarvest(cur, target) && !isNearlyBroken(cur)) {
             return true; // 手中够用且未即将用坏，不换
         }
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：换斧前先问一次精妙背包
+        // 早期内部六百三十九【先判背包，再判精妙背包】：换斧前先问一次精妙背包
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isAxe(s) && canHarvest(s, target)
                 && !isNearlyBroken(s) && !brokeByDurability(maid, s), -1);
         IItemHandlerModifiable inv = maid.getAvailableBackpackInv();
@@ -494,7 +506,7 @@ public final class MaidToolAutoEquip {
                 continue;
             }
             if (brokeByDurability(maid, stack)) {
-                continue; // 实测九百八十二：刚被耐久用爆过的这一种先不再补给她
+                continue; // 早期内部九百八十二：刚被耐久用爆过的这一种先不再补给她
             }
             if (isNearlyBroken(stack)) {
                 continue; // 黑名单保护——即将用坏的斧不切
@@ -513,7 +525,7 @@ public final class MaidToolAutoEquip {
         return true;
     }
 
-    /** v1.1.0：斧评分（伐木场景）——附魔词条数 > 剩余耐久（斧对木材无挖掘等级差异） */
+    /** 早期内部：斧评分（伐木场景）——附魔词条数 > 剩余耐久（斧对木材无挖掘等级差异） */
     private static long targetAxeScore(ItemStack stack) {
         if (stack.m_41619_()) {
             return Long.MIN_VALUE;
@@ -526,11 +538,11 @@ public final class MaidToolAutoEquip {
     }
 
     /**
-     * v1.5.109：挖矿【只保证主手有镐】——手中已是镐则零开销不换（无论背包有没有
+     * 早期内部：挖矿【只保证主手有镐】——手中已是镐则零开销不换（无论背包有没有
      * 更高级的）；空手/非镐才从背包装一把。按目标矿升级由 ensureForTarget 负责。
-     * v1.5.168：空手时没有目标矿可对标 → 按【质量】选：挖掘等级最高 > 附魔 > 耐久
+     * 早期内部：空手时没有目标矿可对标 → 按【质量】选：挖掘等级最高 > 附魔 > 耐久
      * （与 ensureForTarget 的"等级对标"评分分开，避免空手拿最低级镐）。
-     * v1.5.169：手中镐【即将用坏】→ 自动从背包装备下一把（equip 内部让位）。
+     * 早期内部：手中镐【即将用坏】→ 自动从背包装备下一把（equip 内部让位）。
      */
     private static boolean ensurePickaxeIfEmpty(EntityMaid maid) {
         IItemHandlerModifiable hands = (IItemHandlerModifiable) maid.getHandsInvWrapper();
@@ -579,11 +591,39 @@ public final class MaidToolAutoEquip {
             // 算不出攻速（无攻速修饰符且速度无效）→ 退化为 DPH
             double dps = speed > 0.05 ? dph * speed : dph;
             long score = (long) Math.floor(dps * 1000.0) * 1_000_000L;
-            // v1.5.168：附魔段 1e4 权重 > 耐久段 ×1（黑名单已兜底即将用坏）
+            // 早期内部：附魔段 1e4 权重 > 耐久段 ×1（黑名单已兜底即将用坏）
             score += enchantCount(stack) * 10_000L + durabilityScore(stack);
             return score;
         } catch (Exception e) {
              com.maidsmart.diag.Diag.swallow("MaidToolAutoEquip", e); return Long.MIN_VALUE;
+        }
+    }
+
+    /**
+     * 【R1275】长矛评分：基础伤害（长矛核心的 attackDamageBonus）&gt; 附魔加成 &gt; 附魔
+     * 词条数 &gt; 剩余耐久。刻意**不算攻速**——见 ensureForTask 里长矛那一段。
+     */
+    private static long spearScore(ItemStack stack) {
+        if (stack.m_41619_()) {
+            return Long.MIN_VALUE;
+        }
+        try {
+            double dmg = 1.0;
+            boolean hasDamage = false;
+            for (net.minecraft.world.entity.ai.attributes.AttributeModifier m :
+                    stack.m_41638_(EquipmentSlot.MAINHAND).get(Attributes.f_22281_)) {
+                dmg += m.m_22218_();
+                hasDamage = true;
+            }
+            if (!hasDamage) {
+                return enchantCount(stack) * 10_000L + durabilityScore(stack);
+            }
+            long score = (long) Math.floor((dmg + enchantDamageBonus(stack)) * 1000.0) * 1_000_000L;
+            score += enchantCount(stack) * 10_000L + durabilityScore(stack);
+            return score;
+        } catch (Exception e) {
+            com.maidsmart.diag.Diag.swallow("MaidToolAutoEquip", e);
+            return Long.MIN_VALUE;
         }
     }
 
@@ -610,7 +650,7 @@ public final class MaidToolAutoEquip {
     }
 
     /**
-     * v1.5.168：镐评分（空手装备场景，ensurePickaxeIfEmpty 用）——严格分层：
+     * 早期内部：镐评分（空手装备场景，ensurePickaxeIfEmpty 用）——严格分层：
      *   ① 挖掘等级最高（没有目标矿可对标，拿最好的）② 附魔词条数 ③ 剩余耐久。
      */
     private static long pickaxeScore(ItemStack stack) {
@@ -641,10 +681,10 @@ public final class MaidToolAutoEquip {
         return 1;
     }
 
-    /** v1.5.168：即将用坏阈值——剩余耐久 ≤ 总耐久的 10% 视为"即将用坏"（黑名单保护） */
+    /** 早期内部：即将用坏阈值——剩余耐久 ≤ 总耐久的 10% 视为"即将用坏"（黑名单保护） */
     private static final double BROKEN_SOON_RATIO = 0.1;
 
-    /** 实测九百八十二：刚刚被耐久用爆的工具类型（她 → 物品注册名 → 时刻）。
+    /** 早期内部九百八十二：刚刚被耐久用爆的工具类型（她 → 物品注册名 → 时刻）。
      *  补给/换装链路据此不再把这一种递给她——旧版会把快坏的家伙一件件补上来，
      *  她一件件用爆，看上去就是"一个坏掉的道具被无限补"。 */
     private static final java.util.Map<Integer, java.util.Map<String, Long>> BROKEN_BY_DURABILITY =
@@ -691,10 +731,10 @@ public final class MaidToolAutoEquip {
         }
     }
 
-    /** v1.5.168：黑名单保护判定——即将用坏的物品不参与任何背包切换选择；
+    /** 早期内部：黑名单保护判定——即将用坏的物品不参与任何背包切换选择；
      *  无限耐久物品（maxDamage ≤ 0）永不保护；耐久恢复（>10%）后自动解除
      *  （动态判定，无需持久化）。
-     *  v1.5.169：主手正在使用的物品【快坏时】由调用方处理——equipIfMismatched/
+     *  早期内部：主手正在使用的物品【快坏时】由调用方处理——equipIfMismatched/
      *  ensureForTarget 判主手快坏即触发换装（curScore 视为零分强制让位），
      *  背包无合格品时才保持现状继续用；黑名单只管"不被选中"，不保主手。 */
     private static boolean isNearlyBroken(ItemStack stack) {
@@ -710,7 +750,7 @@ public final class MaidToolAutoEquip {
     }
 
     /**
-     * v1.5.167 旧 toolScore（耐久>附魔）已被 v1.5.168 拆分为：
+     * 早期内部 旧 toolScore（耐久>附魔）已被 早期内部 拆分为：
      * - targetPickaxeScore（有目标矿：等级对标 > 附魔 > 耐久）
      * - pickaxeScore（空手：等级最高 > 附魔 > 耐久）
      */
@@ -789,9 +829,9 @@ public final class MaidToolAutoEquip {
     }
 
     /**
-     * v1.1.0 实测一百八十四：剪刀判定——forge:shears 标签（Forge 47.4.21 的
+     * 早期内部一百八十四：剪刀判定——forge:shears 标签（Forge 47.4.21 的
      * Tags.Items.SHEARS，javap 实证存在）。原版剪刀 + 模组剪切工具统一口径
-     * （对齐 TLM TaskShears 的 canPerformAction(SHEARS_HARVEST) 语义与范围——
+     * （对齐 女仆框架 TaskShears 的 canPerformAction(SHEARS_HARVEST) 语义与范围——
      * class instanceof ShearsItem 会漏掉模组剪切工具）。
      */
     private static boolean isShearsLike(ItemStack stack) {
@@ -806,13 +846,13 @@ public final class MaidToolAutoEquip {
         }
     }
 
-    /** 对齐 TaskAttack.isWeapon：主手装备槽带攻击力属性的物品（剑/斧/三叉戟等）。
-     *  v1.5.141：攻击模式排除 镐/弓/弩（玩家指定——攻击模式不能拿这三样）；
+    /** 对齐 攻击任务.isWeapon：主手装备槽带攻击力属性的物品（剑/斧/三叉戟等）。
+     *  早期内部：攻击模式排除 镐/弓/弩（玩家指定——攻击模式不能拿这三样）；
      *  三叉戟/斧/剑等保留（三叉戟投掷近战双用、斧高伤害）。
-     *  v1.5.166：再排除御币——御币是 ProjectileWeaponItem 子类（弹幕武器），
+     *  早期内部：再排除御币——御币是 ProjectileWeaponItem 子类（弹幕武器），
      *  攻击模式下自动装备机制会把御币当"合格近战武器"留下不换，女仆拿着御币
      *  在攻击任务里打不出弹幕（弹幕走弹幕任务），等于拿根弱棍打架。
-     *  v1.2.0：放宽为 public——飞行作战的"三件套"里武器位改成"任意近战武器"，
+     *  早期内部：放宽为 public——飞行作战的"三件套"里武器位改成"任意近战武器"，
      *  复用这里的同一判据，保证与自动装备口径一致（镐/弓/弩/御币照样排除）。 */
     public static boolean isMeleeWeapon(ItemStack stack) {
         if (stack.m_41619_()) {
@@ -835,7 +875,7 @@ public final class MaidToolAutoEquip {
      * - 只在战斗任务（攻击/弓/弩/三叉戟/弹幕）下生效
      * - 副手【空手】时才从背包装盾——副手已有任何非盾物品（包括 mod 的副手
      *   装备）一律不动，尊重玩家/模组的副手搭配
-     * - v1.5.169：与主手武器同一规则——副手已装备的盾【即将用坏】（剩余耐久
+     * - 早期内部：与主手武器同一规则——副手已装备的盾【即将用坏】（剩余耐久
      *   ≤10%）→ 自动从背包装备下一把；未快坏 → 不触发切换
      * - 盾牌爆掉后副手变空 → 下个 tick 自动补新盾（与换武器同一轮询节奏） - 背包扫描统一走黑名单保护（快坏的盾不装）+ 评分 附魔词条数 > 剩余耐久 - 无盾/背包无可用盾 → 零开销返回
      */
@@ -844,7 +884,7 @@ public final class MaidToolAutoEquip {
             if (!MaidWorkTags.isCombatTask(maid)) {
                 return;
             }
-            // 实测八百二十七【拆刷怪笼期间副手锁定】：她正借副手那把镐拆笼（副手锁定中）→
+            // 早期内部八百二十七【拆刷怪笼期间副手锁定】：她正借副手那把镐拆笼（副手锁定中）→
             // 别往副手塞盾牌，直到刷怪笼被拆掉（）。
             // 没有借副手（主手拆 / 没镐）时本判据恒 false，原行为一字不动。
             if (com.maidsmart.combat.MaidSpawnerTorchBehavior.isLockedOffhand(maid)) {
@@ -855,7 +895,7 @@ public final class MaidToolAutoEquip {
             if (!cur.m_41619_() && !(cur.m_41720_() instanceof net.minecraft.world.item.ShieldItem)) {
                 return; // 副手已有非盾物品 → 不动（尊重搭配）
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：盾牌也认精妙背包/旅行者背包
+            // 早期内部六百三十九【先判背包，再判精妙背包】：盾牌也认精妙背包/旅行者背包
             //（副手本来就没盾才走到这里，所以这一问不会打断玩家自己的搭配）
             com.maidsmart.tool.MaidExtraContainer.pull(maid,
                     s -> s.m_41720_() instanceof net.minecraft.world.item.ShieldItem
@@ -869,10 +909,10 @@ public final class MaidToolAutoEquip {
                     continue;
                 }
                 if (brokeByDurability(maid, stack)) {
-                    continue; // 实测九百八十二：刚被耐久用爆过的盾先不再补
+                    continue; // 早期内部九百八十二：刚被耐久用爆过的盾先不再补
                 }
                 if (isNearlyBroken(stack)) {
-                    continue; // v1.5.169：黑名单保护——即将用坏的盾不装
+                    continue; // 早期内部：黑名单保护——即将用坏的盾不装
                 }
                 long score = shieldScore(stack);
                 if (score > bestScore) {
@@ -895,7 +935,7 @@ public final class MaidToolAutoEquip {
         }
     }
 
-    /** v1.5.169：盾牌评分（副手）——附魔词条数 > 剩余耐久（与武器/镐一致） */
+    /** 早期内部：盾牌评分（副手）——附魔词条数 > 剩余耐久（与武器/镐一致） */
     private static long shieldScore(ItemStack stack) {
         if (stack.m_41619_()) {
             return Long.MIN_VALUE;
@@ -907,7 +947,7 @@ public final class MaidToolAutoEquip {
         }
     }
 
-    /** v1.1.0 实测二百七十六（反馈："农场功能加强——判定周围土块曾经是否为耕地，
+    /** 早期内部二百七十六（反馈："农场功能加强——判定周围土块曾经是否为耕地，
      *  是则把包内锄头放主手锄好，放主手优先级与挖矿模式矿镐一致，并消耗对应耐久"）：
      *  锄头装备（农场锄地场景）——与挖矿"保证主手有镐"同构：
      *  - 主手已是锄头且未即将用坏 → 零开销不换（玩家亲手放的锄头不触发切换）
@@ -921,7 +961,7 @@ public final class MaidToolAutoEquip {
             if (isHoe(cur) && !isNearlyBroken(cur)) {
                 return true; // 手中已有锄头且未即将用坏 → 不换
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：锄头也认精妙背包/旅行者背包
+            // 早期内部六百三十九【先判背包，再判精妙背包】：锄头也认精妙背包/旅行者背包
             com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isHoe(s) && !isNearlyBroken(s)
                 && !brokeByDurability(maid, s), -1);
             IItemHandlerModifiable inv = maid.getAvailableBackpackInv();

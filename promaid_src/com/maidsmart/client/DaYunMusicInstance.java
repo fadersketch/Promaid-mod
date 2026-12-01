@@ -6,7 +6,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 
 /**
- * v1.5.394 实测八百零五：「大运」BGM 的一条声音实例——跟着佩戴者走、按距离衰减，音量随时可调。
+ * 早期内部八百零五：「大运」BGM 的一条声音实例——跟着佩戴者走、按距离衰减，音量随时可调。
  *
  * <p>照搬 hatmod 的 {@code com.hatmod.client.HatMusicInstance}（逐行同构）：
  * <ul>

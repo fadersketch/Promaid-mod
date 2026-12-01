@@ -14,13 +14,13 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
- * 实测六百七十三【仿创造飞行 · 手动触发】：
+ * 早期内部六百七十三【仿创造飞行 · 手动触发】：
  * {@code /maid_smart freeflight_goto <x> <y> <z> [女仆选择器]}——让有资格的女仆飞过去（悬停 + 自由升降）。
  *
  * 【为什么要有它】一是排查（无头测试服没有真玩家、也就没有"主人"可跟，自动触发的那一路测不到），
  * 二是实用（想让她"飘到那边的高台/浮空岛"时不必先跑一趟）。
  * 不写选择器 = 取离坐标最近的 64 格内一只；写了就用标准实体选择器（如
- * {@code @e[type=touhou_little_maid:maid,name="X",limit=1]}）。
+ * {@code @e[type=女仆框架:maid,name="X",limit=1]}）。
  */
 public final class MaidFreeFlightGotoCommand {
 
@@ -28,7 +28,7 @@ public final class MaidFreeFlightGotoCommand {
     }
 
     public static void register(com.mojang.brigadier.CommandDispatcher<CommandSourceStack> dispatcher) {
-        // 【实测六百八十七】补权限门：另两条命令（MaidArmyCommand / MaidResyncCommand）都是
+        // 【早期内部六百八十七】补权限门：另两条命令（MaidArmyCommand / MaidResyncCommand）都是
         // `.requires(src -> src.hasPermission(2))`，而这条漏了——没有它，**任何玩家**都能把
         // 64 格内任意一只女仆开到任意坐标（服务器上就是"我家的女仆被人遥控走了"）。
         dispatcher.register(Commands.literal("maid_smart")

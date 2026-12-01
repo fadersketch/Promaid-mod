@@ -13,12 +13,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 宰杀行为（v1.1.0 实测三百一十一）：女仆检测周围（misc.slaughterRadius，默认 16）
+ * 宰杀行为（早期内部三百一十一）：女仆检测周围（misc.slaughterRadius，默认 16）
  * 的牲畜（Animal 子类：牛/猪/羊/鸡/兔/山羊等），按 EntityType 分组计数；某组数量
  * 超过面板阈值（misc.slaughterCount，默认 5）时锁定该组随机一只，走过去近身
  * kill（播放挥臂动画——原版 kill 走正常死亡流程，掉落物照常产生）。
  *
- * v1.1.0 实测三百二十五（反馈："宰杀的运动逻辑应该和攻击索敌类似"）：
+ * 早期内部三百二十五（反馈："宰杀的运动逻辑应该和攻击索敌类似"）：
  * 旧版纯站桩（每 tick setStill + 清 WALK_TARGET + 停导航）——牲畜不在身边
  * 永远够不着，日志反复"范围内无牲畜"却从不挪一步。重写为攻击索敌式状态机：
  * - SEEK（无目标）：扫描选目标（超阈值组随机一只），设 WALK_TARGET 追踪
@@ -29,13 +29,13 @@ import java.util.Map;
  */
 public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
     private int cooldown = 0;
-    /** v1.1.0 实测三百二十五：当前锁定的宰杀目标（跨 tick 保持——攻击索敌式追踪） */
+    /** 早期内部三百二十五：当前锁定的宰杀目标（跨 tick 保持——攻击索敌式追踪） */
     private Animal target = null;
     /** 宰杀近身距离（3 格，攻击同款身位） */
     private static final double STRIKE_DIST = 3.0;
-    /** v1.1.0 实测三百二十七：全实体诊断节流（无牲畜时每 5 秒打一次范围内实体清单） */
+    /** 早期内部三百二十七：全实体诊断节流（无牲畜时每 5 秒打一次范围内实体清单） */
     private int diagCooldown = 0;
-    /** v1.1.0 实测三百四十：无目标闲逛换点节流（每 40 tick = 2 秒换一个闲逛点） */
+    /** 早期内部三百四十：无目标闲逛换点节流（每 40 tick = 2 秒换一个闲逛点） */
     private int wanderCooldown = 0;
 
     public MaidSlaughterBehavior() {
@@ -46,7 +46,7 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
     @Override
     protected boolean m_6114_(ServerLevel level, EntityMaid maid) {
         boolean ok = isSlaughterTask(maid);
-        // v1.1.0 实测三百一十七（排查）：canUse 无论结果都记录——区分"行为没被
+        // 早期内部三百一十七（排查）：canUse 无论结果都记录——区分"行为没被
         // 评估"（无此日志）与"任务判定失败"（有日志但 ok=false，含当前任务 UID）
         try {
             String cur = maid.getTask() == null ? "null"
@@ -61,7 +61,7 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
 
     private static boolean isSlaughterTask(EntityMaid maid) {
         return maid.getTask() != null
-                && net.minecraft.resources.ResourceLocation.parse("maid_smart:slaughter")
+                && new net.minecraft.resources.ResourceLocation("maid_smart:slaughter")
                 .equals(maid.getTask().getUid());
     }
 
@@ -72,7 +72,7 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void m_6725_(ServerLevel level, EntityMaid maid, long gameTime) {
-        // v1.1.0 实测三百二十五：攻击索敌式状态机——SEEK（扫描选目标）/ CHASE
+        // 早期内部三百二十五：攻击索敌式状态机——SEEK（扫描选目标）/ CHASE
         // （追踪走位）/ STRIKE（近身 kill）。走位期间【不】站桩（MoveToTargetSink
         // 要消费 WALK_TARGET 驱动寻路——旧版每 tick setStill + 清目标 + 停导航，
         // 女仆永远站在原地"够不着"牲畜）。
@@ -127,7 +127,7 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
                             + net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES
                             .getKey(picked.m_6095_()) + "（追踪走位中）");
         } else {
-            // v1.1.0 实测三百四十（反馈："女仆在宰杀状态下如果没有需要宰杀的动物，
+            // 早期内部三百四十（反馈："女仆在宰杀状态下如果没有需要宰杀的动物，
             // 不应该站在原地不动，而应该四处闲逛"）：无超阈值组 → 不再站桩，改为
             // 四处闲逛——每 2 秒在周围 8 格内随机选一个点设 WALK_TARGET（BlockPosTracker
             // 固定点，MoveToTargetSink 消费驱动寻路），走位期间不站桩；扫到目标立即
@@ -137,22 +137,22 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
                 return;
             }
             this.wanderCooldown = 40; // 2 秒换一个闲逛点
-            // 实测八百一十五【乱窜根治】：锚点从"她此刻位置"改为固定锚点（home=罗盘圈心 /
+            // 早期内部八百一十五【乱窜根治】：锚点从"她此刻位置"改为固定锚点（home=罗盘圈心 /
             // 跟随=主人身边），否则每 2 秒换方向 = 无回复力随机游走，一路漂出圈
             net.minecraft.core.BlockPos spot = com.maidsmart.follow.WorkAreaClamp.pickWanderSpot(
                     maid, com.maidsmart.follow.WorkAreaClamp.wanderRadius(maid), maid.m_217043_());
             if (spot == null) {
                 return;
             }
-            // 实测五百六十二：闲逛点同样受工作圈钳制（home 模式不逛出限制圈）
-            // 实测八百一十五：改用 allowsWander——跟随模式也限
+            // 早期内部五百六十二：闲逛点同样受工作圈钳制（home 模式不逛出限制圈）
+            // 早期内部八百一十五：改用 allowsWander——跟随模式也限
             if (!com.maidsmart.follow.WorkAreaClamp.allowsWander(maid, spot)) {
                 return; // 本轮不闲逛，下轮再选
             }
             maid.m_6274_().m_21879_(MemoryModuleType.f_26370_,
                     new net.minecraft.world.entity.ai.memory.WalkTarget(
                             new net.minecraft.world.entity.ai.behavior.BlockPosTracker(spot),
-                            (float) (double) com.maidsmart.config.MaidSmartConfig.MISC_STROLL_SPEED.get(), 1)); // 实测八百一十六：闲逛速度走「散步速度倍率」（默认 0.4）
+                            (float) (double) com.maidsmart.config.MaidSmartConfig.MISC_STROLL_SPEED.get(), 1)); // 早期内部八百一十六：闲逛速度走「散步速度倍率」（默认 0.4）
         }
     }
 
@@ -192,7 +192,7 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
                     && a.m_6336_() == net.minecraft.world.entity.MobType.f_21640_) {
                 continue;
             }
-            // 实测五百六十二：home 模式限制圈外的牲畜不进组（工作区域=工位锚点圈，
+            // 早期内部五百六十二：home 模式限制圈外的牲畜不进组（工作区域=工位锚点圈，
             // 追出圈的追踪走位会被原版 Await 清掉、收工还会被拉回——不如一开始不选）
             if (!com.maidsmart.follow.WorkAreaClamp.allowsWork(maid, a.m_20183_())) {
                 continue;
@@ -205,7 +205,7 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
                     com.maidsmart.tool.PromaidLog.nameOf(maid)
                             + " 范围内无牲畜（半径 " + radius + "，阈值 " + threshold
                             + "，位于 " + maid.m_20185_() + "," + maid.m_20186_() + "," + maid.m_20189_() + "）");
-            // v1.1.0 实测三百二十七（反馈："不要老是误判生物的位置，明明当时生物
+            // 早期内部三百二十七（反馈："不要老是误判生物的位置，明明当时生物
             // 是贴的很近的"）：无牲畜时把扫描框内【全部实体】的类型+坐标+与女仆的
             // 水平距离打出来（节流 5 秒）——直接对出"牛在框外"（位置误判）还是
             // "牛在框内但扫描漏了"（扫描 bug）。框内无任何实体也如实记录。
@@ -268,6 +268,6 @@ public class MaidSlaughterBehavior extends Behavior<EntityMaid> {
     @Override
     protected void m_6732_(ServerLevel level, EntityMaid maid, long gameTime) {
         MaidWorkTags.setStill(maid, false);
-        this.target = null; // v1.1.0 实测三百二十五：行为停止丢弃目标（防残留锁定）
+        this.target = null; // 早期内部三百二十五：行为停止丢弃目标（防残留锁定）
     }
 }

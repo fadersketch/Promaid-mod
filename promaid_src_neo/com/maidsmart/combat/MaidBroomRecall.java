@@ -12,7 +12,7 @@ import java.util.WeakHashMap;
 
 /**
  * 配置 {@code combat.broom.recallDistance}，0 = 关闭）的球内找不到**参照点** → 立刻**连人带扫帚**
- * 传送回参照点：非守家时参照点 = 主人；**守家时参照点与落点都是她的工作区圈心**（实测六百九十二）。
+ * 传送回参照点：非守家时参照点 = 主人；**守家时参照点与落点都是她的工作区圈心**（早期内部六百九十二）。
  * <p>
  * <h2>为什么必须另立一条（不能直接复用「空袭牵引绳」）</h2>
  * {@link MaidFlightRecall} 的第一道门就是 {@link MaidFlightKit#isFlightTask}（只管两种**鞘翅**
@@ -23,7 +23,7 @@ import java.util.WeakHashMap;
  * （骑扫帚不是"被带走的豁免"，而是"必须连扫帚一起搬"的理由）。
  * <h2>「连人带扫帚一起传送」是怎么做到的（那块硬骨头）</h2>
  * 关键事实：{@code Entity.teleportTo(ServerLevel, …)} 内部会先 {@code unRide()} —— 直接传送她
- * = 她当场被从扫帚上踹下来，落地后成了一把漂在原地的孤儿扫帚 + 一个站在地上的女仆。所以 传送顺序必须是「先解开乘客关系 → 搬扫帚 → 搬她 → 重新落座」，四步都在**同一个 tick** 里 做完（见 {@code MaidChunkLoadManager.recallBroomRider}）。玩家提到的"先切空闲再切回来" 那条路**没有被用到**：它会把一次瞬时搬运变成两次任务切换（任务一换，{@code MaidBroomTask} 的 brain 会重建、她的扫帚会被收进背包），只在"连人带扫帚搬不过去"时才退化成 "就地收工 → 传送她 → 下一 tick 她自己重新骑上"。所以那条兜底路径仍然存在，只是排在后面。 <h2>生效口径</h2> <ul> <li><b>只在骑着扫帚时生效</b>（{@code ridingBroom != null}）：她已经落地、或正走在去捡扫帚的 路上时，距离问题交给 {@code MaidChunkLoadManager.trySameDimPull} 那套更保守的规则 （它查 home / 坐姿 / 干活豁免）。这也正是「空袭牵引绳」那句 {@code onGround} 的同一用意；</li> <li><b>距离按 3D 算</b>（水平 + 竖直）：所以「飞太高」本身就触发——那是"回不来"的字面含义；</li> <li><b>主人跨维度时不抢</b>：那种情况由 {@code followIfCrossDimension} 那一路负责， 在这里立刻抢会与"另一条链路正在处理"打架。要跨维度叫她回来，用排班表的 「召她过来」/「一键集合」——那条路已经认识扫帚了（见 {@code recallBroomRider}）；</li> <li><b>【实测六百九十二】守家时拉回的是「家」，不是主人</b>： 主人跑出 100 格就被连人带扫帚搬到主人那边，随后几分钟回不到圈里（实测日志 01:32:22 那一串 「被方块顶住 → 飘到最近的空气格」）。守家的语义是"待在家里"，所以守家期间**距离基准与落点 都换成工作区圈心**（{@code com.maidsmart.follow.WorkAreaClamp.homeAnchor}）：主人走多远 都不再是把守家女仆拽走的理由，而"飞太远回不来"照旧由这条绳兜住——拉回家。 非守家（跟随）时仍按主人算，口径一字未改。想彻底关掉就 {@code combat.broom.recallDistance}=0。</li> </ul> <h2>调用点</h2> {@link MaidBroomBehavior#tick} 的**第一行**（⓪ 相位，每 tick 一次，且是 ①..⑥ 全部之前） ——扫帚模式的行为每 tick 都在跑（她骑着扫帚时 TLM 的 brain 照常 tick，只有 guiOpening 会挡）， 所以这条牵引绳是"立即"的，不用另挂 core 行为。
+ * = 她当场被从扫帚上踹下来，落地后成了一把漂在原地的孤儿扫帚 + 一个站在地上的女仆。所以 传送顺序必须是「先解开乘客关系 → 搬扫帚 → 搬她 → 重新落座」，四步都在**同一个 tick** 里 做完（见 {@code MaidChunkLoadManager.recallBroomRider}）。玩家提到的"先切空闲再切回来" 那条路**没有被用到**：它会把一次瞬时搬运变成两次任务切换（任务一换，{@code MaidBroomTask} 的 brain 会重建、她的扫帚会被收进背包），只在"连人带扫帚搬不过去"时才退化成 "就地收工 → 传送她 → 下一 tick 她自己重新骑上"。所以那条兜底路径仍然存在，只是排在后面。 <h2>生效口径</h2> <ul> <li><b>只在骑着扫帚时生效</b>（{@code ridingBroom != null}）：她已经落地、或正走在去捡扫帚的 路上时，距离问题交给 {@code MaidChunkLoadManager.trySameDimPull} 那套更保守的规则 （它查 home / 坐姿 / 干活豁免）。这也正是「空袭牵引绳」那句 {@code onGround} 的同一用意；</li> <li><b>距离按 3D 算</b>（水平 + 竖直）：所以「飞太高」本身就触发——那是"回不来"的字面含义；</li> <li><b>主人跨维度时不抢</b>：那种情况由 {@code followIfCrossDimension} 那一路负责， 在这里立刻抢会与"另一条链路正在处理"打架。要跨维度叫她回来，用排班表的 「召她过来」/「一键集合」——那条路已经认识扫帚了（见 {@code recallBroomRider}）；</li> <li><b>【早期内部六百九十二】守家时拉回的是「家」，不是主人</b>： 主人跑出 100 格就被连人带扫帚搬到主人那边，随后几分钟回不到圈里（实测日志 01:32:22 那一串 「被方块顶住 → 飘到最近的空气格」）。守家的语义是"待在家里"，所以守家期间**距离基准与落点 都换成工作区圈心**（{@code com.maidsmart.follow.WorkAreaClamp.homeAnchor}）：主人走多远 都不再是把守家女仆拽走的理由，而"飞太远回不来"照旧由这条绳兜住——拉回家。 非守家（跟随）时仍按主人算，口径一字未改。想彻底关掉就 {@code combat.broom.recallDistance}=0。</li> </ul> <h2>调用点</h2> {@link MaidBroomBehavior#tick} 的**第一行**（⓪ 相位，每 tick 一次，且是 ①..⑥ 全部之前） ——扫帚模式的行为每 tick 都在跑（她骑着扫帚时 女仆框架 的 brain 照常 tick，只有 guiOpening 会挡）， 所以这条牵引绳是"立即"的，不用另挂 core 行为。
  */
 public final class MaidBroomRecall {
 
@@ -72,10 +72,10 @@ public final class MaidBroomRecall {
             if (broom == null) {
                 return false; // 没骑着扫帚：交给同维度拉回那套更保守的规则（本类只管"她在天上"这一段）
             }
-            // 【v1.3.9 巡逻航迹：巡逻期间**完全不受牵引绳影响**】
+            // 【早期内部 巡逻航迹：巡逻期间**完全不受牵引绳影响**】
             //  「如果这个女仆被绑定到了这个区块，那么当她进入home模式加扫帚模式以后，就会按照这个
             //   链路进行飞行。也不会受到牵引绳之类的东西的影响。」
-            //  v1.3.8 只是把"参照点"换成航迹中心，本质还是"飞远了就把她拽回来"；玩家要的是这条绳
+            //  早期内部 只是把"参照点"换成航迹中心，本质还是"飞远了就把她拽回来"；玩家要的是这条绳
             //  在巡逻期间**压根不生效**——她沿玩家画的闭环飞，不该被任何距离判据打断。
             //  口径与 MaidBroomKit.clampToHome 的"巡逻跳过夹取"同源（都问 PatrolFlight.effective）。
             if (com.maidsmart.patrol.PatrolFlight.effective(maid) != null) {
@@ -94,7 +94,7 @@ public final class MaidBroomRecall {
             LivingEntity owner = maid.getOwner();
 
             // 两档参照点，按优先级：
-            //   ① 守家 → 工作区圈心 + 配置半径；落点圈心（实测六百九十二 原口径）；
+            //   ① 守家 → 工作区圈心 + 配置半径；落点圈心（早期内部六百九十二 原口径）；
             //   ② 跟随 → 主人 + 配置半径；落点主人身边（原口径）。
             double refX;
             double refY;

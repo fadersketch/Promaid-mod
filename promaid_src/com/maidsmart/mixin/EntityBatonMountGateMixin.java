@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * v1.3.0(beta) 实测七百二十二【骑乘指挥棒·独占右击二期：在"登乘"这一个源头上一刀切】
+ * 早期内部七百二十二【骑乘指挥棒·独占右击二期：在"登乘"这一个源头上一刀切】
  * （1.20.1 版）——完整根因（为什么 721 那层 {@code EntityMountEvent} 不够：它是
  * "先同意上车再撤销"，那一刻玩家眼前已经坐上去过了；实机日志 16:07:10.572/573
  * 两行同时出现就是证据）见 1.21.1 树同名类。

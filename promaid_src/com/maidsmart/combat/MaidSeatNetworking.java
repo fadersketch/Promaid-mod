@@ -43,7 +43,7 @@ public final class MaidSeatNetworking {
                 SyncPacket::encode, SyncPacket::decode, SyncPacket::handle);
         CHANNEL.registerMessage(1, SwapSeatPacket.class,
                 SwapSeatPacket::encode, SwapSeatPacket::decode, SwapSeatPacket::handle);
-        // 【实测七百四十二·点1】换座前发的"这一辆车这一小会儿放行登乘"（S2C，单包、单 int）。
+        // 【早期内部七百四十二·点1】换座前发的"这一辆车这一小会儿放行登乘"（S2C，单包、单 int）。
         CHANNEL.registerMessage(2, ArmRemountPacket.class,
                 ArmRemountPacket::encode, ArmRemountPacket::decode, ArmRemountPacket::handle);
     }
@@ -87,11 +87,11 @@ public final class MaidSeatNetworking {
     }
 
     /**
-     * 【实测七百四十一·点1】请求"把我换到另一个座位"（主驾 ↔ 副驾来回换）。C2S。
+     * 【早期内部七百四十一·点1】请求"把我换到另一个座位"（主驾 ↔ 副驾来回换）。C2S。
      *
      * <p>
      *
-     * SWB 的座位表算（客户端那半只负责发这一下）。
+     * 载具外模 的座位表算（客户端那半只负责发这一下）。
      */
     public static void requestSwapSeat(int vehicleId) {
         try {

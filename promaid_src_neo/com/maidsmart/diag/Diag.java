@@ -26,6 +26,10 @@ public final class Diag {
 
     /** 在 {@code catch (... ignored)} 处调用：同一站点只留一条记录（含抛出点与异常），避免刷屏。 */
     public static void swallow(String tag, Throwable t) {
+        // 【R1274】栈已耗尽时什么都不做：查栈、拼 site 字符串、写日志都要栈帧，做下去只会再抛一次。
+        if (t instanceof StackOverflowError) {
+            return;
+        }
         if (t == null) {
             return;
         }
@@ -42,6 +46,10 @@ public final class Diag {
         } else {
             LOGGER.warn("[promaid] 已吞掉异常 {}: {}", site, String.valueOf(t), t);
         }
+    }
+
+    /** 【R1274】只负责把类初始化掉（启动时先调一次）。 */
+    public static void touch() {
     }
 
     /** 反射 / 类加载探测"目标不在场"这一类失败：属预期，不算异常（与 WORKFLOW §2.4 的"未知 ≠ 不存在"同源）。 */

@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * smart_craft（v1.5.190）：按配方合成物品——让女仆拥有"玩家合成"的能力。
+ * smart_craft（早期内部）：按配方合成物品——让女仆拥有"玩家合成"的能力。
  * LLM 传 item（目标物品 id，如 minecraft:golden_apple）：
  * 1. 从 RecipeManager 找第一个【输出物品匹配】的无序/有序合成配方；
  * 2. 从女仆背包逐个抽取配方材料（不拆堆、不卡槽，放得下才抽）；
@@ -71,7 +71,7 @@ public class SmartCraftTool implements ITool<SmartCraftTool.Result> {
 
     @Override
     public LLMCallback onCall(String toolId, Result result, LLMCallback callback) {
-        // v1.5.190：工具开关（配置面板 aitools.craft）
+        // 早期内部：工具开关（配置面板 aitools.craft）
         if (!com.maidsmart.config.MaidSmartConfig.TOOL_CRAFT.get()) {
             return callback.addToolResult("smart_craft 工具已被禁用（配置面板 AI 工具页可开启）。", toolId);
         }
@@ -118,7 +118,7 @@ public class SmartCraftTool implements ITool<SmartCraftTool.Result> {
         StringBuilder missing = new StringBuilder();
         net.neoforged.neoforge.items.IItemHandler maidInv = maid.getAvailableBackpackInv();
         for (Ingredient ing : ings) {
-            // v1.5.190b：有序配方 getIngredients() 返回 3×3 共 9 格，空槽是
+            // 早期内部b：有序配方 getIngredients() 返回 3×3 共 9 格，空槽是
             // Ingredient.EMPTY（getItems 为空数组）——必须跳过，否则会把空槽
             // 误报成"缺某种材料×1"（材料齐了也永远报缺料）
             if (ing == null || ing.getItems().length == 0) {

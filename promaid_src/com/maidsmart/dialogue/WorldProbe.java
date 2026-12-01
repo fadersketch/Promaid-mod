@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 世界探查引擎（v1.5.196，移植 PatchouliAI SpatialPerceptionTool + BuildingPlanner +
+ * 世界探查引擎（早期内部，移植 PatchouliAI SpatialPerceptionTool + BuildingPlanner +
  * QueryExecutor 的纯逻辑部分）。
  *
  * 给 LLM 提供"先查后做"的环境信息：
@@ -426,8 +426,8 @@ public final class WorldProbe {
 
     private static Block resolveBlock(String name) {
         try {
-            ResourceLocation rl = name.contains(":") ? ResourceLocation.parse(name)
-                    : ResourceLocation.parse("minecraft:" + name);
+            ResourceLocation rl = name.contains(":") ? new ResourceLocation(name)
+                    : new ResourceLocation("minecraft:" + name);
             return net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(rl);
         } catch (Exception e) {
              com.maidsmart.diag.Diag.swallow("WorldProbe", e); return null;
@@ -525,7 +525,7 @@ public final class WorldProbe {
         boolean wantPlayer = t.equals("player") || t.equals("all");
         if (wantHostile || wantPassive) {
             for (Mob m : lv.m_6443_(Mob.class, box, e -> true)) {
-                // v1.1.0 修复：m_20238_ 是平方距离，与半径 r（格）比较恒偏大——
+                // 早期内部 修复：m_20238_ 是平方距离，与半径 r（格）比较恒偏大——
                 // 改用 m_20270_（distanceTo，带 sqrt），与实体扫描半径口径一致
                 double dist = m.m_20270_(maid);
                 if (dist > r) {
@@ -544,7 +544,7 @@ public final class WorldProbe {
                 if (p.m_20148_().equals(maid.m_20148_())) {
                     continue;
                 }
-                // v1.1.0 修复：同上——平方距离改线性，否则玩家距离显示/过滤全是平方值
+                // 早期内部 修复：同上——平方距离改线性，否则玩家距离显示/过滤全是平方值
                 double dist = p.m_20270_(maid);
                 if (dist <= r) {
                     entries.add(new Object[]{"[玩家]", p.m_5446_() != null ? p.m_5446_().getString() : "?", p.m_20183_(), p.m_21223_(), p.m_21233_(), dist});
@@ -570,7 +570,7 @@ public final class WorldProbe {
         return sb.toString();
     }
 
-    /** 威胁数量（v1.5.196 给 build_site/世界简报用）：对女仆/主人携带仇恨的生物 + 敌对生物 */
+    /** 威胁数量（早期内部 给 build_site/世界简报用）：对女仆/主人携带仇恨的生物 + 敌对生物 */
     public static int countThreats(EntityMaid maid, double radius) {
         ServerLevel lv = level(maid);
         if (lv == null) {

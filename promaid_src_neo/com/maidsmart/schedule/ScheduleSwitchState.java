@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 反向切换抑制状态（v1.1.0 实测一百三十三，借鉴 TLM-Sincerely 的 MaidSwitchState）。
+ * 反向切换抑制状态（早期内部一百三十三，借鉴 女仆框架-法术类 的 MaidSwitchState）。
  *
  * 目标：拦截短窗口内的 A→B→A→B 快速横跳。排班的时间段切换本来就相隔约 2000 tick
  * （一个班次槽位），正常交替（A 段→B 段→A 段）不会被判为"振荡"；真正要拦的是
@@ -26,7 +26,7 @@ public final class ScheduleSwitchState {
      * @param from      当前任务 UID（未被识别时为 "null" 字符串）
      * @param to        目标任务 UID
      * @param tick      当前游戏时间 tick
-     * @param window    反向窗口（tick）：上一次切换与本次切换间隔 <= window 才算"来回" @param threshold 达到多少次反向才压制（与 TLM-Sincerely 同语义） @param cooldown  压制后的冷却时长（tick）
+     * @param window    反向窗口（tick）：上一次切换与本次切换间隔 <= window 才算"来回" @param threshold 达到多少次反向才压制（与 女仆框架-法术类 同语义） @param cooldown  压制后的冷却时长（tick）
      */
     public static boolean shouldSuppressReverseSwitch(UUID maidUuid, String from, String to, long tick,
                                                       int window, int threshold, int cooldown) {
@@ -83,7 +83,7 @@ public final class ScheduleSwitchState {
         STATES.remove(maidUuid);
     }
 
-    /** v1.1.0 实测一百七十六（移植 TLM-Sincerely MaidSwitchState.canSwitchNormally）：
+    /** 早期内部一百七十六（移植 女仆框架-法术类 MaidSwitchState.canSwitchNormally）：
      *  距上次切换不足 minHoldTicks → 禁止切换（绝对最短持有期）。与反向抑制互补：
      *  反向抑制拦 A→B→A 横跳，本方法拦"任何切换太快"（段边界秒切/战斗还原压任务
      *  导致的连切——最短持有保证每次切换落地后有一个稳定窗口）。minHoldTicks<=0 =

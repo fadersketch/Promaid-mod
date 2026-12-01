@@ -3,7 +3,7 @@ package com.maidsmart.build;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * v1.5.252j：建造 HUD 速度/ETA 统计（服务端）——每 20 tick（1 秒）由
+ * 早期内部j：建造 HUD 速度/ETA 统计（服务端）——每 20 tick（1 秒）由
  * ProMaidExtension 调用 broadcast()：对每个进行中区块采样 placedCount 增量
  * 计算速度（EMA 平滑），按剩余块数估预计完成时间，打包 BuildHudPacket 广播
  * 给所有玩家（客户端 BuildHudRenderer 左上角显示）。
@@ -15,7 +15,7 @@ public final class BuildHudTracker {
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private static final java.util.Map<String, Stat> STATS = new java.util.HashMap<>();
     private static final java.util.Map<String, Integer> TOTAL = new java.util.HashMap<>();
-    /** v1.5.252s：HUD 广播验证日志节流（每 5 秒一条，latest.log 搜 "hud broadcast"） */
+    /** 早期内部s：HUD 广播验证日志节流（每 5 秒一条，latest.log 搜 "hud broadcast"） */
     private static long lastHudLogNanos = 0L;
 
     private static final class Stat {
@@ -29,7 +29,7 @@ public final class BuildHudTracker {
     }
 
     /**
-     * v1.2.0 实测五百五十七【建造完成后 HUD 不消失】：上一轮是否真的发过内容。
+     * 早期内部五百五十七【建造完成后 HUD 不消失】：上一轮是否真的发过内容。
      *
      * 旧版"没有进行中计划"时直接 return（一个包都不发），而 HUD 是客户端拿快照画的
      * ——计划一完成/取消，服务端从此静默，客户端就把最后那一帧（实测：卡在 99%）
@@ -46,7 +46,7 @@ public final class BuildHudTracker {
                     STATS.clear();
                     TOTAL.clear();
                 }
-                // v1.2.0 实测五百五十七：最后一批计划结束（完成/取消/清空）→ 补发一次空快照，
+                // 早期内部五百五十七：最后一批计划结束（完成/取消/清空）→ 补发一次空快照，
                 // 客户端左上角 HUD 才会消失（旧版这里直接 return，HUD 永久挂着最后一帧）
                 if (lastHadEntries) {
                     lastHadEntries = false;
@@ -75,9 +75,9 @@ public final class BuildHudTracker {
                 st.ema = st.ema < 0 ? inst : st.ema * 0.6 + inst * 0.4;
                 st.lastNanos = now;
                 st.lastPlaced = p.placedCount;
-                // v1.5.252ac：剩余 = 总 − 已放 − 永久跳过（跳过的不可能再放，不算
+                // 早期内部ac：剩余 = 总 − 已放 − 永久跳过（跳过的不可能再放，不算
                 // 剩余——要求"还需多久 = 剩余方块 ÷ 速度，已放的不算"）
-                // v1.2.0 实测五百五十七：已放 = 真放置 + **开工时就已是目标方块的格子**
+                // 早期内部五百五十七：已放 = 真放置 + **开工时就已是目标方块的格子**
                 // （旧版只算前者 → "全部建好"时进度永远差最后那几格，屏幕上卡在 99%）
                 int built = p.placedCount + p.prebuiltCount;
                 int remaining = Math.max(0, total - built - p.skipped);
@@ -88,7 +88,7 @@ public final class BuildHudTracker {
                         String.format("%.1f", st.ema), String.valueOf(eta),
                         String.valueOf(ps.paused)});
             }
-            // v1.5.252s：限频验证日志（每 5 秒一条）——确认 HUD 服务端广播在跑、数值正确
+            // 早期内部s：限频验证日志（每 5 秒一条）——确认 HUD 服务端广播在跑、数值正确
             if (now - lastHudLogNanos > 5_000_000_000L && !entries.isEmpty()) {
                 lastHudLogNanos = now;
                 String[] e0 = entries.get(0);
@@ -126,7 +126,7 @@ public final class BuildHudTracker {
                 }
                 Object[] info = planInfo(server, e[0]);
                 if (info != null) {
-                    // 实测九百八十四：info[0] 必须是 planId（playerInvolved 要按它取计划、
+                    // 早期内部九百八十四：info[0] 必须是 planId（playerInvolved 要按它取计划、
                     // 取创建者），快照本体挪到 info[4]——旧版把条目塞进 info[0]，导致每次广播抛 CCE
                     infos.add(new Object[]{info[0], info[1], info[2], info[3], e});
                 }
@@ -185,7 +185,7 @@ public final class BuildHudTracker {
     /** 这名玩家与这份快照有关吗：① 站在区块范围内；② 区块里绑着一只归他的女仆。 */
     private static boolean playerInvolved(net.minecraft.server.level.ServerPlayer p, Object[] info) {
         try {
-            // 【实测九百六十八】创建者本人也算有关（刚创建、还没绑女仆时，走出区块也要看得到进度）
+            // 【早期内部九百六十八】创建者本人也算有关（刚创建、还没绑女仆时，走出区块也要看得到进度）
             Object idObj = info.length > 0 ? info[0] : null;
             BuildPlan.PlanState cps =
                     idObj instanceof String planId ? BuildPlan.getPlanById(planId) : null;
@@ -229,7 +229,7 @@ public final class BuildHudTracker {
         return t;
     }
 
-    /** v1.5.252s：手册进度条旁显示用——{块/秒, 预计秒}；null = 尚无统计（未广播/无计划） */
+    /** 早期内部s：手册进度条旁显示用——{块/秒, 预计秒}；null = 尚无统计（未广播/无计划） */
     public static double[] speedEtaOf(String planId) {
         Stat st = STATS.get(planId);
         if (st == null || st.ema < 0.0) {

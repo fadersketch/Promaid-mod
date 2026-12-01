@@ -17,7 +17,7 @@ import java.util.List;
  * 女仆给酿造台补充燃料（烈焰粉）与材料，并收取酿好的药水。
  */
 public class MaidBrewTask implements IMaidTask {
-    public static final ResourceLocation UID = ResourceLocation.parse("maid_smart:brew");
+    public static final ResourceLocation UID = new ResourceLocation("maid_smart:brew");
 
     @Override
     public ResourceLocation getUid() {
@@ -26,7 +26,7 @@ public class MaidBrewTask implements IMaidTask {
 
     @Override
     public ItemStack getIcon() {
-        return new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("minecraft:brewing_stand")));
+        return new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation("minecraft:brewing_stand")));
     }
 
     @Override
@@ -36,13 +36,13 @@ public class MaidBrewTask implements IMaidTask {
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(EntityMaid maid) {
-        // 必须返回可变列表：TLM 的 MaidBrain.registerWorkGoals 会往里追加行为
+        // 必须返回可变列表：女仆框架 的 女仆大脑.registerWorkGoals 会往里追加行为
         return new ArrayList<>(List.of(Pair.of(5, new MaidBrewBehavior())));
     }
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createRideBrainTasks(EntityMaid maid) {
-        // v1.5.25：坐下/坐垫/骑乘时任务行为仍运行（RIDE_WORK activity）
+        // 早期内部：坐下/坐垫/骑乘时任务行为仍运行（RIDE_WORK activity）
         return new ArrayList<>(List.of(Pair.of(5, new MaidBrewBehavior())));
     }
 
@@ -51,7 +51,7 @@ public class MaidBrewTask implements IMaidTask {
         return true;
     }
 
-    /** v1.5.123：关闭 TLM"随机散步"（站桩任务不需要随机漫步，见 MaidMineTask 注释） */
+    /** 早期内部：关闭 女仆框架"随机散步"（站桩任务不需要随机漫步，见 MaidMineTask 注释） */
     @Override
     public boolean enableLookAndRandomWalk(EntityMaid maid) {
         return false;

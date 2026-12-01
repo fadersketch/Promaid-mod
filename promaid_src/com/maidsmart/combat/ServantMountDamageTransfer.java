@@ -9,7 +9,7 @@ import net.minecraftforge.fml.common.Mod;
 
 /**
  * 模组仆从坐骑·伤害转移——"如果女仆受到了伤害，会将伤害转移给身下坐着的仆从"。属"模组仆从坐骑"这一
- * 单独区间，判据只在 {@link MaidRideKit#isNoSaddleRideable} 上（原版马/骆驼、卓越前线载具、冰火传说龙、
+ * 单独区间，判据只在 {@link MaidRideKit#isNoSaddleRideable} 上（原版马/骆驼、载具外模载具、龙类外模龙、
  * 别的模组生物、通用骑乘逻辑一律不受影响）。
  *
  * 【做法】在受伤链最上游拦下"她正被我们棍子绑坐骑的、无鞍可骑模组仆从"这一档：取消她自己这一记伤害，

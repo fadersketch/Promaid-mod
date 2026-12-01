@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
- * 指标石客户端渲染 + 输入（v1.2.0，1.21.1 NeoForge 版）。
+ * 指标石客户端渲染 + 输入（早期内部，1.21.1 NeoForge 版）。
  *
  * 渲染：
  * 1. 绿色追踪框：手持指标石且未锁定时，每帧用【512 格长射线】取视线指向的方块，
@@ -41,9 +41,11 @@ public final class IndexStonePreviewClient {
 
     private static boolean registered = false;
     private static boolean hinted = false;
-    /** v1.2.0 实测四百八十五：锁定期间的提示标记（与 hinted 互斥，共用 hintCooldown 限频） */
+    /** 早期内部四百八十五：锁定期间的提示标记（与 hinted 互斥，共用 hintCooldown 限频） */
     private static boolean hintedLocked = false;
     private static int hintCooldown = 0;
+    /** R1479：性能优化模组/Iris 下填充降级为线框，只记一次日志。 */
+    private static boolean fillDegradedLogged = false;
 
     private IndexStonePreviewClient() {
     }
@@ -64,7 +66,7 @@ public final class IndexStonePreviewClient {
         cells = cellsIn == null ? java.util.Collections.emptyList() : cellsIn;
     }
 
-    /** v1.2.2 实测五百八十四（issue #13）：把客户端镜像清回空态。
+    /** 早期内部五百八十四（issue #13）：把客户端镜像清回空态。
      *  这份状态是 static（单人档里"退出世界"不会重载客户端类），而它只在收到 S2C
      *  时才更新——旧版"退出世界再进"仍是锁定中，右键被无限拦截、也锁不上新方块，
      *  玩家体感就是"指标石永久死锁、退出世界都救不回来"（服务端那边其实早清了）。 */
@@ -80,7 +82,7 @@ public final class IndexStonePreviewClient {
         hintCooldown = 0;
     }
 
-    /** v1.2.2 实测五百八十四（issue #13）：断线/重连时清一次本地镜像（双保险——
+    /** 早期内部五百八十四（issue #13）：断线/重连时清一次本地镜像（双保险——
      *  服务端另有登录/换维度补推，两条独立通道任意一条生效即可自愈）。 */
     @net.neoforged.bus.api.SubscribeEvent
     public static void onLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
@@ -104,7 +106,7 @@ public final class IndexStonePreviewClient {
     }
 
     /**
-     * v1.2.0 实测四百八十五：锁定期间的专属提示——右击别的方块无效，要先解锁。
+     * 早期内部四百八十五：锁定期间的专属提示——右击别的方块无效，要先解锁。
      * 与 {@link #hintUsage} 共用限频（同一 tick 不会刷两条）。
      */
     public static void hintLocked() {
@@ -139,11 +141,11 @@ public final class IndexStonePreviewClient {
             return;
         }
         if (locked) {
-            // v1.2.0 实测四百八十五【锁定期间不可改选】：锁定的语义 = 期间只能操作这一格。
+            // 早期内部四百八十五【锁定期间不可改选】：锁定的语义 = 期间只能操作这一格。
             // 等于锁定期间还能改选别的方块 —— 与用户要求不符。现在改为：
             //  ① 右击的就是那个锁定方块 → 解除锁定；
             //  ② 右击任何【别的方块 / 空气】→ 一律无效（锁定保持不变），只提示怎么解锁；
-            //  ③【潜行 + 右键】= 无条件解锁出口（v1.2.2 实测五百八十四，issue #13）。
+            //  ③【潜行 + 右键】= 无条件解锁出口（早期内部五百八十四，issue #13）。
             // 解锁原本只有"重新右击那一格"一条路，而锁定格完全可能已经瞄不到（水/地形
             // 遮挡、走远超出 512 格长射线）→ 永久死锁。潜行右键在这里不占任何既有操作，
             // 是安全的逃生通道；服务端仍按原规则校验（女仆正在搭建时会婉拒）。
@@ -270,6 +272,7 @@ public final class IndexStonePreviewClient {
 
     @net.neoforged.bus.api.SubscribeEvent
     public static void onRender(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
+        // R1479：建造/索引石预览不再整体早退；性能优化模组/Iris 下只停实心填充，线框继续画。
         if (event.getStage()
                 != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
             return;
@@ -323,23 +326,37 @@ public final class IndexStonePreviewClient {
         return null;
     }
 
+    /** R1479：性能优化模组/Iris 下停用实心填充，只保留线框；首次命中记一行日志。 */
+    private static boolean fillBlocked() {
+        boolean blocked = com.maidsmart.compat.SodiumIrisGuard.fillOverlayBlocked();
+        if (blocked && !fillDegradedLogged) {
+            fillDegradedLogged = true;
+            com.maidsmart.tool.PromaidLog.log("投影",
+                    "Sodium/Iris 环境：索引石幽灵填充停用，保留线框");
+        }
+        return blocked;
+    }
+
     private static void drawBox(PoseStack pose, Minecraft mc, Vec3 camera,
                                 int bx, int by, int bz, float r, float g, float b, float a) {
         VertexConsumer edge = mc.renderBuffers().bufferSource()
                 .getBuffer(net.minecraft.client.renderer.RenderType.LINES);
         drawBoxEdges(pose, edge, camera, bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0,
                 Math.min(1.0f, r * 1.5f), Math.min(1.0f, g * 1.5f), Math.min(1.0f, b * 1.4f));
-        GhostBufferSource src = new GhostBufferSource();
-        AABB box = new AABB(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0).move(camera);
-        net.minecraft.client.renderer.debug.DebugRenderer.renderFilledBox(pose, src, box, r, g, b, a);
-        src.endBatch(net.minecraft.client.renderer.RenderType.debugFilledBox());
+        if (!fillBlocked()) {
+            GhostBufferSource src = new GhostBufferSource();
+            AABB box = new AABB(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0).move(camera);
+            net.minecraft.client.renderer.debug.DebugRenderer.renderFilledBox(pose, src, box, r, g, b, a);
+            src.endBatch(net.minecraft.client.renderer.RenderType.debugFilledBox());
+        }
     }
 
     private static void drawGhost(PoseStack pose, Minecraft mc, Vec3 camera, List<int[]> list) {
         VertexConsumer edge = mc.renderBuffers().bufferSource()
                 .getBuffer(net.minecraft.client.renderer.RenderType.LINES);
         float r = 1.0f, g = 0.55f, b = 0.25f, a = 0.55f;
-        GhostBufferSource src = new GhostBufferSource();
+        boolean fill = !fillBlocked();
+        GhostBufferSource src = fill ? new GhostBufferSource() : null;
         int filled = 0;
         for (int[] c : list) {
             int bx = c[0], by = c[1], bz = c[2];
@@ -348,13 +365,15 @@ public final class IndexStonePreviewClient {
             double dx = bx + 0.5 - camera.x;
             double dy = by + 0.5 - camera.y;
             double dz = bz + 0.5 - camera.z;
-            if (dx * dx + dy * dy + dz * dz <= 1024.0 && filled < 2400) {
+            if (fill && dx * dx + dy * dy + dz * dz <= 1024.0 && filled < 2400) {
                 AABB box = new AABB(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0).move(camera);
                 net.minecraft.client.renderer.debug.DebugRenderer.renderFilledBox(pose, src, box, r, g, b, a);
                 filled++;
             }
         }
-        src.endBatch(net.minecraft.client.renderer.RenderType.debugFilledBox());
+        if (src != null) {
+            src.endBatch(net.minecraft.client.renderer.RenderType.debugFilledBox());
+        }
     }
 
     private static void drawLineToMaid(PoseStack pose, Minecraft mc, Vec3 camera) {
@@ -364,7 +383,7 @@ public final class IndexStonePreviewClient {
         try {
             java.util.UUID id = java.util.UUID.fromString(maidId);
             Entity found = null;
-            // v1.2.0（2026-09-18）【Sable 兼容 + 客户端口径】：这里原来也是"全世界 AABB"扫描，
+            // 早期内部（2026-09-18）【Sable 兼容 + 客户端口径】：这里原来也是"全世界 AABB"扫描，
             // 客户端同样会被 Sable 拒绝（返回空 → 指标石预览连线永远找不到女仆）。
             // ClientLevel 没有 ServerLevel 的 getAllEntities()，用 entitiesForRendering()
             // （客户端实际渲染中的实体集合，正是"要画连线"需要的那个集合）。

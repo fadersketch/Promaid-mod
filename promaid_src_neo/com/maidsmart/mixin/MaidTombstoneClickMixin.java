@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 实测四百三十八：右键墓碑【不复活】，只取消这次自动复活登记（1.21.1 NeoForge 版）。
+ * 早期内部四百三十八：右键墓碑【不复活】，只取消这次自动复活登记（1.21.1 NeoForge 版）。
  * 详见 1.20.1 版注释；本版方法名为 Mojmap {@code interact}。
  */
 @Mixin(EntityTombstone.class)

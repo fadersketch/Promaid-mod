@@ -6,8 +6,8 @@ import net.minecraft.world.entity.ai.behavior.EntityTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 
 /**
- * 空袭/扫帚/载具共用的索敌器，完全绕开 TLM 的"传感器扫盒子→可见列表→任务选"链路，每 tick
- * 自己维持目标。为什么绕开：{@code EntityMaid.searchDimension()} 按排班活动分流，只有活动为
+ * 空袭/扫帚/载具共用的索敌器，完全绕开 女仆框架 的"传感器扫盒子→可见列表→任务选"链路，每 tick
+ * 自己维持目标。为什么绕开：{@code 女仆基类.searchDimension()} 按排班活动分流，只有活动为
  * WORK 时才用任务自己的扫描盒，其余时段走 idle 默认口径（垂直硬编码 4 格）；她爬高十几格后
  * 敌人就掉出盒子 → {@code StartAttacking} 选不到 → 行为 canStillUse 失败即停止、状态被
  * {@code forget} 清空，她在高空滑翔却无朝向指令，顺惯性飘出战场（"飞太高→丢目标→飘走"）。
@@ -94,7 +94,7 @@ public final class FlightTargeting {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * 【实测七百八十五】「固定翼索敌」日志的独立频限表（女仆 UUID → 上次打印的毫秒时刻）。
+     * 【早期内部七百八十五】「固定翼索敌」日志的独立频限表（女仆 UUID → 上次打印的毫秒时刻）。
      * 与其它日志互不顶掉；节流 5 秒，见 {@link #logAircraft}。
      */
     private static final java.util.Map<java.util.UUID, Long> AIRCRAFT_LOG_AT =
@@ -169,7 +169,7 @@ public final class FlightTargeting {
                 return null;
             }
             // 【R1129】载具接敌闸：任务不是攻击类、或她自己打不了且车里没弹 → 当作周围没有敌人。
-            // 只约束"骑卓越前线载具"这一档（MaidMountCompat 对其他坐骑恒返回 true）。
+            // 只约束"骑载具外模载具"这一档（MaidMountCompat 对其他坐骑恒返回 true）。
             if (!MaidMountCompat.riderEngageAllowed(maid)) {
                 LOCKED.remove(id);
                 NEXT_SCAN.remove(id);
@@ -179,8 +179,8 @@ public final class FlightTargeting {
             }
             if (!MaidFlightKit.isFlightTask(maid) && !MaidBroomKit.isBroomTask(maid)
                     && !isFlightMountRider(maid) && !isVehicleMountRider(maid)) {
-                // 只有两个空袭任务、扫帚任务，以及【实测七百三十】被指挥棒绑在**飞行坐骑**
-                // （直升机/固定翼）上、【实测七百三十八】绑在任何**卓越前线载具**（含地面车/坦克）
+                // 只有两个空袭任务、扫帚任务，以及【早期内部七百三十】被指挥棒绑在**飞行坐骑**
+                // （直升机/固定翼）上、【早期内部七百三十八】绑在任何**载具外模载具**（含地面车/坦克）
                 // 上的女仆走本索敌器，其它任务不受影响；顺手清掉残留
                 // （切走任务时不该继续抱着旧目标，否则她切回地面任务后我们还会往 brain 里写空战目标）
                 LOCKED.remove(id);
@@ -190,7 +190,7 @@ public final class FlightTargeting {
             }
 
             long now = maid.level().getGameTime();
-            // 【实测七百八十五 → 一千零五十四】固定翼单独一档（飞得高 + 一次通场上百格）：
+            // 【早期内部七百八十五 → 一千零五十四】固定翼单独一档（飞得高 + 一次通场上百格）：
             // 发现/维持改成"以载具为圆心的水平 384 / 576 格（A-10 维持 900）"。
             boolean aircraft = isAircraftRider(maid);
 
@@ -226,7 +226,7 @@ public final class FlightTargeting {
                 return locked;
             }
 
-            // ② 接管 brain 里已有的合法目标：切换任务/刚进战斗时她可能已经有目标（TLM 写的、
+            // ② 接管 brain 里已有的合法目标：切换任务/刚进战斗时她可能已经有目标（女仆框架 写的、
             //    或本模组其它驱动写的）。先采纳它，避免"刚接管就重扫、把目标换成另一个更近的"。
             LivingEntity inBrain = brainTarget(maid);
             if (inBrain != null && keepable(maid, inBrain, aircraft)) {
@@ -238,7 +238,7 @@ public final class FlightTargeting {
             }
 
             // ③ 新锁定：限频扫发现半径（固定翼 = 以载具为圆心的水平 384 格），取最近的合法目标
-            //    （**这一环含视线门**，与 TLM 原版一致）
+            //    （**这一环含视线门**，与 女仆框架 原版一致）
             Long next = NEXT_SCAN.get(id);
             if (next != null && now < next) {
                 LOCKED.remove(id);
@@ -263,9 +263,24 @@ public final class FlightTargeting {
             }
 
             // ④ 确实没有目标了：清锁，让调用方走收尾
+            // R1363：空中丢锁留一条痕（只在她本来锁着东西、且正在飞的时候打）。矮目标掉锁
+            // 的现场就是靠这一行抓：高度、距离、目标身高与名字都在，下次复现能直接定位。
+            LivingEntity lost = lockedOf(id);
             LOCKED.remove(id);
+            if (lost != null && !maid.onGround() && maid.isAlive()) {
+                com.maidsmart.tool.PromaidLog.log("空袭索敌",
+                        com.maidsmart.tool.PromaidLog.nameOf(maid) + " 空中丢锁：目标="
+                                + (lost.getCustomName() != null ? lost.getCustomName().getString()
+                                        : lost.getType().toString())
+                                + " 高=" + String.format(java.util.Locale.ROOT, "%.2f", lost.getBbHeight())
+                                + " 距=" + String.format(java.util.Locale.ROOT, "%.1f",
+                                        Math.sqrt(maid.distanceToSqr(lost)))
+                                + " 高差=" + String.format(java.util.Locale.ROOT, "%.1f",
+                                        maid.getY() - lost.getY())
+                                + " 可攻击=" + maid.canAttack(lost));
+            }
             if (aircraft) {
-                // 固定翼还要把 brain 里那只**已被本索敌器否掉**的目标擦掉：TLM 的
+                // 固定翼还要把 brain 里那只**已被本索敌器否掉**的目标擦掉：女仆框架 的
                 // StartAttacking 可能还在往 ATTACK_TARGET 写另一个远处目标；不擦的话
                 // tickAttack / 引擎自带的 "Mob 乘客自动开火" 仍会拿它开火（实机日志：
                 // 索敌器说"没有活敌人"，炮弹却追着 400+ 格外的 netherite_monstrosity）。
@@ -281,7 +296,7 @@ public final class FlightTargeting {
     /* ---------------- 内部 ---------------- */
 
     /**
-     * 【实测七百三十】她是不是"被骑乘指挥棒绑在一只**飞行坐骑**上"的女仆。
+     * 【早期内部七百三十】她是不是"被骑乘指挥棒绑在一只**飞行坐骑**上"的女仆。
      *
      * <p>
      * 所以这一档并入本索敌器：**发现 50 格 / 维持 128 格**（固定翼另档，见
@@ -301,10 +316,10 @@ public final class FlightTargeting {
     }
 
     /**
-     * 她是不是"被骑乘指挥棒绑在一只卓越前线载具上"的女仆（飞行与地面载具都算）。
-     * 这类骑乘也要"发现 50 格"这套索敌，否则她只能看见 TLM 16/8 格援护半径里的敌人，
+     * 她是不是"被骑乘指挥棒绑在一只载具外模载具上"的女仆（飞行与地面载具都算）。
+     * 这类骑乘也要"发现 50 格"这套索敌，否则她只能看见 女仆框架 16/8 格援护半径里的敌人，
      * 绕圈半径才 2.5 格却"发现不了"几格外的目标。判据：指挥棒绑着 + 骑的是载具
-     * （{@code Kind.VEHICLE}）；原版兽走 TLM 自己那条链，冰火传说的龙是悬空鞍位、她不是乘客
+     * （{@code Kind.VEHICLE}）；原版兽走 女仆框架 自己那条链，龙类外模的龙是悬空鞍位、她不是乘客
      * （{@code getVehicle()} 为 null），天然落不进来。
      */
     private static boolean isVehicleMountRider(EntityMaid maid) {
@@ -338,7 +353,7 @@ public final class FlightTargeting {
     }
 
     /**
-     * 【实测七百八十五 → 一千零五十四】固定翼新锁定的扫描圆心：**她乘坐的载具**（取不到才回落到她）。
+     * 【早期内部七百八十五 → 一千零五十四】固定翼新锁定的扫描圆心：**她乘坐的载具**（取不到才回落到她）。
      * 与 maid-frontline 同口径：固定翼会带着主人飞出几百格，战斗发生在机头前方，以载具为圆心
      * 才是"这架飞机能打到的范围"。非固定翼一律回她自己（既有口径不变）。
      */
@@ -381,7 +396,7 @@ public final class FlightTargeting {
     /**
      * 该目标是否还值得**继续锁定**（维持判据，比新锁定少一条视线）。
      * 存活 / 同维度（跨维度她过不去，交给调用方收尾）/ {@code maid.canAttack(e)}（排除玩家/
-     * 盔甲架/宠物/村民，中立生物记仇，与 TLM 同一口径）/ {@code isWithinRestriction}（有 home/
+     * 盔甲架/宠物/村民，中立生物记仇，与 女仆框架 同一口径）/ {@code isWithinRestriction}（有 home/
      * 工作点限制时不越界追）/ 距离 ≤ {@link #HOLD_RANGE}（不是发现用的 {@link #RANGE}；固定翼
      * 这一档改用水平距离，见 {@link #AIRCRAFT_RANGE}）/ {@code FriendlyFireGuard.isFriendly}
      * （主人/同主女仆/友军双保险）。
@@ -394,13 +409,16 @@ public final class FlightTargeting {
             if (FriendlyFireGuard.isFriendly(maid, e)) {
                 return false;
             }
-            // 【实测七百五十七】改用 LiveThreat（带时效）：TLM 的 canAttack 对中立生物是**永久记仇**
+            // 【早期内部七百五十七】改用 LiveThreat（带时效）：女仆框架 的 canAttack 对中立生物是**永久记仇**
             // ——主人很久以前打过一下的马，永远过 canAttack，50 格索敌就会永远把它当猎物
             // （玩家实测：车上的女仆对着自家的马开炮）。详见 {@link LiveThreat}。
-            if (!LiveThreat.live(maid, e)) {
+            // R1363：空中把"最近交手"窗口放宽（12 秒）——矮目标一轮俯冲常常只擦到一两下，
+            // 5 秒窗口会在两次俯冲之间过期，观感就是"在空中丢掉锁敌、开始飘走"。
+            int window = maid.onGround() ? LiveThreat.WINDOW : LiveThreat.AIR_WINDOW;
+            if (!LiveThreat.live(maid, e, window)) {
                 return false;
             }
-            // 【实测一千零五十八】固定翼**不看 home/工作点限制**：它的交战包络已经是
+            // 【早期内部一千零五十八】固定翼**不看 home/工作点限制**：它的交战包络已经是
             // "以载具为圆心、水平 384 发现 / 576 维持（A-10 900）"，外面还有主人 450 格的
             // 接敌绳；再叠一层通常只有几十格的 home 限制，结果就是"刚锁上、一飞出家门就丢锁"。
             // 实机日志正是这样：索敌器说"没有活敌人"（限制判 false），brain 里却还留着
@@ -413,7 +431,7 @@ public final class FlightTargeting {
             if (!aircraft && !homeVehicle && !maid.isWithinRestriction(e.blockPosition())) {
                 return false;
             }
-            // 【实测七百八十五 → 一千零五十四】固定翼按**水平**距离、以载具为圆心维持，
+            // 【早期内部七百八十五 → 一千零五十四】固定翼按**水平**距离、以载具为圆心维持，
             // 半径 576 格（A-10 900）；高度差不该算进"还愿不愿意打"的预算。
             if (aircraft) {
                 return horizontalDistSqr(scanCenter(maid, true), e) <= aircraftHoldRangeSqr(maid);
@@ -486,8 +504,10 @@ public final class FlightTargeting {
                 if (FriendlyFireGuard.isFriendly(maid, e)) {
                     continue; // 主人 / 同主女仆 / 友军
                 }
-                // 【实测七百五十七】类型/记仇口径改走 LiveThreat（带 5 秒窗口）——见类内注释。
-                if (!LiveThreat.live(maid, e)) {
+                // 【早期内部七百五十七】类型/记仇口径改走 LiveThreat（带 5 秒窗口）——见类内注释。
+                // R1363：空中换 12 秒窗口（见 {@link LiveThreat#AIR_WINDOW}）。
+                int window = maid.onGround() ? LiveThreat.WINDOW : LiveThreat.AIR_WINDOW;
+                if (!LiveThreat.live(maid, e, window)) {
                     continue;
                 }
                 // 固定翼的 home 限制已由 384/576 交战包络 + 主人 450 格接敌绳替代，
@@ -498,7 +518,7 @@ public final class FlightTargeting {
                 if (!aircraft && !homeVehicle && !maid.isWithinRestriction(e.blockPosition())) {
                     continue; // 活动范围
                 }
-                // 【实测七百八十五 → 一千零五十四】固定翼按**水平**距离精筛（她比敌人高 40+ 格，
+                // 【早期内部七百八十五 → 一千零五十四】固定翼按**水平**距离精筛（她比敌人高 40+ 格，
                 // 3D 球会把水平窗口压得很小；且圆心已换成载具、半径 384）。
                 double d = aircraft ? horizontalDistSqr(center, e) : maid.distanceToSqr(e);
                 if (d > rangeSqr) {
@@ -525,8 +545,8 @@ public final class FlightTargeting {
     }
 
     /**
-     * 把目标写回 brain（每 tick 调用 = 抵抗 TLM 那边的擦除）。
-     * 两件一起写、缺一不可：{@code ATTACK_TARGET}（原版/TLM 攻击行为与空袭行为都读它）与
+     * 把目标写回 brain（每 tick 调用 = 抵抗 女仆框架 那边的擦除）。
+     * 两件一起写、缺一不可：{@code ATTACK_TARGET}（原版/女仆框架 攻击行为与空袭行为都读它）与
      * {@code LOOK_TARGET}（{@code LookAtTargetSink} 在 CORE 组任何活动都跑，不写就"身体朝一边、
      * 眼睛看另一边"）。{@code EntityTracker} 是 {@code PositionTracker} 子类，与
      * {@code StartAttacking} 的配套写法同款。
@@ -542,7 +562,7 @@ public final class FlightTargeting {
 
     /**
      * 把 brain 里的攻击/注视目标清空（只对固定翼用，见 {@link #resolve} ③/④）。
-     * <p>固定翼的开火目标现在统一走 {@link #resolve}，brain 只作为 TLM 行为与卓越前线
+     * <p>固定翼的开火目标现在统一走 {@link #resolve}，brain 只作为 女仆框架 行为与载具外模
      * "Mob 乘客自动开火"的兼容出口；索敌器已经判"没有目标"时若还留着旧值，那两路会继续
      * 用旧目标开火。{@code Optional.empty()} 在 1.20.1/1.21.1 的 {@code Brain.setMemory}
      * 里都等价于 erase，两树同名写法一致。
@@ -557,7 +577,7 @@ public final class FlightTargeting {
     }
 
     /**
-     * 【实测七百八十五】固定翼"锁定 / 没锁定"打一行日志（节流 5 秒/女仆），搜「固定翼索敌」。
+     * 【早期内部七百八十五】固定翼"锁定 / 没锁定"打一行日志（节流 5 秒/女仆），搜「固定翼索敌」。
      *
      * <p>只服务排查：时，这一行直接给出**圆心是主人还是自身**与
      * **水平距离**——不写的话只能从巡航档那行"距目标/高差"反推（而且那两列的坐标系容易看错）。

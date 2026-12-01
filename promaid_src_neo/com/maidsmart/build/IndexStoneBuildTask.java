@@ -12,9 +12,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * maid_smart:index_build —— 指标石一次性临时建造任务（v1.2.0，1.21.1 版）。
+ * maid_smart:index_build —— 指标石一次性临时建造任务（早期内部，1.21.1 版）。
  *
- * 隐藏任务：isHidden 返回 true，不出现在 TLM 任务面板；只由 IndexStoneService
+ * 隐藏任务：isHidden 返回 true，不出现在 女仆框架 任务面板；只由 IndexStoneService
  * 在玩家绑定女仆时临时指派，任务完成后立刻还原原任务。
  */
 public class IndexStoneBuildTask implements IMaidTask {
@@ -31,7 +31,7 @@ public class IndexStoneBuildTask implements IMaidTask {
                 ResourceLocation.parse("minecraft:crafting_table")));
     }
 
-    /** 隐藏：不出现在 TLM 任务选择面板 */
+    /** 隐藏：不出现在 女仆框架 任务选择面板 */
     @Override
     public boolean isHidden(EntityMaid maid) {
         return true;
@@ -57,7 +57,7 @@ public class IndexStoneBuildTask implements IMaidTask {
         return true;
     }
 
-    /** 站桩任务：关闭 TLM 随机散步（与建造任务一致） */
+    /** 站桩任务：关闭 女仆框架 随机散步（与建造任务一致） */
     @Override
     public boolean enableLookAndRandomWalk(EntityMaid maid) {
         return false;

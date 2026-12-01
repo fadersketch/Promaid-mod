@@ -27,34 +27,34 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 【为什么必须单独做一层】EntityMaidRenderer.render 在 `mainInfo.isGeckoModel()` 为真时把渲染
- * 交给 GeckoEntityMaidRenderer 并直接 return，Bedrock 的 RenderLayer 链根本不执行。
+ * 【为什么必须单独做一层】女仆渲染器.render 在 `mainInfo.isGeckoModel()` 为真时把渲染
+ * 交给 Gecko女仆渲染器 并直接 return，Bedrock 的 RenderLayer 链根本不执行。
  * 【用的就是玩家那套模型】`ElytraModel` + `textures/entity/elytra.png`，与原版 `ElytraLayer`
  * 同源。真正要解决的不是"换个模型"，而是**挂到哪、缩多少**——前几版就错在这两处。
- * 【v1.2.0 实测四百八十：修「除 winefox 外都渲染不出鞘翅」】
+ * 【早期内部四百八十：修「除 旧模型 外都渲染不出鞘翅」】
  * ```
- *   Elytra            17/28   ← 全部是 winefox 家族
- *   ElytraLocator     17/28   ← 同上
+ *   Elytra            17/28   ← 全部是 旧模型 家族
+ *   鞘翅挂点     17/28   ← 同上
  *   UpperBody         26/28
  *   Root              28/28
  * ```
- * （foxmaid / hailuo_new_year / sta / winefox_hanfu / winefox_mini / zhiban_hanfu /
- * zhiban_new_year）全部掉进"硬编码兜底"，而那个兜底是从**原版** ElytraLayer 抄来的 `scale(-1,-1,1) + translate(0,-1.501,0)`——那是**原版模型空间**的补偿；Gecko 图层栈 根本不在原版模型空间（Gecko 渲染器自己 pushPose，单位=格、Y 朝上、原点在脚下）， 于是兜底把翅膀顶到脚下/身体里 → 看不见。这就是"只有 winefox 能显示"的根。 【现在的锚点策略：永不掉进兜底】按优先级找骨骼，找不到专用挂点就锚到**一定有**的 躯干/根骨骼，再补一段**从真实模型统计出来的平均偏移**（n=17 样本，单位：格）： ``` ElytraLocator / Elytra  → 偏移 (0, 0, 0)          （17/28） UpperBody               → 偏移 (0, +0.4310, +0.2011)  （26/28） Root                    → 偏移 (0, +1.8596, +0.2022)  （28/28，兜底必中） ``` 偏移在**骨骼空间**（Y 朝上）里施加，所以是 +Y。 【v1.2.0 实测四百九十一：尺寸与位置（用户要求）】 ① 尺寸 = 与玩家**等大**：`k = 1.0 × 0.9375 / modelScale` （0.9375 是原版 `PlayerRenderer.scale`，即"与玩家等大"的系数；四百八十的 0.85 倍已取消）； ② 整体**上移 0.7 格**（四百八十曾是 1.0 格）：在翻转后的空间里 `+Y` 就是世界里向上， 故 `translate(0, +0.7, 0)`（放在 `scale(k)` **之前**，所以是实打实的世界格，不会被 k 缩放）。 挂点 `ElytraLocator` 换算后本就落在肩线上 → 顶端位置只由本上移量决定。
+ * （foxmaid / hailuo_new_year / sta / 旧模型_hanfu / 旧模型_mini / zhiban_hanfu /
+ * zhiban_new_year）全部掉进"硬编码兜底"，而那个兜底是从**原版** ElytraLayer 抄来的 `scale(-1,-1,1) + translate(0,-1.501,0)`——那是**原版模型空间**的补偿；Gecko 图层栈 根本不在原版模型空间（Gecko 渲染器自己 pushPose，单位=格、Y 朝上、原点在脚下）， 于是兜底把翅膀顶到脚下/身体里 → 看不见。这就是"只有 旧模型 能显示"的根。 【现在的锚点策略：永不掉进兜底】按优先级找骨骼，找不到专用挂点就锚到**一定有**的 躯干/根骨骼，再补一段**从真实模型统计出来的平均偏移**（n=17 样本，单位：格）： ``` 鞘翅挂点 / Elytra  → 偏移 (0, 0, 0)          （17/28） UpperBody               → 偏移 (0, +0.4310, +0.2011)  （26/28） Root                    → 偏移 (0, +1.8596, +0.2022)  （28/28，兜底必中） ``` 偏移在**骨骼空间**（Y 朝上）里施加，所以是 +Y。 【早期内部四百九十一：尺寸与位置（用户要求）】 ① 尺寸 = 与玩家**等大**：`k = 1.0 × 0.9375 / modelScale` （0.9375 是原版 `PlayerRenderer.scale`，即"与玩家等大"的系数；四百八十的 0.85 倍已取消）； ② 整体**上移 0.7 格**（四百八十曾是 1.0 格）：在翻转后的空间里 `+Y` 就是世界里向上， 故 `translate(0, +0.7, 0)`（放在 `scale(k)` **之前**，所以是实打实的世界格，不会被 k 缩放）。 挂点 `鞘翅挂点` 换算后本就落在肩线上 → 顶端位置只由本上移量决定。
  */
 public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRenderer<Mob>> {
 
-    // 【实测七百一十一】贴图不再是固定常量——改由 {@link MaidWingSkins#textureFor} 按胸甲槽
-    // 那件鞘翅的物品 id 给出它自己的外观（伊卡洛斯之翼 / 神秘遗物+ 逐条收录；认不出则回原版
+    // 【早期内部七百一十一】贴图不再是固定常量——改由 {@link MaidWingSkins#textureFor} 按胸甲槽
+    // 那件鞘翅的物品 id 给出它自己的外观（翅膀外模之翼 / 召唤术外模+ 逐条收录；认不出则回原版
     // textures/entity/elytra.png）。
 
     /** 原版 `PlayerRenderer.scale` 的值：抵消模型缩放后乘它 = 与玩家鞘翅等大 */
     private static final float VANILLA_PLAYER_SCALE = 0.9375f;
-    /** 实测四百九十一：尺寸 = 与玩家等大（1.0 倍；四百八十曾是 0.85 倍，用户要求改回） */
+    /** 早期内部四百九十一：尺寸 = 与玩家等大（1.0 倍；四百八十曾是 0.85 倍，用户要求改回） */
     private static final float SIZE_FACTOR = 1.0f;
     /**
-     * 实测四百九十一：整体上移 0.7 格（用户要求；四百八十曾是 1.0 格）。
+     * 早期内部四百九十一：整体上移 0.7 格（用户要求；四百八十曾是 1.0 格）。
      *
-     * 挂点骨骼 `ElytraLocator` 的枢轴（winefox：y=30.9644px）换算成格后本就落在
+     * 挂点骨骼 `鞘翅挂点` 的枢轴（旧模型：y=30.9644px）换算成格后本就落在
      * 肩线上（`LeftArm` 枢轴 29.1、手臂方块顶 30.436px），所以"鞘翅顶端对准肩膀"
      * 完全由本上移量决定——把四百八十的 1.0 格减去用户目视偏高的 0.3 格即得。
      */
@@ -65,7 +65,7 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
      *
      * 偏移不是拍的：取全部 17 个"同时有 Elytra 与目标骨骼"的模型，
      * 算 `Elytra.pivot - bone.pivot` 的平均值再 /16（px → 格）。
-     * 数据见 changelog 实测四百八十。
+     * 数据见 changelog 早期内部四百八十。
      */
     private static final Anchor[] ANCHORS = {
             new Anchor("ElytraLocator", 0.0f, 0.0f),        // 专用挂点（模型作者约定）
@@ -77,14 +77,14 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
     /**
      * <p>取的就是 {@link #ANCHORS} 里 {@code Root} 那一档的补偿量——它本来就是
      * "从根骨骼到肩线"的平均偏移（n=17 个模型统计出来的），而 YSM 那边我们**连根骨骼都查不到**
-     * （没有 TLM 的骨骼表），于是直接把它当成"根在原点"来用：原点在脚下（+Y 朝上），
+     * （没有 女仆框架 的骨骼表），于是直接把它当成"根在原点"来用：原点在脚下（+Y 朝上），
      * 1.86 格正好落在肩线上，与 Gecko 那一路的落点同一个高度。
-     * <p>数不能拍：1.8596 = 17 个模型 {@code Elytra/ElytraLocator.pivot - Root.pivot} 的平均值
-     * /16（px → 格），数据见 changelog 实测四百八十。
+     * <p>数不能拍：1.8596 = 17 个模型 {@code Elytra/鞘翅挂点.pivot - Root.pivot} 的平均值
+     * /16（px → 格），数据见 changelog 早期内部四百八十。
      */
     private static final float FALLBACK_DY = 1.8596f;
     private static final float FALLBACK_DZ = 0.2022f;
-    /** 【实测六百八十四】"走了固定挂点这条路"只报一次（免得 YSM 下每帧一行） */
+    /** 【早期内部六百八十四】"走了固定挂点这条路"只报一次（免得 YSM 下每帧一行） */
     private static final AtomicBoolean NO_BONE_PATH_LOGGED = new AtomicBoolean(false);
 
     private static void noteNoBonePath() {
@@ -120,6 +120,39 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
         return true;
     }
 
+    /** 【R1613】"模型自带翅膀 → 整层让位"只报一次（每模型一条，免得每帧刷屏）。 */
+    private static final java.util.Set<String> OWN_WINGS_LOGGED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * 【R1613】这只女仆的 Gecko 模型自己带翅膀吗——扫骨骼表，骨骼名（不分大小写）含
+     * {@code wing} 就算自带：枪弹天使 {@code bullet_angel_maid}（wings/ysmGlow*wing*
+     * 三对光翼骨）与圣女酒狐 {@code winefox_saint} 都命中；{@code Elytra}/
+     * {@code ElytraLocator} 是本模组的鞘翅挂点骨（名字里没有 wing）、没有翅膀骨的
+     * 普通酒狐 {@code winefox} 都不会误伤。每帧扫一遍（百余条 contains，可忽略）。
+     */
+    private boolean modelHasOwnWings(Mob mob, EntityMaid maid) {
+        try {
+            var loc = getLocationModel(mob);
+            if (!(loc instanceof AnimatedGeoModel model)) {
+                return false;
+            }
+            for (String name : model.bones().keySet()) {
+                if (name != null && name.toLowerCase().contains("wing")) {
+                    if (OWN_WINGS_LOGGED.add(String.valueOf(maid.getModelId()))) {
+                        com.maidsmart.tool.PromaidLog.log("鞘翅渲染",
+                                "模型 " + maid.getModelId() + " 自带翅膀（骨骼 " + name
+                                        + "）→ 鞘翅图层整层让位");
+                    }
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("LayerMaidElytraGecko", ignored);
+            return false;
+        }
+    }
+
     private record Anchor(String bone, float dy, float dz) {
     }
 
@@ -145,20 +178,20 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
     public void render(PoseStack poseStack, MultiBufferSource buffer, int light, Mob mob,
                        float limbSwing, float limbSwingAmount, float partialTick,
                        float ageInTicks, float netHeadYaw, float headPitch) {
-        // v1.2.0 实测五百四十八【YSM 兼容】：装了「是，史蒂夫模型」时，TLM 会把女仆交给
-        // YSM 的渲染器（`EntityMaidRenderer.initYsmModelRenderer`：ysmMaidRenderer =
-        // IGeoEntityRenderer<Mob>），并把既有 geo 图层逐个 `copy` 到它上面。
-        // 【旧写法为什么直接黑屏进不去游戏】本层原先把 R 写死成 `GeckoEntityMaidRenderer<Mob>`，
-        // 而 `GeoLayerRenderer<T, R extends IGeoEntityRenderer<T>>` 的 `copy(R)` 在泛型擦除后
-        // 生成的桥接方法会 `checkcast GeckoEntityMaidRenderer`；YSM 那个渲染器只实现了
-        // `IGeoEntityRenderer`（继承的是 YSM 自己的类），于是 copy 抛
-        // ClassCastException → `EntityRenderers.createEntityRenderers` 整体中断 → `Minecraft.abortResourcePackRecovery`（资源重载被中止、实体渲染器没建起来） → 黑屏。现在 R 改为公共上界 `IGeoEntityRenderer<Mob>`，桥接方法不再强转。 【为什么在 YSM 下曾经直接跳过 —— 实测六百八十四 起不再跳过】 本层的挂点逻辑原先依赖 Gecko 骨骼表（`AnimatedGeoModel.bones()` 里的 ElytraLocator/Elytra/UpperBody/Root），YSM 模型没有这套骨骼，硬查只会落空 → 五百四十八 当时干脆整层跳过（"宁可不画，也不把翅膀堆在原点——那比不画更糟"）。 现在改成**两档**：Gecko 渲染器照旧走骨骼挂点；其它渲染器（YSM 等）走**固定身体偏移** （见 FALLBACK_* 与 anchorToBackBone）。依据是 实测六百八十三 的实证：YSM 的女仆渲染器 调图层的那一段与 TLM 的 GeoReplacedEntityRenderer **同构**——push → setupRotations → translate(0, 0.01, 0) → 画模型 → 图层循环 → pop。也就是说这一层拿到的 poseStack 与 Gecko 那边是**同一套空间**（格、Y 朝上、原点在脚下），那圈激流特效就是这么画对的 （玩家实测已确认），翅膀自然也能用同一套坐标落在同一个地方。
+        // 早期内部五百四十八【YSM 兼容】：装了「是，史蒂夫模型」时，女仆框架 会把女仆交给
+        // YSM 的渲染器（`女仆渲染器.initYsmModelRenderer`：ysmMaidRenderer =
+        // 渲染接口<Mob>），并把既有 geo 图层逐个 `copy` 到它上面。
+        // 【旧写法为什么直接黑屏进不去游戏】本层原先把 R 写死成 `Gecko女仆渲染器<Mob>`，
+        // 而 `GeoLayerRenderer<T, R extends 渲染接口<T>>` 的 `copy(R)` 在泛型擦除后
+        // 生成的桥接方法会 `checkcast Gecko女仆渲染器`；YSM 那个渲染器只实现了
+        // `渲染接口`（继承的是 YSM 自己的类），于是 copy 抛
+        // ClassCastException → `EntityRenderers.createEntityRenderers` 整体中断 → `Minecraft.abortResourcePackRecovery`（资源重载被中止、实体渲染器没建起来） → 黑屏。现在 R 改为公共上界 `渲染接口<Mob>`，桥接方法不再强转。 【为什么在 YSM 下曾经直接跳过 —— 早期内部六百八十四 起不再跳过】 本层的挂点逻辑原先依赖 Gecko 骨骼表（`AnimatedGeoModel.bones()` 里的 鞘翅挂点/Elytra/UpperBody/Root），YSM 模型没有这套骨骼，硬查只会落空 → 五百四十八 当时干脆整层跳过（"宁可不画，也不把翅膀堆在原点——那比不画更糟"）。 现在改成**两档**：Gecko 渲染器照旧走骨骼挂点；其它渲染器（YSM 等）走**固定身体偏移** （见 FALLBACK_* 与 anchorToBackBone）。依据是 早期内部六百八十三 的实证：YSM 的女仆渲染器 调图层的那一段与 女仆框架 的 渲染基类 **同构**——push → setupRotations → translate(0, 0.01, 0) → 画模型 → 图层循环 → pop。也就是说这一层拿到的 poseStack 与 Gecko 那边是**同一套空间**（格、Y 朝上、原点在脚下），那圈激流特效就是这么画对的 （玩家实测已确认），翅膀自然也能用同一套坐标落在同一个地方。
         boolean geckoRenderer = getRenderer() instanceof GeckoEntityMaidRenderer;
         if (!(mob instanceof EntityMaid maid)) {
             return;
         }
-        // 【本轮新增·YSM 让位】非 Gecko 渲染器 = TLM 把这只女仆交给了 YSM 的渲染器
-        // （`EntityMaidRenderer.initYsmModelRenderer` 那条路；TLM 在 YSM 模型下走
+        // 【本轮新增·YSM 让位】非 Gecko 渲染器 = 女仆框架 把这只女仆交给了 YSM 的渲染器
+        // （`女仆渲染器.initYsmModelRenderer` 那条路；女仆框架 在 YSM 模型下走
         // ysmMaidRenderer.geoRender 并 return，**不会**执行 Bedrock 那条链）。这一档只在
         // **滑翔**时让位：YSM 内置模型里只有 `21_saint`（翅膀骨显隐挂 `ysm.has_elytra`）与
         // `09_hailuo`（`Elytra` 骨平时 scale:0）会在滑翔时露出自己的翅膀，站着/走路时它们背上
@@ -167,16 +200,24 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
         if (!geckoRenderer && MaidFlightKit.isGliding(maid) && ysmYield()) {
             return;
         }
+        // 【R1613】模型自带翅膀让位：Gecko 模型的骨骼表里有 wing 骨 = 模型作者自己画了翅膀
+        // （枪弹天使 bullet_angel_maid 的 wings/ysmGlow*wing* 三对光翼、圣女酒狐
+        // winefox_saint 的光翼对）——我们那只原版鞘翅不再叠上去，站着/滑翔都不画；
+        // Elytra/ElytraLocator 是本模组约定的鞘翅挂点骨（名字不含 wing），普通模型
+        // （含没有翅膀的普通酒狐 winefox）不会被误伤。YSM 模型那一档走上面的 ysmYield。
+        if (geckoRenderer && modelHasOwnWings(mob, maid)) {
+            return;
+        }
         if (maid.isInvisible() || (!MaidWingSkins.enabled() && !MaidFlightKit.isFlightVisual(maid))) {
-            // 【实测七百一十一】闸门从「飞行任务 或 正在滑翔」放宽为「胸甲槽穿着可渲染的鞘翅」
+            // 【早期内部七百一十一】闸门从「飞行任务 或 正在滑翔」放宽为「胸甲槽穿着可渲染的鞘翅」
             // ——：她站着/走路时背上也有一对**折叠**的翅膀
             // （张合仍由滑翔位决定，见下方 forceSpread）。与 Bedrock 那层同一口径；
             // 开关关闭时退回旧判据。
             return;
         }
         ItemStack chest = maid.getItemBySlot(EquipmentSlot.CHEST);
-        // 【实测六百八十四 / 本轮修订】任何"能滑翔"的装备都画我们的翅膀（含护甲型滑翔装备——
-        // TLM 不给女仆画护甲，见 MaidFlightKit.isWingRenderable 的说明）。
+        // 【早期内部六百八十四 / 本轮修订】任何"能滑翔"的装备都画我们的翅膀（含护甲型滑翔装备——
+        // 女仆框架 不给女仆画护甲，见 MaidFlightKit.isWingRenderable 的说明）。
         if (!MaidFlightKit.isWingRenderable(chest, maid)) {
             return;
         }
@@ -187,11 +228,11 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
                 && !MaidWingSkins.hasOwnTexture(chest, maid)) {
             MaidFlightKit.noteWingVanillaFallback(maid, chest);
         }
-        // v1.2.0 实测五百零四：绑定 TLM 的「显示背部物品」（女仆配置页那一项，
-        // `gui.touhou_little_maid.maid_config.show_back_item`）——鞘翅画在女仆背上，
-        // 属于"背部物品"，玩家关掉这一项时就不该再看到翅膀。TLM 自己的
+        // 早期内部五百零四：绑定 女仆框架 的「显示背部物品」（女仆配置页那一项，
+        // `gui.女仆框架.maid_config.show_back_item`）——鞘翅画在女仆背上，
+        // 属于"背部物品"，玩家关掉这一项时就不该再看到翅膀。女仆框架 自己的
         // LayerMaidBackItem / GeckoLayerMaidBackItem 就是在这个条件下绘制的。
-        // 取值：EntityMaid.getConfigManager().isShowBackItem()（同步实体数据
+        // 取值：女仆基类.getConfigManager().isShowBackItem()（同步实体数据
         // BACK_ITEM_SHOW，默认 true → 与旧行为一致）。javap 实证两树 API 同名同签名。
         if (!maid.getConfigManager().isShowBackItem()) {
             return;
@@ -206,7 +247,7 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
             modelScale = 1.0f;
         }
 
-        // 【实测八百三十四】渲染护栏：本层吞异常，若模型渲染中途抛异常会把它的 push 留在栈上
+        // 【早期内部八百三十四】渲染护栏：本层吞异常，若模型渲染中途抛异常会把它的 push 留在栈上
         int guardDepth = com.maidsmart.client.MaidRenderGuard.depthOf(poseStack);
         poseStack.pushPose();
         try {
@@ -239,9 +280,9 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
             // 展翅：飞行任务或正在滑翔、且离地就张开（不只认滑翔中，避免同步间隙露出折叠态）
             ElytraSpread.forceSpread(this.elytraModel,
                     MaidFlightKit.isFlightVisual(maid) && !maid.onGround());
-            // v1.2.0 实测五百零七【改回按附魔判定】：原版 `getArmorFoilBuffer` 的第 3 参
+            // 早期内部五百零七【改回按附魔判定】：原版 `getArmorFoilBuffer` 的第 3 参
             // 就是 "hasFoil"（字节码实证：为 true 时复合一层 `armorEntityGlint` 光泽层）。
-            // 实测五百零四曾固定传 true（常亮），反馈指出那不对 → 现在传 `chest.hasFoil()`，
+            // 早期内部五百零四曾固定传 true（常亮），反馈指出那不对 → 现在传 `chest.hasFoil()`，
             // 与原版 ElytraLayer 完全同款：只有真附魔过的鞘翅才有光泽。
             // equip() 只把鞘翅原样搬进 CHEST 槽，不改写 NBT，判定不会被污染。
             var vc = ItemRenderer.getArmorFoilBuffer(buffer,
@@ -259,7 +300,7 @@ public class LayerMaidElytraGecko extends GeoLayerRenderer<Mob, IGeoEntityRender
      * 把 poseStack 锚到"背部挂点"：按 {@link #ANCHORS} 优先级找骨骼，用
      * `prepMatrixForLocator` 沿祖先链定位（含躯干动画），再补该骨骼到 Elytra 挂点的
      * 平均偏移（骨骼空间，Y 朝上）。
-     * 与 TLM `AnimatedGeoModel.getLocatorHierarchy` 内部同款（该方法 private，
+     * 与 女仆框架 `AnimatedGeoModel.getLocatorHierarchy` 内部同款（该方法 private，
      * 这里按 `geoBone().parent()` 自己回溯，得到"根 → 目标"的顺序）。
      * @return true = 找到并已应用
      */

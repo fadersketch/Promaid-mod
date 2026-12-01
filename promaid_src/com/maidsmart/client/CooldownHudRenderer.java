@@ -19,7 +19,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  *   少一个失败点；
  * - 换用【显式注册】（与同目录 BuildHudRenderer 同款 ensureRegistered 懒注册）：
  *   首个快照到达时 register 本类，不依赖注解扫描，注册行为确定可查。
- * 显示（左上角，建造 HUD 之下）： 冷却 复活 · 小玉    0:42 回魂符 · 小玉  0:18 / 1:00 ── 【实测六百七十八：这一块还顺带显示武装拴绳的"绑定中"】── {@code kind = "bound"}（见 {@code CooldownHudTracker.broadcast}），于是位置、字体、行高、 "三秒没数据自动清空"、"打开界面 / F3 时整体隐藏"全套行为**一行都不用新写**。 区别只有两处：① 那一段的字是**蓝色**（{@code §9}）；② 它没有倒计时，永远排在**最上**一行。 它**不受"冷却 HUD"开关影响**（那是两件事；见服务端 {@code soulScanWanted()}）。 <p>【实测六百八十二：它下面再多一行操作提示】 只在这条"绑定中"存在时画，灰字、缩进 4 像素，仍然受"放不下就不画"的边界保护。
+ * 显示（左上角，建造 HUD 之下）： 冷却 复活 · 小玉    0:42 回魂符 · 小玉  0:18 / 1:00 ── 【早期内部六百七十八：这一块还顺带显示武装拴绳的"绑定中"】── {@code kind = "bound"}（见 {@code CooldownHudTracker.broadcast}），于是位置、字体、行高、 "三秒没数据自动清空"、"打开界面 / F3 时整体隐藏"全套行为**一行都不用新写**。 区别只有两处：① 那一段的字是**蓝色**（{@code §9}）；② 它没有倒计时，永远排在**最上**一行。 它**不受"冷却 HUD"开关影响**（那是两件事；见服务端 {@code soulScanWanted()}）。 <p>【早期内部六百八十二：它下面再多一行操作提示】 只在这条"绑定中"存在时画，灰字、缩进 4 像素，仍然受"放不下就不画"的边界保护。
  */
 public final class CooldownHudRenderer {
     /** {kind, 显示名, 剩余秒, 总秒}，插入序 = 服务端打包序（复活在前、回魂符在后） */
@@ -33,7 +33,7 @@ public final class CooldownHudRenderer {
     private static boolean loggedSnapshot = false;
     private static boolean loggedEvent = false;
     private static boolean loggedDraw = false;
-    /** 实测四百四十四：显式注册闸（不依赖注解自动注册） */
+    /** 早期内部四百四十四：显式注册闸（不依赖注解自动注册） */
     private static boolean registered = false;
 
     private CooldownHudRenderer() {
@@ -61,7 +61,7 @@ public final class CooldownHudRenderer {
         }
     }
 
-    /** 实测四百四十四：显式注册（客户端 Mod 构造期由 PromaidClientSetup 调用；
+    /** 早期内部四百四十四：显式注册（客户端 Mod 构造期由 PromaidClientSetup 调用；
      *  onSnapshot 里再兜一次——registered 闸保证只注册一次） */
     public static void ensureRegistered() {
         if (!registered) {
@@ -70,7 +70,7 @@ public final class CooldownHudRenderer {
         }
     }
 
-    /** 实测四百四十六：诊断——首次"有数据却跳过绘制"时按原因各打一行，定位到底是哪个条件拦的 */
+    /** 早期内部四百四十六：诊断——首次"有数据却跳过绘制"时按原因各打一行，定位到底是哪个条件拦的 */
     private static final java.util.Set<String> LOGGED_SKIP = new java.util.HashSet<>();
 
     private static void noteSkip(String reason, int entries, long staleMs,
@@ -87,7 +87,7 @@ public final class CooldownHudRenderer {
     }
 
     /**
-     * 实测四百四十四：整帧绘制一次（1.20.1 ForgeGui.render 末尾必然触发的
+     * 早期内部四百四十四：整帧绘制一次（1.20.1 ForgeGui.render 末尾必然触发的
      * RenderGuiEvent.Post）。旧版用 RenderGuiOverlayEvent.Post + HOTBAR 层过滤，
      * 在 1.20.1 上回调未进入 → HUD 恒不显示。
      */
@@ -124,7 +124,7 @@ public final class CooldownHudRenderer {
             return;
         }
         GuiGraphics gg = event.getGuiGraphics();
-        // 实测四百四十六【1.20.1 恒不渲染的真正根因】：Window 的 SRG 名是
+        // 早期内部四百四十六【1.20.1 恒不渲染的真正根因】：Window 的 SRG 名是
         // m_85445_=getGuiScaledWidth / m_85446_=getGuiScaledHeight / m_85447_=getX！
         // 旧版（含 433/444）误把 m_85447_ 当高度 → h 拿到的是【窗口 X 位置】，
         // 窗口贴左（x=0，最大化/全屏）时 h-12 = -12，y=4 永远大于它 → 每帧提前
@@ -149,7 +149,7 @@ public final class CooldownHudRenderer {
             }
             gg.m_280056_(font, format(e), x, y, 0xFFFFFF, true);
             y += LINE_H;
-            // 【实测六百八十二】"绑定中"那条下面再补一行操作提示。
+            // 【早期内部六百八十二】"绑定中"那条下面再补一行操作提示。
             //
             //
             // GunnerTetherManager.toggle / seatBackOnBroom）：她骑着扫帚时那一下右击 = 你坐回
@@ -158,7 +158,7 @@ public final class CooldownHudRenderer {
                 if (y > h - LINE_H - 2) {
                     return; // 提示行放不下就只留主行，绝不顶出屏幕
                 }
-                // 实测六百八十七：拆成两行，第一行强调"必须手持武装拴绳"（旧版没写，玩家会误解）
+                // 早期内部六百八十七：拆成两行，第一行强调"必须手持武装拴绳"（旧版没写，玩家会误解）
                 gg.m_280056_(font, HINT1, x + 4, y, 0xFFFFFF, true);
                 y += LINE_H;
                 if (y > h - LINE_H - 2) {
@@ -180,7 +180,7 @@ public final class CooldownHudRenderer {
     private static final String HINT2 = "§8她骑扫帚时那一击 = 坐回驾驶位（主动骑乘）；空袭二号位时 = 解除";
 
 
-    /** 按剩余秒升序（参考 HeartPact 分娩倒计时：最紧急的排最上） */
+    /** 按剩余秒升序（参考 法术类 分娩倒计时：最紧急的排最上） */
     private static java.util.List<String[]> sorted() {
         java.util.List<String[]> list = new java.util.ArrayList<>(ENTRIES);
         list.sort(java.util.Comparator.comparingLong(CooldownHudRenderer::remainOf));
@@ -188,7 +188,7 @@ public final class CooldownHudRenderer {
     }
 
     private static long remainOf(String[] e) {
-        // 【实测六百七十八】"绑定中"那条没有倒计时（它不是冷却，是个状态指示）→ 永远排最上
+        // 【早期内部六百七十八】"绑定中"那条没有倒计时（它不是冷却，是个状态指示）→ 永远排最上
         if (e != null && isBound(e)) {
             return Long.MIN_VALUE;
         }
@@ -202,7 +202,7 @@ public final class CooldownHudRenderer {
 
     /**
      * 一行 → 彩色文案（名字截断防超宽）。
-     * <p>【实测六百七十八 新增一档】{@code kind = "bound"}：武装拴绳的"绑定中"指示。
+     * <p>【早期内部六百七十八 新增一档】{@code kind = "bound"}：武装拴绳的"绑定中"指示。
      * 同一条带阴影的文字、同样三秒没数据自动清空），只是这一段的字是**蓝色**（{@code §9}）。
      * 第二格是女仆名，第三格是相位（{@code lease}/{@code leash}={@code 牵绳}、
      * 其它=二号位悬挂），两档在文案上直接写清楚——你一眼能看出"我现在是牵着还是在下面挂着"。
@@ -245,7 +245,7 @@ public final class CooldownHudRenderer {
         }
     }
 
-    /** 秒 → "M:SS"（参考 HeartPact 分娩倒计时的时间格式） */
+    /** 秒 → "M:SS"（参考 法术类 分娩倒计时的时间格式） */
     private static String fmt(long sec) {
         long s = Math.max(0L, sec);
         return (s / 60L) + ":" + String.format("%02d", s % 60L);

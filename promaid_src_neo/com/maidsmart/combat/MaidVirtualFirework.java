@@ -17,7 +17,7 @@ import java.util.UUID;
  * <p>粒子照原版挂载烟花的发射口径：客户端每 tick <b>1 粒</b> {@code FIREWORK}
  * （速度 {@code (gauss×0.05, -dy×0.5, gauss×0.05)}），没有"点火一束"。本类只做推力、不喷爆发；
  * 尾迹由 {@link FireworkTrailNetworking} 通知客户端在她**本帧渲染坐标**上发（服务端坐标比她画出来的
- * 位置领先一拍，见 {@code FireworkTrailClient}）。穿神秘遗物+的壮丽 / 混沌鞘翅时同样每 tick 1 粒
+ * 位置领先一拍，见 {@code FireworkTrailClient}）。穿召唤术外模+的壮丽 / 混沌鞘翅时同样每 tick 1 粒
  * {@code DRAGON_BREATH}。
  *
  * <p>窗口 {@link #TICKS} 取原版挂载烟花的寿命量级（2 秒）；只在她滑翔时推，收翅不推但窗口照走，与原版"火箭挂在她身上直到到期"一致。
@@ -36,15 +36,20 @@ public final class MaidVirtualFirework {
     private static final class Window {
         int left;
         final double scale;
+        /** R1226：点火起飞那一档"兜底抬升"——滑翔位还没立起来（还贴地）也把这一口推力给出去 */
+        final boolean assist;
+        /** 窗口已经开了几拍（assist 只看前 {@link #ASSIST_TICKS} 拍） */
+        int age;
         double lastX;
         double lastY;
         double lastZ;
         int stillTicks;
         boolean hasLast;
 
-        Window(int left, double scale) {
+        Window(int left, double scale, boolean assist) {
             this.left = left;
             this.scale = scale;
+            this.assist = assist;
         }
     }
 
@@ -61,6 +66,8 @@ public final class MaidVirtualFirework {
     private static final int STALL_TICKS = 10;
     /** 停滞后的拒绝点火时长（tick）：3 秒 */
     private static final int STALL_COOLDOWN = 60;
+    /** R1226：起飞兜底抬升的拍数——点火后前这么多拍不看滑翔位，照样按视线给推力 */
+    private static final int ASSIST_TICKS = 8;
 
     /**
      * 点一枚"隐形烟花"。
@@ -68,6 +75,16 @@ public final class MaidVirtualFirework {
      * @param scale 1.0 = 原版力度；俯冲段那一枚可传 {@code airRaid.diveBoostFireworkScale}
      */
     public static boolean ignite(EntityMaid maid, double scale) {
+        return ignite(maid, scale, false);
+    }
+
+    /**
+     * 点一枚"隐形烟花"；{@code assist} = 起飞档的"兜底抬升"（点火后前 8 拍不看滑翔位也推）。
+     *
+     * <p>原版那一口要求骑手正在滑翔（着地就清位），女仆起跳常只离地一两拍 → 推力全被门挡掉、
+     * 窗口空转、人站回去再跳（"卡在原地好几次才起飞"）。起飞档前几拍照视线直推，把她顶离地。
+     */
+    public static boolean ignite(EntityMaid maid, double scale, boolean assist) {
         try {
             if (maid == null) {
                 return false;
@@ -76,12 +93,12 @@ public final class MaidVirtualFirework {
             Long until = STALL_UNTIL.get(id);
             if (until != null) {
                 if (maid.level().getGameTime() < until) {
-                    return false; // 【R1083】刚因为原地不动被收过窗：这段冷却里别再烧
+                    return false; // 刚因为原地不动被收过窗：这段冷却里别再烧
                 }
                 STALL_UNTIL.remove(id);
             }
-            WINDOWS.put(id, new Window(TICKS, Math.max(0.1, scale)));
-            // 点火本身**不发任何粒子**：原版的烟花火箭起飞时也没有爆发，只有飞行途中每 tick 一粒。
+            WINDOWS.put(id, new Window(TICKS, Math.max(0.1, scale), assist));
+            // 点火本身不发粒子：原版烟花火箭起飞时也没有爆发，只有飞行途中每 tick 一粒。
             // 尾迹整体交给客户端（在她本帧的渲染坐标上发）——服务端坐标会领先客户端画出来的她一拍。
             if (!maid.level().isClientSide()) {
                 FireworkTrailNetworking.start(maid, TICKS);
@@ -93,7 +110,6 @@ public final class MaidVirtualFirework {
         }
     }
 
-    /** 【R1083】是否刚被判定为"原地空推"（调用方据此别消耗烟花）。 */
     public static boolean isStalled(EntityMaid maid) {
         try {
             if (maid == null) {
@@ -134,7 +150,13 @@ public final class MaidVirtualFirework {
             }
             // 【R1083】原地空推检测：窗口开着但位置连续多拍几乎不动 = 推力被墙/地形吃掉。
             // 收掉窗口 + 冷却，避免调用方每轮冷却都再烧一枚烟花却始终飞不走。
-            if (w.hasLast) {
+            boolean assistNow = w.assist && w.age < ASSIST_TICKS && !maid.isPassenger();
+            w.age++;
+            // R1226：兜底抬升的前几拍不数"原地不动"——她可能正贴在地上等这一口推力把她顶起来，
+            // 这时收窗 = 把这次起飞判死。过了兜底期仍不动，才按原来的"原地空推"处理。
+            // R1774：只有真正在滑翔/兜底抬升时才算“原地空推”。落地后窗口还在但根本不给推力，
+            // 旧判据会误收窗并写 3 秒禁点，导致下一次起飞“跳了却点不着”。
+            if (w.hasLast && !assistNow && maid.isFallFlying()) {
                 double dx = maid.getX() - w.lastX;
                 double dy = maid.getY() - w.lastY;
                 double dz = maid.getZ() - w.lastZ;
@@ -159,7 +181,7 @@ public final class MaidVirtualFirework {
             w.hasLast = true;
             w.left--;
             // 与原版同一个门：只对正在滑翔的骑手给推力
-            if (!maid.isFallFlying()) {
+            if (!maid.isFallFlying() && !assistNow) {
                 return;
             }
             Vec3 look = maid.getLookAngle();

@@ -15,15 +15,15 @@ import java.util.UUID;
  * 重力归零类法术……），而它们几乎全部只对**玩家**生效；女仆拿到手上一字不动。本控制器不去
  * 复刻每个物品的物理，而是：**只要她有资格（见 {@link MaidFreeFlightKit}），我们就托住她**——
  * `setNoGravity(true)` + 每 tick 直接给速度，形成"悬停 + 平滑位移"的创造飞行手感。
- * 【为什么挂在事件上而不是 brain 行为（实测六百七十三 记录）】最初写的是 core 行为
+ * 【为什么挂在事件上而不是 brain 行为（早期内部六百七十三 记录）】最初写的是 core 行为
  * （priority 40，与其它附加行为同一条注册链）。现场诊断显示：行为**被实例化了**（大脑构建时
  * 确实取用了它），但它的 `checkExtraStartConditions` **从来没有被调用过**——同一条注册链上的
- * 其它行为（如 235 的重锤门）却能正常被咨询。原因待作者确认，这里先用 `MaidTickEvent`
+ * 其它行为（如 235 的重锤门）却能正常被咨询。原因待作者确认，这里先用 `女仆 tick 事件`
  * 事件驱动实现同一套逻辑：不依赖大脑调度，行为等价、挂载点更直接。
- * （TLM 的 `MaidTickEvent` 在 `EntityMaid.tick()` 里**早于** brain tick 发出，所以我们的
+ * （女仆框架 的 `女仆 tick 事件` 在 `女仆基类.tick()` 里**早于** brain tick 发出，所以我们的
  * 速度设置在原版 travel 之前生效。）
  * 【飞行力学：一阶，绝不累加】转向照抄扫帚模式那套已实测的公式
- * （`speed = min(1, dist / 1.5)`，分量限速 0.35/0.22，`dist < 0.35` 直接零速悬停）：速度**直接由 距离算**，不做任何累加——实测六百五十五 的教训是，一旦接管了 travel（没有原版 0.91 阻力）， 增量式推进就是无阻尼谐振子，表现为"升空后空中上下摆动"。一阶系统数学上不可能振荡。 【安全底线】收工时若她还在半空 → 先"软着陆"（保持无重力、缓慢下降），落地或超时才交还重力； 异常也保持悬停，绝不因为一次异常摔死她（她只有 20 血）。
+ * （`speed = min(1, dist / 1.5)`，分量限速 0.35/0.22，`dist < 0.35` 直接零速悬停）：速度**直接由 距离算**，不做任何累加——早期内部六百五十五 的教训是，一旦接管了 travel（没有原版 0.91 阻力）， 增量式推进就是无阻尼谐振子，表现为"升空后空中上下摆动"。一阶系统数学上不可能振荡。 【安全底线】收工时若她还在半空 → 先"软着陆"（保持无重力、缓慢下降），落地或超时才交还重力； 异常也保持悬停，绝不因为一次异常摔死她（她只有 20 血）。
  */
 public final class MaidFreeFlightController {
 
@@ -43,7 +43,7 @@ public final class MaidFreeFlightController {
      * 软着陆"提速线"（秒）：从起算过了这么久她还在下（说明她飞得太高了），把下降速度提到
      * {@link #SOFT_LAND_FAST_SPEED}——只是**更快地软着陆**，仍然保持无重力、仍然每 tick 清零
      * 坠落距离。
-     * <p>【实测六百八十七 改的就是这里】旧版写的是"软着陆最长持续（tick）"`SOFT_LAND_MAX = 120`
+     * <p>【早期内部六百八十七 改的就是这里】旧版写的是"软着陆最长持续（tick）"`SOFT_LAND_MAX = 120`
      * 而 {@code expired()} 里乘了 20（= 120 秒），注释与代码本身就对不上；更要紧的是它到点那一下
      * **直接交还重力**——从她当时所在的任意高度自由落体，没有任何防摔兜底（300 格上放手的极端 情况会直接摔死 20 血的她）。现在超时只提速，真正放手只在**她已经掉到世界底部以下**时发生 （虚空里无重力没有意义，且那时候重力也摔不死她）。
      */
@@ -53,7 +53,7 @@ public final class MaidFreeFlightController {
     /** 软着陆下降速度（格/tick）：0.12 ≈ 2.4 格/秒，稳稳落地 */
     private static final double SOFT_LAND_SPEED = 0.12;
 
-    /* ---------------- 实测六百七十七【朝向：倒退着飞 + 延迟转身 + 平滑转体】 ---------------- */
+    /* ---------------- 早期内部六百七十七【朝向：倒退着飞 + 延迟转身 + 平滑转体】 ---------------- */
 
     /** 当前平滑后的朝向（UUID → yaw）——转体是逐 tick 转出来的，不是瞬切 */
     private static final Map<UUID, Float> YAW = new HashMap<>();
@@ -82,11 +82,11 @@ public final class MaidFreeFlightController {
 
     /**
      * 我们此刻是否**正在控制她的移动**（飞行中 / 软着陆中）。
-     * 【给"走位型"链路让位用（实测六百八十）】
+     * 【给"走位型"链路让位用（早期内部六百八十）】
      * 是一边铺方块一边用走路的 move 驱动她，与我们的飞行抢移动。作者给"飞行跟随"已经加过同款
      * 让位（见 {@code BridgeUpBehavior} 里对 {@code MaidFlightFollowBehavior.isFollowing} 的两处检查），
      * 这里照同一套写法给创造飞行补上。
-     * 注意**不含"落地待命"档**（STANDBY）：那一档她已经落地、由 TLM 正常跟随，搭路该照常工作。
+     * 注意**不含"落地待命"档**（STANDBY）：那一档她已经落地、由 女仆框架 正常跟随，搭路该照常工作。
      */
     public static boolean isControlling(EntityMaid maid) {
         if (maid == null) {
@@ -97,7 +97,7 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 【实测六百八十七：有创造飞行能力就禁用搭路（需求方口径）】
+     * 【早期内部六百八十七：有创造飞行能力就禁用搭路（需求方口径）】
      * <p>
      * <p>与 {@link #isControlling} 的区别就是"能力"与"正在飞"：搭路（{@code BridgeUpBehavior}）
      * 是"一边铺方块一边用走路驱动她"，而有飞行能力的女仆根本不需要那一套——要过沟、要上坡、要跟上
@@ -154,7 +154,7 @@ public final class MaidFreeFlightController {
         }
     }
 
-    /* ---------------- 实测六百八十八：本来要走过去的活，交给飞 ---------------- */
+    /* ---------------- 早期内部六百八十八：本来要走过去的活，交给飞 ---------------- */
 
     /**
      * 走位请求表（UUID → {x, y, z, 记下的世界刻}）——由 {@link #takeOverWalk} 写入，
@@ -247,7 +247,7 @@ public final class MaidFreeFlightController {
      * <ol>
      *   <li><b>自保逃跑</b>：它的落点是"安全点 / 岸边 / 水面"（贴着地面逃的语义），
      *       被我们吊到空中会毁掉那条链的判据；</li>
-     *   <li><b>战斗类任务的战术走位</b>（{@code MaidCombatTacticsBehavior}）：交战中的走位是打斗的 一部分，交给战斗链路；</li> <li><b>刷怪笼插火把</b>：那条链自己拥有走位所有权（实测六百六十四，见 {@code SpawnerTorchNavGuardMixin}）；</li> <li><b>站桩工作</b>（建筑 / 烹饪 / 酿造）：她该原地不动，不该被吊起来；</li> <li><b>idle / 跟随</b>（{@code isNonCombatWork} 为假）：跟随有它自己那套飞行跟随， 散步 / 闲逛更不该变成飞。</li> </ol>
+     *   <li><b>战斗类任务的战术走位</b>（{@code MaidCombatTacticsBehavior}）：交战中的走位是打斗的 一部分，交给战斗链路；</li> <li><b>刷怪笼插火把</b>：那条链自己拥有走位所有权（早期内部六百六十四，见 {@code SpawnerTorchNavGuardMixin}）；</li> <li><b>站桩工作</b>（建筑 / 烹饪 / 酿造）：她该原地不动，不该被吊起来；</li> <li><b>idle / 跟随</b>（{@code isNonCombatWork} 为假）：跟随有它自己那套飞行跟随， 散步 / 闲逛更不该变成飞。</li> </ol>
      */
     private static boolean walkTravelAllowed(EntityMaid maid) {
         try {
@@ -330,7 +330,7 @@ public final class MaidFreeFlightController {
     /**
      * <p>与跟随飞行的两点不同：①{@code ownerPos = null}（不做"面向主人 / 倒退着飞"那套社交朝向，
      * 面朝前进方向就行——她这趟是去干活，不是陪你）；②到位判据用 {@link #TRAVEL_ARRIVE}，
-     * 到了就**软着陆 + 释放**（{@code ST_OFF} = 落地即收工、把重力与控制权交回 TLM 的任务链）。
+     * 到了就**软着陆 + 释放**（{@code ST_OFF} = 落地即收工、把重力与控制权交回 女仆框架 的任务链）。
      * <p>落点安全在接管那一刻已经查过（{@link #landableAt}），所以这里不再重复判一次。
      */
     private static void flyTravel(EntityMaid maid, UUID id, Vec3 aim) {
@@ -368,9 +368,9 @@ public final class MaidFreeFlightController {
      * **不负责把她拽向主人**。
      * <p>【不这么判会怎样】落到工位（{@code ST_OFF}）之后，主人的移动会让 {@code shouldTakeOff} 的
      * "主人在动"成立 → 她起飞去追 → 挖矿驱动发现她不在工位、又发一发远距离寻路 → 我们又把她飞回
-     * 工位……往复。干活的地方本来就在主人附近（TLM 的工作范围就是围着他划的），所以
+     * 工位……往复。干活的地方本来就在主人附近（女仆框架 的工作范围就是围着他划的），所以
      * "在岗 + 主人在旁边" ⇔ "她该在这儿干活"。
-     * <p>他真走远了（水平 > {@link #WORK_NEAR_OWNER} 格）或者上天了（高差 > {@link #WORK_NEAR_OWNER_Y} 格）就不算"在身边"，照旧跟上去——那也正是 TLM 换任务的时机。
+     * <p>他真走远了（水平 > {@link #WORK_NEAR_OWNER} 格）或者上天了（高差 > {@link #WORK_NEAR_OWNER_Y} 格）就不算"在身边"，照旧跟上去——那也正是 女仆框架 换任务的时机。
      */
     private static boolean workingNearOwner(EntityMaid maid, LivingEntity owner) {
         try {
@@ -384,9 +384,9 @@ public final class MaidFreeFlightController {
         }
     }
 
-    /* ---------------- 主循环（MaidTickEvent） ---------------- */
+    /* ---------------- 主循环（女仆 tick 事件） ---------------- */
 
-    /* ---------------- 状态机（实测六百七十八：加"落地待命"与智能待命判定） ---------------- */
+    /* ---------------- 状态机（早期内部六百七十八：加"落地待命"与智能待命判定） ---------------- */
 
     /** 状态：0=未接管 1=飞行中 2=软着陆 3=落地待命 */
     private static final Map<UUID, Integer> STATE = new HashMap<>();
@@ -399,7 +399,7 @@ public final class MaidFreeFlightController {
     /**
      * 替代主人（专用服务器验收入口）——照上游「飞行跟随」的 {@code /maid_smart flyfollow} 先例。
      *
-     * 【为什么需要】这条链的目标是**在线主人实体**：TLM 的 {@code getOwner()} 走
+     * 【为什么需要】这条链的目标是**在线主人实体**：女仆框架 的 {@code getOwner()} 走
      * {@code server.getPlayerList().getPlayer(uuid)}，专用服务器上没有玩家就恒为 null，整条
      * "静止→落地待命→再起飞"**结构上无法端到端触发**。挂一个替代主人（僵尸/盔甲架都行）就能
      * 走**同一套**判定与飞行链路，只替换目标来源。键用弱引用，女仆卸载即回收。
@@ -441,7 +441,7 @@ public final class MaidFreeFlightController {
     /** 软着陆"提速"那条日志只记一次（UUID → 记过没有） */
     private static final Map<UUID, Boolean> FAST_LOGGED = new HashMap<>();
 
-    /* ---------------- 实测六百八十七：状态表的寿命 ---------------- */
+    /* ---------------- 早期内部六百八十七：状态表的寿命 ---------------- */
 
     /**
      * 最后一次看到她的世界刻（{@code level().getGameTime()}，同一维度的所有实体共用一个单调时钟
@@ -466,7 +466,7 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 【实测六百八十七：状态表的寿命】本类的十一张表都是"UUID → 状态"，而**只有 tick 到的女仆
+     * 【早期内部六百八十七：状态表的寿命】本类的十一张表都是"UUID → 状态"，而**只有 tick 到的女仆
      * 才会被清**：她死亡/被收符/区块卸载时（tick 不再跑到她）键就留在那儿了。单机看不出来，
      * 服务器上跑一天就是几千个键、永远不回收（这正是"服务端隐患"那一类）。所以每 5 分钟扫一遍：
      * 超过 {@link #SEEN_TTL} 没露面的键，从所有表里一起删掉。
@@ -501,7 +501,7 @@ public final class MaidFreeFlightController {
         }
     }
 
-    /* ---------------- 实测六百八十七：遗留的无重力 ---------------- */
+    /* ---------------- 早期内部六百八十七：遗留的无重力 ---------------- */
 
     /** 我们自己写的"她此刻由我们托着"标记（persistentData，随实体存盘） */
     private static final String PERSIST_AIRBORNE = "maid_smart_free_flight_airborne";
@@ -546,7 +546,7 @@ public final class MaidFreeFlightController {
     private static final int ST_STANDBY = 3;
     /**
      * 起飞判定用的"被拉开"距离（格）。与落地判定的 8 格形成**滞回**：
-     * 落地后她若被 TLM 的跟随带着溜达出 6 格才需要重新起飞，避免刚落地就起起落落。
+     * 落地后她若被 女仆框架 的跟随带着溜达出 6 格才需要重新起飞，避免刚落地就起起落落。
      */
     private static final double TAKEOFF_DIST = 6.0;
     /** 判定"主人在动"的水平位移阈值（格/tick）：0.03 ≈ 0.6 格/秒 */
@@ -554,7 +554,7 @@ public final class MaidFreeFlightController {
 
     public static void tick(EntityMaid maid) {
         try {
-            // 【实测六百八十七：先挡客户端】MaidTickEvent 两侧都会发（EntityMaid.tick 在客户端
+            // 【早期内部六百八十七：先挡客户端】女仆 tick 事件 两侧都会发（女仆基类.tick 在客户端
             // 也跑，见 GunnerTetherManager.onMaidTick 的同一条注释），而本方法从头到尾都是
             // **服务端写操作**：setNoGravity、每 tick 写速度、清 brain 记忆、停导航。放在客户端
             // 跑 = 每 tick 和同步下来的位置/速度打架（抖动 + 无谓开销）；状态表（STATE 等）也只在
@@ -573,7 +573,7 @@ public final class MaidFreeFlightController {
             LivingEntity owner = resolveOwner(maid);
             boolean ownerHere = owner != null && owner.isAlive() && maid.level() == owner.level();
             boolean allowed = canFly(maid);
-            // 【实测六百八十七】主人轨迹只在"她真的可能飞"时才记：旧版无条件记录，于是**总开关
+            // 【早期内部六百八十七】主人轨迹只在"她真的可能飞"时才记：旧版无条件记录，于是**总开关
             // 默认关**（绝大多数服务器就是这个状态）时，全服女仆也会每 tick 往 OWNER_LAST 里塞一份
             // 坐标、OWNER_STILL 里加一个计数——纯浪费，且女仆一多就是几千个键永不回收。
             // 不记录 = 那两张表根本不会有她的键；已经有的顺手清掉。
@@ -581,14 +581,14 @@ public final class MaidFreeFlightController {
             if (!allowed) {
                 OWNER_LAST.remove(id);
                 OWNER_STILL.remove(id);
-                // 【实测六百八十八】资格没了，赶路这一趟也一起作废
+                // 【早期内部六百八十八】资格没了，赶路这一趟也一起作废
                 TRAVEL.remove(id);
                 TRAVEL_FLIGHT.remove(id);
             }
-            // 【实测六百七十九】战斗意图优先：有敌人时不要把她往主人身边拉（那正是用户报的冲突）
+            // 【早期内部六百七十九】战斗意图优先：有敌人时不要把她往主人身边拉（那正是用户报的冲突）
             LivingEntity enemy = allowed ? combatTarget(maid) : null;
             boolean enemyTooFar = enemy != null && horizontalDist(maid, enemy) > 6.0;
-            // 【实测六百八十八】她自己的走位请求（= 本来要走路过去的活）：有就直接飞过去。
+            // 【早期内部六百八十八】她自己的走位请求（= 本来要走路过去的活）：有就直接飞过去。
             // 过期即摘（见 travelAim）——"她不再需要移动了"这件事由请求断供本身来表达。
             Vec3 travel = allowed ? travelAim(maid) : null;
 
@@ -597,7 +597,7 @@ public final class MaidFreeFlightController {
                 tickSoftLand(maid, ownerHere ? owner : null);
                 return;
             }
-            // ② 落地待命：这一档她就是个普通女仆（交给 TLM 跟随），只在"该起飞"时接管
+            // ② 落地待命：这一档她就是个普通女仆（交给 女仆框架 跟随），只在"该起飞"时接管
             if (st == ST_STANDBY) {
                 if (!allowed) {
                     forget(maid);
@@ -608,7 +608,7 @@ public final class MaidFreeFlightController {
                     return;
                 }
                 if (travel != null) {
-                    takeOffTravel(maid);   // 【实测六百八十八】有活要过去（本来得走过去的）→ 起飞
+                    takeOffTravel(maid);   // 【早期内部六百八十八】有活要过去（本来得走过去的）→ 起飞
                     return;
                 }
                 if (shouldTakeOff(maid, ownerHere ? owner : null, ownerMoving)) {
@@ -628,7 +628,7 @@ public final class MaidFreeFlightController {
                     combatFly(maid, enemy);
                     return;
                 }
-                // 【实测六百八十八】"赶去干活"排在"落地待命 / 回主人身边"之前：她自己的走位请求
+                // 【早期内部六百八十八】"赶去干活"排在"落地待命 / 回主人身边"之前：她自己的走位请求
                 // 就是这一趟的意图（与 combatTarget 那条"飞行是移动层、要跟着她的意图走"同一个道理）。
                 if (travel != null) {
                     flyTravel(maid, id, travel);
@@ -649,7 +649,7 @@ public final class MaidFreeFlightController {
             }
             // ④ 未接管：够资格 + （要追敌人 / 要去干活 / 该起飞）→ 起飞
             if (allowed && travel != null) {
-                takeOffTravel(maid);   // 【实测六百八十八】本来要走过去的活：直接飞过去
+                takeOffTravel(maid);   // 【早期内部六百八十八】本来要走过去的活：直接飞过去
                 return;
             }
             if (allowed && (enemyTooFar || shouldTakeOff(maid, ownerHere ? owner : null, ownerMoving))) {
@@ -775,7 +775,7 @@ public final class MaidFreeFlightController {
             return;
         }
         // 太高了（软着陆超过 SOFT_LAND_FAST_AFTER_SECONDS 还没到底）→ 提速下降，仍然软着陆。
-        // 【实测六百八十七】旧版这里没有这一段：超时就直接交还重力（见 SOFT_LAND_FAST_AFTER_SECONDS）。
+        // 【早期内部六百八十七】旧版这里没有这一段：超时就直接交还重力（见 SOFT_LAND_FAST_AFTER_SECONDS）。
         if (softLandFast(maid) && !Boolean.TRUE.equals(FAST_LOGGED.get(id))) {
             FAST_LOGGED.put(id, Boolean.TRUE);   // 只记一次，免得每 tick 刷屏
             PromaidLog.log("仿创造飞行", PromaidLog.nameOf(maid)
@@ -783,7 +783,7 @@ public final class MaidFreeFlightController {
                     + "下降速度提到 " + SOFT_LAND_FAST_SPEED + " 格/tick）");
         }
         double down = softLandFast(maid) ? SOFT_LAND_FAST_SPEED : SOFT_LAND_SPEED;
-        // 【实测六百七十八 修起落抖动】两段式进场：**先飞到他身边**（用飞行速度），
+        // 【早期内部六百七十八 修起落抖动】两段式进场：**先飞到他身边**（用飞行速度），
         // 贴近了才垂直下降。旧版是"边下降边慢漂"（漂移上限 0.15 格/tick + 下降 2.4 格/秒），
         // 从 8 格外根本来不及漂到，于是她落在 5 格开外 → 又触发"离主人 > 4 格"的起飞判据
         // → 起飞 → 再落 → 起落抖动（诊断日志实测："重新起飞（离主人 5.4 格 > 4）"）。
@@ -814,7 +814,7 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 该不该起飞（实测六百七十八 的"智能待命"口径）。
+     * 该不该起飞（早期内部六百七十八 的"智能待命"口径）。
      *
      * 旧行为 = 够资格就一直悬着（`return true`），于是喂食/摸头这类**需要贴身的交互**
      * 全都够不到（原版实体交互距离 3 格，而她悬在 3.5 格 + 高 2 格 ⇒ ≈4 格）。
@@ -830,7 +830,7 @@ public final class MaidFreeFlightController {
         if (owner == null) {
             return true;                                  // 没主人（单人调试/无主）：保持原地悬停
         }
-        // 【实测六百七十八 修抖动】旧版这里只看 `!onGround()`：她刚落地那一瞬 onGround 还是 false
+        // 【早期内部六百七十八 修抖动】旧版这里只看 `!onGround()`：她刚落地那一瞬 onGround 还是 false
         // ⇒ 立刻被判"她在半空"→ 重新起飞 → 再落 → 起落抖动（实测日志里 1 秒内往复多轮）。
         // 现在两条一起用：**落地后 1 秒宽限** + 只有"真的在下坠"（坠落距离/垂直速度）才算半空。
         Long since = STANDBY_SINCE.get(maid.getUUID());
@@ -840,7 +840,7 @@ public final class MaidFreeFlightController {
         if (!maid.onGround() && (maid.fallDistance > 0.5 || maid.getDeltaMovement().y < -0.12)) {
             return true;                                  // 她在往下掉（被推下悬崖/脚下被挖空）→ 接管
         }
-        // 【实测六百八十八】"在主人身边干活"时不做**跟随**起飞：否则会出现「落到工位 → 主人走两步
+        // 【早期内部六百八十八】"在主人身边干活"时不做**跟随**起飞：否则会出现「落到工位 → 主人走两步
         // 她起飞去追 → 挖矿驱动又把她飞回工位」的往复。判据见 workingNearOwner（主人真走远 / 上天了照旧跟）。
         if (workingNearOwner(maid, owner)) {
             return false;
@@ -889,7 +889,7 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 落点安全（实测六百七十八 修）：**从她当前位置往下找**落点，而不是查"她脚下有没有方块"。
+     * 落点安全（早期内部六百七十八 修）：**从她当前位置往下找**落点，而不是查"她脚下有没有方块"。
      *
      * 【旧版的致命 bug】第一版写成 `solidGround(maid.blockPosition())`——她**正悬在半空**，
      * 脚下本来就是空气 ⇒ 恒为 false ⇒ "落点安全"永远判不过 ⇒ **永远落不下来**
@@ -1097,7 +1097,7 @@ public final class MaidFreeFlightController {
         }
     }
 
-    /** 彻底放手：清掉这只女仆的全部状态，把重力与控制权交回 TLM */
+    /** 彻底放手：清掉这只女仆的全部状态，把重力与控制权交回 女仆框架 */
     private static void forget(EntityMaid maid) {
         try {
             UUID id = maid.getUUID();
@@ -1134,14 +1134,14 @@ public final class MaidFreeFlightController {
             DEBUG_TARGET.remove(id);
             YAW.remove(id);
             RETREAT.remove(id);
-            // 【实测六百八十七】收工要把原来漏掉的三张表一起清（STANDBY_SINCE 留着会让下一次
+            // 【早期内部六百八十七】收工要把原来漏掉的三张表一起清（STANDBY_SINCE 留着会让下一次
             // 接管误吃"刚落稳 1 秒宽限"；NO_LAND_* 与 FAST_LOGGED 留着会让下一次的限频/一次性
             // 日志算错），并把"我在飞"标记抹掉——否则她下次重登会被误判成"遗留无重力"。
             STANDBY_SINCE.remove(id);
             NO_LAND_LAST.remove(id);
             NO_LAND_AT.remove(id);
             FAST_LOGGED.remove(id);
-            // 【实测六百八十八】赶路那三张表同理（TRAVEL_FLIGHT 留着会让下一次接管误判成"还在赶路"）
+            // 【早期内部六百八十八】赶路那三张表同理（TRAVEL_FLIGHT 留着会让下一次接管误判成"还在赶路"）
             TRAVEL.remove(id);
             TRAVEL_FLIGHT.remove(id);
             TRAVEL_LOGGED.remove(id);
@@ -1159,8 +1159,8 @@ public final class MaidFreeFlightController {
     }
 
     /**
-     * 她当前要打的敌人（TLM 攻击任务写在 brain 的 {@code ATTACK_TARGET}；兜底认 {@code Mob#getTarget}）。
-     * 【为什么要认它（实测六百七十九）】用户实机反馈的**冲突 bug**：一般战斗模式下她**想在地面
+     * 她当前要打的敌人（女仆框架 攻击任务写在 brain 的 {@code ATTACK_TARGET}；兜底认 {@code Mob#getTarget}）。
+     * 【为什么要认它（早期内部六百七十九）】用户实机反馈的**冲突 bug**：一般战斗模式下她**想在地面
      * 走向敌人并攻击**，而创造飞行却要求她**飞向主人**——两套逻辑打架（这也是"飞行时会强制保持
      * 与主人的距离/高差"的直接后果）。正确姿态是：**飞行是她的"移动层"，要跟着她的意图走**——
      * 有敌人就飞去打，没敌人再回到主人身边/落地待命。
@@ -1190,7 +1190,7 @@ public final class MaidFreeFlightController {
 
     /**
      * 替代敌人（无头/专用服验收入口，同"替代主人"的思路）：主链路仍读 brain 的 ATTACK_TARGET，
-     * 这里只是为"没有真主人⇒TLM 战斗 AI 不跑⇒拿不到攻击目标"的场景留一个可验收的口子
+     * 这里只是为"没有真主人⇒女仆框架 战斗 AI 不跑⇒拿不到攻击目标"的场景留一个可验收的口子
      * （实测：无主女仆的 {@code Brain.memories} 是空的，攻击任务压根不启动）。
      */
     private static final Map<EntityMaid, LivingEntity> SUB_ENEMY =
@@ -1272,7 +1272,7 @@ public final class MaidFreeFlightController {
             maid.hasImpulse = true;
             maid.hurtMarked = true;
 
-            // ── 朝向（实测六百七十七）：不再"永远等于速度方向" ──
+            // ── 朝向（早期内部六百七十七）：不再"永远等于速度方向" ──
             // 旧版两个问题：①她站在主人前面、主人向前走时，她会瞬间从"面朝主人"翻成"背朝主人"，
             // 而且主人的移动带随机抖动，这个 180° 来回翻特别突兀；②旧代码连 yRotO 一起拍成新值，
             // 等于把客户端的逐 tick 插值也掐死了——转体永远是硬切。
@@ -1315,7 +1315,7 @@ public final class MaidFreeFlightController {
             maid.setYHeadRot(next);
             maid.setYBodyRot(next);
             // 刻意不写 yRotO/yBodyRotO：让原版逐 tick 同步 + 客户端插值接手，转体才是平滑的。
-            // 把"期望点"一并交给 LookControl，免得它拿残留的旧目标把头拧回去（实测五百二十九 同款坑）
+            // 把"期望点"一并交给 LookControl，免得它拿残留的旧目标把头拧回去（早期内部五百二十九 同款坑）
             double fx = -Math.sin(Math.toRadians(next));
             double fz = Math.cos(Math.toRadians(next));
             maid.getLookControl().setLookAt(maid.getX() + fx * 4.0, maid.getEyeY(),
@@ -1333,7 +1333,7 @@ public final class MaidFreeFlightController {
         return net.minecraft.util.Mth.wrapDegrees(cur + Math.signum(diff) * YAW_STEP);
     }
 
-    /** 抢移动：清走路目标 + 停导航（她不是乘客，TLM 的寻路仍在跑） */
+    /** 抢移动：清走路目标 + 停导航（她不是乘客，女仆框架 的寻路仍在跑） */
     private static void suppressWalk(EntityMaid maid) {
         try {
             maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);

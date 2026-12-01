@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * 超越维度·规则名单的玩家入口——改 {@code config/promaid_bd_rules.json}，改完即存盘。
+ * 存储外模·规则名单的玩家入口——改 {@code config/promaid_bd_rules.json}，改完即存盘。
  * <pre>
  *   /maid_smart bd_rule list                 看当前规则
  *   /maid_smart bd_rule move   &lt;条目&gt;        一定搬（条目 = minecraft:coal 或 tag:c:ores）

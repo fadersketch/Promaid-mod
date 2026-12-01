@@ -17,11 +17,11 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.List;
 
 /**
- * 超越维度·溢出入库——"她自己放不下、精妙背包也放不下"时，产物直接进数据库。
+ * 存储外模·溢出入库——"她自己放不下、精妙背包也放不下"时，产物直接进数据库。
  *
- * 【为什么挂 TLM 拾取事件而非自己扫地面】TLM 本体有 {@code ExtraContainerPickupHandler}，上游
+ * 【为什么挂 女仆框架 拾取事件而非自己扫地面】女仆框架 本体有 {@code ExtraContainerPickupHandler}，上游
  * {@code MaidExtraContainer} 复用同一套容器 API，已覆盖精妙背包与旅行者背包。"她捡东西"三层：
- * ① 自己的背包 ② 饰品栏里的额外容器 ③（本条新增）超越维度 = 数据库。我们只补第 ③ 层：前两层都用
+ * ① 自己的背包 ② 饰品栏里的额外容器 ③（本条新增）存储外模 = 数据库。我们只补第 ③ 层：前两层都用
  * **模拟（只读）**判据判一遍，都放不下才轮到我们，故绝大多数情况一行都不改变行为。
  * 【复制 bug 教训】第 ② 层判据必须用只读的 {@code MaidExtraContainer#canAccept}
  * （{@code insert(...,true)} 模拟），**不能**用真插入的 {@code overflow}（探测时就塞进去 → 同一份
@@ -54,7 +54,7 @@ public final class MaidBdOverflow {
 
     private static void handle(MaidPickupEvent.ItemResultPre event) {
         if (event.isSimulate()) {
-            return;   // 模拟那一遍什么都不动（TLM 自己会用它做判定）
+            return;   // 模拟那一遍什么都不动（女仆框架 自己会用它做判定）
         }
         EntityMaid maid = event.getMaid();
         if (maid == null || maid.m_9236_().m_5776_() || !MaidBdDeposit.isOn(maid) || !MaidBdCompat.enabled()) {
@@ -78,13 +78,13 @@ public final class MaidBdOverflow {
             return;
         }
         // ② 她饰品栏里的额外容器（精妙背包＝缓存）放得下吗？
-        // 【实测七百七十二·复制 bug 修复】这里**只能探测、绝不能真搬**：原先调的是
+        // 【早期内部七百七十二·复制 bug 修复】这里**只能探测、绝不能真搬**：原先调的是
         // com.maidsmart.tool.MaidExtraContainer.overflow(maid, afterSelf)，可那个方法是
         // **真插入**（源码 MaidExtraContainer.java:283,300 走 insert(...,false)）——
         // 结果"容器已经把东西收下了"，而我们随后只按**网络**收下的量去缩减地面实体，
         // 同一份物品在容器和实体里各留一次 = 复制。
         // 改用只读容量判据 canAccept（insert(...,true) 模拟，不改任何东西）：能收下就交给
-        // TLM 自己的拾取链真正去收（我们这一层直接 return，什么都不动）；两层都放不下才轮到 ③。
+        // 女仆框架 自己的拾取链真正去收（我们这一层直接 return，什么都不动）；两层都放不下才轮到 ③。
         boolean containerCanTake;
         try {
             containerCanTake = com.maidsmart.tool.MaidExtraContainer.canAccept(maid, afterSelf);
@@ -92,7 +92,7 @@ public final class MaidBdOverflow {
             containerCanTake = false;
         }
         if (containerCanTake) {
-            return;   // 缓存收得下 → 交给 TLM 的拾取链，我们不动它
+            return;   // 缓存收得下 → 交给 女仆框架 的拾取链，我们不动它
         }
         // ③ 两层都满了：这一份进数据库
         Object netObj = MaidBdCompat.primaryNet(owner);

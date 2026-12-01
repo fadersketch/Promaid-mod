@@ -40,6 +40,11 @@ public abstract class EntityMoveToMarkMixin {
         if (!(self instanceof EntityMaid maid)) {
             return;
         }
+        // 【R1379】天使不吃重建（见 ServerEntityRebuildMixin 的同段注释），
+        // 所以也别给她打标记——那张表只清不消费会一直涨。
+        if (self instanceof com.maidsmart.angel.EntityBulletAngel) {
+            return;
+        }
         // Sable 物理子关卡：她那儿的每一次位置变化都是 Sable 踢出来的、不是传送（详见 MaidTeleportRebuild.inSubLevel）
         if (MaidTeleportRebuild.inSubLevel(maid)) {
             return;
@@ -48,6 +53,34 @@ public abstract class EntityMoveToMarkMixin {
             return;
         }
         MaidTeleportRebuild.mark(self.getId());
+    }
+
+    /**
+     * 【R1505】天使拒绝外来瞬移：物品外模的石磨会每拍 {@code moveTo} 拖着被绑的活体绕磨盘转，
+     * 战斗段（非 0 段）一律在方法头吞掉；同时给天使打一拍「被外来搬动」的信号，供 0 段的
+     * 彩蛋台词与石磨探测使用。天使自己的复位/锚点链路全走 {@code setPos}，不经这里。
+     */
+    @Inject(method = "moveTo(DDDFF)V", at = @At("HEAD"), cancellable = true)
+    private void promaid$angelResistDrag(double x, double y, double z, float yRot, float xRot,
+                                         CallbackInfo ci) {
+        Entity self = (Entity) (Object) this;
+        if (!(self instanceof com.maidsmart.angel.EntityBulletAngel angel)) {
+            return;
+        }
+        if (self.level().isClientSide() || self.isRemoved()) {
+            return;
+        }
+        angel.noteExternalMove();
+        // R1623：她自己发起的传送（召回 / 回风眼 / 复活落位）在放行窗口内不拦；
+        // 外部的大跳（/tp、其它模组的传送）也放行——只拦石磨那种每拍挪一两格的拖拽。
+        double jx = x - self.getX();
+        double jy = y - self.getY();
+        double jz = z - self.getZ();
+        boolean bigJump = jx * jx + jy * jy + jz * jz >= 64.0D;
+        if (!self.level().isClientSide() && angel.getPhase().index() >= 1
+                && !angel.teleportPermitted() && !bigJump) {
+            ci.cancel();
+        }
     }
 
     /**

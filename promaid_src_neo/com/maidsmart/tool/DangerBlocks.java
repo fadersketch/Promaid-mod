@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * v1.1.0 实测八十九/九十：危险方块表共享工具。
+ * 早期内部八十九/九十：危险方块表共享工具。
  *
  * 配置面板「战斗与自保 → 危险方块 → 危险方块名单」（toml 键 dangerBlocks，注册名列表）→ Block 集合缓存（按列表实例同一性
  * 失效重建）。两处消费方：
@@ -24,7 +24,7 @@ import java.util.Set;
  */
 public final class DangerBlocks {
 
-    /** v1.1.0 实测一百二十七：缓存类型 Set<Block> → Set<String>（注册名）。
+    /** 早期内部一百二十七：缓存类型 Set<Block> → Set<String>（注册名）。
      *  致命错配：旧版缓存存 Block 对象但 isDanger/idIn 用 rl.toString() 字符串
      *  查询——HashSet<Block>.contains(String) 恒 false → 危险表永远匹配不上，
      *  寻路 mixin 与险境脱离（cellDangerous）全是死代码（实测：女仆站岩浆上
@@ -45,7 +45,7 @@ public final class DangerBlocks {
     }
 
     /**
-     * v1.1.0 实测九十一：该方块是否在危险表中（不受 dangerAvoid 开关影响）。
+     * 早期内部九十一：该方块是否在危险表中（不受 dangerAvoid 开关影响）。
      * 搭方块选材（MaidBuildBlockFilter）据此把危险方块无条件排除出垫脚名单。
      */
     public static boolean isDanger(Block b) {

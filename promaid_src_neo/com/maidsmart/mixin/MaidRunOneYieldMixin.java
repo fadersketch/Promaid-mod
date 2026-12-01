@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * v1.5.129：TLM 原生任务通用呆滞修复②——MaidRunOne 随机散步覆盖任务目标。
+ * 早期内部：女仆框架 原生任务通用呆滞修复②——MaidRunOne 随机散步覆盖任务目标。
  *
  * 根因：WORK 活动的 MaidRunOne@20（含 RandomStroll 随机散步）与任务行为并发运行。
  * 原生任务（farm/挤奶等）通过 WALK_TARGET/TARGET_POS 记忆驱动移动，RandomStroll
@@ -29,7 +29,7 @@ public abstract class MaidRunOneYieldMixin {
     private void maidsmart$yieldWhenTaskTargets(ServerLevel level, EntityMaid maid, long gameTime,
                                                 CallbackInfoReturnable<Boolean> cir) {
         if (!com.maidsmart.tool.MaidScope.owned(maid)) {
-            return; // v1.2.2 实测六百：无主女仆不干预（整合包对野生女仆的规则一律不动）
+            return; // 早期内部六百：无主女仆不干预（整合包对野生女仆的规则一律不动）
         }
         if (com.maidsmart.config.MaidSmartConfig.MISC_NATIVE_TASK_SMOOTH.get()
                 && (maid.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET)

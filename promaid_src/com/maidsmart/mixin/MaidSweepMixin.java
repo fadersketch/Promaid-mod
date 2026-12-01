@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * 平A横扫修复（"每次平A都触发横扫之刃，和玩家同款"）。
  *
- * 背景（反编译实证）：TLM 的 {@code EntityMaid.doHurtTarget} 在攻击成功后调私有 {@code doSweepHurt}——
+ * 背景（反编译实证）：女仆框架 的 {@code 女仆基类.doHurtTarget} 在攻击成功后调私有 {@code doSweepHurt}——
  * 横扫公式与玩家完全一致（伤害 = 1 + ratio×攻击力），但【触发条件要求 ratio > 0】——无"横扫之刃"附魔时
  * ratio=0 → 从不横扫！这就是"女仆迂回跟原版差距大"的根因。
  *
@@ -23,19 +23,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 【映射】本树 SRG {@code m_44821_}/{@code m_7327_}；neo 树改用属性 {@code Attributes.SWEEPING_DAMAGE_RATIO}
  * （{@code EnchantmentHelper} 在 1.21.1 已无该方法，旧 SRG 目标找不到 → Redirector 注入失败即启动崩溃）。
  */
-@Mixin(EntityMaid.class)
+@Mixin(value = EntityMaid.class, priority = 500)
 public abstract class MaidSweepMixin {
 
     @Redirect(method = "doSweepHurt",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;m_44821_(Lnet/minecraft/world/entity/LivingEntity;)F"))
+                    target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;m_44821_(Lnet/minecraft/world/entity/LivingEntity;)F"), require = 0)
     private float maidsmart$sweepAlways(LivingEntity entity) {
         if (!com.maidsmart.tool.MaidScope.owned(entity)) {
-            return EnchantmentHelper.m_44821_(entity); // v1.2.2 实测六百：无主女仆走原版横扫公式
+            return EnchantmentHelper.m_44821_(entity); // 早期内部六百：无主女仆走原版横扫公式
         }
         if (!com.maidsmart.config.MaidSmartConfig.COMBAT_SWEEP_ALWAYS.get()) {
-            // 实测八百四十：本处原来没有配置项、只能硬问 isDiy；现在是真开关（默认开）。
-            // 关掉 = 回 TLM 原版；DIY 模式由预设把这条开关置 false，所以 DIY 下同样不介入。
+            // 早期内部八百四十：本处原来没有配置项、只能硬问 isDiy；现在是真开关（默认开）。
+            // 关掉 = 回 女仆框架 原版；DIY 模式由预设把这条开关置 false，所以 DIY 下同样不介入。
             return EnchantmentHelper.m_44821_(entity);
         }
         // 无横扫之刃附魔 → 0（原版不扫）→ 强制给 0.5（横扫之刃 I 倍率），保证每次平A横扫
@@ -44,21 +44,21 @@ public abstract class MaidSweepMixin {
 
     /**
      * 跳劈不横扫——空中攻击（跳跃/下落中）保持单体暴击（玩家移动攻击也不触发横扫）。判据：仍在空中时，若她
-     * ① 是真乘客（原版坐骑 / 卓越前线载具 / 扫帚 / 船 / 矿车），或 ② 挂在冰火传说龙的**悬空鞍位**上
+     * ① 是真乘客（原版坐骑 / 载具外模载具 / 扫帚 / 船 / 矿车），或 ② 挂在龙类外模龙的**悬空鞍位**上
      * （{@link com.maidsmart.combat.RideBindManager#isDragonChairRider}——龙那条她不是乘客），一律**不取消**、
      * 照常横扫（坐骑每拍在动、她的 Y 跟着漂，{@code onGround()} 会长假 false，旧判据把她骑乘时的每一次横扫都
-     * 掐掉了）；只有"自己跳起来（跳劈）/从坎上掉下来"这种真·空中才取消。安全：TLM 的 {@code doSweepHurt} 对每个受害者还要过 canAttack / canAttackType。
+     * 掐掉了）；只有"自己跳起来（跳劈）/从坎上掉下来"这种真·空中才取消。安全：女仆框架 的 {@code doSweepHurt} 对每个受害者还要过 canAttack / canAttackType。
      */
     @Inject(method = "doSweepHurt", at = @At("HEAD"), cancellable = true)
     private void maidsmart$noSweepInAir(Entity target, CallbackInfo ci) {
         EntityMaid self = (EntityMaid) (Object) this;
         if (!com.maidsmart.tool.MaidScope.owned(self)) {
-            return; // v1.2.2 实测六百：无主女仆不干预
+            return; // 早期内部六百：无主女仆不干预
         }
         if (!com.maidsmart.config.MaidSmartConfig.COMBAT_SWEEP_ALWAYS.get()) {
-            return; // 实测八百四十：整条"平A横扫"关掉时，这一档也回原版（空中照扫）；DIY 同此
+            return; // 早期内部八百四十：整条"平A横扫"关掉时，这一档也回原版（空中照扫）；DIY 同此
         }
-        // m_20096_ = onGround（v1.5.137 实证 m_20162_ 是 isSneaking 不可用）
+        // m_20096_ = onGround（早期内部 实证 m_20162_ 是 isSneaking 不可用）
         if (self.m_20096_()) {
             return; // 在地面 → 照常横扫
         }
@@ -66,7 +66,7 @@ public abstract class MaidSweepMixin {
         if (self.m_20159_()) {
             return;
         }
-        // ② 冰火传说龙的悬空鞍位（她不是乘客，走的是 723 的降级方案）
+        // ② 龙类外模龙的悬空鞍位（她不是乘客，走的是 723 的降级方案）
         try {
             if (com.maidsmart.combat.RideBindManager.isDragonChairRider(self)) {
                 return;

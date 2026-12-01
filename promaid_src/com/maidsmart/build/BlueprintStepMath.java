@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 步骤列表的几何运算（v1.2.4 从 BlueprintLib 拆出）。
+ * 步骤列表的几何运算（早期内部 从 BlueprintLib 拆出）。
  * 
  * 解析步骤串、算尺寸、旋转、居中、去重、地形层裁剪——全部是纯函数，
  * 缓存表 SIZE_CACHE / ROTATE_CACHE 随本类一起搬走。
@@ -47,10 +47,10 @@ public final class BlueprintStepMath {
             return cached;
         }
         int prio = 1;
-        Block block = ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.ResourceLocation.parse(blockId));
+        Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(blockId));
         if (block != null) {
             if (block instanceof net.minecraft.world.level.block.TntBlock) {
-                // v1.5.314：TNT 最后放（优先级低于红石 prio 2）——先放的红石线/
+                // 早期内部：TNT 最后放（优先级低于红石 prio 2）——先放的红石线/
                 // 中继器等激活信号会把已放置的 TNT 点燃（TNT 大炮蓝图实证：
                 // "红石信号最后放上去就炸"）；TNT 排最后时信号源已就位稳定，
                 // 放置 TNT 不再产生新的红石更新，不会炸。
@@ -77,7 +77,7 @@ public final class BlueprintStepMath {
                     || block instanceof net.minecraft.world.level.block.ObserverBlock
                     || block instanceof net.minecraft.world.level.block.RedstoneLampBlock
                     || block instanceof net.minecraft.world.level.block.DiodeBlock
-                    // v1.5.252p：补常见装饰方块——灯笼/书架/蜡烛/陶罐/发光地衣/
+                    // 早期内部p：补常见装饰方块——灯笼/书架/蜡烛/陶罐/发光地衣/
                     // 紫水晶簇/钟乳石/孢子花/大滴水叶/珊瑚/干草捆等原被归为结构
                     // （prio 0）与墙一起先建，拟人化效果被稀释（wizard_tower 实证）
                     || block instanceof net.minecraft.world.level.block.LanternBlock
@@ -115,8 +115,31 @@ public final class BlueprintStepMath {
                 prio = 0;
             }
         }
+        // 【R1216】惰性建造：把“要支撑的附着件”再往后排（红石件 2 → 附着件 3 → TNT 4），
+        // 建造过程中尽量不让玩家看到悬空火把/红石线；时间静止，顺序不影响成品。
+        if (prio == 3) {
+            prio = 4; // TNT 仍最后
+        } else if (prio == 2 && BlueprintPlacement.supportDirection(block.m_49966_()) != null) {
+            prio = 3;
+        }
         prioCache.put(blockId, prio);
         return prio;
+    }
+
+    /**
+     * 【R1214】图纸流体保留 = never 时，把 plan 里的流体步骤剔掉（返回剔除数）。
+     *
+     * <p>导入期剥离只覆盖结构文件；.json 图纸、内置图纸、已经解析过的缓存 plan 都是
+     * 预存步骤，改配置不会重新解析。这条在执行期兜底：重新下达蓝图立即生效。
+     */
+    public static int stripFluidsIfNever(List<String> steps) {
+        if (steps == null || !"never".equalsIgnoreCase(
+                com.maidsmart.config.MaidSmartConfig.BUILD_KEEP_FLUIDS.get())) {
+            return 0;
+        }
+        int before = steps.size();
+        steps.removeIf(s -> isFluidStep(parseStep(s)));
+        return before - steps.size();
     }
 
     public static String[] parseStep(String step) {
@@ -283,7 +306,7 @@ public final class BlueprintStepMath {
                     rx = z;
                     rz = sx - 1 - x;
                 }
-                // v1.1.0 实测九十七：从原始串切分（而非 parseStep 的定长段）——
+                // 早期内部九十七：从原始串切分（而非 parseStep 的定长段）——
                 // 第一道 | 前是坐标+方块名，第二道 | 后（含 BE 与任何未知扩展段）
                 // 原样保留，绝不因重建截断
                 int i1 = s.indexOf('|');
@@ -295,10 +318,9 @@ public final class BlueprintStepMath {
                 step.append(rx).append(',').append(y).append(',').append(rz).append(',').append(p[3]);
                 // 状态 SNBT 跟随旋转（holder 缺失时保持原样——放置端仍有默认状态兜底）
                 if (!statePart.isEmpty() && holder != null) {
-                    try {
-                        net.minecraft.nbt.CompoundTag stateTag =
+                    try {                        net.minecraft.nbt.CompoundTag stateTag =
                                 net.minecraft.nbt.TagParser.m_129359_(statePart);
-                        // v1.1.0 实测一百一十一：统一重建为 {Name,Properties} 全格式。
+                        // 早期内部一百一十一：统一重建为 {Name,Properties} 全格式。
                         // ①内置/JSON 蓝图是 state-only SNBT（{facing:"south"} 无 Name）——
                         // m_247651_（readBlockState）对无 Name 标签直接返回空气（字节码实证），
                         // 旧版旋转后写回 {Name:"minecraft:air"}，状态全毁；
@@ -337,6 +359,13 @@ public final class BlueprintStepMath {
                     } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintStepMath", ignored);
                         step.append('|').append(statePart);
                     }
+                } else if (!statePart.isEmpty()) {
+                    // holder 缺失：状态原样保留（旧版这里直接不写，状态段被吃掉 →
+                    // 方块实体 SNBT 顶到第一段 → 容器内容丢失）
+                    step.append('|').append(statePart);
+                } else if (!tailPart.isEmpty()) {
+                    // 没有状态、只有方块实体：补一个空状态段，保证 tail 仍落在第二段
+                    step.append('|');
                 }
                 step.append(tailPart);
                 out.add(step.toString());
@@ -358,13 +387,13 @@ public final class BlueprintStepMath {
 
     public static List<String> getBlueprintRotated(String id, int quarters,
                                                    net.minecraft.core.HolderGetter<net.minecraft.world.level.block.Block> holder) {
-        // v1.1.0 实测九十七：统一走"先解析后旋转"——内置蓝图此前被直接跳过旋转，
+        // 早期内部九十七：统一走"先解析后旋转"——内置蓝图此前被直接跳过旋转，
         // 现在内置/外部/JSON 全格式经 rotateSteps 整体旋转（含 BlockState 转向）
         int q = Math.floorMod(quarters, 4);
         if (q == 0) {
             return getBlueprint(id);
         }
-        // v1.1.0 实测九十七：旋转结果缓存（id#q，按源列表引用同一性失效）——
+        // 早期内部九十七：旋转结果缓存（id#q，按源列表引用同一性失效）——
         // 大蓝图（数十万步）每次请求都重跑 SNBT 往返会在服务端线程卡顿
         String key = id + "#" + q;
         List<String> base = getBlueprint(id);
@@ -450,9 +479,9 @@ public final class BlueprintStepMath {
         if (steps == null || steps.isEmpty()) {
             return steps;
         }
-        // v1.5.80：地形层压缩（外部蓝图常含原址地形——草地/矿层，不还原）
+        // 早期内部：地形层压缩（外部蓝图常含原址地形——草地/矿层，不还原）
         steps = trimTerrainLayers(steps);
-        // v1.5.77：y 升序排序（底部先建）——外部蓝图（.schem/.nbt）步骤保持文件
+        // 早期内部：y 升序排序（底部先建）——外部蓝图（.schem/.nbt）步骤保持文件
         // 原始顺序，装饰/植物可能排在支撑地面之前 → "支撑缺失死锁"：主循环窗口
         // 全是放不上的附着方块（延后），支撑步骤在游标之后永远建不到，延后集
         // 越积越多、游标停滞（build stall 死循环）。排序保证地面/墙体先于其上的
@@ -501,7 +530,7 @@ public final class BlueprintStepMath {
             if (pra != prb) {
                 return pra - prb;
             }
-            // v1.5.252x：结构类（prio 0）内部——骨架（水平外轮廓）优先于填充
+            // 早期内部x：结构类（prio 0）内部——骨架（水平外轮廓）优先于填充
             if (pra == 0 && skel[0] != Integer.MAX_VALUE) {
                 boolean sa = isSkeleton(pa, skel);
                 boolean sb = isSkeleton(pb, skel);
@@ -569,7 +598,7 @@ public final class BlueprintStepMath {
         return dedupeSteps(out);
     }
 
-    /** 【实测九百六十八】流体判定以**方块自身的流体状态**为准，不看名字里有没有 water/lava——
+    /** 【早期内部九百六十八】流体判定以**方块自身的流体状态**为准，不看名字里有没有 water/lava——
      *  水、岩浆与任何模组流体（方块默认状态带流体即算）一律算流体；按 id 缓存，不必反复查注册表。 */
     private static final Map<String, Boolean> FLUID_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -585,7 +614,7 @@ public final class BlueprintStepMath {
         if (hit != null) {
             return hit;
         }
-        boolean fluid = isFluid(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(blockId)));
+        boolean fluid = isFluid(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new ResourceLocation(blockId)));
         FLUID_CACHE.put(blockId, fluid);
         return fluid;
     }
@@ -594,32 +623,53 @@ public final class BlueprintStepMath {
         return parts != null && parts.length > 3 && isFluidBlock(parts[3]);
     }
 
-    /** v1.5.399：把流体步骤整段挪到计划末尾——先立结构、最后放液体。
+    /**
+     * 【R1207】含水步骤：状态里写着 `waterlogged:"true"`（SNBT 由 `NbtUtils.writeBlockState`
+     * 写成字符串，手写蓝图可能写 `1b`）。这类格子自带一汪水，但方块本身多半是楼梯 / 台阶 /
+     * 栅栏 / 海草这种**不完整方块**——围壁还没砌好就把它们放下，那汪水会从缺口灌进还没建的
+     * 格子里（水只会被完整方块挡住，不会像满块那样把水"包"在结构里）。
+     * 所以它们和流体一样要排在结构之后：干的先建、含水的随后、纯液体最后。
+     */
+    static boolean isWaterloggedStep(String[] parts) {
+        if (parts == null || parts.length <= 4 || parts[4] == null) {
+            return false;
+        }
+        String st = parts[4];
+        return st.contains("waterlogged:\"true\"") || st.contains("waterlogged:1b");
+    }
+
+    /** 早期内部：把流体步骤整段挪到计划末尾——先立结构、最后放液体。
      *  放前面会出事：围壁还没建起来水就先流出去（刷铁机的推人水道冲散、刷石机的水漫过没砌好的槽），
      *  流进干燥区还会冲掉随后放下的红石粉 / 火把 / 铁轨 / 作物——机器看着建好了却不工作。
      *  挪到最后围壁已成型，流体在自己的槽里流，完工 activateWater 再整体激活一次即成形。
-     *  稳定分割：非液体步骤保序在前，液体步骤保序在后（两者内部次序都不动）。
-     *  机器蓝图不走这里——那批在 BlueprintMachineFinish 里把液体排在动力源之前。 */
+     *  【R1207】分三段：干结构 → 含水方块 → 纯液体。含水方块自带水又多半是不完整方块，
+     *  早放同样会往没建好的格子灌水：水只会被完整方块挡住，含水方块本身漏缝。
+     *  稳定分割：三段各自保序，只有段与段之间换位。
+     *  机器蓝图不走这里——那批在 BlueprintMachineFinish 里按相位排（含水 4 / 液体 5 / 电源 6）。 */
     static List<String> moveFluidsLast(List<String> steps) {
         if (steps == null || steps.size() < 2) {
             return steps;
         }
-        // 【实测九百六十八】旧版这里有一次 "名字里含 water/lava" 的字符串预筛，用来跳过整趟解析——
+        // 【早期内部九百六十八】旧版这里有一次 "名字里含 water/lava" 的字符串预筛，用来跳过整趟解析——
         // 但它按名字认流体，只带模组流体的蓝图会被漏掉（不后移 → 又回流出去冲散槽位）。
         // 现在整趟走 isFluidStep（按方块流体状态判、按 id 缓存），代价与紧随其后的 dedupeSteps 同量级。
         List<String> solids = new ArrayList<>(steps.size());
+        List<String> wet = new ArrayList<>();
         List<String> fluids = new ArrayList<>();
         for (String step : steps) {
             String[] parts = parseStep(step);
             if (isFluidStep(parts)) {
                 fluids.add(step);
+            } else if (isWaterloggedStep(parts)) {
+                wet.add(step);
             } else {
                 solids.add(step);
             }
         }
-        if (fluids.isEmpty()) {
+        if (fluids.isEmpty() && wet.isEmpty()) {
             return steps;
         }
+        solids.addAll(wet);
         solids.addAll(fluids);
         return solids;
     }

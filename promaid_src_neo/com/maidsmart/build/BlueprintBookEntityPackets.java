@@ -18,7 +18,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
- * 蓝图卷轴——AI 记忆/调试/导入 相关的网络包（v1.2.4 从 BlueprintBookNetworking 拆出）。
+ * 蓝图卷轴——AI 记忆/调试/导入 相关的网络包（早期内部 从 BlueprintBookNetworking 拆出）。
  * 
  * 原先是 BlueprintBookNetworking 的嵌套类，搬出来成为顶层类；
  * 外部引用已全树改写为 BlueprintBookEntityPackets.X。编码/解码逻辑逐字未动。
@@ -59,7 +59,7 @@ public final class BlueprintBookEntityPackets {
                 } catch (IllegalArgumentException ignored) {
                 }
                 if (maid == null) {
-                    // v1.5.251b：女仆不在加载范围（远处/瞬移卸载）——仍记录开关
+                    // 早期内部b：女仆不在加载范围（远处/瞬移卸载）——仍记录开关
                     // 到磁盘（isEnabled 磁盘优先），她加载后立即生效。
                     // 审计 P-1：离线/未加载女仆无法判断归属，只允许 OP 修改。
                     if (!player.hasPermissions(2)) {
@@ -81,13 +81,13 @@ public final class BlueprintBookEntityPackets {
                     return;
                 }
                 com.maidsmart.memory.AiMemoryManager.setEnabled(maid, pkt.enabled);
-                // v1.5.226：广播开关状态给追踪该女仆的所有客户端（persistentData
+                // 早期内部：广播开关状态给追踪该女仆的所有客户端（persistentData
                 // 不同步客户端——不广播的话客户端显示会停留在旧状态）
-                // v1.5.249：TRACKING_ENTITY 只发给"正在追踪该女仆"的玩家——玩家在
+                // 早期内部：TRACKING_ENTITY 只发给"正在追踪该女仆"的玩家——玩家在
                 // 女仆配置界面/离女仆远时收不到 → CLIENT_STATE 不更新 → 界面显示旧
                 // 值"开"，玩家再点又发 false（日志实证 7 秒内 4 次 toggle(false)，
                 // "关了又自己打开"的根因）。改为【操作玩家必达 + 追踪玩家】双发。
-                // v1.5.251：附 soulId——客户端本地读记忆按灵魂目录路由
+                // 早期内部：附 soulId——客户端本地读记忆按灵魂目录路由
                 final EntityMaid fMaid = maid;
                 String soul = com.maidsmart.soul.SoulBindingService.getSoulId(maid);
                 MemoryStateSyncPacket sync = new MemoryStateSyncPacket(pkt.maidUuid,
@@ -110,7 +110,7 @@ public final class BlueprintBookEntityPackets {
         public static final CustomPacketPayload.Type<MemoryStateSyncPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "memory_state_sync"));
         public final String maidUuid;
         public final boolean enabled;
-        /** v1.5.251：女仆灵魂 id（空 = 未绑定）——客户端缓存后，配置界面本地
+        /** 早期内部：女仆灵魂 id（空 = 未绑定）——客户端缓存后，配置界面本地
          *  读记忆时按灵魂目录路由（全局共享存储，跨存档双向同步的显示侧） */
         public final String soulId;
 
@@ -322,7 +322,7 @@ public final class BlueprintBookEntityPackets {
                 }
                 // 审计M2修复：联机服务器上任意玩家可删外部蓝图（grief）——仅 OP；
                 // 单机/局域网主机不受影响（同机同人）
-                if (!player.hasPermissions(2)) {
+                if (!canImportFromClient(player)) {
                     player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             "\u00a7c该操作仅限管理员（OP）使用。"));
                     return;
@@ -525,73 +525,137 @@ public final class BlueprintBookEntityPackets {
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public static class MaidDebugResponsePacket implements CustomPacketPayload {
-        public static final CustomPacketPayload.Type<MaidDebugResponsePacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "maid_debug_response"));
-        public final String maidUuid;
-        public final List<String> statusLines;
-        public final List<String[]> rows;
-        /** 实测九百七十四：上一步动作的回执（面板内显示，不再刷聊天栏）；null = 无 */
-        public final String note;
-
-        public MaidDebugResponsePacket(String maidUuid, List<String> statusLines, List<String[]> rows, String note) {
-            this.maidUuid = maidUuid;
-            this.statusLines = statusLines;
-            this.rows = rows;
-            this.note = note;
-        }
-
-        public static void encode(MaidDebugResponsePacket pkt, FriendlyByteBuf buf) {
-            buf.writeUtf(pkt.maidUuid);
-            buf.writeUtf(pkt.note == null ? "" : pkt.note);
-            buf.writeUtf(String.valueOf(pkt.statusLines == null ? 0 : pkt.statusLines.size()));
-            if (pkt.statusLines != null) {
-                for (String l : pkt.statusLines) {
-                    buf.writeUtf(l);
-                }
-            }
-            buf.writeUtf(String.valueOf(pkt.rows == null ? 0 : pkt.rows.size()));
-            if (pkt.rows != null) {
-                for (String[] r : pkt.rows) {
-                    buf.writeUtf(r[0]);
-                    buf.writeUtf(r[1]);
-                    buf.writeUtf(r[2]);
-                    buf.writeUtf(r[3]);
-                    buf.writeUtf(r.length > 4 && r[4] != null ? r[4] : "");
-                }
-            }
-        }
-
-        public static MaidDebugResponsePacket decode(FriendlyByteBuf buf) {
-            String uuid = buf.readUtf();
-            String note = buf.readUtf();
-            int n = Integer.parseInt(buf.readUtf());
-            List<String> status = new ArrayList<>();
-            for (int i = 0; i < n; i++) {
-                status.add(buf.readUtf());
-            }
-            int m = Integer.parseInt(buf.readUtf());
-            List<String[]> rows = new ArrayList<>();
-            for (int i = 0; i < m; i++) {
-                rows.add(new String[]{buf.readUtf(), buf.readUtf(),
-                        buf.readUtf(), buf.readUtf(), buf.readUtf()});
-            }
-            return new MaidDebugResponsePacket(uuid, status, rows, note.isEmpty() ? null : note);
-        }
-
-        public static void handle(MaidDebugResponsePacket pkt, IPayloadContext ctx) {
-            ctx.enqueueWork(() -> {
-                net.minecraft.client.gui.screens.Screen cur = net.minecraft.client.Minecraft.getInstance().screen;
-                if (cur instanceof BlueprintBookScreen s) {
-                    s.showDebugSnapshot(pkt.maidUuid, pkt.statusLines, pkt.rows, pkt.note);
-                }
-            });
-                        
-        }
-        @Override
-        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+    public static class MaidDebugResponsePacket implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<MaidDebugResponsePacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "maid_debug_response"));
+
+        public final String maidUuid;
+
+        public final List<String> statusLines;
+
+        public final List<String[]> rows;
+
+        /** 早期内部九百七十四：上一步动作的回执（面板内显示，不再刷聊天栏）；null = 无 */
+
+        public final String note;
+
+
+
+        public MaidDebugResponsePacket(String maidUuid, List<String> statusLines, List<String[]> rows, String note) {
+
+            this.maidUuid = maidUuid;
+
+            this.statusLines = statusLines;
+
+            this.rows = rows;
+
+            this.note = note;
+
+        }
+
+
+
+        public static void encode(MaidDebugResponsePacket pkt, FriendlyByteBuf buf) {
+
+            buf.writeUtf(pkt.maidUuid);
+
+            buf.writeUtf(pkt.note == null ? "" : pkt.note);
+
+            buf.writeUtf(String.valueOf(pkt.statusLines == null ? 0 : pkt.statusLines.size()));
+
+            if (pkt.statusLines != null) {
+
+                for (String l : pkt.statusLines) {
+
+                    buf.writeUtf(l);
+
+                }
+
+            }
+
+            buf.writeUtf(String.valueOf(pkt.rows == null ? 0 : pkt.rows.size()));
+
+            if (pkt.rows != null) {
+
+                for (String[] r : pkt.rows) {
+
+                    buf.writeUtf(r[0]);
+
+                    buf.writeUtf(r[1]);
+
+                    buf.writeUtf(r[2]);
+
+                    buf.writeUtf(r[3]);
+
+                    buf.writeUtf(r.length > 4 && r[4] != null ? r[4] : "");
+
+                }
+
+            }
+
+        }
+
+
+
+        public static MaidDebugResponsePacket decode(FriendlyByteBuf buf) {
+
+            String uuid = buf.readUtf();
+
+            String note = buf.readUtf();
+
+            int n = Integer.parseInt(buf.readUtf());
+
+            List<String> status = new ArrayList<>();
+
+            for (int i = 0; i < n; i++) {
+
+                status.add(buf.readUtf());
+
+            }
+
+            int m = Integer.parseInt(buf.readUtf());
+
+            List<String[]> rows = new ArrayList<>();
+
+            for (int i = 0; i < m; i++) {
+
+                rows.add(new String[]{buf.readUtf(), buf.readUtf(),
+
+                        buf.readUtf(), buf.readUtf(), buf.readUtf()});
+
+            }
+
+            return new MaidDebugResponsePacket(uuid, status, rows, note.isEmpty() ? null : note);
+
+        }
+
+
+
+        public static void handle(MaidDebugResponsePacket pkt, IPayloadContext ctx) {
+
+            ctx.enqueueWork(() -> {
+
+                net.minecraft.client.gui.screens.Screen cur = net.minecraft.client.Minecraft.getInstance().screen;
+
+                if (cur instanceof BlueprintBookScreen s) {
+
+                    s.showDebugSnapshot(pkt.maidUuid, pkt.statusLines, pkt.rows, pkt.note);
+
+                }
+
+            });
+
+                        
+
+        }
+
+        @Override
+
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     }
 
-    /** 实测九百七十二：记忆图谱数据请求（C2S）——权限同链路调试（主人或 OP）。 */
+    /** 早期内部九百七十二：记忆图谱数据请求（C2S）——权限同链路调试（主人或 OP）。 */
     public static class MemoryGraphRequestPacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<MemoryGraphRequestPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "memory_graph_request"));
         public final String maidUuid;
@@ -633,7 +697,7 @@ public final class BlueprintBookEntityPackets {
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** 实测九百七十二：记忆图谱数据（S2C）。行格式见 BlueprintBookNetworking#collectMemoryGraph。 */
+    /** 早期内部九百七十二：记忆图谱数据（S2C）。行格式见 BlueprintBookNetworking#collectMemoryGraph。 */
     public static class MemoryGraphResponsePacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<MemoryGraphResponsePacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "memory_graph_response"));
         public final String maidUuid;
@@ -678,7 +742,7 @@ public final class BlueprintBookEntityPackets {
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** 实测九百七十五：女仆日记请求（C2S）——权限同链路调试（主人或 OP）。 */
+    /** 早期内部九百七十五：女仆日记请求（C2S）——权限同链路调试（主人或 OP）。 */
     public static class MaidDiaryRequestPacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<MaidDiaryRequestPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "maid_diary_request"));
         public final String maidUuid;
@@ -720,7 +784,7 @@ public final class BlueprintBookEntityPackets {
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** 实测九百七十五：女仆日记数据（S2C）。行格式见 BlueprintBookNetworking#collectDiary。 */
+    /** 早期内部九百七十五：女仆日记数据（S2C）。行格式见 BlueprintBookNetworking#collectDiary。 */
     public static class MaidDiaryResponsePacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<MaidDiaryResponsePacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "maid_diary_response"));
         public final String maidUuid;
@@ -764,88 +828,170 @@ public final class BlueprintBookEntityPackets {
         @Override
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
-    public static class MaidDebugActionPacket implements CustomPacketPayload {
-        public static final CustomPacketPayload.Type<MaidDebugActionPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "maid_debug_action"));
-        public final String maidUuid;
-        public final String action;
-        public final String target;
-
-        public MaidDebugActionPacket(String maidUuid, String action, String target) {
-            this.maidUuid = maidUuid;
-            this.action = action;
-            this.target = target == null ? "" : target;
-        }
-
-        public static void encode(MaidDebugActionPacket pkt, FriendlyByteBuf buf) {
-            buf.writeUtf(pkt.maidUuid);
-            buf.writeUtf(pkt.action);
-            buf.writeUtf(pkt.target);
-        }
-
-        public static MaidDebugActionPacket decode(FriendlyByteBuf buf) {
-            return new MaidDebugActionPacket(buf.readUtf(), buf.readUtf(), buf.readUtf());
-        }
-
-        public static void handle(MaidDebugActionPacket pkt, IPayloadContext ctx) {
-            ctx.enqueueWork(() -> {
-                ServerPlayer player = (ServerPlayer) ctx.player();
-                if (player == null || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
-                    return;
-                }
-                EntityMaid maid = null;
-                try {
-                    maid = (EntityMaid) level.getEntity(java.util.UUID.fromString(pkt.maidUuid));
-                } catch (IllegalArgumentException ignored) {
-                }
-                if (maid == null) {
-                    return;
-                }
-                if (!maid.isOwnedBy(player) && !player.hasPermissions(2)) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                            "\u53ea\u6709\u5973\u4ec6\u7684\u4e3b\u4eba\u6216 OP \u53ef\u4ee5\u8c03\u8bd5\u8bb0\u5fc6\u3002"));
-                    return;
-                }
-                com.maidsmart.memory.AiMemoryStore store = com.maidsmart.soul.SoulBindingService.storeFor(maid, level);
-                String note = null;
-                switch (pkt.action) {
-                    case "salience_up" -> {
-                        int ns = store.adjustSalienceByKey(pkt.target, 1);
-                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09" : "\u91cd\u8981\u5ea6\u5df2\u8c03\u5230 " + ns;
-                    }
-                    case "salience_down" -> {
-                        int ns = store.adjustSalienceByKey(pkt.target, -1);
-                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09" : "\u91cd\u8981\u5ea6\u5df2\u8c03\u5230 " + ns;
-                    }
-                    case "reinforce" -> {
-                        int ns = store.reinforceByKey(pkt.target);
-                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09"
-                                : "\u5df2\u5f3a\u5316\uff1a\u91cd\u8981\u5ea6 " + ns + "\u3001\u60f3\u8d77\u6b21\u6570 +1";
-                    }
-                    case "weaken" -> {
-                        int ns = store.weakenByKey(pkt.target);
-                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09" : "\u5df2\u524a\u5f31\uff1a\u91cd\u8981\u5ea6 " + ns;
-                    }
-                    case "delete" -> note = store.markDeletedByKey(pkt.target)
-                            ? "\u5df2\u6807\u4e3a\u4f5c\u5e9f\u2014\u2014\u8fd9\u6761\u8fd8\u5728\u5217\u8868\u91cc\uff0c\u70b9\u6062\u590d\u53ef\u4ee5\u64a4\u9500"
-                            : "\u8fd9\u6761\u5df2\u7ecf\u4f5c\u5e9f\u4e86";
-                    case "restore" -> note = store.restoreByKey(pkt.target)
-                            ? "\u5df2\u6062\u590d\u2014\u2014\u5979\u53c8\u80fd\u60f3\u8d77\u8fd9\u6761\u4e86"
-                            : "\u8fd9\u6761\u6ca1\u6709\u4f5c\u5e9f\uff0c\u4e0d\u7528\u6062\u590d";
-                    case "deactivate_rel" -> note = store.setRelationInactive(pkt.target, true)
-                            ? "\u5df2\u505c\u7528\u8fd9\u6761\u5173\u7cfb\uff1a\u4e0d\u518d\u53c2\u4e0e\u56de\u5fc6\uff0c\u8bb0\u5f55\u8fd8\u5728\uff0c\u70b9\u6062\u590d\u5173\u7cfb\u53ef\u64a4\u9500"
-                            : "\u8fd9\u6761\u5173\u7cfb\u5df2\u7ecf\u505c\u7528\u4e86";
-                    case "activate_rel" -> note = store.setRelationInactive(pkt.target, false)
-                            ? "\u5df2\u6062\u590d\u8fd9\u6761\u5173\u7cfb"
-                            : "\u8fd9\u6761\u5173\u7cfb\u672c\u6765\u5c31\u662f\u542f\u7528\u7684";
-                    default -> note = "\u4e0d\u8ba4\u8bc6\u7684\u52a8\u4f5c\uff08\u5ba2\u6237\u7aef\u4e0e\u670d\u52a1\u7aef\u7248\u672c\u53ef\u80fd\u4e0d\u4e00\u81f4\uff09";
-                }
-                // 回执随快照回到面板里显示——不再往聊天栏刷屏
-                BlueprintBookNetworking.sendDebugResponse(player, maid, level, pkt.maidUuid, note);
-            });
-                        
-        }
-        @Override
-        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+    public static class MaidDebugActionPacket implements CustomPacketPayload {
+
+        public static final CustomPacketPayload.Type<MaidDebugActionPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "maid_debug_action"));
+
+        public final String maidUuid;
+
+        public final String action;
+
+        public final String target;
+
+
+
+        public MaidDebugActionPacket(String maidUuid, String action, String target) {
+
+            this.maidUuid = maidUuid;
+
+            this.action = action;
+
+            this.target = target == null ? "" : target;
+
+        }
+
+
+
+        public static void encode(MaidDebugActionPacket pkt, FriendlyByteBuf buf) {
+
+            buf.writeUtf(pkt.maidUuid);
+
+            buf.writeUtf(pkt.action);
+
+            buf.writeUtf(pkt.target);
+
+        }
+
+
+
+        public static MaidDebugActionPacket decode(FriendlyByteBuf buf) {
+
+            return new MaidDebugActionPacket(buf.readUtf(), buf.readUtf(), buf.readUtf());
+
+        }
+
+
+
+        public static void handle(MaidDebugActionPacket pkt, IPayloadContext ctx) {
+
+            ctx.enqueueWork(() -> {
+
+                ServerPlayer player = (ServerPlayer) ctx.player();
+
+                if (player == null || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
+
+                    return;
+
+                }
+
+                EntityMaid maid = null;
+
+                try {
+
+                    maid = (EntityMaid) level.getEntity(java.util.UUID.fromString(pkt.maidUuid));
+
+                } catch (IllegalArgumentException ignored) {
+
+                }
+
+                if (maid == null) {
+
+                    return;
+
+                }
+
+                if (!maid.isOwnedBy(player) && !player.hasPermissions(2)) {
+
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+
+                            "\u53ea\u6709\u5973\u4ec6\u7684\u4e3b\u4eba\u6216 OP \u53ef\u4ee5\u8c03\u8bd5\u8bb0\u5fc6\u3002"));
+
+                    return;
+
+                }
+
+                com.maidsmart.memory.AiMemoryStore store = com.maidsmart.soul.SoulBindingService.storeFor(maid, level);
+
+                String note = null;
+
+                switch (pkt.action) {
+
+                    case "salience_up" -> {
+
+                        int ns = store.adjustSalienceByKey(pkt.target, 1);
+
+                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09" : "\u91cd\u8981\u5ea6\u5df2\u8c03\u5230 " + ns;
+
+                    }
+
+                    case "salience_down" -> {
+
+                        int ns = store.adjustSalienceByKey(pkt.target, -1);
+
+                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09" : "\u91cd\u8981\u5ea6\u5df2\u8c03\u5230 " + ns;
+
+                    }
+
+                    case "reinforce" -> {
+
+                        int ns = store.reinforceByKey(pkt.target);
+
+                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09"
+
+                                : "\u5df2\u5f3a\u5316\uff1a\u91cd\u8981\u5ea6 " + ns + "\u3001\u60f3\u8d77\u6b21\u6570 +1";
+
+                    }
+
+                    case "weaken" -> {
+
+                        int ns = store.weakenByKey(pkt.target);
+
+                        note = ns < 0 ? "\u8fd9\u6761\u6539\u4e0d\u4e86\uff08\u53ef\u80fd\u5df2\u4f5c\u5e9f\uff09" : "\u5df2\u524a\u5f31\uff1a\u91cd\u8981\u5ea6 " + ns;
+
+                    }
+
+                    case "delete" -> note = store.markDeletedByKey(pkt.target)
+
+                            ? "\u5df2\u6807\u4e3a\u4f5c\u5e9f\u2014\u2014\u8fd9\u6761\u8fd8\u5728\u5217\u8868\u91cc\uff0c\u70b9\u6062\u590d\u53ef\u4ee5\u64a4\u9500"
+
+                            : "\u8fd9\u6761\u5df2\u7ecf\u4f5c\u5e9f\u4e86";
+
+                    case "restore" -> note = store.restoreByKey(pkt.target)
+
+                            ? "\u5df2\u6062\u590d\u2014\u2014\u5979\u53c8\u80fd\u60f3\u8d77\u8fd9\u6761\u4e86"
+
+                            : "\u8fd9\u6761\u6ca1\u6709\u4f5c\u5e9f\uff0c\u4e0d\u7528\u6062\u590d";
+
+                    case "deactivate_rel" -> note = store.setRelationInactive(pkt.target, true)
+
+                            ? "\u5df2\u505c\u7528\u8fd9\u6761\u5173\u7cfb\uff1a\u4e0d\u518d\u53c2\u4e0e\u56de\u5fc6\uff0c\u8bb0\u5f55\u8fd8\u5728\uff0c\u70b9\u6062\u590d\u5173\u7cfb\u53ef\u64a4\u9500"
+
+                            : "\u8fd9\u6761\u5173\u7cfb\u5df2\u7ecf\u505c\u7528\u4e86";
+
+                    case "activate_rel" -> note = store.setRelationInactive(pkt.target, false)
+
+                            ? "\u5df2\u6062\u590d\u8fd9\u6761\u5173\u7cfb"
+
+                            : "\u8fd9\u6761\u5173\u7cfb\u672c\u6765\u5c31\u662f\u542f\u7528\u7684";
+
+                    default -> note = "\u4e0d\u8ba4\u8bc6\u7684\u52a8\u4f5c\uff08\u5ba2\u6237\u7aef\u4e0e\u670d\u52a1\u7aef\u7248\u672c\u53ef\u80fd\u4e0d\u4e00\u81f4\uff09";
+
+                }
+
+                // 回执随快照回到面板里显示——不再往聊天栏刷屏
+
+                BlueprintBookNetworking.sendDebugResponse(player, maid, level, pkt.maidUuid, note);
+
+            });
+
+                        
+
+        }
+
+        @Override
+
+        public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     }
 
     public static class VoicePackImportPacket implements CustomPacketPayload {
@@ -872,7 +1018,7 @@ public final class BlueprintBookEntityPackets {
                 }
                 // 审计S1修复：联机服务器上路径来自客户端、不可信（任意文件读取）——
                 // 仅 OP 可用（管理员凭服务端本地路径导入）；单机/局域网主机不受影响
-                if (!player.hasPermissions(2)) {
+                if (!canImportFromClient(player)) {
                     player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             "\u00a7c该操作仅限管理员（OP）使用。"));
                     return;
@@ -910,7 +1056,7 @@ public final class BlueprintBookEntityPackets {
                     return;
                 }
                 // 审计S1修复：同语音包导入——联机服务器仅 OP
-                if (!player.hasPermissions(2)) {
+                if (!canImportFromClient(player)) {
                     player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             "\u00a7c该操作仅限管理员（OP）使用。"));
                     return;
@@ -948,7 +1094,7 @@ public final class BlueprintBookEntityPackets {
                     return;
                 }
                 // 审计S1修复：同语音包导入——联机服务器仅 OP
-                if (!player.hasPermissions(2)) {
+                if (!canImportFromClient(player)) {
                     player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             "\u00a7c该操作仅限管理员（OP）使用。"));
                     return;
@@ -995,5 +1141,28 @@ public final class BlueprintBookEntityPackets {
         }
         @Override
         public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /**
+     * 【R1219】导入/删除类操作的"本机管理员"判据：审计 S1/M2 把这些操作锁成
+     * {@code hasPermissions(2)}，但没开作弊的单机存档里房主同样是 0 级——语音包 / 建筑 /
+     * 世界导入与删外部蓝图就此失效。集成服务器跑在房主自己机器上，路径解析不是
+     * "给远程玩家开放任意文件读取"；这里放行集成服务器房主，专用服务器仍只认 OP。
+     */
+    private static boolean canImportFromClient(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        try {
+            if (player.hasPermissions(2)) {
+                return true;
+            }
+            net.minecraft.server.MinecraftServer server = player.getServer();
+            return server != null && server.isSingleplayer()
+                    && server.isSingleplayerOwner(player.getGameProfile());
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("BlueprintBookEntityPackets", ignored);
+            return false;
+        }
     }
 }

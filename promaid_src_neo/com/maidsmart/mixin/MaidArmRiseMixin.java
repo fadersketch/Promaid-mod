@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 长矛蓄力/冲锋期间压掉 TLM 的举臂标志（{@code DATA_ARM_RISE}）。
+ * 长矛蓄力/冲锋期间压掉 女仆框架 的举臂标志（{@code DATA_ARM_RISE}）。
  *
- * <p>TLM 的 {@code MaidAttackStrafingTask} 在 {@code start()} 里调
+ * <p>女仆框架 的 {@code MaidAttackStrafingTask} 在 {@code start()} 里调
  * {@code setSwingingArms(true)}，模型据此在整个任务期间播放举臂/挥臂姿态；
  * 这条链路和 {@code LivingEntity.swing} 无关，之前的 swing 闸拦不到。
  * 这里在写入源头直接拒绝 true，并留一条带调用来源的诊断日志。

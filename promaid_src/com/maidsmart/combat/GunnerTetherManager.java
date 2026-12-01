@@ -24,19 +24,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 需求原文："众所周知酒狐会魔法，酒狐在空中飞的时候，是否可以让玩家挂在酒狐下方？让玩家能够
- * 与酒狐一同攻击，八宝粥行动那样武装直升机，玩家挂在2号位开火。这边要引入一个新道具，应该类似
+ * 需求原文："众所周知外模会魔法，外模在空中飞的时候，是否可以让玩家挂在外模下方？让玩家能够
+ * 与外模一同攻击，八宝粥行动那样武装直升机，玩家挂在2号位开火。这边要引入一个新道具，应该类似
  * 于一个不会扯断，而且长度只有一格的拴绳。可以将玩家和女仆锁在一起。使用方法跟拴绳一样，右击
  * 女仆就行。解除也是同样的方式。"
- * ── 实现口径（为什么是"真乘客 + positionRider 定位"，而不是绳子拉力模拟）──
- * 把玩家 startRiding(force) 上女仆（她当载具），再在 {@link com.maidsmart.mixin.EntityGunnerHangMixin}
- * 里把乘客定位从"骑在头顶"改成"悬挂在下方 hang 格"（那个 mixin 注入的是 **Entity** 的
- * positionRider，不是 EntityMaid 的——理由见它的类注释：继承方法 @Inject 匹配不到，667 就是这么炸的）。选这个方案是因为：
- * <ul>
- *   <li>**位移零仿真**：乘客跟着载具走是原版机制（客户端插值、多人同步、俯冲/爬升/烟花加速
- *       全部自动正确），自己写"弹簧拉力"会跟玩家本地输入打架（橡皮筋 + 抖动）；</li>
- *   <li>**她照常飞行开火**：javap 实证 TLM {@code EntityMaid} 没有覆写
- *       {@code getControllingPassenger}（m_6688_）——玩家乘客不会抢走驾驶权，她的大脑/远程空袭 一切照旧，"一号位她开火、二号位你开火"就是这么来的；</li> <li>**骑乘关系零成本同步**：乘客关系由原版 SetPassengersPacket 同步，绳子渲染只要知道 "谁是她的枪手"（S2C 包，见 GunnerTetherNetworking）；</li> <li>**"长度只有一格"**：默认悬挂距离 1.8 格（可调 0.5~4.0），绳子画在女仆腰部与玩家手之间。</li> </ul> ── 【实测六百七十二：座位是"两半"的，且她不再替你定高度】── 扫帚上的换座是**一对互逆**的动作，都在右击这一次里完成（不依赖 TLM 的事件泄漏）： <ul> <li>玩家**骑在扫帚驾驶位**上右击她 → 下扫帚、挂到她身上（换到二号位）；</li> <li>**绑定态**右击她（她在扫帚上）→ 解除拴绳 + 玩家坐回扫帚**驾驶位**（她在第二乘客）。</li> </ul> 另外，拴着的时候她**不再被指定高度**：空袭（671）与扫帚（672）都改成"保持她自己当前高度 / 原地悬停"——去哪个高度由她自己的战斗链路决定，拴绳只负责"绑住人"。玩家在地面时改为并肩站位， 见 {@link #seatOffset}。 ── 【实测六百七十三：多一个"牵绳档"，外加第一人称半透明】── 又一轮实测反馈（三条"可以优化"）落地成三件事： <ul> <li><b>① 坐回扫帚后能立刻再绑上</b>：换座态（玩家在扫帚驾驶位、她在第二乘客）里准星前方 **一个实体都没有**，客户端射线是 MISS，右击走的是 Forge 的 {@code RightClickItem} 而不是 {@code EntityInteract}——旧版只监听后者，于是"坐在扫帚上右击切不到绑定模式"。 现在补上了那个入口（{@link #onUseItem}）。</li> <li><b>② 空袭档多一档"牵绳"</b>：绑定空袭模式的女仆时，**她还没起飞就先不挂人**——玩家照常 活动、她跟着走（原版拴绳观感，绳子照画）；她真的起飞才把玩家挂到二号位，落地满 2 秒再 放下来回到牵绳。 <li><b>③ 第一人称下她半透明</b>：挂在下面时她的模型会挡视野，但继续降低悬挂高度会让人更容易 被打中——所以改成**渲染层面**解决：只对"挂着的那位玩家 + 第一人称"把她的模型画成半透明 （{@code com.maidsmart.client.MaidGhostRender}，透明度可配）。服务端一行都不用改。</li> </ul> ── 【实测六百七十四：三点修正 + 一层金边标记】── <ul> <li><b>① 半透明默认 0.35 → 0.1</b>，而且**扫帚本体**也一起半透明（{@code MaidGhostRender} / {@code MaidGhostBroomMixin}）。</li> <li><b>② 修「玩家坐到空袭女仆头上」</b>：牵绳 → 起飞挂载时**没重发相位包**，客户端不认这个枪手 → 悬挂定位不生效、人被原版摆在**她头顶**；现在相位变一次发一次（{@code sync}）。</li> <li><b>③ 被拴绳选中 = 金色描边</b>（原版发光标记 + 客户端金边，同光灵箭的渲染），她**正式起飞**（牵绳 → 悬挂）的那一刻解除。</li> </ul> ── 【实测六百七十五：一只绳子只牵一只 + 魂符残留 + 扫帚档下沉】── <ul> <li><b>① 换绑先松旧的</b>：牵绳档玩家**不是**乘客，所以理论上能同时牵好几只女仆（绳子会画好几根、 她一起飞就打架）。现在 {@link #attach} 第一件事就是把这位玩家**已有的那条链路**先解除 （连带她的金色标记、绳子、以及"他还骑在她身上"的话把他放下来），再绑新的。 "如果同时用武装拴绳绑定了多个女仆，怎么办？…如果标记了第2个女仆。那么会自动把第1个女仆 相关的标记先清掉。"</li> <li><b>② 魂符收放的残留</b>：金边标记（{@code Glowing}）是写进女仆 NBT 的，收进魂符再放出来 会跟着回来，但拴绳链路不会——旧版于是"边框还在、效果却没了"。现在女仆**重新入世界** 就走 {@link #onMaidJoin}：人还挂在她身上（区块重载/跨维度）就当场把链路重建；否则把标记 与残留键一起清掉。这一枪挂在放出的**最后一步**（EntityJoinLevelEvent），不碰魂符本身的流程。</li> <li><b>③ 扫帚档再往下让 0.3 格</b>：扫帚模式下她是骑在扫帚上的，扫帚模型比她的脚底更低， 只按悬挂距离吊着还是会有少量重叠——{@link #hangFor} 在扫帚档把绳长加长 {@code combat.tether.broomExtra}（默认 0.3，面板可调）。</li> </ul> ── 【实测六百七十八：换座不再把她请下扫帚 + 左上角"绑定中"】── <ul> <li><b>① 换座全程不下鞍</b>： 留在空中。现在改用原版 {@code Entity.addPassenger} 自带的"玩家插队"规则（玩家插到第 0 位 = 驾驶位）——她的骑乘关系一个字节都不动，见 {@link #seatBackOnBroom}。</li> <li><b>② 左上角蓝色"绑定中"</b>： {@code CooldownHudRenderer}，左上角同一条竖直串、同样的带阴影文字），只是配色改成蓝色； 数据由 {@link #hudBound} 提供，冷却 HUD 关掉也照常显示（那是两件事）。</li> </ul> ── 安全网（都做进 tick 校验）── 她落地/入水超过 0.6 秒 → 自动把玩家放下（免得挂着拖地闷在水里）；玩家潜跳自行下鞍 / 被别的模组拽下去 → 下一次校验自动解除；解除瞬间人在空中 → 5 秒摔伤豁免（不搞"刚松手就摔死"）； 挂着时卡墙/挤墙伤全免（贴着树冠飞是常态）；她本人对主人的伤害由 {@link FriendlyFireGuard} 三层总闸拦（挂载者必须是主人，天然被覆盖）。 【持久化】挂载标记写在女仆的 persistentData（{@code maid_smart_gunner}），存档重载后由 每 30 秒一次的恢复扫描重建（骑乘关系本身由原版存档恢复）。 【事件】手持武装拴绳右击女仆 = 挂载/解除（与服务端 IndexStoneInteractHandler 同款骨架： EntityInteract 事件比 TLM 的 mobInteract 先到，cancel 掉就不会误开女仆 GUI）。
  */
 @Mod.EventBusSubscriber(modid = "promaid")
 public final class GunnerTetherManager {
@@ -50,7 +41,7 @@ public final class GunnerTetherManager {
     /** 拒绝提示节流（ms） */
     private static final long DENY_INTERVAL_MS = 4000L;
 
-    /* ==================== 实测六百七十七：拉扯（原版拴绳同款分档） ==================== */
+    /* ==================== 早期内部六百七十七：拉扯（原版拴绳同款分档） ==================== */
 
     /**
      * 原版拴绳的"绷紧"距离（1.21.1 {@code Leashable.LEASH_ELASTIC_DIST}；1.20.1 是
@@ -83,6 +74,31 @@ public final class GunnerTetherManager {
 
     /** 服务端权威挂载表：maid UUID → 挂载记录（弱引用：女仆/玩家没了自动失效） */
     private static final Map<UUID, Link> LINKS = new HashMap<>();
+
+    /**
+     * 【R1182】存档重载的"延迟恢复"窗口：女仆入世界（{@code onMaidJoin}）经常**早于**原版
+     * {@code RootVehicle} 把她重新挂上。旧版在这个窗口里就把 TAG_GUNNER 当"魂符残留"清掉，
+     * 于是链路再也回不来、客户端不认枪手 → 玩家一直坐在她头顶。
+     * 现在先挂起（最多 {@link #PENDING_TICKS}），等乘客关系出现再重建；超时才清理。
+     */
+    private static final Map<UUID, Pending> PENDING = new HashMap<>();
+    /** 延迟恢复的等待时长（tick）：存档重载的挂载恢复远在此之内 */
+    private static final int PENDING_TICKS = 100;
+    /** 周期性补发相位（tick() 每 2 tick 跑一次，40 ≈ 4 秒）：给丢包/晚追踪兜底 */
+    private static final int RESYNC_TICKS = 40;
+
+    /** 一条"等原版把乘客挂上来"的待恢复记录 */
+    private static final class Pending {
+        final java.lang.ref.WeakReference<EntityMaid> maid;
+        final java.lang.ref.WeakReference<ServerPlayer> player;
+        final long expire;
+
+        Pending(EntityMaid maid, ServerPlayer player, long expire) {
+            this.maid = new java.lang.ref.WeakReference<>(maid);
+            this.player = new java.lang.ref.WeakReference<>(player);
+            this.expire = expire;
+        }
+    }
     /**
      * 挂载对（客户端视角）：maid entityId → rider entityId。只由 S2C 包
      * （{@link GunnerTetherNetworking} → {@link com.maidsmart.client.GunnerTetherClient}）写入，
@@ -93,7 +109,7 @@ public final class GunnerTetherManager {
     /** 她连续贴地/入水计数：maid UUID → tick 数 */
     private static final Map<UUID, Integer> GROUND_TICKS = new HashMap<>();
     /**
-     * 【实测六百七十三】两档之间的"翻档计时"（tick() 每 2 tick 调一次，所以每次都 +2）：
+     * 【早期内部六百七十三】两档之间的"翻档计时"（tick() 每 2 tick 调一次，所以每次都 +2）：
      * 牵绳档数的是**连续在空中的 tick**（够久 = 真起飞了），悬挂档数的是**连续落地的 tick**
      * （够久 = 真收工落地了）。两个门槛分开写、都带一点耐心，是为了别被"擦一下地""跳一下"骗着翻档。
      */
@@ -107,13 +123,13 @@ public final class GunnerTetherManager {
     /** 【R1118】刚挂上后的"防误判离鞍"窗口：maid UUID → 到期 game tick（40 = 2 秒） */
     private static final Map<UUID, Long> HANG_GRACE = new HashMap<>();
     /**
-     * 【实测六百八十二】"她换模式了"这个判定的去抖计数：maid UUID → 连续不符的 tick 数
+     * 【早期内部六百八十二】"她换模式了"这个判定的去抖计数：maid UUID → 连续不符的 tick 数
      * （{@link #tick} 每 2 tick 调一次，所以每次 +2）。够久才真的松手，见 {@link #KIND_SWITCH_TICKS}。
      */
     private static final Map<UUID, Integer> KIND_TICKS = new HashMap<>();
     /**
      * 换模式去抖门槛（tick）：新模式**连续**站满 1 秒才算数。
-     * <p>为什么不是"一拍就算"：TLM 换任务时 {@code getTask()} 可能有一两拍读不到（新旧交接），
+     * <p>为什么不是"一拍就算"：女仆框架 换任务时 {@code getTask()} 可能有一两拍读不到（新旧交接），
      * 只凭一拍就松手会误伤正常玩法；绑定本来就以几十秒计，晚一秒松开感觉不到。
      */
     private static final int KIND_SWITCH_TICKS = 20;
@@ -121,19 +137,21 @@ public final class GunnerTetherManager {
     private static final Map<UUID, Long> DENY_LOG = new HashMap<>();
     /** 恢复扫描计时（ProMaidExtension 每 2 tick 调一次 tick()，这里再分流） */
     private static int restoreTimer = 0;
+    /** 【R1182】相位补发计时（同一个 2 tick 节拍） */
+    private static int resyncTimer = 0;
 
     private static final class Link {
         final java.lang.ref.WeakReference<EntityMaid> maid;
         final java.lang.ref.WeakReference<ServerPlayer> player;
         /**
-         * 【实测六百七十三】牵绳档：玩家**没有**骑在她身上，只是被拴着一起走。
+         * 【早期内部六百七十三】牵绳档：玩家**没有**骑在她身上，只是被拴着一起走。
          * 空袭模式的女仆还没起飞时进这一档（
          *
          * 落地够久再翻回 true。扫帚那一档永远是 false（要挂就挂、要换座就换座）。
          */
         boolean leash;
         /**
-         * 【实测六百八十二】挂上那一刻她的"战斗模式档"（{@link #modeKind}：broom / flight / none）。
+         * 【早期内部六百八十二】挂上那一刻她的"战斗模式档"（{@link #modeKind}：broom / flight / none）。
          * 绑定期间她换了模式（空袭 ⇄ 扫帚，或干脆退出这两个模式）→ 这条链路自动松开一次，
          * 见 {@link #tick}。
          *
@@ -155,7 +173,7 @@ public final class GunnerTetherManager {
 
 
     /**
-     * 【实测六百八十七】本类那十张 UUID 表都是"只在 tick 到当事人才清"的：玩家退服、女仆被收走/
+     * 【早期内部六百八十七】本类那十张 UUID 表都是"只在 tick 到当事人才清"的：玩家退服、女仆被收走/
      * 区块卸载之后键就留在那儿。单机无所谓，服务器跑几天就是几千个永不回收的键（见
      * {@link com.maidsmart.tool.StateTables}）。这里每 tick 只做一次 size() 比较，超上限才清。
      * 注意**不含 {@code LINKS}**：那张表必须精确，它本来就有 detach / onMaidJoin 两条清理链路。
@@ -190,7 +208,7 @@ public final class GunnerTetherManager {
             if (com.maidsmart.combat.MaidFlightKit.isFlightTask(maid)) {
                 return "flight";
             }
-            // 【v1.3.9.4：骑乘的载具】放在 flight 之后：她既能空袭、又恰好坐在载具上时，
+            // 【早期内部.4：骑乘的载具】放在 flight 之后：她既能空袭、又恰好坐在载具上时，
             // 仍按"她自己的飞行链路"那一档算（空袭的那套翻档规则更保守）。
             if (ridesMount(maid)) {
                 return "mount";
@@ -218,11 +236,11 @@ public final class GunnerTetherManager {
         try {
             return com.maidsmart.config.MaidSmartConfig.COMBAT_TETHER_HANG.get();
         } catch (Throwable t) {
-             com.maidsmart.diag.Diag.swallow("GunnerTetherManager", t); return 2.6; // 【实测六百七十二】与配置默认值对齐（671 把默认改成 2.6，这里忘了跟）
+             com.maidsmart.diag.Diag.swallow("GunnerTetherManager", t); return 2.6; // 【早期内部六百七十二】与配置默认值对齐（671 把默认改成 2.6，这里忘了跟）
         }
     }
 
-    /** 【实测六百七十五】扫帚档额外下沉（格，默认 0.3）：扫帚模型比她的脚底更低，得再让一点 */
+    /** 【早期内部六百七十五】扫帚档额外下沉（格，默认 0.3）：扫帚模型比她的脚底更低，得再让一点 */
     private static double broomExtra() {
         try {
             return com.maidsmart.config.MaidSmartConfig.COMBAT_TETHER_BROOM_EXTRA.get();
@@ -251,7 +269,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【实测六百六十九】这只女仆此刻是否被武装拴绳绑着（服务端口径：LINKS 里有她）。
+     * 【早期内部六百六十九】这只女仆此刻是否被武装拴绳绑着（服务端口径：LINKS 里有她）。
      * 用途：「绑定后别再追主人、改成离地悬停」——扫帚链路（{@code MaidBroomBehavior}）与空袭链路
      * （{@code MaidFlightFollowBehavior}）都用这一个判据，口径只有一处。
      */
@@ -264,7 +282,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【实测六百七十三】这只女仆此刻是不是"人真的挂在下面"那一档（= 有链路 **且** 不是牵绳档）。
+     * 【早期内部六百七十三】这只女仆此刻是不是"人真的挂在下面"那一档（= 有链路 **且** 不是牵绳档）。
      *
      * <p>与 {@link #isTethered} 的区别只有在空袭档才有意义：她还没起飞时 isTethered 为真、
      * isHanging 为假。凡是"拴着就该原地悬停、别再追主人"的判据都必须问 isHanging——
@@ -284,7 +302,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【实测六百八十七】挂在女仆下面的那位玩家（没有链路 / 还在牵绳档 / 玩家没了 → null）。
+     * 【早期内部六百八十七】挂在女仆下面的那位玩家（没有链路 / 还在牵绳档 / 玩家没了 → null）。
      *
      * <p>给"丢锁敌之后用绳子操控方向"那条链路用：{@code LINKS} 只活服务端，而外部需要"这只女仆
      * 此刻被谁挂着"时一直缺一个入口（{@code linkedMaidImRiding} 是反过来的，而且是 private）。
@@ -329,7 +347,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【实测六百八十七】玩家手里（主手或副手）有没有那根武装拴绳。
+     * 【早期内部六百八十七】玩家手里（主手或副手）有没有那根武装拴绳。
      *
      * <p>需求方口径是"手持此拴绳且处于绑定状态下"才接管方向，所以"什么叫拿着绳子"的口径
      * 只有这一处（物品常量也只在本类里引用一次）。
@@ -347,14 +365,14 @@ public final class GunnerTetherManager {
         }
     }
 
-    /* 【实测六百七十九 的 leashChainActive() 整段删掉】——它唯一的消费方是
-     *  EntityBroomMaidTravelMixin 里那道"武装拴绳没在用就让位"的闸，而那道闸在 实测六百八十二
+    /* 【早期内部六百七十九 的 leashChainActive() 整段删掉】——它唯一的消费方是
+     *  扫帚实体MaidTravelMixin 里那道"武装拴绳没在用就让位"的闸，而那道闸在 早期内部六百八十二
      *  撤掉了（它让扫帚模式在没拿绳子时整段失效 = 玩家看到的"坐着扫帚掉在地上动也不动"）。
      *  一个没人调、名字又很像"该怎么飞"的方法留着，只会给下一个人准备第二份口径
      *  （本项目"口径只有一处"的老规矩：672 删 tetherHoldPos 用的是同一条理由）。
      *  扫帚驱动现在的判据就是 mixin 里那三条：第一乘客是她 / 她的任务就是扫帚模式 / 没有玩家驾驶。 */
 
-    /* 【实测六百七十二：tetherHoldPos() / tetherHover() 整段删掉】——拴绳不再给女仆定高度。
+    /* 【早期内部六百七十二：tetherHoldPos() / tetherHover() 整段删掉】——拴绳不再给女仆定高度。
      *  671 已经把空袭那一条改成"只保持她自己当前高度"（MaidFlightFollowBehavior.maidsmart$tetherHold），
      *  672 把扫帚那一条也改成同一个口径（MaidBroomBehavior ⑥.0 → MaidBroomDrive.hoverInPlace）。
      *  于是"离地 3 格悬停"这个**绝对高度目标**彻底没有消费方了。留着一个没人调、又带着一整套
@@ -363,14 +381,14 @@ public final class GunnerTetherManager {
      *  （树上的证据：实测日志里"不断攀升"那一段，她的高度来自**反复上/下扫帚时每次重开的起飞相位**，
      *   以及这条绝对高度目标；672 两处都处理了，见 MaidBroomDrive.startTakeoff / broomlessLongEnough。） */
 
-    /* ==================== 悬挂 / 并肩定位（实测六百七十一 → 六百七十二） ==================== */
+    /* ==================== 悬挂 / 并肩定位（早期内部六百七十一 → 六百七十二） ==================== */
 
     /**
      * 【为什么需要"滑变"】旧版（668/669）的定位是二值判定：下方那一格没空间就**这一拍不改定位**、
      * 退回原版"站在她身上"，下一拍地形变了又吊回 hang 格下面——两个位置之间每 tick 直跳。
      * "被绑定以后，玩家会在女仆的上下反复横跳"。根因就是**两个相差 2 格以上的位置之间没有插值**
      * （不是碰撞：javap 实证原版 {@code Entity.push} 对"载具与其自身乘客"本来就互推豁免）。
-     * <p>【实测六百七十二：多加一档"并肩"，并把"回到 0"这条死路堵掉】只把"跳到 0"改成"滑到 0"
+     * <p>【早期内部六百七十二：多加一档"并肩"，并把"回到 0"这条死路堵掉】只把"跳到 0"改成"滑到 0"
      * 还不够——**0 就是玩家站在她脚底**，两个建模完全重叠。 {@code onGround}：几何自己就说明了状态，而且"贴着地面滑飞"也不会漏）： <ul> <li><b>悬挂</b>（下方有空间 = 她在飞）：吊在她脚底下方 hang 格（老规矩）；</li> <li><b>并肩</b>（下方一点空间都没有 = 她站在地上 / 贴着地形）：沿"她 → 玩家上一拍位置" 的方向**水平拉开**绳长，高度贴她脚底——两个建模并排站着、绳子看得见，就是被拴着伴走 的样子（玩家要的"原版拴绳逻辑"）。方向取自玩家上一拍在哪、而不是她的朝向：她转身时 玩家不会绕着她荡一圈，而且这是个收敛的不动点（她往前走 = 玩家自然跟在后头）。</li> </ul> <p>两档之间**有粘滞**（{@link #SEAT_SIDE}）：进"并肩"要真的没空间，回"悬挂"要有满 0.5 格 余量——中间那条带就是"别在 0 和 hang 之间来回跳"的迟滞，也就是实测反馈㊁"反复横跳"的解药。 <p>两侧各存一份（mixin 服务端/客户端都会跑同一个算式）：键是**玩家 UUID**、值是"当前偏移 向量"。包不参与同步——滑变只是观感，两侧各自算出来的差别在半格以内。
      */
     private static final Map<UUID, Vec3> SEAT_NOW = new HashMap<>();
@@ -431,7 +449,7 @@ public final class GunnerTetherManager {
         try {
             UUID id = passenger.m_20148_();
             double h = Math.max(0.0, hang);
-            // 【v1.3.9.4】锚点 = 她骑的那台载具（没骑就是她自己）
+            // 【早期内部.4】锚点 = 她骑的那台载具（没骑就是她自己）
             Entity anchor = anchorOf(maid);
             if (anchor == null) {
                 anchor = maid;
@@ -531,7 +549,7 @@ public final class GunnerTetherManager {
         }
     }
 
-    /* ==================== 实测六百七十四：相位同步 / 牵绳标记 ==================== */
+    /* ==================== 早期内部六百七十四：相位同步 / 牵绳标记 ==================== */
 
     /** 挂载相位（S2C 只发这个数）：0 = 没挂；1 = 牵绳档（没骑她，牵着走）；2 = 悬挂档（吊在她下面） */
     public static final int ST_NONE = 0;
@@ -612,7 +630,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【实测六百七十四】给"被拴绳选中、还没正式起飞"的女仆打上发光标记。
+     * 【早期内部六百七十四】给"被拴绳选中、还没正式起飞"的女仆打上发光标记。
      *
      * <p>用的是原版自己的发光标记（{@code setGlowingTag(true)}：写共享标志位 6，自动同步给所有
      * 玩家）——渲染管线与"光灵箭射中敌人"完全同一条，穿墙可见的描边；描边颜色由客户端
@@ -621,12 +639,14 @@ public final class GunnerTetherManager {
      */
     private static void markLeash(EntityMaid maid) {
         try {
-            // 【实测六百七十五】开关关掉 = 完全不发光（连标记位都不写），见 COMBAT_TETHER_GLOW_MARK
+            // 【早期内部六百七十五】开关关掉 = 完全不发光（连标记位都不写），见 COMBAT_TETHER_GLOW_MARK
             if (!com.maidsmart.config.MaidSmartConfig.COMBAT_TETHER_GLOW_MARK.get()) {
                 return;
             }
             maid.m_146915_(true);
             maid.getPersistentData().m_128359_(TAG_LEASH_MARK, "1");
+            // R1380：告诉正在看她的人"这道发光是我们打的"——金边的唯一判据
+            PromaidGlowNetworking.mark(maid);
             com.maidsmart.tool.PromaidLog.log("武装拴绳", "标记：女仆="
                     + com.maidsmart.tool.PromaidLog.nameOf(maid) + "（金色描边，解绑时解除）");
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("GunnerTetherManager", ignored);
@@ -646,6 +666,7 @@ public final class GunnerTetherManager {
             }
             maid.m_146915_(false);
             maid.getPersistentData().m_128473_(TAG_LEASH_MARK);
+            PromaidGlowNetworking.unmark(maid);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("GunnerTetherManager", ignored);
         }
     }
@@ -672,14 +693,14 @@ public final class GunnerTetherManager {
             denyTo(player, maid, "守家的女仆不抓绳子～先让她跟着你走");
             return;
         }
-        // 【实测六百七十五：一只绳子只牵一只女仆】
+        // 【早期内部六百七十五：一只绳子只牵一只女仆】
         //
         //  为什么真的能"同时绑两只"：牵绳档（空袭的女仆还没起飞）玩家**不是**乘客，所以既不占
         //  座位、也不互相顶；于是两条绳子会同时画、她俩一起飞时抢座位。这一枪在这里把这位玩家
         //  已有的链路全部解除（连带金色标记、绳子、以及"他还吊在她下面"的话把他放下来），
         //  再挂新的——就是"换绑"。
         releaseOtherLinks(player, maid);
-        // 【实测六百七十二：乘坐扫帚时右击要能绑定（= 换到二号位）】
+        // 【早期内部六百七十二：乘坐扫帚时右击要能绑定（= 换到二号位）】
         //
         //  "**玩家**骑着扫帚"这一档，所以这个场景必然被这道门拒掉（气泡「主人先从坐骑上下来再抓绳子」）。
         //  现在：玩家骑的正好是**这只女仆的扫帚**时放行——先下扫帚、再挂到她身上，正好是
@@ -687,7 +708,7 @@ public final class GunnerTetherManager {
         //  其它坐骑（船 / 矿车 / 别人的扫帚 / 别人的女仆）照旧拒绝。
         EntityBroom herBroom = MaidBroomKit.ridingBroom(maid);
         boolean onHerBroom = herBroom != null && player.m_20202_() == herBroom;
-        // 【实测六百七十三：空袭模式下"她还没起飞" = 牵绳档】
+        // 【早期内部六百七十三：空袭模式下"她还没起飞" = 牵绳档】
         //
         //  · 空袭模式（flight_combat / flight_ranged）＋她此刻**不在飞** → 只登记链路、**不挂人**：
         //    她照常跟着主人走，绳子照画（GunnerTetherClient 那条），玩家一切照旧；
@@ -696,13 +717,13 @@ public final class GunnerTetherManager {
         //  翻档（起飞→挂人、落地→放人）在 tick() 里做，两个方向各有去抖门槛。
         boolean broomMode = com.maidsmart.combat.MaidBroomKit.isBroomTask(maid);
         boolean ridingBroom = com.maidsmart.combat.MaidBroomKit.isRidingBroom(maid);
-        // 【v1.3.9.4】她骑着载具时**不**进牵绳档：那一档是"她还没起飞、你牵着走"，
+        // 【早期内部.4】她骑着载具时**不**进牵绳档：那一档是"她还没起飞、你牵着走"，
         //   而骑着一台载具的她已经在动了——直接挂到二号位才对（与扫帚档同一个待遇）。
         // 【R1118】不再要求"任务=空袭/扫帚/骑载具"：任何任务模式的落地女仆都能先绑成
         //   牵绳档（她要靠飞行跟随/航图「飞过去」起飞，而不是只有空袭链路才会飞）。
         boolean leash = !broomMode && !ridingBroom && mountOf(maid) == null && !flyingNow(maid);
         // 牵绳档不挂人，所以"玩家自己骑着别的坐骑"这道门对它不适用（"不影响自己的活动"）
-        // 【v1.3.9.4】玩家**自己也骑着那台载具**时放行：她骑直升机、你坐在机舱里右击她 →
+        // 【早期内部.4】玩家**自己也骑着那台载具**时放行：她骑直升机、你坐在机舱里右击她 →
         //  等价于"换到二号位"（先从载具下来，再吊到她下面）。这正是"拴到骑乘的载具上"的用法。
         Entity herMount = mountOf(maid);
         boolean onHerMount = herMount != null && player.m_20202_() == herMount;
@@ -710,7 +731,7 @@ public final class GunnerTetherManager {
             deny(maid, "主人先从坐骑上下来再抓绳子～");
             return;
         }
-        // 【实测六百六十九：门槛按模式分两档】
+        // 【早期内部六百六十九：门槛按模式分两档】
         //  · 扫帚模式：**必须已经飞在空中**（地面上挂上去 = 她会把人拖进地里；她本来也要先起飞）
         //  · 空袭模式（flight_combat / flight_ranged）：照玩家要求**随时能挂**——地面上也安全，
         //    因为①悬挂点没空间时 mixin 会沿她身体往上收（EntityGunnerHangMixin 的滑变定位），
@@ -722,24 +743,24 @@ public final class GunnerTetherManager {
             deny(maid, "等我飞起来再右击我，你先抓好绳子～");
             return;
         }
-        // 【v1.3.9.4：骑乘的载具也算一档】
+        // 【早期内部.4：骑乘的载具也算一档】
         //
         //  二号位开火这件事照样成立，而且**不占载具的座位**。所以这一档直接放行。
         //  【R1118】任务模式不再是门禁：玩家要求"任何任务模式都能被绑定"。
         //   落地且没骑东西的女仆走上面的牵绳档；骑着载具的走挂载档。
         boolean onMount = ridesMount(maid);
         if (!leash && onHerBroom) {
-            // 从扫帚驾驶位下来（扫帚留给她）→ 下面 startRiding(女仆) 才挂得上（实测六百七十二）
+            // 从扫帚驾驶位下来（扫帚留给她）→ 下面 startRiding(女仆) 才挂得上（早期内部六百七十二）
             player.m_8127_();
         }
-        // 【v1.3.9.4】她骑着载具、你也在那台载具上 → 同样先下载具（载具留给她），再吊到她下面
+        // 【早期内部.4】她骑着载具、你也在那台载具上 → 同样先下载具（载具留给她），再吊到她下面
         if (!leash && onHerMount) {
             player.m_8127_();
         }
-        // force = true（实测六百五十七同款）：原版不带 force 的 startRiding 要求
+        // force = true（早期内部六百五十七同款）：原版不带 force 的 startRiding 要求
         // 双方"此刻互相没骑"之外还要过 canAddPassenger/canRide——force 一并跳过
         //（javap 实证 m_7998_：iload_2 ifne 直接跳过两道门；开门的那道 m_269011_
-        //  在基类恒 true，EntityMaid 没覆写）
+        //  在基类恒 true，女仆基类 没覆写）
         if (!leash && !player.m_7998_(maid, true)) {
             deny(maid, "绳子没扣上……再试一次？");
             return;
@@ -758,9 +779,10 @@ public final class GunnerTetherManager {
                 + (leash ? "（她还没起飞：你自由活动、她跟着走；她一起飞就挂到二号位）"
                           : "（悬挂 " + hangFor(maid) + " 格，二号位开火）"));
 
-        // 【实测六百七十四 / R1108】绑定即描边：牵绳档与悬挂档都算"被绑着"，
+        // 【早期内部六百七十四 / R1108】绑定即描边：牵绳档与悬挂档都算"被绑着"，
         // 描边一直保留到她被解绑（金边由客户端 MaidGlowGoldMixin 统一上色）。
         markLeash(maid);
+        com.maidsmart.PromaidAdvancements.award(player, "item_combat_leash");
     }
 
     /** 解除（natural=true 是自动解除而不是右击） */
@@ -771,26 +793,29 @@ public final class GunnerTetherManager {
     /**
      * 解除（{@code why} 只进日志与气泡：右击 / 自动 / 换座）。
      *
-     * <p>【实测六百七十二：为什么要带理由】日志里"绳子是怎么松的"必须一眼看得出——"右击解除"、
+     * <p>【早期内部六百七十二：为什么要带理由】日志里"绳子是怎么松的"必须一眼看得出——"右击解除"、
      * "玩家离鞍"、"落水自动"、"换座"，四种完全不同的原因在旧日志里只有前两种能分辨。
      * 排查"绑定态右击到底走没走坐回扫帚那条路"时，就靠这一行。
      */
     public static void detach(EntityMaid maid, boolean natural, String why) {
         Link link = LINKS.remove(maid.m_20148_());
-        // 【实测六百七十四】解绑 = 撤掉金色描边（她本来没标记时这一下是空操作）
+        // 【早期内部六百七十四】解绑 = 撤掉金色描边（她本来没标记时这一下是空操作）
         unmarkLeash(maid);
         GROUND_TICKS.remove(maid.m_20148_());
         MODE_TICKS.remove(maid.m_20148_());
         HANG_GRACE.remove(maid.m_20148_());
-        KIND_TICKS.remove(maid.m_20148_()); // 【实测六百八十二】换模式去抖计数跟着解绑一起清
-        PULL_LOGGED.remove(maid.m_20148_()); // 【实测六百七十七】拉力日志节流跟着解绑一起清
+        KIND_TICKS.remove(maid.m_20148_()); // 【早期内部六百八十二】换模式去抖计数跟着解绑一起清
+        PULL_LOGGED.remove(maid.m_20148_()); // 【早期内部六百七十七】拉力日志节流跟着解绑一起清
         try {
             maid.getPersistentData().m_128473_(TAG_GUNNER);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("GunnerTetherManager", ignored);
         }
         ServerPlayer player = link == null ? null : link.player.get();
         sync(maid);
-        forgetHang(player); // 【实测六百七十一】滑变状态跟着解绑一起清
+        // 【R1182】绳子断了 = 当前任何标记模式立刻结束。放在这里而不是各调用点：
+        // 右击解除 / 换绑 / 切模式 / 落水 / 转守家 全都会走 detach，一处够了。
+        com.maidsmart.patrol.PatrolNetworking.stopMarking(player, "拴绳已断开");
+        forgetHang(player); // 【早期内部六百七十一】滑变状态跟着解绑一起清
         if (player != null) {
             if (!player.m_20096_()) {
                 // 空中松手：5 秒摔伤豁免（"不会扯断"的绳子不负责防摔死，但也不至于秒摔没）
@@ -807,7 +832,7 @@ public final class GunnerTetherManager {
         if (!natural) {
             bubble(maid, "换座".equals(why) ? "回扫帚上坐好，我接着飞～"
                     : "牵绳".equals(why) || "切模式".equals(why) ? "绳子收好啦，我在这儿等着～"
-                    // 【实测六百七十五】换绑：这句话直接复用上面那句牵绳台词——台词包是按"包含"
+                    // 【早期内部六百七十五】换绑：这句话直接复用上面那句牵绳台词——台词包是按"包含"
                     // 匹配的，复用既有文本才有对应的语音（新写一句会说不出话）。
                     : "换绑".equals(why) ? "绳子收好啦，我在这儿等着～" : "到站啦，小心落地～");
         }
@@ -847,7 +872,7 @@ public final class GunnerTetherManager {
         }
     }
 
-    /** 玩家显示名（PromaidLog.nameOf 只收 EntityMaid，玩家这里自己取） */
+    /** 玩家显示名（PromaidLog.nameOf 只收 女仆基类，玩家这里自己取） */
     private static String playerName(ServerPlayer player) {
         try {
             return player.m_5446_() != null ? player.m_5446_().getString() : player.m_20148_().toString();
@@ -869,13 +894,13 @@ public final class GunnerTetherManager {
                 deny(maid, "绳子只听主人和挂着的那位的话～");
                 return true;
             }
-            // 【实测六百七十三】牵绳档右击 = 直接收绳（没有"换座"这回事：玩家根本没挂在她身上）
+            // 【早期内部六百七十三】牵绳档右击 = 直接收绳（没有"换座"这回事：玩家根本没挂在她身上）
             Link link = LINKS.get(maid.m_20148_());
             if (link != null && link.leash) {
                 detach(maid, false, "牵绳");
                 return true;
             }
-            // 【实测六百七十二】绑定态右击：她在扫帚上 → "坐回扫帚"；否则照旧只是解除
+            // 【早期内部六百七十二】绑定态右击：她在扫帚上 → "坐回扫帚"；否则照旧只是解除
             if (!seatBackOnBroom(player, maid)) {
                 detach(maid, false);
             }
@@ -887,11 +912,11 @@ public final class GunnerTetherManager {
 
     /**
      * <p>旧版之所以"能坐回去"，靠的其实是一个**副作用**：旧 {@link #resolveMaid} 在目标是扫帚时
-     * 只看第一个乘客，解析不出女仆 → 这次右击**没被取消** → 落到 TLM 自己的
-     * {@code EntityBroom.interact} 上把玩家接上扫帚（javap 实证它的门是
+     * 只看第一个乘客，解析不出女仆 → 这次右击**没被取消** → 落到 女仆框架 自己的
+     * {@code 扫帚实体.interact} 上把玩家接上扫帚（javap 实证它的门是
      * {@code !isDiscrete && !isPassenger && !(getControllingPassenger instanceof Player)} 且
      * 乘客数 ≤1 → {@code player.startRiding(this)}），我们随后的 tick 看到"玩家离鞍"才把挂载表清掉。
-     * 671 把 {@code resolveMaid} 改成"扫全部乘客"之后，右击扫帚**总能**解析到女仆，于是稳定走解除 分支 = 人直接掉下去（实测日志 13:48:55 / 13:49:09 的「解除(右击)」）。 <p>靠"别取消事件、让 TLM 接人"来换座位是**撞运气**——同一版里的 13:49:21 就变成了"接上扫帚" （因为那一瞬间她恰好不在扫帚上）。所以这里改成**显式**换座，不依赖任何副作用。 <p>座位顺序是有意义的：TLM 的 {@code getControllingPassenger()} 只在**第一乘客是玩家**时 才非空，而"玩家驾驶"那条链路（{@code PlayerBroomControl}）与我们 mixin 的"有玩家驾驶就 一个字不改"都看它。玩家坐第一乘客 = 他开、她开火，与"玩家自己放一把扫帚再让她上"的天然 顺序完全一致（实测旧日志里那句「玩家在驾驶这把扫帚」就是这个状态）。 ── 【实测六百七十八：换座不再把她请下扫帚】 "当玩家坐在扫帚上，女仆处于扫帚模式时，玩家拿着武装拴绳对着女仆进行右击的时候，不应该把 女仆的骑乘状态也解除掉。这样子可能会导致失控。" <p>旧版（672-677）的换座是"先把**所有人**请下扫帚 → 玩家坐进第一乘客 → 再把她放回第二乘客" ——她真的被 {@code stopRiding()} 过一次，而且那两下如果第二下失败（她没上得去 / 那只扫帚已经 不可用），她就**留在扫帚外面**：她只有 20 血，从空中掉下去就是死。这就是。 <p>现在**一次都不用叫她下鞍**——原版 {@code Entity.addPassenger} 自己就有"玩家插队"这条规则 （javap 实证，1.20.1 {@code Entity.m_20348_} 与 1.21.1 {@code Entity.addPassenger} 字节码逐条 同形）：新乘客是 {@code Player}、且**第一乘客不是** {@code Player} 时，走 {@code List.add(0, passenger)} 插到**第 0 位**（否则才 append）。她的扫帚上第一乘客正是她 自己（女仆）→ 玩家一上鞍就自动坐进驾驶位，她的座次原地不动（还是第一/唯一那位，只是往后 挪了一格变成第二乘客），骑乘关系、载具引用、碰撞位置全程一个字节都没变。 <p>顺带把 672 那句"靠副作用撞运气"彻底了结：这里仍然是**显式**调用 {@code startRiding(broom, force)}，只是不再需要那段"请所有人下鞍"的舞蹈。 <p>整段包在 try 里：任何意外都返回 false，调用方退回"普通解除"——绝不让一次换座把绳子卡住。 玩家上不去扫帚时**她也照旧好好骑在扫帚上**（旧版会把两个人一起丢在空中），只是这一下换座 没成功、绳子照常解除。 @return true = 已按"坐回扫帚"处理完（挂载表已清）；false = 她没骑扫帚 / 绑的不是他 → 走普通解除
+     * 671 把 {@code resolveMaid} 改成"扫全部乘客"之后，右击扫帚**总能**解析到女仆，于是稳定走解除 分支 = 人直接掉下去（实测日志 13:48:55 / 13:49:09 的「解除(右击)」）。 <p>靠"别取消事件、让 女仆框架 接人"来换座位是**撞运气**——同一版里的 13:49:21 就变成了"接上扫帚" （因为那一瞬间她恰好不在扫帚上）。所以这里改成**显式**换座，不依赖任何副作用。 <p>座位顺序是有意义的：女仆框架 的 {@code getControllingPassenger()} 只在**第一乘客是玩家**时 才非空，而"玩家驾驶"那条链路（{@code 玩家扫帚控制}）与我们 mixin 的"有玩家驾驶就 一个字不改"都看它。玩家坐第一乘客 = 他开、她开火，与"玩家自己放一把扫帚再让她上"的天然 顺序完全一致（实测旧日志里那句「玩家在驾驶这把扫帚」就是这个状态）。 ── 【早期内部六百七十八：换座不再把她请下扫帚】 "当玩家坐在扫帚上，女仆处于扫帚模式时，玩家拿着武装拴绳对着女仆进行右击的时候，不应该把 女仆的骑乘状态也解除掉。这样子可能会导致失控。" <p>旧版（672-677）的换座是"先把**所有人**请下扫帚 → 玩家坐进第一乘客 → 再把她放回第二乘客" ——她真的被 {@code stopRiding()} 过一次，而且那两下如果第二下失败（她没上得去 / 那只扫帚已经 不可用），她就**留在扫帚外面**：她只有 20 血，从空中掉下去就是死。这就是。 <p>现在**一次都不用叫她下鞍**——原版 {@code Entity.addPassenger} 自己就有"玩家插队"这条规则 （javap 实证，1.20.1 {@code Entity.m_20348_} 与 1.21.1 {@code Entity.addPassenger} 字节码逐条 同形）：新乘客是 {@code Player}、且**第一乘客不是** {@code Player} 时，走 {@code List.add(0, passenger)} 插到**第 0 位**（否则才 append）。她的扫帚上第一乘客正是她 自己（女仆）→ 玩家一上鞍就自动坐进驾驶位，她的座次原地不动（还是第一/唯一那位，只是往后 挪了一格变成第二乘客），骑乘关系、载具引用、碰撞位置全程一个字节都没变。 <p>顺带把 672 那句"靠副作用撞运气"彻底了结：这里仍然是**显式**调用 {@code startRiding(broom, force)}，只是不再需要那段"请所有人下鞍"的舞蹈。 <p>整段包在 try 里：任何意外都返回 false，调用方退回"普通解除"——绝不让一次换座把绳子卡住。 玩家上不去扫帚时**她也照旧好好骑在扫帚上**（旧版会把两个人一起丢在空中），只是这一下换座 没成功、绳子照常解除。 @return true = 已按"坐回扫帚"处理完（挂载表已清）；false = 她没骑扫帚 / 绑的不是他 → 走普通解除
      */
     private static boolean seatBackOnBroom(ServerPlayer player, EntityMaid maid) {
         try {
@@ -940,7 +965,7 @@ public final class GunnerTetherManager {
         return "其它";
     }
 
-    /* ==================== 实测六百七十三：牵绳 ⇄ 悬挂 的两个方向 ==================== */
+    /* ==================== 早期内部六百七十三：牵绳 ⇄ 悬挂 的两个方向 ==================== */
 
     /**
      * 她此刻算不算"已经起飞"：**在空中 +（在滑翔 或 本轮空袭出手进行中）**。
@@ -969,7 +994,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【v1.3.9.4】她此刻正骑着一台坐骑/载具吗（直升机 / 龙 / 陆行载具 / 原版坐骑…）。
+     * 【早期内部.4】她此刻正骑着一台坐骑/载具吗（直升机 / 龙 / 陆行载具 / 原版坐骑…）。
      *
      * <p>判据直接复用骑乘链路那份口径（{@link com.maidsmart.combat.MaidRideKit#ridingMount}）：
      * 它已经排除掉"载具是女仆"（那是拴绳自己这一档）与家具（椅子/坐垫）。
@@ -992,7 +1017,7 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * 【v1.3.9.4】吊挂的**锚点实体**：她骑着载具（直升机 / 龙 / 陆行坐骑…）时锚点是**那台载具**，
+     * 【早期内部.4】吊挂的**锚点实体**：她骑着载具（直升机 / 龙 / 陆行坐骑…）时锚点是**那台载具**，
      * 否则锚点就是她本人。
      *
      * <p>锚点换掉之后，悬挂/并肩
@@ -1011,27 +1036,34 @@ public final class GunnerTetherManager {
         }
     }
 
-    /** 【实测六百七十三】牵绳档的她起飞了 → 把玩家挂到她下方（二号位）。挂不上就下一拍再试。 */
+    /** 【早期内部六百七十三】牵绳档的她起飞了 → 把玩家挂到她下方（二号位）。挂不上就下一拍再试。 */
     private static void mountHang(ServerPlayer player, EntityMaid maid, Link link) {
         MODE_TICKS.remove(maid.m_20148_());
+        // 【R1182】相位包**先发**、座位后挂：客户端必须先知道"他是她的枪手"，才能在
+        // positionRider 里把他吊到脚下。以前是先 startRiding 再 sync，那几拍客户端只看到
+        // 原版座位包 → 人被摆在她头顶。失败则翻回牵绳档并重发。
+        link.leash = false;
+        sync(maid);
         try {
             if (!player.m_7998_(maid, true)) {
+                link.leash = true;
+                sync(maid);
                 com.maidsmart.tool.PromaidLog.log("武装拴绳", "起飞挂载失败（下一拍再试）：女仆="
                         + com.maidsmart.tool.PromaidLog.nameOf(maid));
                 return;
             }
         } catch (Throwable t) {
+            link.leash = true;
+            sync(maid);
             return;
         }
-        link.leash = false;
         // 【R1118】挂上后的 2 秒内，若乘客关系被外部（传送 unRide / 客户端重同步）抖掉，
         // 先原地重挂，不急着判"玩家离鞍"把整条链路解除。
         try {
             HANG_GRACE.put(maid.m_20148_(), maid.m_9236_().m_46467_() + 40L);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("GunnerTetherManager", ignored);
         }
-        // 【实测六百七十四 / R1108】她正式起飞了：相位重发（没有这一发，客户端仍以为
-        //  「这对挂载不存在」，悬挂定位 mixin 就不生效，玩家会被原版摆在她头顶）。
+        // 【早期内部六百七十四 / R1108】挂上后再补一发（两包到达顺序不保证）。
         //  描边不撤——绑定期内一直亮，只有解绑才解除。
         sync(maid);
         GROUND_TICKS.remove(maid.m_20148_());
@@ -1042,11 +1074,11 @@ public final class GunnerTetherManager {
 
     }
 
-    /** 【实测六百七十三】悬挂档的她落地够久了 → 把玩家放下来、恢复"牵着她走"（空袭档专用）。 */
+    /** 【早期内部六百七十三】悬挂档的她落地够久了 → 把玩家放下来、恢复"牵着她走"（空袭档专用）。 */
     private static void switchToLeash(ServerPlayer player, EntityMaid maid, Link link) {
         MODE_TICKS.remove(maid.m_20148_());
         link.leash = true;
-        // 【实测六百七十四】她落地放人了 → 又回到「还没起飞」：标记重新打上，相位重发
+        // 【早期内部六百七十四】她落地放人了 → 又回到「还没起飞」：标记重新打上，相位重发
         markLeash(maid);
         sync(maid);
         try {
@@ -1072,7 +1104,7 @@ public final class GunnerTetherManager {
         capTables();
         try {
             long gt = server.m_129785_().iterator().next().m_46467_();
-            // 【实测六百八十二：要"解除"的先攒起来，等这一轮走完再解】
+            // 【早期内部六百八十二：要"解除"的先攒起来，等这一轮走完再解】
             //  detach() 自己会改 LINKS，而在迭代器里改 map 会让下一个 it.next() 抛
             //  ConcurrentModificationException——整段 tick 被最外层 catch 吞掉，于是**本 tick
             //  剩下的女仆全部漏检**（旧版 ③ 落水那一支就有这个毛病，只是被吞得无声无息）。
@@ -1087,10 +1119,12 @@ public final class GunnerTetherManager {
                 if (maid == null || player == null || !maid.m_6084_() || !player.m_6084_()
                         || maid.m_9236_() != player.m_9236_()) {
                     it.remove();
-                    forgetHang(player); // 【实测六百七十一】一方没了/跨维度：滑变状态一起清
+                    // 【R1182】绳子断了（死亡 / 跨维度）→ 结束标记模式；玩家已经不在时无事可做
+                    com.maidsmart.patrol.PatrolNetworking.stopMarking(player, "拴绳已断开");
+                    forgetHang(player); // 【早期内部六百七十一】一方没了/跨维度：滑变状态一起清
                     if (maid != null) {
-                        KIND_TICKS.remove(maid.m_20148_()); // 【实测六百八十二】去抖计数一起清
-                        PULL_LOGGED.remove(maid.m_20148_()); // 【实测六百七十七】拉力日志节流一起清
+                        KIND_TICKS.remove(maid.m_20148_()); // 【早期内部六百八十二】去抖计数一起清
+                        PULL_LOGGED.remove(maid.m_20148_()); // 【早期内部六百七十七】拉力日志节流一起清
                         try {
                             maid.getPersistentData().m_128473_(TAG_GUNNER);
                         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("GunnerTetherManager", ignored);
@@ -1105,7 +1139,7 @@ public final class GunnerTetherManager {
                     deferredDetach.put(maid, "转为守家");
                     continue;
                 }
-                // 【实测六百八十二】绑定期间她换了模式 → 自动松开（连带金色标记、绳子、相位的清理）
+                // 【早期内部六百八十二】绑定期间她换了模式 → 自动松开（连带金色标记、绳子、相位的清理）
                 //
                 //
                 //
@@ -1130,7 +1164,7 @@ public final class GunnerTetherManager {
                     }
                 }
                 KIND_TICKS.remove(maid.m_20148_());
-                // 【实测六百七十三：两档分开走】牵绳档（link.leash）玩家**根本没骑在她身上**
+                // 【早期内部六百七十三：两档分开走】牵绳档（link.leash）玩家**根本没骑在她身上**
                 //   （"不影响自己的活动"），所以下面那条"玩家离鞍 → 解除"不适用；这一档只看
                 //   "她起飞了没"：连续 10 tick 真的在空中滑翔 / 出空袭手（flyingNow）才算起飞，
                 //   起飞就把他挂到二号位（翻成悬挂档）。普通起跳、从坎上掉下来都不算。
@@ -1158,7 +1192,9 @@ public final class GunnerTetherManager {
                         continue;
                     }
                     it.remove();
-                    forgetHang(player); // 【实测六百七十一】玩家离鞍：滑变状态一起清
+                    // 【R1182】绳子断了（玩家自行离鞍 / 被别的模组拽下去）→ 结束标记模式
+                    com.maidsmart.patrol.PatrolNetworking.stopMarking(player, "拴绳已断开");
+                    forgetHang(player); // 【早期内部六百七十一】玩家离鞍：滑变状态一起清
                     HANG_GRACE.remove(maid.m_20148_());
                     try {
                         maid.getPersistentData().m_128473_(TAG_GUNNER);
@@ -1176,14 +1212,14 @@ public final class GunnerTetherManager {
                                     : player.m_20202_().m_20078_()));
                     continue;
                 }
-                // ③【实测六百七十一：绳子不会自己断】**地面那一档删掉了**——
+                // ③【早期内部六百七十一：绳子不会自己断】**地面那一档删掉了**——
                 //
                 //    只留入水：她还吊在下方 hang 格，落水会跟着进水，溺水是致命的（这一档留着救命）。
                 //    （GROUND_TICKS/GROUND_DISMOUNT_TICKS 沿用旧称，671 起数的是"连续泡在水里的 tick"。）
                 if (maid.m_20069_()) {
                     int soaked = GROUND_TICKS.merge(maid.m_20148_(), 2, Integer::sum);
                     if (soaked >= GROUND_DISMOUNT_TICKS) {
-                        // 【实测六百八十二】改成"攒起来等这一轮走完再解"：detach() 会改 LINKS，
+                        // 【早期内部六百八十二】改成"攒起来等这一轮走完再解"：detach() 会改 LINKS，
                         //  在迭代器里改 map 会让下一拍 it.next() 抛异常、把本 tick 剩下的女仆全漏掉
                         //  （旧版这里直接 detach，被最外层 catch 吞了，无声无息）。
                         deferredDetach.put(maid, "落水自动");
@@ -1191,7 +1227,7 @@ public final class GunnerTetherManager {
                 } else {
                     GROUND_TICKS.remove(maid.m_20148_());
                 }
-                // ④【实测六百七十三】她落地够久（2 秒）→ 放玩家下来、恢复"牵着她走"。
+                // ④【早期内部六百七十三】她落地够久（2 秒）→ 放玩家下来、恢复"牵着她走"。
                 //    只有空袭档会走到这儿（扫帚档 isBroomRelated 为真，永远保持悬挂）。
                 //    两个方向各有一道去抖门槛，所以"擦一下地""跳一下"都不会翻档。
                 if (!isBroomRelated(maid) && mountOf(maid) == null && maid.m_20096_()) {
@@ -1203,7 +1239,7 @@ public final class GunnerTetherManager {
                     MODE_TICKS.remove(maid.m_20148_());
                 }
             }
-            // 【实测六百八十二】这一轮攒下来的"自动解除"在这里统一执行（理由见 tick 开头）：
+            // 【早期内部六百八十二】这一轮攒下来的"自动解除"在这里统一执行（理由见 tick 开头）：
             //  ① 落水自动：早就在做，只是从"边走边解"改成"走完再解"；
             //  ② 切模式：绑定期间她换了战斗模式 → 松开 + 撤金色标记（detach 全套）。
             for (Map.Entry<EntityMaid, String> e : deferredDetach.entrySet()) {
@@ -1220,6 +1256,52 @@ public final class GunnerTetherManager {
                         + com.maidsmart.tool.PromaidLog.nameOf(m)
                         + ("切模式".equals(why)
                                 ? "（她换成了 " + modeKind(m) + " 那一档，原链路的效果已经无效）" : ""));
+            }
+            // 【R1182】延迟恢复：等原版 RootVehicle 把乘客挂上来（见 PENDING 说明）
+            if (!PENDING.isEmpty()) {
+                Iterator<Map.Entry<UUID, Pending>> pit = PENDING.entrySet().iterator();
+                while (pit.hasNext()) {
+                    Map.Entry<UUID, Pending> pe = pit.next();
+                    Pending pend = pe.getValue();
+                    EntityMaid pm = pend.maid.get();
+                    ServerPlayer pp = pend.player.get();
+                    boolean drop = false;
+                    try {
+                        if (pm == null || !pm.m_6084_() || pp == null || !pp.m_6084_()) {
+                            drop = true;
+                        } else if (pm.m_20363_(pp)) {
+                            LINKS.put(pm.m_20148_(), new Link(pm, pp));
+                            MODE_TICKS.remove(pm.m_20148_());
+                            GROUND_TICKS.remove(pm.m_20148_());
+                            markLeash(pm);
+                            sync(pm);
+                            drop = true;
+                            com.maidsmart.tool.PromaidLog.log("武装拴绳", "延迟恢复成功：女仆="
+                                    + com.maidsmart.tool.PromaidLog.nameOf(pm) + "（原版已把他重新挂上）");
+                        } else if (gt > pend.expire) {
+                            unmarkLeash(pm);
+                            pm.getPersistentData().m_128473_(TAG_GUNNER);
+                            drop = true;
+                            com.maidsmart.tool.PromaidLog.log("武装拴绳", "延迟恢复超时：女仆="
+                                    + com.maidsmart.tool.PromaidLog.nameOf(pm) + "（按残留清理）");
+                        }
+                    } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("GunnerTetherManager", ignored);
+                        drop = true;
+                    }
+                    if (drop) {
+                        pit.remove();
+                    }
+                }
+            }
+            // 【R1182】周期性补发相位：丢包 / 晚追踪 / 客户端重连都能自愈，不用等下一次翻档
+            if (!LINKS.isEmpty() && ++resyncTimer >= RESYNC_TICKS) {
+                resyncTimer = 0;
+                for (Link l : LINKS.values()) {
+                    EntityMaid rm = l.maid.get();
+                    if (rm != null && rm.m_6084_()) {
+                        sync(rm);
+                    }
+                }
             }
             // 豁免表过期清理
             if (!DISMOUNT_GRACE.isEmpty()) {
@@ -1278,6 +1360,16 @@ public final class GunnerTetherManager {
                         + com.maidsmart.tool.PromaidLog.nameOf(maid) + "（他仍挂在她身上）");
                 return;
             }
+            // 【R1182】玩家在线、但原版的 RootVehicle 还没把乘客挂上来（存档重载的固有顺序：
+            // 先加载女仆、后 startRiding）→ 挂起等一会儿，别把链路当残留清掉。见 PENDING。
+            if (p != null) {
+                PENDING.put(maid.m_20148_(), new Pending(maid, p,
+                        maid.m_9236_().m_46467_() + PENDING_TICKS));
+                com.maidsmart.tool.PromaidLog.log("武装拴绳", "入世界延迟恢复：女仆="
+                        + com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + "（等他被原版重新挂上，最多 " + (PENDING_TICKS / 20) + " 秒）");
+                return;
+            }
             // 魂符收放的"最后一步"：拴绳早就没了、标记却跟着 NBT 回来 → 清干净
             if (hadMark) {
                 unmarkLeash(maid);
@@ -1329,7 +1421,7 @@ public final class GunnerTetherManager {
                     com.maidsmart.tool.PromaidLog.log("武装拴绳", "存档重载恢复：女仆="
                             + com.maidsmart.tool.PromaidLog.nameOf(maid));
                 } else {
-                    // 【实测六百七十四】这一支也要撤金色标记：牵绳档的人不是乘客、存档重载后
+                    // 【早期内部六百七十四】这一支也要撤金色标记：牵绳档的人不是乘客、存档重载后
                     //  链路本来就重建不出来，而标记（Glowing 是写进 NBT 的）不撤就会一直亮着。
                     unmarkLeash(maid);
                     // 骑乘关系没被存档带回来（被拽下去等）——标记清掉，别每 30 秒白扫
@@ -1343,9 +1435,9 @@ public final class GunnerTetherManager {
     }
 
     /**
-     * <p>根因**不是**事件优先级不够：本 handler 在 TLM 的 {@code EntityBroom.interact} 之前就会跑到，
+     * <p>根因**不是**事件优先级不够：本 handler 在 女仆框架 的 {@code 扫帚实体.interact} 之前就会跑到，
      * cancel 掉就能挡住那次 {@code startRiding}。真正的问题是**目标认错了人**——她骑着扫帚时，
-     * 客户端射线命中的是**载具（扫帚实体）**，{@code event.getTarget()} 拿到的是 {@code EntityBroom}，
+     * 客户端射线命中的是**载具（扫帚实体）**，{@code event.getTarget()} 拿到的是 {@code 扫帚实体}，
      * 这里把"目标是扫帚"也解析成它背上的女仆 → 手持拴绳右击 = 绑定优先于骑乘。
      */
     private static EntityMaid resolveMaid(Entity target) {
@@ -1353,7 +1445,7 @@ public final class GunnerTetherManager {
             if (target instanceof EntityMaid m) {
                 return m;
             }
-            // 【实测六百七十一】扫她**全部的**乘客，不再只看第一个：她坐在扫帚上时客户端射线命中的是
+            // 【早期内部六百七十一】扫她**全部的**乘客，不再只看第一个：她坐在扫帚上时客户端射线命中的是
             // 载具（扫帚实体），而"第一个乘客"未必就是她（玩家同乘 / 别的模组往车里塞了乘客时）。
             if (target instanceof EntityBroom broom) {
                 for (Entity p : broom.m_20197_()) {
@@ -1363,7 +1455,7 @@ public final class GunnerTetherManager {
                 }
                 return null;
             }
-            // 【v1.3.9.4】右键**她骑的载具**（直升机 / 龙 / 陆行坐骑…）也算数——射线打到的是载具
+            // 【早期内部.4】右键**她骑的载具**（直升机 / 龙 / 陆行坐骑…）也算数——射线打到的是载具
             // 实体，而她要绑的正是"这台载具上的那位"。只往**一格深**扫，不做递归。
             if (target != null && !target.m_9236_().m_5776_()) {
                 for (Entity p : target.m_20197_()) {
@@ -1381,10 +1473,10 @@ public final class GunnerTetherManager {
 
     /**
      * <p>
-     * <p>【为什么挂在 {@code MaidTickEvent} 上，而不是本类那个每 2 tick 的 {@link #tick}】
+     * <p>【为什么挂在 {@code 女仆 tick 事件} 上，而不是本类那个每 2 tick 的 {@link #tick}】
      * 两个理由，都是字节码实证：
      * <ol>
-     *   <li><b>时机</b>：TLM 的 {@code EntityMaid.tick()} 第一件事就是 post 这个事件，然后才
+     *   <li><b>时机</b>：女仆框架 的 {@code 女仆基类.tick()} 第一件事就是 post 这个事件，然后才
      *       {@code super.tick()}（1.20.1 / 1.21.1 两版 javap 都是这个顺序）。原版拴绳的拉力 也正是在"她自己的这一拍里、{@code travel()} 之前"给的——写在这里，速度才会真的 走进这一 tick 的位移；写在 {@code tick()}（= 服务端 tick 末）那只会在下一 tick 被她 自己的飞行控制覆盖掉。</li> <li><b>频率</b>：原版那记冲量是**每 tick**一次的量级，2 tick 一次等于把拉力砍半。</li> </ol> <p>事件两侧都会发（{@code tick()} 在客户端也会跑），所以这里先挡客户端：拉力只由服务端给 （{@code LINKS} 本来也只有服务端有）。 <p>【为什么跳过"他正骑着她"】悬挂档里玩家就吊在她身下 hang 格（默认 2.6，扫帚档 2.9）， 那个位置是 {@link com.maidsmart.mixin.EntityGunnerHangMixin} 每拍刚性摆出来的：对绳子使劲 只会跟骑乘定位打架（而且悬挂距离最大可配到 6.3 格，一过 6 格就会变成"每 tick 朝自己乘客 加速"的荒唐场景）。**受力的是牵绳档**——
      */
     @SubscribeEvent
@@ -1405,7 +1497,7 @@ public final class GunnerTetherManager {
             if (player.m_20202_() == maid) {
                 return; // 悬挂档：他吊在她身下、由骑乘定位刚性控制（见上面那段）
             }
-            // 【实测七百三十七】守家的女仆不吃绳子的力：
+            // 【早期内部七百三十七】守家的女仆不吃绳子的力：
             //
             //  语义就是"玩家把她停在岗位上"，此时再把她往主人那边拽是两股力打架——她自己那条
             //  守家回圈（SchedulePos.tick）在拉她回家，绳子在拉她去主人，实机观感就是"一直被拉"。
@@ -1520,6 +1612,9 @@ public final class GunnerTetherManager {
         if (!(stack.m_41720_() instanceof CombatLeashItem)) {
             return;
         }
+        // 【R1182】与航图同一道缺口：默认取消结果 PASS 会让客户端继续调物品 use()，
+        // 落到 onUseItem 的"拴着谁就切换谁"兜底上——换座那一下会变成"解绑又立刻绑回"。
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
         event.setCanceled(true);
         player.m_6674_(hand);
         toggle(player, maid);
@@ -1546,7 +1641,7 @@ public final class GunnerTetherManager {
         }
         EntityMaid maid = maidOnMyBroom(player);
         if (maid == null) {
-            // 【实测六百七十六：悬挂档补的这一档】玩家此刻骑的**就是她本人**（吊在她下方 hang 格）。
+            // 【早期内部六百七十六：悬挂档补的这一档】玩家此刻骑的**就是她本人**（吊在她下方 hang 格）。
             //  详见 {@link #linkedMaidImRiding}：这一档里准星射线打不到她（她在头顶上方），
             //  于是右击既不是 EntityInteract、也不满足上面"骑着载着她女仆的扫帚"，
             //  旧版就是**什么都不做**——"绑定态右击坐回扫帚"时灵时不灵里的那个"不灵"。
@@ -1653,7 +1748,7 @@ public final class GunnerTetherManager {
         try {
             String msgId = source.m_19385_();
             // ① 挂着：卡墙(inWall)/挤在一起(cramming) 全免——贴着树冠飞是常态
-            // ①【实测六百七十一】挂着期间给"和女仆同款"的豁免：卡墙(inWall)/挤墙(cramming) 之外，
+            // ①【早期内部六百七十一】挂着期间给"和女仆同款"的豁免：卡墙(inWall)/挤墙(cramming) 之外，
             //   再免摔落(fall)与撞墙飞(flyIntoWall)——与 MaidFlightWallGuard 对女仆那两条**同 msgId**
             //   （那一处是 FLY_INTO_WALL / FALL 两个常量），口径只有一处。
             //   。
@@ -1707,7 +1802,7 @@ public final class GunnerTetherManager {
             return;
         }
         DENY_LOG.put(maid.m_20148_(), now);
-        // 【实测六百七十一】拒绝原因也写日志：时，日志里要能**直接看出卡在哪一道门**
+        // 【早期内部六百七十一】拒绝原因也写日志：时，日志里要能**直接看出卡在哪一道门**
         //（气泡只显示几秒、还会被 4 秒节流吞掉，光靠它查不出是哪一条判据拦的）。
         com.maidsmart.tool.PromaidLog.log("武装拴绳", "拒绝：" + msg + "（女仆="
                 + com.maidsmart.tool.PromaidLog.nameOf(maid) + "）");

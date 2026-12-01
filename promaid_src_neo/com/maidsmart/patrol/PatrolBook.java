@@ -17,7 +17,7 @@ import java.util.List;
  *   }
  * </pre>
  * <p>── 旧存档怎么办（单条 → 多条）──
- * 上一版（v1.3.8）把单条航迹直接写在根标签 {@code MaidSmartPatrol} 下。{@link #loadFrom}
+ * 上一版（早期内部）把单条航迹直接写在根标签 {@code MaidSmartPatrol} 下。{@link #loadFrom}
  * 见到旧结构就把它**包成列表里的第一条**，并顺手补一个名字与 id——玩家升级后原来录的那条
  * 还在，不会因为换了格式就丢。这条判据与 {@code BuildArchive} 的 {@code plans} 迁移同款。
  * <p>── 上限 ── 一本航图 {@link #MAX_ROUTES} 条。不设太高：界面一屏列表放得下、存档也不至于膨胀 （一条 64 点的航迹序列化后约 2~3 KB）。
@@ -26,7 +26,7 @@ public final class PatrolBook {
 
     /** NBT 根标签（物品 {@code CUSTOM_DATA} 下） */
     public static final String TAG_ROOT = "MaidSmartPatrolBook";
-    /** 旧版（v1.3.8）单条航迹的根标签——迁移用，只读不写 */
+    /** 旧版（早期内部）单条航迹的根标签——迁移用，只读不写 */
     public static final String TAG_LEGACY_SINGLE = "MaidSmartPatrol";
     /** 一本航图最多几条轨道 */
     public static final int MAX_ROUTES = 16;
@@ -256,7 +256,7 @@ public final class PatrolBook {
                 readInto(book, customData.getCompound(TAG_ROOT));
                 return book;
             }
-            // ② 旧结构（v1.3.8 单条）→ 迁移成第一条，名字/id 顺手补上
+            // ② 旧结构（早期内部 单条）→ 迁移成第一条，名字/id 顺手补上
             if (customData.contains(TAG_LEGACY_SINGLE, Tag.TAG_COMPOUND)) {
                 PatrolRoute legacy = PatrolRoute.load(customData.getCompound(TAG_LEGACY_SINGLE));
                 legacy.setName(freeLegacyName());
@@ -274,7 +274,7 @@ public final class PatrolBook {
      * <p>【为什么必须和 {@link #load} 分开】{@code load} 吃的是物品的 {@code CUSTOM_DATA}
      * （书是它下面的一层，键名 {@link #TAG_ROOT}）；而网络包载荷与预览缓存里传的就是**书本体本身**。
      * 返回空书"：服务端明明发了 1 条轨道，界面一直收到 0 条（当时靠"每两拍从手上物品读回来"兜着，
-     * 才没露馅）。v1.3.9.2 起包载荷走这一条，口径就不再错位了。
+     * 才没露馅）。早期内部.2 起包载荷走这一条，口径就不再错位了。
      */
     public static PatrolBook loadBare(CompoundTag bookTag) {
         PatrolBook book = new PatrolBook();

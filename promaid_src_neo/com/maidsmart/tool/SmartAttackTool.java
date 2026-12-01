@@ -20,16 +20,16 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * v1.5.136：smart_attack —— AI 对话指挥战斗（"去打那只僵尸 / 攻击最近的怪 / 帮我打它"）。
+ * 早期内部：smart_attack —— AI 对话指挥战斗（"去打那只僵尸 / 攻击最近的怪 / 帮我打它"）。
  *
  * 三种目标模式（target 参数）：
- * - nearest：最近的可攻击敌对生物（12 格 Monster 扫描，TLM canAttack 完整过滤防误伤）；
+ * - nearest：最近的可攻击敌对生物（12 格 Monster 扫描，女仆框架 canAttack 完整过滤防误伤）；
  * - owner_target：主人当前攻击目标（护主集火——主人打谁女仆打谁）；
  * - attacker：最近攻击过女仆的生物（5 秒窗口，LivingIncomingDamageEvent 记录——
  *   覆盖其他 mod 的非 Monster 类敌对生物）。
  *
- * 执行：切到 TLM 原生 attack 任务（如需要）→ 写 ATTACK_TARGET + setTarget 双重锁定
- * → 播报确认。锁定后 TLM 的 StartAttacking 不会覆盖已有目标（只选空目标），
+ * 执行：切到 女仆框架 原生 attack 任务（如需要）→ 写 ATTACK_TARGET + setTarget 双重锁定
+ * → 播报确认。锁定后 女仆框架 的 StartAttacking 不会覆盖已有目标（只选空目标），
  * 单兵战术行为（core 230）自动接管走位，自保（250）兜底保命——指挥链路闭环。
  */
 public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
@@ -74,7 +74,7 @@ public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
         if (maid.level().isClientSide()) {
             return callback.addToolResult("Cannot attack on client side", toolId);
         }
-        // v1.1.0 实测一百三十六：排班中的女仆任务由日程表管理，禁止外部指派攻击
+        // 早期内部一百三十六：排班中的女仆任务由日程表管理，禁止外部指派攻击
         if (com.maidsmart.schedule.ScheduleData.isOn(maid)) {
             return callback.addToolResult("该女仆正在排班中，任务由日程表管理——请先关闭她的排班再下攻击指令", toolId);
         }
@@ -85,7 +85,7 @@ public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
             LivingEntity owner = maid.getOwner();
             if (owner != null) {
                 // getLastHurtMob = getLastHurtMob（主人最近攻击的目标；Player 非 Mob 无 getTarget，
-                // TLM DefaultMonsterType 同款用法实证）
+                // 女仆框架 DefaultMonsterType 同款用法实证）
                 target = owner.getLastHurtMob();
             }
         } else if ("attacker".equals(mode)) {
@@ -93,7 +93,7 @@ public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
         } else {
             target = findNearestHostile(maid, level);
         }
-        // 防御：TLM 原生 canAttack 完整过滤（排除玩家/装甲架/有主宠物/怪物类型/忽略列表）
+        // 防御：女仆框架 原生 canAttack 完整过滤（排除玩家/装甲架/有主宠物/怪物类型/忽略列表）
         if (target == null || !target.isAlive() || !maid.canAttack(target)) {
             return callback.addToolResult("No valid attack target found nearby", toolId);
         }
@@ -104,7 +104,7 @@ public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
             maid.setTask(attackTask.get());
         }
         // 双重锁定：ATTACK_TARGET 记忆（Brain 战斗行为读它）+ Mob setTarget（实体层）
-        // TLM StartAttacking 只选空目标，不会覆盖；战术行为/自保自动接管后续
+        // 女仆框架 StartAttacking 只选空目标，不会覆盖；战术行为/自保自动接管后续
         if (com.maidsmart.combat.FriendlyFireGuard.isFriendly(maid, target)) {
             return callback.addToolResult("Refused: target is owner/ally", toolId);
         }
@@ -114,7 +114,7 @@ public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
         return callback.addToolResult("Attacking " + target.getName().getString(), toolId);
     }
 
-    /** 最近的可攻击敌对生物（12 格；canAttack = TLM canAttack 过滤） */
+    /** 最近的可攻击敌对生物（12 格；canAttack = 女仆框架 canAttack 过滤） */
     private static LivingEntity findNearestHostile(EntityMaid maid, ServerLevel level) {
         List<Monster> monsters = level.getEntitiesOfClass(Monster.class,
                 maid.getBoundingBox().inflate(12.0), m -> m.isAlive() && maid.canAttack(m));

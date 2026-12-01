@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * 打开后：服务端把整份配置连同"你是不是 OP / 是不是多人"推给每个客户端，客户端在内存里套用
  * （**不写客户端文件**），非 OP 的面板只读；OP 的改动发 C2S、由服务端落盘并广播全服。
  * 三个 C2S（SetForced / SetValues / ApplyPreset，一律 {@code hasPermissions(2)} 校验）加
- * 一个 S2C（ConfigState）。客户端静态缓存照 {@code MaidGoetyAuto} / {@code MaidBdNetworking}。
+ * 一个 S2C（ConfigState）。客户端静态缓存照 {@code Maid召唤术外模Auto} / {@code MaidBdNetworking}。
  */
 public final class ConfigSyncNetworking {
 

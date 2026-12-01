@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * work_list（v1.5.196，移植 PatchouliAI TodoList 到 TLM 工具链）。
+ * work_list（早期内部，移植 PatchouliAI TodoList 到 女仆框架 工具链）。
  *
  * 跨轮任务计划 + 建造材料缺口查询：
  * - set [json]：写入/更新当前任务计划（[{content,status,priority}]，只允许一个 in_progress）
@@ -30,7 +30,7 @@ import java.util.Map;
  *   补料后让玩家直接补，女仆自动续建 —— 不必重新下达/重新生成蓝图
  *
  * 用途：杜绝"先生成蓝图 → 再生成材料清单 → 再开始建造"这类消耗多个工具轮次的
- * 链式调用（超过 TLM 16 次工具轮次上限 → 超时）。build_need 一次调用即给出
+ * 链式调用（超过 女仆框架 16 次工具轮次上限 → 超时）。build_need 一次调用即给出
  * 缺口，玩家补料后女仆自动续建。
  */
 public class WorkListTool implements ITool<WorkListTool.Result> {
@@ -152,7 +152,7 @@ public class WorkListTool implements ITool<WorkListTool.Result> {
                 int y = Integer.parseInt(parts[1]);
                 int z = Integer.parseInt(parts[2]);
                 net.minecraft.world.level.block.Block block = net.minecraftforge.registries.ForgeRegistries.BLOCKS
-                        .getValue(net.minecraft.resources.ResourceLocation.parse(parts[3]));
+                        .getValue(new net.minecraft.resources.ResourceLocation(parts[3]));
                 BlockPos target = origin.m_7918_(x, y, z);
                 net.minecraft.world.level.block.state.BlockState state = maid.m_9236_().m_8055_(target);
                 if (block != null && (state.m_60734_() == block || BlueprintLib.isBuiltEquivalent(parts[3], state.m_60734_()))) {
@@ -173,7 +173,7 @@ public class WorkListTool implements ITool<WorkListTool.Result> {
                 .append(" 块（").append(total == 0 ? 0 : done * 100 / total).append("%）。");
         Map<String, Integer> shortOf = new LinkedHashMap<>();
         for (Map.Entry<String, Integer> e : needed.entrySet()) {
-            // v1.5.218：背包口径 = 主人背包 + 女仆背包（combinedHave），旧版只算
+            // 早期内部：背包口径 = 主人背包 + 女仆背包（combinedHave），旧版只算
             // 女仆背包导致缺口虚高
             int have = creative ? Integer.MAX_VALUE : BlueprintLib.combinedHave(owner, maid, e.getKey());
             if (have < e.getValue()) {
@@ -198,7 +198,7 @@ public class WorkListTool implements ITool<WorkListTool.Result> {
     }
 
     /** 材料缺口（build_need）
-     *  v1.5.218：按要求 = 蓝图总需求 − 已累计搭建（世界状态扫描）− 主人背包
+     *  早期内部：按要求 = 蓝图总需求 − 已累计搭建（世界状态扫描）− 主人背包
      *  − 女仆背包（旧版全量需求 − 仅女仆背包，缺口严重虚高） */
     private static String buildNeedText(EntityMaid maid) {
         List<String> plan = BuildPlan.getBoundPlan(maid);
@@ -222,7 +222,7 @@ public class WorkListTool implements ITool<WorkListTool.Result> {
                 int y = Integer.parseInt(parts[1]);
                 int z = Integer.parseInt(parts[2]);
                 net.minecraft.world.level.block.Block block = net.minecraftforge.registries.ForgeRegistries.BLOCKS
-                        .getValue(net.minecraft.resources.ResourceLocation.parse(parts[3]));
+                        .getValue(new net.minecraft.resources.ResourceLocation(parts[3]));
                 BlockPos target = origin.m_7918_(x, y, z);
                 net.minecraft.world.level.block.state.BlockState state = maid.m_9236_().m_8055_(target);
                 if (block != null && (state.m_60734_() == block || BlueprintLib.isBuiltEquivalent(parts[3], state.m_60734_()))) {

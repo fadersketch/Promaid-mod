@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
 /**
- * 实测八百三十九：已加载女仆名册——"现在有哪些女仆"全模组只来这里问一次，按
+ * 早期内部八百三十九：已加载女仆名册——"现在有哪些女仆"全模组只来这里问一次，按
  * {@link #REBUILD_TICKS} 节流重建；零女仆时所有女仆相关服务都近乎零成本。
  *
  * <p>查询代价（javap 实证）：不带 AABB 的 {@code Level.getEntities(EntityTypeTest,…)} 走
@@ -23,7 +23,7 @@ import net.minecraft.world.entity.Entity;
  * 本就按 5~100 tick 节流。
  */
 public final class MaidRoster {
-    // 实测八百三十九·起因（开发者给的 spark 采样报告，46 秒 / 921 tick 的**超平坦、零女仆**
+    // 早期内部八百三十九·起因（开发者给的 spark 采样报告，46 秒 / 921 tick 的**超平坦、零女仆**
     // 存档）：本模组十几个每 tick（或每 5/10/20/100 tick）跑的女仆相关服务，过去各自都用
     // EntitySnapshot.of() 把整张实体表拷一遍再 instanceof 过滤——零女仆时全是白烧：
     // MaidChunkLoadManager.tick 12 ms、FishingChairService.sweep 8 ms、HomeWorkMovementDriver
@@ -33,7 +33,7 @@ public final class MaidRoster {
 
     // 顺带一条实证（免得下一个人再走一遍）：ClassInstanceMultiMap 的 getAllOfClass 字节码是
     // byClass.computeIfAbsent(clazz, c -> allInstances.stream().filter(c::isInstance)…) ——
-    // 类桶是【按需补建】的，不存在"没预建 EntityMaid 桶的 section 被整段跳过"这回事
+    // 类桶是【按需补建】的，不存在"没预建 女仆基类 桶的 section 被整段跳过"这回事
     // （AutoCombatSwitch 里那条同名注释归因有误，真因是同段里写明的无限 AABB 溢出；
     // 本名册走的是上面那条全量 tryCast，与那条注释无关）。
 

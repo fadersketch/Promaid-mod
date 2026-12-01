@@ -44,7 +44,7 @@ public final class PatrolRoute {
     private double clearance = DEFAULT_CLEARANCE;
     private String dimension = "";
     /**
-     * 【v1.3.9.3「连接时把线抬过方块」】每个标记的**抬升量**（格），与 {@link #points} 等长；
+     * 【早期内部.3「连接时把线抬过方块」】每个标记的**抬升量**（格），与 {@link #points} 等长；
      * 空数组 = 没烘过（或烘完发现本来就没挡路的）。
      * <p>
      * ⇒ 点「连接」那一刻在服务端跑一遍 {@link PatrolAdapt#refine}，把每个标记要抬多高算出来
@@ -249,7 +249,7 @@ public final class PatrolRoute {
         return Collections.unmodifiableSet(slow);
     }
 
-    /* ==================== v1.3.9.3：连接时烘的"避让线" ==================== */
+    /* ==================== 早期内部.3：连接时烘的"避让线" ==================== */
 
     /**
      * 存下"每个标记该往哪挪"（点「连接」时算一次，见 {@link PatrolAdapt#refine}）。
@@ -314,7 +314,7 @@ public final class PatrolRoute {
         for (Vec3 p : points) {
             sb.append(fmt(p.x)).append(',').append(fmt(p.y)).append(',').append(fmt(p.z)).append(';');
         }
-        // 【v1.3.9.3】抬升线也算内容：重连后烘出来的抬升不同 → 运行时路径缓存必须重建
+        // 【早期内部.3】抬升线也算内容：重连后烘出来的抬升不同 → 运行时路径缓存必须重建
         if (lift.length > 0) {
             sb.append("|L");
             for (double v : lift) {
@@ -361,7 +361,7 @@ public final class PatrolRoute {
             list.add(t);
         }
         root.put("points", list);
-        // 【v1.3.9.3】连接时烘的避让线（3 个一组；空数组不写——老存档读回来就是"没挪"）
+        // 【早期内部.3】连接时烘的避让线（3 个一组；空数组不写——老存档读回来就是"没挪"）
         if (lift.length > 0) {
             ListTag ls = new ListTag();
             for (double v : lift) {
@@ -406,7 +406,7 @@ public final class PatrolRoute {
                     r.points.add(new Vec3(ct.getDouble("x"), ct.getDouble("y"), ct.getDouble("z")));
                 }
             }
-            // 【v1.3.9.3】避让线：长度对不上就丢掉（宁可当作"没挪"，也不让索引越界）
+            // 【早期内部.3】避让线：长度对不上就丢掉（宁可当作"没挪"，也不让索引越界）
             Tag rawLift = root.get("lift");
             if (rawLift instanceof ListTag ll) {
                 double[] h = new double[ll.size()];

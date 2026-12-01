@@ -12,7 +12,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * 【模式激活三要素】鞘翅 + 近战武器 + 烟花火箭——缺任意一个，本模式【不激活】：
  * `MaidToolAutoEquip.isMeleeWeapon`，镐/弓/弩/御币排除）；手持重锤时猛击吃下落加成，
  * 其余近战武器在收翅下落命中时按原版规则结算 **暴击 ×1.5**。
- * 判据 `GunCompat.isGun`），开火走 TLM 自己的枪械通道（换弹 + 自动瞄准 + 开火，见
+ * 判据 `GunCompat.isGun`），开火走 女仆框架 自己的枪械通道（换弹 + 自动瞄准 + 开火，见
  * `MaidFlightCombatBehavior#tickGunFire`，射程用 `GunCompat.gunMaxRange`）；飞行近战
  * 仍只认近战武器（枪械挥砍没有意义）。
  * 行为退回"和普通攻击模式一致"的地面近战（与玩家的长矛地面拉扯同款）。
@@ -21,13 +21,13 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * LivingEntity.travel(Vec3)：唯一闸门是 isFallFlying() = getSharedFlag(7)，
  * 全程无 instanceof Player。所以把第 7 位共享标志位置 true 即可让女仆进入滑翔。
  * setSharedFlag 是 protected → 经 {@code EntityFlagInvoker} mixin 暴露。
- * 共享标志位是 SynchedEntityData，服务端置位自动同步客户端，无需自定义网络包。 【滑翔必须持续满足的条件（否则同一 tick 就被清掉）】 1. 胸甲位是可用鞘翅——LivingEntity.updateFallFlying 每 tick（aiStep 内、travel 之前） 检查胸甲位的 canElytraFly/elytraFlightTick，不满足就清第 7 位；所以本类 equip() 必须把鞘翅真正穿到 EntityMaid 的 CHEST 槽； 2. 不能落地——travel 的滑翔分支在 onGround() 时也会清第 7 位。
+ * 共享标志位是 SynchedEntityData，服务端置位自动同步客户端，无需自定义网络包。 【滑翔必须持续满足的条件（否则同一 tick 就被清掉）】 1. 胸甲位是可用鞘翅——LivingEntity.updateFallFlying 每 tick（aiStep 内、travel 之前） 检查胸甲位的 canElytraFly/elytraFlightTick，不满足就清第 7 位；所以本类 equip() 必须把鞘翅真正穿到 女仆基类 的 CHEST 槽； 2. 不能落地——travel 的滑翔分支在 onGround() 时也会清第 7 位。
  */
 public final class MaidFlightKit {
 
     /** 飞行作战任务 UID（与 MaidFlightCombatTask.UID 同值；字符串复制避免循环依赖） */
     public static final ResourceLocation UID = ResourceLocation.parse("maid_smart:flight_combat");
-    /** v1.2.0：飞行远战任务 UID（空中盘旋 + 远程开火）；近战那个改名为"飞行近战" */
+    /** 早期内部：飞行远战任务 UID（空中盘旋 + 远程开火）；近战那个改名为"飞行近战" */
     public static final ResourceLocation UID_RANGED = ResourceLocation.parse("maid_smart:flight_ranged");
 
     /** 共享标志位：原版滑翔（= Player.startFallFlying 写的那一位） */
@@ -46,7 +46,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.2 实测六百一十一【外观口径：她该不该"看起来在飞"】——飞行任务 **或** 正在滑翔。
+     * 早期内部六百一十一【外观口径：她该不该"看起来在飞"】——飞行任务 **或** 正在滑翔。
      * 三个纯渲染的调用点共用这一条：鞘翅翅膀图层（Bedrock / Gecko 两套）、
      * 跟随俯角的前倾、以及"离地强制展翅"。它们原来都写着 {@link #isFlightTask}，
      * 而**飞行跟随（六百〇八 起跟着主人飞）的女仆并不是飞行任务**——她在滑翔，
@@ -63,7 +63,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.3.0：「**只能由玩家手动指定**、不参与自主切换」的作战模式 UID = 两种空袭 + 扫帚模式。
+     * 早期内部：「**只能由玩家手动指定**、不参与自主切换」的作战模式 UID = 两种空袭 + 扫帚模式。
      *
      * 【为什么收成一个判据】自主战斗系统对这类模式有**三处**接入（入池候选 / 换战术 /
      * 还原链），空袭当初就是三处各写一遍 {@code isFlightUid}。再加一个手动模式（扫帚）
@@ -94,17 +94,17 @@ public final class MaidFlightKit {
     }
 
     /**
-     * 远程武器：弓/弩/御币/模组弹射武器（ProjectileWeaponItem）+ **三叉戟** + 枪械（TACZ / 卓越前线）。
+     * 远程武器：弓/弩/御币/模组弹射武器（ProjectileWeaponItem）+ **三叉戟** + 枪械（枪械外模 / 载具外模）。
      * （1.21.1 是 `TridentItem extends Item implements ProjectileItem`，两个不同接口），
      * 所以旧版这个判据会把它当"不是武器" → 三件套永远不齐 → 飞行远战激活不了，
-     * 而且 `hasWeapon`/自动装备也认不出它。TLM 自己的 `TaskTridentAttack.isWeapon`
+     * 而且 `hasWeapon`/自动装备也认不出它。女仆框架 自己的 `TaskTridentAttack.isWeapon`
      * 用的就是 `instanceof TridentItem`，这里对齐。
      */
     public static boolean isRangedWeapon(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
         }
-        // v1.2.0 实测五百三十二【激流三叉戟算近战】：带激流附魔的三叉戟**根本投不出去**
+        // 早期内部五百三十二【激流三叉戟算近战】：带激流附魔的三叉戟**根本投不出去**
         // （原版语义见下），把它当远程武器会让女仆做玩家做不到的事。详见 isRiptide。
         if (isRiptide(stack)) {
             return false;
@@ -120,7 +120,7 @@ public final class MaidFlightKit {
      * 【原版语义（`TridentItem` 两版字节码逐条对上）——激流把三叉戟变成"近战突进"】：
      * <ul>
      *   <li>`use`：激流 > 0 且**不在水中/雨中**（`isInWaterOrRain`）→ 直接 return，
-     *       连"举起来蓄力"都不允许；</li> <li>`releaseUsing`：同一道闸门（`EnchantmentHelper.getTridentSpinAttackStrength` > 0 且 `!isInWaterOrRain` → return）；而**投掷 `new ThrownTrident` 那一支只在 无激流时走**，激流分支走的是 `player.startAutoSpinAttack(20, dmg, stack)` + `push(...)`。</li> </ul> 也就是说：**带激流的三叉戟永远不是投掷武器**，它是靠旋转突进贴脸的近战武器。 【TLM 怎么处理的】**完全没处理**——两个版本的 jar 里搜不到任何激流标识 （`getTridentSpinAttackStrength` / `startAutoSpinAttack` 全部 0 命中， 只剩 geckolib 那个客户端动画绑定读 `isAutoSpinAttack`）。TLM 的 `TaskTridentAttack` 只做了"剥忠诚"一件事，投掷时**不看激流**——所以在 TLM 里激流三叉戟照样被投出去， 等于一个有玩家在手上绝对投不出去的附魔，在女仆手上变成了普通三叉戟。 本模组的 `throwTrident` 原本照搬 TLM，因此继承了这个不一致。 【本模组的口径】既然原版里它投不出去，就按**近战武器**归类： 远程空袭里它不算"远程武器"（三件套不齐 → 不起飞并提示缺远程武器）， 近战空袭里它照旧算近战武器（镐/弓/弩/御币之外带攻击力属性的都算）， 由俯冲猛击那一记去结算——与"玩家拿它在水里突进"是同一档的近战用法。 【为什么用 keySet+is 而不是 EnchantmentKeys】本方法是 `ItemStack` 单参（调用方 `isRangedWeapon` 拿不到 level/registryAccess），而 `ItemEnchantments.keySet()` 给的 就是 `Holder<Enchantment>`，`Holder.is(ResourceKey)` 直接可比——不需要注册表。
+     *       连"举起来蓄力"都不允许；</li> <li>`releaseUsing`：同一道闸门（`EnchantmentHelper.getTridentSpinAttackStrength` > 0 且 `!isInWaterOrRain` → return）；而**投掷 `new ThrownTrident` 那一支只在 无激流时走**，激流分支走的是 `player.startAutoSpinAttack(20, dmg, stack)` + `push(...)`。</li> </ul> 也就是说：**带激流的三叉戟永远不是投掷武器**，它是靠旋转突进贴脸的近战武器。 【女仆框架 怎么处理的】**完全没处理**——两个版本的 jar 里搜不到任何激流标识 （`getTridentSpinAttackStrength` / `startAutoSpinAttack` 全部 0 命中， 只剩 geckolib 那个客户端动画绑定读 `isAutoSpinAttack`）。女仆框架 的 `TaskTridentAttack` 只做了"剥忠诚"一件事，投掷时**不看激流**——所以在 女仆框架 里激流三叉戟照样被投出去， 等于一个有玩家在手上绝对投不出去的附魔，在女仆手上变成了普通三叉戟。 本模组的 `throwTrident` 原本照搬 女仆框架，因此继承了这个不一致。 【本模组的口径】既然原版里它投不出去，就按**近战武器**归类： 远程空袭里它不算"远程武器"（三件套不齐 → 不起飞并提示缺远程武器）， 近战空袭里它照旧算近战武器（镐/弓/弩/御币之外带攻击力属性的都算）， 由俯冲猛击那一记去结算——与"玩家拿它在水里突进"是同一档的近战用法。 【为什么用 keySet+is 而不是 EnchantmentKeys】本方法是 `ItemStack` 单参（调用方 `isRangedWeapon` 拿不到 level/registryAccess），而 `ItemEnchantments.keySet()` 给的 就是 `Holder<Enchantment>`，`Holder.is(ResourceKey)` 直接可比——不需要注册表。
      */
     public static boolean isRiptide(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
@@ -140,7 +140,7 @@ public final class MaidFlightKit {
 
     /**
      * 本任务口径的"武器位"判据（远战认远程武器，近战认近战武器）。
-     * 【刻意**不**在这里放行激流三叉戟（v1.2.4 实测六百四十一）】这个判据还喂给
+     * 【刻意**不**在这里放行激流三叉戟（早期内部六百四十一）】这个判据还喂给
      * {@link #equip}（换主手武器）与 {@code resolveRangedWeapon}（找一个远程武器去数弹药）——
      * 在这里放行会同时把"远程空袭的主手换成三叉戟"和"三叉戟算远程武器"两件事一起带进来，
      * 那是玩家做不到的事（三叉戟投不出去，见 {@link #isRangedWeapon} 的 五百三十二 那段）。
@@ -152,13 +152,19 @@ public final class MaidFlightKit {
 
     /**
      * 反馈原文："远程空袭不认这把武器能够起飞。"
-     * 【为什么原本不认】实测五百三十二 把激流三叉戟归成"近战武器"（当时是用户自己的口径：
+     * 【为什么原本不认】早期内部五百三十二 把激流三叉戟归成"近战武器"（当时是用户自己的口径：
      * "理论上激流三叉戟应被判定为近战武器"），于是远程任务里 {@link #isWeaponForTask} 直接把它
      * 排除 → {@link #hasWeapon} 为假 → {@link #isModeActive} 直接不成立 → 她**连模式都进不去**，
      * 更别提起飞（缺件提示还会报"远程武器"）。
      * 【现在的口径】远程任务下**优先远程武器**（背包里真有弓/弩/枪械时一切照旧：自动装备换的 还是那把远程武器，主手不会莫名变成三叉戟）；她**没有任何远程武器**时，那把激流三叉戟顶替 武器位——放行的只是"能起飞"（它不能开火：远程空袭的开火那一支 {@code hasUsableRangedWeapon} 判据一字未动，她拿不出远程武器时就只是不开火，不做玩家做不到的事）。
      */
     public static boolean hasWeaponForFlightTask(EntityMaid maid) {
+        // R1361：枪弹天使第 7~9 段主手是 枪械外模 枪（不是近战武器），按枪械放行武器位，
+        // 否则飞行任务这一段永远判「缺武器」→ 站桩不飞。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel
+                && com.maidsmart.combat.GunCompat.isGun(maid.getMainHandItem())) {
+            return true;
+        }
         if (hasWeapon(maid)) {
             return true;
         }
@@ -239,7 +245,7 @@ public final class MaidFlightKit {
     }
 
     /** 身上（主手/副手/护甲/背包）是否有可用鞘翅
-     *  （v1.2.0 实测五百五十五：判据放宽为 {@link #isElytraLike}——模组"内置鞘翅的装备"也算） */
+     *  （早期内部五百五十五：判据放宽为 {@link #isElytraLike}——模组"内置鞘翅的装备"也算） */
     public static boolean hasElytra(EntityMaid maid) {
         if (maid == null) {
             return false;
@@ -250,9 +256,9 @@ public final class MaidFlightKit {
         if (hasInHandsOrBorrowed(maid, s -> isElytraLike(s, maid))) {
             return true;
         }
-        // v1.3.0(beta) 实测六百八十【饰品栏（Curios）里的鞘翅也算】
+        // 早期内部六百八十【饰品栏（饰品栏外模）里的鞘翅也算】
         //
-        //（全反射软兼容，见 CuriosElytraCompat），行为与旧版一字不差。
+        //（全反射软兼容，见 饰品栏外模ElytraCompat），行为与旧版一字不差。
         if (CuriosElytraCompat.findElytra(maid, s -> isElytraLike(s, maid)) != null) {
             return true;
         }
@@ -277,23 +283,23 @@ public final class MaidFlightKit {
 
     /**
      * 需求原文："远程空袭激活时还需要检测一下有没有对应的弹药，否则没必要起飞。"
-     * 【为什么不能一刀切】远程武器里**只有一部分消耗弹药**，照 TLM 自己的口径分三类：
+     * 【为什么不能一刀切】远程武器里**只有一部分消耗弹药**，照 女仆框架 自己的口径分三类：
      * ```
-     *   弓 / 弩          → 需要箭（弩还额外认烟花火箭当弹药）  ← TLM TaskBowAttack/TaskCrossBowAttack
-     *   枪械（TACZ/SBW）  → 需要子弹（能量武器内部充能、免检）    ← GunCompat.hasGunAndAmmo 已处理
-     *   御币 / 三叉戟     → **不消耗弹药**（弹幕用武器本体、三叉戟投的是自己） ``` 后两类在 TLM 里也没有弹药门禁（`TaskDanmakuAttack` / `TaskTridentAttack` 都没有 hasArrow 之类的判据，反编译实证），所以这里对它们一律**放行**——否则"持御币/三叉戟 的女仆永远判定缺弹药、永远不起飞"，那才是真正的新 bug。 v1.2.0 实测五百零一【这三类必须排在最前面判】：御币虽然"不需要弹药"，但它是 `ProjectileWeaponItem` 的**子类**（`ItemHakureiGohei extends ProjectileWeaponItem`， 两版 TLM 字节码实证），所以一旦把它放在下面那条 `ProjectileWeaponItem` 分支之后， 它就会被"数箭"那一路吃掉 —— 这正是"检测御币时显示没有弹药"的根因。 判据顺序：枪械 → **御币** → **三叉戟** → 弩 → 其它弹射武器。 【箭的判据照抄 TLM】用**武器自己的** `supportedProjectiles` 谓词在背包里找 （`TaskBowAttack.findArrow` 就是 `ItemsUtil.findStackSlot(inv, bow.m_6437_())`）—— 这样模组弹射武器也能用它们自己的弹药，不是只认原版箭。 @return true = 该武器不需要弹药，或者需要且背包里确实有
+     *   弓 / 弩          → 需要箭（弩还额外认烟花火箭当弹药）  ← 女仆框架 TaskBowAttack/TaskCrossBowAttack
+     *   枪械（枪械外模/SBW）  → 需要子弹（能量武器内部充能、免检）    ← GunCompat.hasGunAndAmmo 已处理
+     *   御币 / 三叉戟     → **不消耗弹药**（弹幕用武器本体、三叉戟投的是自己） ``` 后两类在 女仆框架 里也没有弹药门禁（`TaskDanmakuAttack` / `TaskTridentAttack` 都没有 hasArrow 之类的判据，反编译实证），所以这里对它们一律**放行**——否则"持御币/三叉戟 的女仆永远判定缺弹药、永远不起飞"，那才是真正的新 bug。 早期内部五百零一【这三类必须排在最前面判】：御币虽然"不需要弹药"，但它是 `ProjectileWeaponItem` 的**子类**（`ItemHakureiGohei extends ProjectileWeaponItem`， 两版 女仆框架 字节码实证），所以一旦把它放在下面那条 `ProjectileWeaponItem` 分支之后， 它就会被"数箭"那一路吃掉 —— 这正是"检测御币时显示没有弹药"的根因。 判据顺序：枪械 → **御币** → **三叉戟** → 弩 → 其它弹射武器。 【箭的判据照抄 女仆框架】用**武器自己的** `supportedProjectiles` 谓词在背包里找 （`TaskBowAttack.findArrow` 就是 `ItemsUtil.findStackSlot(inv, bow.m_6437_())`）—— 这样模组弹射武器也能用它们自己的弹药，不是只认原版箭。 @return true = 该武器不需要弹药，或者需要且背包里确实有
      */
     public static boolean hasAmmoForRanged(EntityMaid maid) {
         if (maid == null) {
             return false;
         }
-        // 实测七百一十二：主手那把打不响（弹药/能量耗尽）时，**背包里还有能接着打的**也算齐备
+        // 早期内部七百一十二：主手那把打不响（弹药/能量耗尽）时，**背包里还有能接着打的**也算齐备
         // ——门禁口径与 {@link #ensureUsableRangedWeapon} 的换装口径同源（见那个方法的注释）。
         return hasAmmoForWeapon(maid, resolveRangedWeapon(maid)) || hasUsableRangedWeaponAny(maid);
     }
 
     /**
-     * v1.3.0「扫帚模式」共用的弹药口径——**唯一实现**：上面那个入口与扫帚模式只是"找哪一把武器"
+     * 早期内部「扫帚模式」共用的弹药口径——**唯一实现**：上面那个入口与扫帚模式只是"找哪一把武器"
      * 不同（一个按任务分流、一个按任务无关的远程判据），弹药本身的判据共用这一份，
      * 不再抄第二份（本模组反复强调的红线：同一个口径只能有一处实现）。
      */
@@ -312,21 +318,21 @@ public final class MaidFlightKit {
             // 拉栓换弹）。门禁取"打得响 **或** 换得上"——旧版只认前者，于是弹匣打空的那一拍
             // 模式就判"缺弹药"，扫帚模式当场把她从空中放下来（玩家报的"冲锋枪/狙击枪飞着飞着
             // 就掉下来"），空袭那边同理。口径只在 GunCompat 一处，别处不重写。
-            // 「打得响吗」（TACZ 的 NO_AMMO 门 = 实测六百六十六；卓越前线的 hasEnoughAmmoToShoot）， canReload 问两家各自的「换得上弹吗」（TACZ 的 AbstractGunItem.canReload = 实测六百九十四； 卓越前线的 GunData.shouldStartReloading——与 TLM 自己的 SBW 换弹链路同一个方法 = 实测六百九十五） ——**不再是"任意远程武器 + 任意弹药"**。 。
+            // 「打得响吗」（枪械外模 的 NO_AMMO 门 = 早期内部六百六十六；载具外模的 hasEnoughAmmoToShoot）， canReload 问两家各自的「换得上弹吗」（枪械外模 的 枪械基类.canReload = 早期内部六百九十四； 载具外模的 枪械数据.shouldStartReloading——与 女仆框架 自己的 SBW 换弹链路同一个方法 = 早期内部六百九十五） ——**不再是"任意远程武器 + 任意弹药"**。 。
             if (GunCompat.isGun(weapon)) {
-                // v1.3.3 实测一千〇三【额外容器】：口径收成 GunCompat#isGunReady 一处——
+                // 早期内部一千〇三【额外容器】：口径收成 GunCompat#isGunReady 一处——
                 // "打得响 或 换得上 或 额外容器（精妙背包/旅行者背包）里有"（第三项是只读探针，
                 // 净零）；否则"装了精妙背包、子弹在里面，模式却判缺弹药、连起飞都不给"。
                 // 真正取物由开火链路每 tick 的 GunCompat#fetchAmmoIfNeeded 负责（同一口径，
                 // 与 hasRiptide/fetchRiptide 完全同构）。
                 return GunCompat.isGunReady(maid, weapon);
             }
-            // v1.2.0 实测五百零一【御币被误判缺弹药】：御币 **不消耗弹药**（弹幕用武器本体），
+            // 早期内部五百零一【御币被误判缺弹药】：御币 **不消耗弹药**（弹幕用武器本体），
             // 但它是 `ProjectileWeaponItem` 的子类（`ItemHakureiGohei extends ProjectileWeaponItem`，
-            // 两版 TLM 字节码实证），所以**必须在下面那条 ProjectileWeaponItem 分支之前判掉**——
+            // 两版 女仆框架 字节码实证），所以**必须在下面那条 ProjectileWeaponItem 分支之前判掉**——
             // 否则会落到"数箭"那一路，手上没箭就判成缺弹药、远程空袭永不激活
             // （反馈原文："检测远程武器御币的时候会显示没有弹药。明明这个武器不需要弹药来驱动的。"）。
-            // 判据用 TLM 自带的 `isGohei`，与开火路径 `MaidFlightRangedTask#isGohei` 同一口径。
+            // 判据用 女仆框架 自带的 `isGohei`，与开火路径 `MaidFlightRangedTask#isGohei` 同一口径。
             if (isGohei(weapon)) {
                 return true;
             }
@@ -340,7 +346,7 @@ public final class MaidFlightKit {
             // （反馈原文："女仆不认烟花火箭是弩的弹药"）。**原版 `CrossbowItem` 的弹药谓词
             // 认的就是任意烟花火箭**，不看有没有爆炸组件；这里对齐原版，
             // 并与开火路径 {@link #takeBestCrossbowFirework} 严格同一口径。
-            // 顺序不变（烟花优先、其次箭；TLM `TaskCrossBowAttack.hasAmmunition` 同款），
+            // 顺序不变（烟花优先、其次箭；女仆框架 `TaskCrossBowAttack.hasAmmunition` 同款），
             // 但**具体用哪一枚由 {@link #takeBestCrossbowFirework} 按威力挑**：
             // 威力 = 爆炸条目数（= 合成时用的烟火之星个数），原版伤害 = `5 + 2×条目数` （字节码实证）——所以"好烟花"先用，不会一上来就烧普通燃料烟花。 `combat.crossbowPlainFirework` 决定（见 {@link #hasAmmoFirework}）。
             if (weapon.getItem() instanceof net.minecraft.world.item.CrossbowItem) {
@@ -361,7 +367,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * 是否 TLM 御币（博丽/早苗两种）。判据照抄 TLM 自带的 `ItemHakureiGohei.isGohei`，
+     * 是否 女仆框架 御币（博丽/早苗两种）。判据照抄 女仆框架 自带的 `ItemHakureiGohei.isGohei`，
      * 与开火路径 `MaidFlightRangedTask#isGohei` 同一口径——门禁与开火必须一致，
      * 否则会出现"判定有弹药却没按弹幕打"或"能打弹幕却不起飞"。
      */
@@ -389,7 +395,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.3.0「扫帚模式」：按**任务无关**的口径解析"她实际会用的那把远程武器"——与上面那个共用
+     * 早期内部「扫帚模式」：按**任务无关**的口径解析"她实际会用的那把远程武器"——与上面那个共用
      * 同一份实现（{@link #resolveWeapon}），只是判据换成 {@link #isRangedWeapon}。扫帚模式不是
      * 飞行任务，{@code isWeaponForTask} 会按"近战"分流，用它必然解析不出远程武器。
      */
@@ -418,7 +424,7 @@ public final class MaidFlightKit {
         return ItemStack.EMPTY;
     }
 
-    /* ---------------- 实测七百一十二：主手打不响 → 先翻背包换一把能接着打的 ---------------- */
+    /* ---------------- 早期内部七百一十二：主手打不响 → 先翻背包换一把能接着打的 ---------------- */
 
     /**
      * <p>
@@ -513,7 +519,7 @@ public final class MaidFlightKit {
         }
     }
 
-    /** 实测七百一十二：主手换武器写一行运行日志（40 tick 节流，防每 tick 刷屏） */
+    /** 早期内部七百一十二：主手换武器写一行运行日志（40 tick 节流，防每 tick 刷屏） */
     private static final java.util.Map<EntityMaid, Long> WEAPON_SWAP_LOG =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
@@ -545,7 +551,7 @@ public final class MaidFlightKit {
      * 背包（含副手）里是否有可用的箭——**与开火路径 `MaidFlightRangedTask#findAmmo` 的判据一一
      * 对齐**（先按武器 supportedProjectiles 认可、再退回任意箭）：激活检测与实际能不能打出去
      * 必须是同一口径，否则会出现"判定有弹药但打不出去"或"能打却不起飞"。
-     * v1.3.3 实测一千〇三【额外容器】：她自己背包里没有 → 再问一次"她身上的额外容器"（饰品栏里的
+     * 早期内部一千〇三【额外容器】：她自己背包里没有 → 再问一次"她身上的额外容器"（饰品栏里的
      * 精妙背包/旅行者背包，见 {@code MaidExtraContainer#contains}，只读探针净零）；判据与取箭同源，
      * 判定说有就一定能取来（那边会真的 pull）。
      */
@@ -578,7 +584,7 @@ public final class MaidFlightKit {
                     return true;
                 }
             }
-            // v1.3.3 实测一千〇三：额外容器（精妙背包/旅行者背包）里的箭也算
+            // 早期内部一千〇三：额外容器（精妙背包/旅行者背包）里的箭也算
             final java.util.function.Predicate<ItemStack> sup = supported;
             if (com.maidsmart.tool.MaidExtraContainer.contains(maid,
                     s -> !s.isEmpty() && s.getItem() instanceof net.minecraft.world.item.ArrowItem
@@ -595,28 +601,29 @@ public final class MaidFlightKit {
         if (maid == null) {
             return false;
         }
-        // 实测六百〇九：含"被我们自己的动作表现借走的那件副手物品"——见 borrowedOffhand
+        // 早期内部六百〇九：含"被我们自己的动作表现借走的那件副手物品"——见 borrowedOffhand
         if (hasInHandsOrBorrowed(maid, MaidFlightKit::isFirework)) {
             return true;
         }
         return hasInBackpack(maid, MaidFlightKit::isFirework);
     }
 
-    /** 实测五百六十三：身上是否有暮色森林孔雀羽扇（软兼容——暮色森林不在场恒 false） */
+    /** 早期内部五百六十三：身上是否有暮色森林孔雀羽扇（软兼容——暮色森林不在场恒 false） */
     public static boolean hasFan(EntityMaid maid) {
         return TwilightFanKit.hasFan(maid);
     }
 
     /**
-     * 【找哪三处】**主手 → 副手 → 背包**（与 六百三十三 的原始口径一致）。实测六百三十八
+     * 【找哪三处】**主手 → 副手 → 背包**（与 六百三十三 的原始口径一致）。早期内部六百三十八
      * 曾把这里收成"只认背包"（当时的理由是"主手那件是玩家的武器，不该被当成燃料"），
-     * **实测六百四十 按玩家要求改回来了**——
+     * **早期内部六百四十 按玩家要求改回来了**——
      * 的存档会被判成没有推进剂；两侧（判定与取用）现在是同一口径。
      * 【耐久扣在谁身上】找到哪一件就用哪一件（{@code hurtAndBreak} 就在那一件 stack 上，
-     * 见 {@code MaidTridentSpinBehavior#boostForFlight} 与 {@code MaidRiptideBoost#ignite}）—— 也就是说"拿在手上用的就是手上那把、装包里用的就是包里那把"，不会有歧义。 【近战突进仍只看主手】{@link MaidTridentSpinBehavior#spinWeapon} 要求的"主手举着激流三叉戟" 一条没动：那是攻击起手（与原版一致），不走本方法。 【额外容器】这三处都没有时，用 {@link #fetchRiptide} 再问一次精妙背包 / 旅行者背包 （TLM 的额外容器体系，见 {@link com.maidsmart.tool.MaidExtraContainer}）。
+     * 见 {@code MaidTridentSpinBehavior#boostForFlight} 与 {@code MaidRiptideBoost#ignite}）—— 也就是说"拿在手上用的就是手上那把、装包里用的就是包里那把"，不会有歧义。 【近战突进仍只看主手】{@link MaidTridentSpinBehavior#spinWeapon} 要求的"主手举着激流三叉戟" 一条没动：那是攻击起手（与原版一致），不走本方法。 【额外容器】这三处都没有时，用 {@link #fetchRiptide} 再问一次精妙背包 / 旅行者背包 （女仆框架 的额外容器体系，见 {@link com.maidsmart.tool.MaidExtraContainer}）。
      */
     public static ItemStack findRiptide(EntityMaid maid) {
-        if (maid == null) {
+        if (maid == null || maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            // 枪弹天使只用烟花推进：她的激流三叉戟是第 2 段的近战武器，不许被当成起飞燃料
             return ItemStack.EMPTY;
         }
         try {
@@ -641,14 +648,17 @@ public final class MaidFlightKit {
     }
 
     /**
-     * 主手/副手/背包里有 → 直接用；都没有 → 请 TLM 的额外容器系统（精妙背包 **或旅行者背包**）
+     * 主手/副手/背包里有 → 直接用；都没有 → 请 女仆框架 的额外容器系统（精妙背包 **或旅行者背包**）
      * 把激流三叉戟搬进她的背包，然后再找一次（{@link com.maidsmart.tool.MaidExtraContainer#pull}）。
      * 【与 findRiptide 的分工】findRiptide 是纯读取（判定/气泡/日志都用它，不许有副作用）；
      * 本方法会真的搬东西，所以只在"已经决定要用"的那几处（空袭抬升/俯冲、起飞与飞行跟随）
      * 调用。搬进来的三叉戟落在她背包里，扣的还是它自己的耐久。
-     * 【额外容器是"两个 mod 一套代码"】TLM 的额外容器体系里，精妙背包（{@code SBackpackSlotRef}） 与旅行者背包（{@code TBackpackSlotRef}）是**同一个接口下的两个实现**（javap 实证： 两者都 extends {@code CuriosSlotRef}、都按 NeoForge 的 {@code Capabilities.ItemHandler} 操作饰品栏里那件背包），而本方法走的是 TLM 自己的容器列表——所以**旅行者背包与精妙背包 从第一天起就是同一条路**，不需要各写一份。
+     * 【额外容器是"两个 mod 一套代码"】女仆框架 的额外容器体系里，精妙背包（{@code SBackpackSlotRef}） 与旅行者背包（{@code TBackpackSlotRef}）是**同一个接口下的两个实现**（javap 实证： 两者都 extends {@code 饰品栏外模SlotRef}、都按 NeoForge 的 {@code Capabilities.ItemHandler} 操作饰品栏里那件背包），而本方法走的是 女仆框架 自己的容器列表——所以**旅行者背包与精妙背包 从第一天起就是同一条路**，不需要各写一份。
      */
     public static ItemStack fetchRiptide(EntityMaid maid) {
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            return ItemStack.EMPTY;
+        }
         ItemStack own = findRiptide(maid);
         if (!own.isEmpty()) {
             return own;
@@ -660,21 +670,22 @@ public final class MaidFlightKit {
     }
 
     /** 身上是否有激流三叉戟。
-     *  v1.2.4 实测六百三十三：**"在身上"包含被我们自己的动作表现借走的那件副手物品**
+     *  早期内部六百三十三：**"在身上"包含被我们自己的动作表现借走的那件副手物品**
      *  ——与 {@link #hasFan} / {@link #hasFirework} 同款（见 {@link #borrowedOffhand}）。
-     *  v1.2.4 实测六百四十：**主手/副手也算**（findRiptide 恢复三处都找，见那里的注释），
+     *  早期内部六百四十：**主手/副手也算**（findRiptide 恢复三处都找，见那里的注释），
      *  于是"能不能起飞/有没有燃料"的判定与取用两侧完全同口径。
      *  开关（`combat.riptideDash`）判在**这里**、与位移法术那一支（{@link #hasClimbSpell} 里判
      *  `combat.flightDashClimb`）同一口径：关掉它，这一条腿既不算"能飞的道具"、也不会真去推
      *  ——否则会出现"判定说她能飞、她却不飞"的分裂（气泡说齐了、人不动，正是本模组吃过亏的那类）。 */
     public static boolean hasRiptide(EntityMaid maid) {
-        if (maid == null || !com.maidsmart.config.MaidSmartConfig.RIPTIDE_DASH_ENABLE.get()) {
+        if (maid == null || maid instanceof com.maidsmart.angel.EntityBulletAngel
+                || !com.maidsmart.config.MaidSmartConfig.RIPTIDE_DASH_ENABLE.get()) {
             return false;
         }
         if (!findRiptide(maid).isEmpty()) {
-            return true; // 主手 → 副手 → 背包（实测六百四十 起三处都算）
+            return true; // 主手 → 副手 → 背包（早期内部六百四十 起三处都算）
         }
-        // v1.2.4 实测六百三十九：精妙背包/旅行者背包里的也算"她身上有"（只读探针，不搬动）
+        // 早期内部六百三十九：精妙背包/旅行者背包里的也算"她身上有"（只读探针，不搬动）
         if (com.maidsmart.tool.MaidExtraContainer.contains(maid, MaidFlightKit::isRiptide)) {
             return true;
         }
@@ -682,11 +693,11 @@ public final class MaidFlightKit {
     }
 
     /**
-     * 实测五百六十三：飞行燃料 = 烟花火箭 <b>或</b> 暮色森林孔雀羽扇。
+     * 早期内部五百六十三：飞行燃料 = 烟花火箭 <b>或</b> 暮色森林孔雀羽扇。
      * 三件套的"燃料件"从单一烟花扩为二选一——有扇先用扇（推进照搬扇子自己的
      * 公式、每挥一次按扇子自己的口径扣耐久），没扇才烧烟花。
      *
-     * （v1.2.2 实测六百一十三：要判"她到底能不能飞起来"请用 {@link #hasFlightPropellant}——
+     * （早期内部六百一十三：要判"她到底能不能飞起来"请用 {@link #hasFlightPropellant}——
      * 那是三选一（含不需要物资的位移法术）；本方法只是其中"可燃的那两件"。）
      */
     public static boolean hasFlightFuel(EntityMaid maid) {
@@ -694,19 +705,19 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.2 实测六百一十三【飞行跟随的启动并入位移法术】：她"能飞起来"的**道具件**口径——
+     * 早期内部六百一十三【飞行跟随的启动并入位移法术】：她"能飞起来"的**道具件**口径——
      * 烟花火箭 / 孔雀羽扇（{@link #hasFlightFuel}）**或**能上天的位移法术（{@link #hasClimbSpell}）。
      * 【为什么收敛成一个方法】这个"三选一"原先在空袭激活（{@link #isModeActive}）与缺件气泡
      * （{@link #missingParts}）里各写一遍，六百一十三 又要给飞行跟随的启动门禁加同一件事——
      * 再加一遍就是第四份。口径必须**只有一处定义**：这一类的账本模组里已经吃过好几次亏
-     * （"气泡说齐了、她却不飞"就是两处判据写歪出来的）。现在空袭与飞行跟随共用这一份。 【开关归属】位移法术那一支由空袭的「位移法术·起飞/补高」开关 （{@code combat.flightDashClimb}，默认开）管：关掉它 → 空袭与飞行跟随**同时**退回 只认烟花/羽扇，两处口径依然一致（不需要再开一个新开关）。 【与 {@link #hasFlightFuel} 的区别】那个是"有没有可燃的道具"（烟花/羽扇，补推要扣它）； 这个是"能不能飞起来"（含不消耗物资的法术与只扣三叉戟耐久的激流）。要判断"能不能起飞" 一律用这一个。 也能把她推起来（沿视线推原版那一口 `3.0 × (1 + 等级) / 4`，见 {@code MaidTridentSpinBehavior#boostForFlight}），于是"只带一把激流三叉戟、没有烟花/ 羽扇/法术"的女仆也能起飞、也能启动飞行跟随。开关沿用 `combat.riptideDash` （激流三叉戟旋转突进，默认开）——**不新增配置项**，关掉它这一条腿也一起退回。 模组鞘翅**（伊卡洛斯之翼空域系 / 神秘遗物+ 的壮丽·混沌，见 {@link MaidSelfPropelledWings}）也算推进剂：她穿着它就不需要烟花。这一条腿与前面四条的 差别在于"推力由谁给"——前面四条的推力本来就由我们调用，而这一条的**模组推力只挂在 PlayerTickEvent 上、女仆收不到**，所以由 {@code MaidSelfPropelledWings.tick} 替她推。 开关 `combat.selfWings`（默认开）——关掉它这一条腿一起退回。
+     * （"气泡说齐了、她却不飞"就是两处判据写歪出来的）。现在空袭与飞行跟随共用这一份。 【开关归属】位移法术那一支由空袭的「位移法术·起飞/补高」开关 （{@code combat.flightDashClimb}，默认开）管：关掉它 → 空袭与飞行跟随**同时**退回 只认烟花/羽扇，两处口径依然一致（不需要再开一个新开关）。 【与 {@link #hasFlightFuel} 的区别】那个是"有没有可燃的道具"（烟花/羽扇，补推要扣它）； 这个是"能不能飞起来"（含不消耗物资的法术与只扣三叉戟耐久的激流）。要判断"能不能起飞" 一律用这一个。 也能把她推起来（沿视线推原版那一口 `3.0 × (1 + 等级) / 4`，见 {@code MaidTridentSpinBehavior#boostForFlight}），于是"只带一把激流三叉戟、没有烟花/ 羽扇/法术"的女仆也能起飞、也能启动飞行跟随。开关沿用 `combat.riptideDash` （激流三叉戟旋转突进，默认开）——**不新增配置项**，关掉它这一条腿也一起退回。 模组鞘翅**（翅膀外模之翼空域系 / 召唤术外模+ 的壮丽·混沌，见 {@link MaidSelfPropelledWings}）也算推进剂：她穿着它就不需要烟花。这一条腿与前面四条的 差别在于"推力由谁给"——前面四条的推力本来就由我们调用，而这一条的**模组推力只挂在 PlayerTickEvent 上、女仆收不到**，所以由 {@code MaidSelfPropelledWings.tick} 替她推。 开关 `combat.selfWings`（默认开）——关掉它这一条腿一起退回。
      */
     public static boolean hasFlightPropellant(EntityMaid maid) {
         return hasFlightFuel(maid) || hasClimbSpell(maid) || hasRiptide(maid)
                 || MaidSelfPropelledWings.hasWings(maid);
     }
 
-    /* v1.2.0 实测五百三十三：原 `hasExplosiveFirework`（只认带爆炸的烟花）已删除——
+    /* 早期内部五百三十三：原 `hasExplosiveFirework`（只认带爆炸的烟花）已删除——
      * 弩的弹药门禁改为直接复用 {@link #hasFirework}（任意烟花火箭都算），
      * 见 `hasAmmoForRanged` 的弩分支。 */
 
@@ -720,7 +731,7 @@ public final class MaidFlightKit {
     private static final java.util.Map<java.util.UUID, Long> DASH_KIT_CACHE_TICK = new java.util.HashMap<>();
     private static final long DASH_KIT_CACHE_INTERVAL = 20L;
 
-    /** 实测五百七十六：女仆入世界（魂符放出/区块重载/跨维）时清掉她的法术书缓存——见负缓存注释 */
+    /** 早期内部五百七十六：女仆入世界（魂符放出/区块重载/跨维）时清掉她的法术书缓存——见负缓存注释 */
     public static void forgetClimbSpellCache(java.util.UUID maidId) {
         if (maidId == null) {
             return;
@@ -750,7 +761,7 @@ public final class MaidFlightKit {
             }
             boolean has = com.maidsmart.combat.MaidSpellCastCompat.hasDashSpell(maid, ids);
             DASH_KIT_CACHE.put(maid.getUUID(), has);
-            // 实测五百七十六：**负结果只缓存 5 tick**——刚放出来时法术数据要一拍才就绪，
+            // 早期内部五百七十六：**负结果只缓存 5 tick**——刚放出来时法术数据要一拍才就绪，
             // 若把那一拍的 false 缓存满 20 tick，缺件提示会在这段时间里一直误报（同 NOTIFY_GRACE_TICKS）。
             DASH_KIT_CACHE_TICK.put(maid.getUUID(), has ? now : now - (DASH_KIT_CACHE_INTERVAL - 5L));
             return has;
@@ -765,9 +776,9 @@ public final class MaidFlightKit {
      * 这也是"平地起飞"能成立的前提（没有烟花时模式必须照样激活，否则那条分支永远走不到）。
      */
     public static boolean isModeActive(EntityMaid maid) {
-        // v1.2.0 实测五百七十二：推进剂 = 烟花 / 羽扇（hasFlightFuel）**或**能上天的位移法术——
+        // 早期内部五百七十二：推进剂 = 烟花 / 羽扇（hasFlightFuel）**或**能上天的位移法术——
         // 后者是"平地起飞"能成立的前提（没有烟花时模式必须照样激活，否则那条分支永远走不到）
-        // v1.2.2 实测六百一十三：这个三选一收进 hasFlightPropellant——飞行跟随的启动门禁
+        // 早期内部六百一十三：这个三选一收进 hasFlightPropellant——飞行跟随的启动门禁
         // 用的是同一份定义（原先这里与缺件气泡各写一遍，等于同一个口径有两份实现）
         if (!(hasElytra(maid) && hasWeaponForFlightTask(maid) && hasFlightPropellant(maid))) {
             return false;
@@ -795,7 +806,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.4 实测六百四十一【远程空袭的弹药门禁：只有"真拿得出远程武器"时才要求弹药】。
+     * 早期内部六百四十一【远程空袭的弹药门禁：只有"真拿得出远程武器"时才要求弹药】。
      * 反馈原文："远程空袭不认这把武器能够起飞。"旧版这里是直白的
      * {@code !isRangedTask(maid) || hasAmmoForRanged(maid)}，而 {@code hasAmmoForRanged} 在
      * "背包里没有远程武器"时恒为假——于是"只带一把激流三叉戟"的远程空袭**模式都激活不了**
@@ -814,7 +825,7 @@ public final class MaidFlightKit {
     }
 
     /** "她到底有没有远程武器"——只看 {@link #isRangedWeapon}，不看 六百四十一 的顶替口径 */
-    // v1.3.0：改成 public——「扫帚模式」的"有没有远程武器"判据直接复用这一条（任务无关），
+    // 早期内部：改成 public——「扫帚模式」的"有没有远程武器"判据直接复用这一条（任务无关），
     // 不再另写一份（见 MaidBroomKit.hasRangedWeapon）。
     public static boolean hasRangedWeaponOnly(EntityMaid maid) {
         if (maid == null) {
@@ -846,8 +857,8 @@ public final class MaidFlightKit {
             }
             sb.append(isRangedTask(maid) ? "远程武器" : "近战武器");
         }
-        // 实测五百六十三：燃料件 = 烟花或羽扇；实测五百七十二：位移法术也能顶上；
-        // 实测五百七十四【文案口径统一】：这里只报「可以飞行的道具」——不再点名烟花/羽扇。
+        // 早期内部五百六十三：燃料件 = 烟花或羽扇；早期内部五百七十二：位移法术也能顶上；
+        // 早期内部五百七十四【文案口径统一】：这里只报「可以飞行的道具」——不再点名烟花/羽扇。
         // 反馈："既然法术可以飞，那无法启动空袭的消息应该改成'没有可以飞行的道具'，
         // 而不仅仅是烟花/羽扇。" 三种手段（烟花火箭 / 孔雀羽扇 / 能上天的位移类法术）任一即可，
         // 具体是哪三种由气泡尾注与手册展开说明。
@@ -859,9 +870,9 @@ public final class MaidFlightKit {
             }
             sb.append("可以飞行的道具");
         }
-        // v1.2.0 实测四百九十五：远程空袭还要报"缺弹药"（否则玩家只看到"三件齐了却没起飞"，
+        // 早期内部四百九十五：远程空袭还要报"缺弹药"（否则玩家只看到"三件齐了却没起飞"，
         // 完全不知道为什么——这正是本次需求要修的可观测性问题）。
-        // v1.2.4 实测六百四十一：判据换成 rangedAmmoOk——"武器位由激流三叉戟顶着、身上没有远程
+        // 早期内部六百四十一：判据换成 rangedAmmoOk——"武器位由激流三叉戟顶着、身上没有远程
         // 武器"这一档不该报缺弹药（那本来就不吃弹药，见 {@link #rangedAmmoOk}）。
         if (isRangedTask(maid) && hasElytra(maid) && hasWeaponForFlightTask(maid)
                 && hasFlightPropellant(maid) && !rangedAmmoOk(maid)) {
@@ -876,9 +887,9 @@ public final class MaidFlightKit {
     /* ---------------- 穿戴 ---------------- */
 
     /**
-     * v1.3.2【自推鞘翅：判定与取用同一处】她能不能把那件"不需要烟花"的自推鞘翅穿到胸甲槽：
+     * 早期内部【自推鞘翅：判定与取用同一处】她能不能把那件"不需要烟花"的自推鞘翅穿到胸甲槽：
      * 胸甲槽就是它 → true；胸甲槽被**别的**鞘翅占着 → false（equip/takeElytra 不替玩家换掉
-     * 一件能滑的鞘翅，判定不许比取用宽松）；胸甲槽空着 → 双手 / 饰品栏（Curios）/ 背包
+     * 一件能滑的鞘翅，判定不许比取用宽松）；胸甲槽空着 → 双手 / 饰品栏（饰品栏外模）/ 背包
      * （含精妙背包、旅行者背包）里有那一件就算——取用见 {@link #takeSelfWings}，同序同源。
      */
     public static boolean canWearSelfWings(EntityMaid maid) {
@@ -946,15 +957,17 @@ public final class MaidFlightKit {
             return false;
         }
         boolean ok = true;
+        // 【R1183】饰品栏里已有能用的鞘翅 → 就地用、不换到胸甲槽（见下面 饰品栏外模 那一段）
+        boolean curiosElytraReady = false;
         // 胸甲槽：鞘翅（updateFallFlying 只认 CHEST 槽的鞘翅，这一步是滑翔能否持续的关键）
-        // v1.2.0 实测五百五十五：判据放宽到 isElytraLike——玩家给女仆穿的是"鞘翅胸甲"
+        // 早期内部五百五十五：判据放宽到 isElytraLike——玩家给女仆穿的是"鞘翅胸甲"
         // 这类模组装备时**原地不动**（旧的严格判据会把它当成"没穿鞘翅"，转手把它换下来
         // 塞回背包，等于把玩家的护甲扒了）。
         if (!isElytraLike(maid.getItemBySlot(EquipmentSlot.CHEST), maid)) {
-            // 实测五百五十五补充【取用优先级】：背包里同时有普通鞘翅和"鞘翅胸甲"这类装备时
+            // 早期内部五百五十五补充【取用优先级】：背包里同时有普通鞘翅和"鞘翅胸甲"这类装备时
             // **优先穿带护甲的那件**（既滑翔又当护甲，对玩家更划算）；没有护甲型才退回普通鞘翅。
             // 两趟扫描而不是一次谓词：取用助手取的是第一个匹配，想要"优先"必须分两趟问。
-            // v1.3.2【第一优先级改成自推鞘翅】她有那件"不需要烟花"的自推鞘翅时先穿它；资格判定
+            // 早期内部【第一优先级改成自推鞘翅】她有那件"不需要烟花"的自推鞘翅时先穿它；资格判定
             // （MaidSelfPropelledWings.hasWings → canWearSelfWings）与这里必须同源，否则会出现
             // "判定说能飞、穿上的却是另一件"（本文件的老红线：同一个口径只留一处）。
             ItemStack ely = takeSelfWings(maid);
@@ -978,20 +991,27 @@ public final class MaidFlightKit {
                         ely = h.extractItem(slot, 1, false);
                     }
                 }
-                // v1.3.0(beta) 实测六百八十【第三来源：饰品栏（Curios）】：
-                //
-                // 那件鞘翅**取出来穿到胸甲槽**：原版滑翔闸门（updateFallFlying）只认胸甲槽的鞘翅，
-                // 穿上之后耐久就由原版"滑翔每 20 tick 扣 1 点"照常扣——与从背包翻出一件穿上
-                // **同一条路**，所以说"等效"。取用优先级排在背包/双手之后（不强抢她手上正拿的）。
+                // 早期内部六百八十【第三来源：饰品栏（饰品栏外模）】：
+                // 【R1183】玩家口径：「把鞘翅放在饰品栏的时候就不要再执行把鞘翅换到胸甲的
+                //   链路了，直接飞即可。」——饰品栏里已经有能用的鞘翅就地用，**不取出来**：
+                //   取出来会把玩家的饰品搭配凭空挪走一件，而本模组每条飞行链路都每 tick 主动
+                //   站住滑翔位（setGliding），不依赖胸甲槽；装了「鞘翅插槽」那类模组时原版的
+                //   updateFallFlying 闸门也认饰品栏。
                 if (ely.isEmpty()) {
-                    ItemStack fromCurios = CuriosElytraCompat.takeElytra(maid,
-                            s -> isElytraLike(s, maid) && isArmorElytra(s), ItemStack.EMPTY);
-                    if (fromCurios == null) {
-                        fromCurios = CuriosElytraCompat.takeElytra(maid,
-                                s -> isElytraLike(s, maid), ItemStack.EMPTY);
-                    }
-                    if (fromCurios != null) {
-                        ely = fromCurios;
+                    if (CuriosElytraCompat.findElytra(maid, s -> isElytraLike(s, maid)) != null) {
+                        curiosElytraReady = true;
+                        logCuriosElytraInPlace(maid);
+                    } else {
+                        // 兜底只留给"饰品栏里那件取不出来"的异常情形（find 说没有就不用 take）
+                        ItemStack fromCurios = CuriosElytraCompat.takeElytra(maid,
+                                s -> isElytraLike(s, maid) && isArmorElytra(s), ItemStack.EMPTY);
+                        if (fromCurios == null) {
+                            fromCurios = CuriosElytraCompat.takeElytra(maid,
+                                    s -> isElytraLike(s, maid), ItemStack.EMPTY);
+                        }
+                        if (fromCurios != null) {
+                            ely = fromCurios;
+                        }
                     }
                 }
             }
@@ -1001,17 +1021,17 @@ public final class MaidFlightKit {
                 if (!old.isEmpty()) {
                     giveBack(maid, old);
                 }
-                // 实测五百五十五补充【飞坏了会自己换】的诊断：鞘翅耐久见底会消失/失效，
+                // 早期内部五百五十五补充【飞坏了会自己换】的诊断：鞘翅耐久见底会消失/失效，
                 // 这一行落盘即证明"她换了下一件"；包里没得换就不会有这行（她会落地）。
                 logElytraSwap(maid, ely, old);
-            } else {
+            } else if (!curiosElytraReady) {
                 ok = false;
             }
         }
         // 主手：武器（重锤优先——有下落加成；否则任意近战武器）。
-        // v1.2.0：放开为"武器无关"，但主手已有近战武器时【不换】——尊重玩家/模组的搭配。
+        // 早期内部：放开为"武器无关"，但主手已有近战武器时【不换】——尊重玩家/模组的搭配。
         IItemHandlerModifiable hands = (IItemHandlerModifiable) maid.getHandsInvWrapper();
-        // 【实测七百一十二】远战：主手那把"打不响"（弹药/能量耗尽）时**先翻背包换一把能接着打的**
+        // 【早期内部七百一十二】远战：主手那把"打不响"（弹药/能量耗尽）时**先翻背包换一把能接着打的**
         // ——
         //
         // 换装口径与门禁口径同源（{@link #hasUsableRangedWeaponAny}）。
@@ -1036,9 +1056,9 @@ public final class MaidFlightKit {
                 ok = false;
             }
         }
-        // 副手：v1.2.0 实测五百一十【让出副手，不再常驻烟花】。
+        // 副手：早期内部五百一十【让出副手，不再常驻烟花】。
         // 写进了下面的就绪判定。后果（
-        // 而回血吃（TLM `MaidHealSelfTask`）扫的是"主手/副手/背包"且换手时要把旧物腾出来，
+        // 而回血吃（女仆框架 `MaidHealSelfTask`）扫的是"主手/副手/背包"且换手时要把旧物腾出来，
         // 副手被占 → 无法进食回血（"女仆没办法在空战状态下吃东西回血"）。
         // 关键事实：烟花**根本不需要拿在手上**——发射走的是
         // `MaidFlightCombatBehavior.launchFirework`，它自己 `new ItemStack(Items.FIREWORK_ROCKET)`
@@ -1054,7 +1074,7 @@ public final class MaidFlightKit {
     /**
      * 取 1 枚烟花火箭（副手优先，其次背包）。找不到返回空。
      *
-     * v1.2.0 修复：背包路径必须【只抽 1 枚】——旧版直接 extractItem(i, count) 抽走整叠，
+     * 早期内部 修复：背包路径必须【只抽 1 枚】——旧版直接 extractItem(i, count) 抽走整叠，
      * 发射一枚挂载烟花就毁掉一整叠（烟花寿命只有几十 tick 就 discard，剩余的不会归还）。
      * 副手路径本来就是 shrink(1)，这里对齐。
      */
@@ -1086,14 +1106,14 @@ public final class MaidFlightKit {
      * 弹药，如果要认的话，优先使用威力大（合成用烟火之星多）的烟花。"
      * 【口径】候选 = **任意烟花火箭**（`isFirework`），与 `hasAmmoForRanged` 的弩分支、
      * 原版 `CrossbowItem` 的弹药谓词三处一致。
-     * `combat.crossbowPlainFirework` 决定。**实测五百三十七起默认【关】**：普通烟花在原版 恒为 0 伤害（见 {@link #isExplosiveFirework}），默认只当飞行燃料；打开才认它们。 【为什么按威力挑】原版烟花的伤害只取决于爆炸条目数： `FireworkRocketEntity.m_37087_` 字节码 = `5.0f + 2 * Explosions.size()`， 不带爆炸则整段早退（0 伤害）。而"取哪一枚"旧版是"按格子顺序取第一个"—— 背包里普通燃料烟花排在前面时，先被烧掉的会是它们。现在按威力降序挑： **威力大的先用光**，普通烟花只在没有更好的时候才当弹药。 【同威力时的稳定次序】副手 → 主手 → 背包（原版/TLM 口径：副手是烟花就直接当弹药）； 判据用**严格大于**，所以同威力时先被看到的那一枚胜出，不会因为排序抖动而乱拿。 【只抽 1 枚】绝不整叠拿走——与 {@link #takeFirework} 同一套消耗语义。
+     * `combat.crossbowPlainFirework` 决定。**早期内部五百三十七起默认【关】**：普通烟花在原版 恒为 0 伤害（见 {@link #isExplosiveFirework}），默认只当飞行燃料；打开才认它们。 【为什么按威力挑】原版烟花的伤害只取决于爆炸条目数： `FireworkRocketEntity.m_37087_` 字节码 = `5.0f + 2 * Explosions.size()`， 不带爆炸则整段早退（0 伤害）。而"取哪一枚"旧版是"按格子顺序取第一个"—— 背包里普通燃料烟花排在前面时，先被烧掉的会是它们。现在按威力降序挑： **威力大的先用光**，普通烟花只在没有更好的时候才当弹药。 【同威力时的稳定次序】副手 → 主手 → 背包（原版/女仆框架 口径：副手是烟花就直接当弹药）； 判据用**严格大于**，所以同威力时先被看到的那一枚胜出，不会因为排序抖动而乱拿。 【只抽 1 枚】绝不整叠拿走——与 {@link #takeFirework} 同一套消耗语义。
      */
     public static ItemStack takeBestCrossbowFirework(EntityMaid maid) {
         if (maid == null) {
             return ItemStack.EMPTY;
         }
-        // v1.2.0 实测五百三十五：是否允许用"普通烟花"（无爆炸组件）当弹药。
-        // 关闭（实测五百三十七起为默认）时只认攻击性烟花——普通烟花留着当飞行燃料，
+        // 早期内部五百三十五：是否允许用"普通烟花"（无爆炸组件）当弹药。
+        // 关闭（早期内部五百三十七起为默认）时只认攻击性烟花——普通烟花留着当飞行燃料，
         // 绝不被弩烧掉（它打出去本来也是 0 伤害）。
         boolean allowPlain = com.maidsmart.config.MaidSmartConfig
                 .COMBAT_CROSSBOW_PLAIN_FIREWORK.get();
@@ -1166,7 +1186,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.0 实测五百五十五【模组"内置鞘翅的装备"兼容】：宽松口径——**原版鞘翅** 或者
+     * 早期内部五百五十五【模组"内置鞘翅的装备"兼容】：宽松口径——**原版鞘翅** 或者
      * **任何自称能滑翔的物品**（鞘翅胸甲这类：不是 `ElytraItem`，是护甲 + 重写滑翔钩子）。
      * 判据取 `ItemStack.canElytraFly(LivingEntity)`（Forge/NeoForge 扩展方法，javap 实证
      * `ItemStack implements IItemStackExtension`）。选它的唯一理由是**口径同源**：原版滑翔的
@@ -1187,7 +1207,7 @@ public final class MaidFlightKit {
         }
     }
 
-    /** 实测五百五十五补充：既是鞘翅、又是护甲的装备（鞘翅胸甲这类）——背包取用时优先它。
+    /** 早期内部五百五十五补充：既是鞘翅、又是护甲的装备（鞘翅胸甲这类）——背包取用时优先它。
      *  `ElytraItem` **不是** ArmorItem（原版鞘翅 = `Item implements Equipable`），所以这条
      *  只会命中"护甲 + 滑翔钩子"的模组装备，不会把原版鞘翅也带进来。 */
     public static boolean isArmorElytra(ItemStack stack) {
@@ -1198,9 +1218,9 @@ public final class MaidFlightKit {
      * {@link #isElytraLike}（{@code ItemStack.canElytraFly}）。
      * <p><b>
      * 而不是一些专门的适配。尽可能规避去专门适配的情况。"
-     * <p><b>本轮删掉了"护甲型滑翔装备一律不画"这条例外。</b>那条规则在 实测六百八十四 时的
+     * <p><b>本轮删掉了"护甲型滑翔装备一律不画"这条例外。</b>那条规则在 早期内部六百八十四 时的
      * 理由是"这件装备自己就有护甲外观，再叠一层翅膀会穿模"——但那个理由**建立在一个错误前提上**：
-     * <b>TLM 根本不给女仆画任何护甲</b>——{@code EntityMaidRenderer} 只挂了 Held/Head/Backpack/BackItem/Banner 五层，全 jar 对 {@code HumanoidArmorLayer} / {@code models/armor} / {@code textures/models/armor} 的引用数**都是 0**，也没有任何护甲贴图资源。 所以"鞘翅胸甲这类"穿在女仆身上**本来什么都不显示**，把它们从翅膀渲染里排除掉 = 穿了个寂寞；叠一层翅膀既不会穿模，还正好补上"她穿着滑翔胸甲"应有的观感。 原版 {@code ElytraLayer} 只认 {@code Items.ELYTRA} 是因为**原版玩家会画护甲**、 那件护甲自己就有外观；女仆这边没有这个前提，照抄那条限制反而是错的。 <p><b>贴图</b>：由 {@link com.maidsmart.client.MaidWingSkins#textureFor} 三段式解析 （先反射模组自己公开的取值口 → 再查静态表 → 退回原版）。所以"能画出来"是通用的， "画成它自己的样子"对公开了取值口的模组是零适配的。 @param entity 判据要的实体（模组实现可能按穿着者判定）；null 时只认原版鞘翅
+     * <b>女仆框架 根本不给女仆画任何护甲</b>——{@code 女仆渲染器} 只挂了 Held/Head/Backpack/BackItem/Banner 五层，全 jar 对 {@code HumanoidArmorLayer} / {@code models/armor} / {@code textures/models/armor} 的引用数**都是 0**，也没有任何护甲贴图资源。 所以"鞘翅胸甲这类"穿在女仆身上**本来什么都不显示**，把它们从翅膀渲染里排除掉 = 穿了个寂寞；叠一层翅膀既不会穿模，还正好补上"她穿着滑翔胸甲"应有的观感。 原版 {@code ElytraLayer} 只认 {@code Items.ELYTRA} 是因为**原版玩家会画护甲**、 那件护甲自己就有外观；女仆这边没有这个前提，照抄那条限制反而是错的。 <p><b>贴图</b>：由 {@link com.maidsmart.client.MaidWingSkins#textureFor} 三段式解析 （先反射模组自己公开的取值口 → 再查静态表 → 退回原版）。所以"能画出来"是通用的， "画成它自己的样子"对公开了取值口的模组是零适配的。 @param entity 判据要的实体（模组实现可能按穿着者判定）；null 时只认原版鞘翅
      */
     public static boolean isWingRenderable(ItemStack stack, net.minecraft.world.entity.LivingEntity entity) {
         // 通用口径：能滑翔就画翅膀（含护甲型滑翔装备——见上方"本轮删掉…"那段）。
@@ -1217,7 +1237,7 @@ public final class MaidFlightKit {
      * <p>玩家问"其他模组的鞘翅装备能不能渲染出来"——答案是"能滑翔的都会画翅膀；但**外观**要么
      * 是它自己公开/被收录的贴图，要么退回原版"。这一行就是后一种情况的运行期证据：日志里看到它，
      * 说明"她确实穿着能滑翔的装备、我们给她画了翅膀、只是外观用的是原版鞘翅贴图"，而不是渲染链路趴了。
-     * 要它自己的样子：模组公开了取值口（如伊卡洛斯 {@code getType().getTexture()}）就自动画对，
+     * 要它自己的样子：模组公开了取值口（如翅膀外模 {@code getType().getTexture()}）就自动画对，
      * 否则往 {@code MaidWingSkins} 那张静态表补一行即可。
      */
     public static void noteWingVanillaFallback(EntityMaid maid, ItemStack chest) {
@@ -1242,7 +1262,7 @@ public final class MaidFlightKit {
         }
     }
 
-    /** 实测五百五十五补充：胸甲槽换装写一行运行日志（40 tick 节流，防模组拒绝穿戴时刷屏）。
+    /** 早期内部五百五十五补充：胸甲槽换装写一行运行日志（40 tick 节流，防模组拒绝穿戴时刷屏）。
      *  用来回答"鞘翅飞坏了会不会自己换下一件"——换了就有这行，包里没得换就不会有。 */
     private static final java.util.Map<EntityMaid, Long> ELYTRA_SWAP_LOG =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -1277,7 +1297,26 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.0 实测五百五十五【排查用诊断】：一行说清"鞘翅判定为什么不过"——
+     * 【R1183】"饰品栏鞘翅就地用"的留痕（每只女仆一次，免得 equip 每拍刷屏）。
+     * 这一行同时是给玩家的解释：她的胸甲槽**没有**被动过，那件鞘翅还在饰品栏里。
+     */
+    private static final java.util.Set<java.util.UUID> CURIOS_ELY_LOGGED =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
+    private static void logCuriosElytraInPlace(EntityMaid maid) {
+        try {
+            if (!CURIOS_ELY_LOGGED.add(maid.getUUID())) {
+                return;
+            }
+            com.maidsmart.tool.PromaidLog.log("空袭装备",
+                    com.maidsmart.tool.PromaidLog.nameOf(maid)
+                            + " 饰品栏里有能用的鞘翅 → 就地滑翔，不改动胸甲槽");
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightKit", ignored);
+        }
+    }
+
+    /**
+     * 早期内部五百五十五【排查用诊断】：一行说清"鞘翅判定为什么不过"——
      * 胸甲/主手/副手各是什么物品、`canElytraFly` 钩子对女仆返回什么。
      * 有了它，"模组鞘翅装备不认"这种问题一眼定位：如果日志里 `canElytraFly=false`，
      * 那就是**那个物品没实现滑翔钩子**（原版滑翔闸门认的就是它），我们认了也没用——
@@ -1356,7 +1395,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.2 实测六百〇九【排查用诊断】：一行说清"飞行燃料判定为什么不过"——
+     * 早期内部六百〇九【排查用诊断】：一行说清"飞行燃料判定为什么不过"——
      * 主手 / 副手各是什么、背包里有没有烟花 / 羽扇 / 激流三叉戟、她会不会"能上天的位移法术"。
      * 与 {@link #elytraDiagnostic} 同一用途、同一节流（由 {@code notifyNotReady} 落盘，
      * 最多 15 秒一行）。
@@ -1367,7 +1406,7 @@ public final class MaidFlightKit {
         if (maid == null) {
             return "燃料判定: 女仆为空";
         }
-        // 实测六百四十：`身上激流三叉戟`（主手/副手/背包）与 `额外容器激流三叉戟`
+        // 早期内部六百四十：`身上激流三叉戟`（主手/副手/背包）与 `额外容器激流三叉戟`
         // （精妙背包 / 旅行者背包）分开报——"那两个背包里的到底认没认出来"从此一眼可见
         //（额外容器那一项走只读探针，取出 1 个立刻放回，见 MaidExtraContainer.contains）。
         boolean extra = false;
@@ -1424,7 +1463,7 @@ public final class MaidFlightKit {
     /**
      * 是否**攻击性**烟花火箭——即带爆炸组件（`Fireworks.Explosions` 非空）的那种。
      * 等价于 {@link #fireworkPower} > 0。
-     * v1.2.0 实测四百九十九：为什么必须把"攻击性"和"飞行燃料"分开。
+     * 早期内部四百九十九：为什么必须把"攻击性"和"飞行燃料"分开。
      * 烟花组件里 `Explosions` 是**伤害的唯一来源**：`FireworkRocketEntity.dealExplosionDamage`
      * 开头就是 `if (!this.hasExplosion()) return;`（= `!getExplosions().isEmpty()`），
      * 也就是说**不带爆炸的烟花打出去是 0 伤害**（只有一条直线飞行轨迹）。 ——`combat.crossbowPlainFirework` 默认关闭，弩只认带爆炸的（开关打开才退回"任意烟花 都算"，原版 `CrossbowItem` 的弹药谓词就不看爆炸组件），见 {@link #takeBestCrossbowFirework}。 保留它是因为"这枚打出去有没有伤害"仍是个有意义的判据。
@@ -1465,7 +1504,7 @@ public final class MaidFlightKit {
             return ItemStack.EMPTY;
         }
         try {
-            // v1.3.2：第一优先级与 equip 同源——自推鞘翅（不需要烟花的那一件）先取，
+            // 早期内部：第一优先级与 equip 同源——自推鞘翅（不需要烟花的那一件）先取，
             // 资格判定 canWearSelfWings 与这里同序同源。
             ItemStack ely = takeSelfWings(maid);
             if (ely.isEmpty()) {
@@ -1488,7 +1527,7 @@ public final class MaidFlightKit {
                     return h.extractItem(slot, 1, false);
                 }
             }
-            // v1.3.0(beta) 实测六百八十：最后再问一次她的饰品栏（Curios）——与 equip 同一取舍次序
+            // 早期内部六百八十：最后再问一次她的饰品栏（饰品栏外模）——与 equip 同一取舍次序
             //（先带护甲的"鞘翅胸甲"，再普通鞘翅）。飞行跟随会记下换下来的原胸甲并在收手时还回去。
             ItemStack fromCurios = CuriosElytraCompat.takeElytra(maid,
                     s -> isElytraLike(s, maid) && isArmorElytra(s), ItemStack.EMPTY);
@@ -1505,7 +1544,7 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.2.2 实测六百〇八【飞行跟随】：放一枚"只有推力、没有爆炸"的挂载型烟花。
+     * 早期内部六百〇八【飞行跟随】：放一枚"只有推力、没有爆炸"的挂载型烟花。
      * 与 {@link MaidFlightCombatBehavior} 里那一枚同一口径：**爆炸条目为空列表**，
      * 所以到期 `explode()` 时伤害为 0，不会按 5+2n 炸到骑乘者自己（女仆只有 20 血）。
      * 单独提出来是为了让"飞行跟随"不必复用空袭行为里的私有发射方法。
@@ -1539,7 +1578,7 @@ public final class MaidFlightKit {
 
     private static boolean hasInBackpack(EntityMaid maid, StackFilter filter) {
         try {
-            IItemHandler inv = maid.getAvailableBackpackInv();
+            IItemHandler inv = backpackInv(maid);
             for (int i = 0; i < inv.getSlots(); i++) {
                 if (filter.test(inv.getStackInSlot(i))) {
                     return true;
@@ -1547,17 +1586,27 @@ public final class MaidFlightKit {
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightKit", ignored);
         }
-        // v1.2.4 实测六百三十九：她自己的背包没有 → 再看精妙背包/旅行者背包（只读探针）
+        // 早期内部六百三十九：她自己的背包没有 → 再看精妙背包/旅行者背包（只读探针）
         return com.maidsmart.tool.MaidExtraContainer.contains(maid, filter::test);
+    }
+
+    /**
+     * 枪弹天使的补给写在完整的 36 格女仆背包里，而 {@code getAvailableBackpackInv()}
+     * 只暴露任务可用的少数格；第 4 段补给一多，烟花就落在后几格，飞行三件套会误判缺件。
+     * 只对天使改用完整背包，其他女仆口径不动。
+     */
+    private static IItemHandler backpackInv(EntityMaid maid) {
+        return maid instanceof com.maidsmart.angel.EntityBulletAngel
+                ? maid.getMaidInv() : maid.getAvailableBackpackInv();
     }
 
     /** 从背包抽走 1 个符合条件的物品（换装语义：整叠取出，与 MaidToolAutoEquip 一致） */
     private static ItemStack takeFromBackpack(EntityMaid maid, StackFilter filter) {
         try {
-            // v1.2.4 实测六百三十九：先判背包，再判精妙背包——自己背包里没有就先让 TLM
+            // 早期内部六百三十九：先判背包，再判精妙背包——自己背包里没有就先让 女仆框架
             // 的额外容器系统把匹配物搬进来（整组），下面照原样扫一遍就能拿到
             com.maidsmart.tool.MaidExtraContainer.pull(maid, filter::test, -1);
-            IItemHandler inv = maid.getAvailableBackpackInv();
+            IItemHandler inv = backpackInv(maid);
             for (int i = 0; i < inv.getSlots(); i++) {
                 ItemStack s = inv.getStackInSlot(i);
                 if (filter.test(s)) {
@@ -1570,9 +1619,9 @@ public final class MaidFlightKit {
     }
 
     /**
-     * v1.3.3 实测一千【飞行跟随收手取回原物】：按"认领钥匙"把换下来的那件从她身上取回来
+     * 早期内部一千【飞行跟随收手取回原物】：按"认领钥匙"把换下来的那件从她身上取回来
      * ——与 {@link #takeFromBackpack} 同口径（先让额外容器搬进来、再整叠取出），匹配用
-     * "同物品 + 除耐久外 NBT 全等"（与 {@code ProMaidExtension.sameIgnoringDurability} 同源；
+     * "同物品 + 除耐久外 NBT 全等"（与装备救回旧实现同源，R1719 已撤；
      * 耐久是易变量，不参与认领）。取不到返回空栈或不足数的部分——调用方【绝不】凭空补件。
      * @param want  记录的那一件（只作匹配钥匙，绝不复用其实例）
      * @param count 记录的数量（只取到这么多；多出来的留在她身上）
@@ -1595,7 +1644,7 @@ public final class MaidFlightKit {
         return ItemStack.EMPTY;
     }
 
-    /** "是不是记录的那一件"：同物品 + "除耐久外"全等（对齐 ProMaidExtension.sameIgnoringDurability） */
+    /** "是不是记录的那一件"：同物品 + "除耐久外"全等（与装备救回旧实现同口径，R1719 已撤） */
     private static boolean sigMatch(ItemStack s, ItemStack want) {
         if (s == null || s.isEmpty() || s.getItem() != want.getItem()) {
             return false;
@@ -1620,7 +1669,7 @@ public final class MaidFlightKit {
     /** 从背包只抽走 1 个（烟花消耗专用——绝不能把整叠拿走） */
     private static ItemStack takeOneFromBackpack(EntityMaid maid, StackFilter filter) {
         try {
-            // v1.2.4 实测六百三十九：同上（烟花火箭——她背包里没有就翻精妙背包要一个）
+            // 早期内部六百三十九：同上（烟花火箭——她背包里没有就翻精妙背包要一个）
             com.maidsmart.tool.MaidExtraContainer.pull(maid, filter::test, 1);
             IItemHandler inv = maid.getAvailableBackpackInv();
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -1637,7 +1686,7 @@ public final class MaidFlightKit {
     /**
      * 把换下来的物品塞回背包；塞不下的部分丢在脚下。
      *
-     * v1.2.2 实测五百九十五【不再吞装备】：旧版与 MaidBombing 那处同一个形状
+     * 早期内部五百九十五【不再吞装备】：旧版与 MaidBombing 那处同一个形状
      * （"第一个空格 insertItem 后不看返回值"）——空袭换鞘翅 / 换武器时换下来的
      * 胸甲、武器就都是从这条路径"消失"的：`insertItem` 把整栈退回来、返回值被丢掉。
      * 现在统一走 {@link com.maidsmart.tool.MaidGiveBack}。

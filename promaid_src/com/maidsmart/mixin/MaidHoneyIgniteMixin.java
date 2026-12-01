@@ -15,9 +15,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * v1.5.189：养蜂闭环——采蜜后给蜂箱点火（防蛰）。
+ * 早期内部：养蜂闭环——采蜜后给蜂箱点火（防蛰）。
  *
- * TLM MaidCollectHoneyTask 只采蜜不点火：蜂箱下方没有营火时，蜜蜂会主动蜇采蜜者。
+ * 女仆框架 MaidCollectHoneyTask 只采蜜不点火：蜂箱下方没有营火时，蜜蜂会主动蜇采蜜者。
  * 这里在 start TAIL 后：若蜂箱下方 1 格无营火/篝火、且女仆背包有营火（campfire），
  * 则放置一个营火（防蛰，原版机制——蜂箱下方有营火 = 蜜蜂不攻击）。
  * 需要重新采集蜂蜜时（采集动作把 honey_level 重置为 0），会自动补上营火。

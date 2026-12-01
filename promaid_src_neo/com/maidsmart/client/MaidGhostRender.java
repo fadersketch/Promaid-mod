@@ -225,7 +225,7 @@ public final class MaidGhostRender {
                 Object tex = shard == null ? null : textureOf(shard);
                 if (tex instanceof ResourceLocation loc) {
                     RenderType candidate = RenderType.itemEntityTranslucentCull(loc);
-                    // 【实测八百三十四】只在顶点格式（含图元模式）一致时才换：YSM 那类自带渲染
+                    // 【早期内部八百三十四】只在顶点格式（含图元模式）一致时才换：YSM 那类自带渲染
                     // 类型的模型，格式与 itemEntityTranslucentCull 不同，换了会让模型写顶点时对不上
                     // → 原版渲染中途抛异常 → 姿态栈脏 → 崩游戏（issue #37）。不一致就不换（那一档
                     // 保持原样、不半透明，但绝不崩）。

@@ -10,21 +10,21 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
- * PAD 情绪事件钩子（v1.5.95）——把游戏事件喂给 AffectManager：
- * - 主人与女仆对话 / **喂食**（右键：手里是食物即算喂饭，见 onOwnerInteract；实测九百六十九）
- * - 主人打女仆 / **别的玩家打女仆**（后者另算一档，实测九百六十九）
+ * PAD 情绪事件钩子（早期内部）——把游戏事件喂给 AffectManager：
+ * - 主人与女仆对话 / **喂食**（右键：手里是食物即算喂饭，见 onOwnerInteract；早期内部九百六十九）
+ * - 主人打女仆 / **别的玩家打女仆**（后者另算一档，早期内部九百六十九）
  * - 女仆被世界伤害（攻击者非玩家：怪物 / 摔落 / 环境）
  * - tick 静默恢复（每 20 秒）
  *
- * 注意：本类不修改任何现有数值系统（TLM 好感等现有数值），只更新独立情绪层。
+ * 注意：本类不修改任何现有数值系统（女仆框架 好感等现有数值），只更新独立情绪层。
  */
 public class AffectEventHooks {
-    /** v1.5.102：静默恢复间隔从配置面板读取（affect.recoverInterval，秒→tick） */
+    /** 早期内部：静默恢复间隔从配置面板读取（affect.recoverInterval，秒→tick） */
     private int tick = 0;
 
     @SubscribeEvent
     public void onHurt(LivingHurtEvent event) {
-        // v1.5.96：情绪总开关（配置面板 affect.enable）
+        // 早期内部：情绪总开关（配置面板 affect.enable）
         if (!com.maidsmart.config.MaidSmartConfig.AFFECT_ENABLE.get()) {
             return;
         }
@@ -39,7 +39,7 @@ public class AffectEventHooks {
         }
         net.minecraft.world.entity.Entity src = event.getSource().m_7639_();
         if (src instanceof ServerPlayer player) {
-            // 实测九百六十九：区分"主人打"和"别的玩家打"——旧版把任何玩家的伤害都按主人档算，
+            // 早期内部九百六十九：区分"主人打"和"别的玩家打"——旧版把任何玩家的伤害都按主人档算，
             // 多人服里别人打你的女仆，账会记到你头上。
             if (maid.m_269323_() == player) {
                 AffectManager.onHurtByOwner(maid);
@@ -64,7 +64,7 @@ public class AffectEventHooks {
         if (event.getEntity() instanceof ServerPlayer player
                 && maid.m_269323_() == player
                 && maid.m_9236_() instanceof ServerLevel level && !level.m_5776_()) {
-            // 实测九百六十九：手里拿着食物右键她 = 喂饭 → 愉悦升（手册承诺的"喂她会变开心"）；
+            // 早期内部九百六十九：手里拿着食物右键她 = 喂饭 → 愉悦升（手册承诺的"喂她会变开心"）；
             // 空手 / 非食物右键仍按"主人互动"（亲密与愉悦都微升）
             net.minecraft.world.item.ItemStack held = event.getItemStack();
             if (!held.m_41619_() && held.m_41720_().m_41472_()) {
@@ -91,7 +91,7 @@ public class AffectEventHooks {
             return;
         }
         this.tick = 0;
-        // 实测八百三十九：零女仆直接返回（名册按 20 tick 复用，O(1)）——下面整段只为女仆服务
+        // 早期内部八百三十九：零女仆直接返回（名册按 20 tick 复用，O(1)）——下面整段只为女仆服务
         if (!com.maidsmart.tool.MaidRoster.any(server)) {
             return;
         }

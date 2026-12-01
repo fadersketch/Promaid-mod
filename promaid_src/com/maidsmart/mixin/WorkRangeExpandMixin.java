@@ -7,9 +7,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 实测九百一十一【干活时临时扩圈】（挖矿 / 伐木）：与 {@link CombatWorkRangeMixin}
- * 挂在同一个读数 {@code EntityMaid.getRestrictRadius}（SRG {@code m_21535_}）上——
- * TLM 里"工作范围"的全部判据都读它（圈内判定 / 寻路 MaidNodeEvaluator /
+ * 早期内部九百一十一【干活时临时扩圈】（挖矿 / 伐木）：与 {@link CombatWorkRangeMixin}
+ * 挂在同一个读数 {@code 女仆基类.getRestrictRadius}（SRG {@code m_21535_}）上——
+ * 女仆框架 里"工作范围"的全部判据都读它（圈内判定 / 寻路 MaidNodeEvaluator /
  * {@code SchedulePos.tick} 的"出圈（半径 + 4）就传送回工位，否则走回去"），
  * 所以一处出口改完 = "不会被一下子传送回来、也不会被拽着走回来"全线一致。
  *

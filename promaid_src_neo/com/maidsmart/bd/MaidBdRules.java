@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * 超越维度·玩家自定义名单 + 保留规则——内置白名单一定有漏（敌人废装备/草丛种子/挖矿废石），且胡萝卜这类
+ * 存储外模·玩家自定义名单 + 保留规则——内置白名单一定有漏（敌人废装备/草丛种子/挖矿废石），且胡萝卜这类
  * "本身就是播种种子"的物品该"留 N 个、多的收走"。规则文件（我们自己的，不动上游配置）：
  * <pre>
  *   config/promaid_bd_rules.json
@@ -217,7 +217,7 @@ public final class MaidBdRules {
         return new ArrayList<>(atLeastList);
     }
 
-    /* ==================== 实测七百七十二：面板子页用的只读导出 ==================== */
+    /* ==================== 早期内部七百七十二：面板子页用的只读导出 ==================== */
 
     /** 面板子页：一类规则的原始写法列表。{@code which} 1=一定搬 2=一定不搬。 */
     public static synchronized List<String> describeMatches(byte which) {

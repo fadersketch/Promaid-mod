@@ -12,7 +12,7 @@ import com.maidsmart.config.MaidSmartConfig;
  *       不符就内嵌翻译——**这条对任何目标语言都生效**（旧版只查中文目标）。</li>
  * </ul>
  *
- * <p>为什么要有硬指令：光靠 TLM 的 {@code ${chat_language}} 提示词变量，模型在
+ * <p>为什么要有硬指令：光靠 女仆框架 的 {@code ${chat_language}} 提示词变量，模型在
  * "人设/记忆/上下文全是中文"时仍会整段飘回中文。所以提示词层加一段明确要求，
  * 输出层再做一次检测兜底。
  */
@@ -21,19 +21,53 @@ public final class OutputLanguage {
     /** 提示词段落标识（幂等：已注入不重复追加） */
     public static final String MARKER = "## Reply Language (Promaid)";
 
+    /**
+     * 【R1179】最近一次真实对话里客户端报上来的语言。
+     * <p>配置留空 = 跟随客户端：女仆框架 每次 {@code tryToChat} 都会带 {@code ChatClientInfo.language()}
+     * （玩家客户端的游戏语言），这里记下来给"主动对话/自主决策"这类**没有客户端信息**的内部
+     * 触发复用——否则英文客户端只能在自己主动开口的那几句里看到英文。
+     */
+    private static volatile String LAST_CLIENT_LANG = null;
+
     private OutputLanguage() {
     }
 
-    /** 当前设定的输出语言代码；未设置 = 强制中文（与强制逻辑一致）。 */
-    public static String current() {
+    /** 记一条客户端语言（由 {@code MaidChatLanguageMixin} 在每次 tryToChat 入口调用）。 */
+    public static void noteClientLanguage(String code) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        LAST_CLIENT_LANG = code.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** 配置是不是"跟随客户端"（留空 / auto）。 */
+    public static boolean isAuto() {
+        String v = raw();
+        return v.isEmpty() || v.equals("auto");
+    }
+
+    /** 配置原值（小写、去空白；读不到 = 空）。 */
+    private static String raw() {
         try {
             String v = MaidSmartConfig.DIALOGUE_OUTPUT_LANGUAGE.get();
-            if (v != null && !v.isBlank()) {
-                return v.trim().toLowerCase(java.util.Locale.ROOT);
-            }
+            return v == null ? "" : v.trim().toLowerCase(java.util.Locale.ROOT);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("OutputLanguage", ignored);
+            return "";
         }
-        return "zh_cn";
+    }
+
+    /**
+     * 当前输出语言代码；留空/auto = 跟随最近一次客户端语言。
+     * R1636：还没见过客户端语言时返回空串（= 不强制 / 不检测 / 不翻译）。旧版回退 zh_cn，
+     * 在别人的英文客户端上等于硬把回复翻成中文（CurseForge 反馈："every response in chinese"）。
+     */
+    public static String current() {
+        String v = raw();
+        if (!v.isEmpty() && !v.equals("auto")) {
+            return v;
+        }
+        String seen = LAST_CLIENT_LANG;
+        return seen == null ? "" : seen;
     }
 
     /** 语言代码 → 英文名（写进提示词，模型对英文语言名最不容易误解）。 */
@@ -75,9 +109,12 @@ public final class OutputLanguage {
         return ""; // en 及未知：英文名已经就是本语言写法
     }
 
-    /** system 提示词里那段"只用设定语言回复"的硬指令。 */
+    /** system 提示词里那段"只用设定语言回复"的硬指令；语言未知时返回空串（不加任何约束）。 */
     public static String directive() {
         String code = current();
+        if (code.isEmpty()) {
+            return ""; // R1636：交给 女仆框架 自己的 ${chat_language}，不硬塞中文
+        }
         String name = displayName(code);
         String native_ = nativeName(code);
         StringBuilder sb = new StringBuilder(256);
@@ -100,12 +137,19 @@ public final class OutputLanguage {
         if (text == null || text.isBlank()) {
             return true;
         }
-        return matches(text, current());
+        String code = current();
+        if (code.isEmpty()) {
+            return true; // R1636：目标语言未知 → 不判定
+        }
+        return matches(text, code);
     }
 
     /** 语言判定（字符族占比，不引外部库）：目标语言不同，判据不同。 */
     public static boolean matches(String text, String code) {
         String c = code == null ? "" : code.toLowerCase(java.util.Locale.ROOT);
+        if (c.isEmpty()) {
+            return true; // R1636：语言未知 → 不判定、不翻译
+        }
         int han = 0;
         int kana = 0;
         int hangul = 0;

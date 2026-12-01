@@ -19,7 +19,7 @@ import java.util.Set;
  * （m_77124_）：LAVA=-1（不可通行，原版生物自动躲岩浆）、DAMAGE_OTHER=-1
  * （仙人掌/浆果丛，原版自动躲）、而 **DAMAGE_FIRE=+16（正数=可通行只是代价
  * 高）——原版生物会踩岩浆块/火/营火**。这正是实测"女仆仍会走岩浆块"的
- * 原版层面根因：TLM 女仆寻路（MaidPathNavigation → MaidWrappedPathFinder →
+ * 原版层面根因：女仆框架 女仆寻路（MaidPathNavigation → MaidWrappedPathFinder →
  * MaidNodeEvaluator，均 extends 原版 WalkNodeEvaluator 体系）对岩浆格/岩浆
  * 上方的空气格都返回 DAMAGE_FIRE，而 16 的 malus 不拦路。
  * 修复：用原版决策点本身——把女仆的 DAMAGE_FIRE 等危险类型 malus 覆盖为 -1
@@ -62,12 +62,12 @@ public final class MaidDangerMalusHandler {
             return; // 每 5 秒一次（覆盖配置热改/晚注册的女仆，Map.put 开销可忽略）
         }
         throttle = 0;
-        // v1.1.0 实测三百三十二：全图 AABB 用有限值（±∞ 经 blockToSection 溢出
+        // 早期内部三百三十二：全图 AABB 用有限值（±∞ 经 blockToSection 溢出
         // 收敛到同一值 → 扫描恒空，同 HomePatrolHandler）
         for (ServerLevel level : event.getServer().m_129785_()) {
-            // v1.1.0 实测三百三十：EntityMaid.class 全图扫描改用 Entity.class 全量 +
+            // 早期内部三百三十：女仆基类.class 全图扫描改用 Entity.class 全量 +
             // instanceof 过滤——类查询漏扫（同 FarmTillDriver，真因见 MaidRoster）
-            // 实测八百三十九：来源改 MaidRoster（只收女仆、按 20 tick 复用）；零女仆时零成本
+            // 早期内部八百三十九：来源改 MaidRoster（只收女仆、按 20 tick 复用）；零女仆时零成本
             for (EntityMaid maid : com.maidsmart.tool.MaidRoster.in(event.getServer(), level)) {
                 apply(maid);
             }
@@ -77,7 +77,7 @@ public final class MaidDangerMalusHandler {
     /** 按当前配置给女仆刷 malus：表内类型 → -1（不可通行），表外/开关关 → 枚举默认值 */
     private static void apply(EntityMaid maid) {
         if (!com.maidsmart.tool.MaidScope.owned(maid)) {
-            return; // v1.2.2 实测六百：无主女仆不干预（整合包对野生女仆的规则一律不动）
+            return; // 早期内部六百：无主女仆不干预（整合包对野生女仆的规则一律不动）
         }
         try {
             boolean on = MaidSmartConfig.MISC_DANGER_AVOID.get();

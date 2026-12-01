@@ -10,7 +10,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 /**
- * perception_query（v1.5.196，移植 PatchouliAI 查询工具集）。
+ * perception_query（早期内部，移植 PatchouliAI 查询工具集）。
  *
  * 单工具聚合 6 种世界查询，让 LLM "先查后做"：
  * - look_around [r]        ASCII 空间感知网格（避坑/选址/规划路径）

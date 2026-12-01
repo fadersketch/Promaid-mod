@@ -1,0 +1,20 @@
+{
+  "entities": [
+    "maid_smart:bullet_angel"
+  ],
+  "slots": [
+    "curio",
+    "back",
+    "belt",
+    "body",
+    "bracelet",
+    "charm",
+    "head",
+    "hands",
+    "necklace",
+    "ring",
+    "scroll",
+    "feet",
+    "spellbook"
+  ]
+}

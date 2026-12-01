@@ -15,8 +15,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * 女仆药剂手册配置界面（v1.1.0 实测二百七十七）——手持手册右键女仆打开。
- * 布局（v1.1.0 实测二百七十九重排——实测二百七十八的说明文字压按钮、定向模式
+ * 女仆药剂手册配置界面（早期内部二百七十七）——手持手册右键女仆打开。
+ * 布局（早期内部二百七十九重排——早期内部二百七十八的说明文字压按钮、定向模式
  * 强化行照常显示造成"反人类认知"，重排为：模式行 → 说明行（独立一行）→
  * 形态行（两种模式同一位置）→ 批量=强化行 / 定向=搜索框+网格）：
  * - 顶部：标题 + 模式切换（批量酿造 / 定向酿造）
@@ -124,7 +124,7 @@ public class BrewManualScreen extends Screen {
         }
 
         // 形态行（y=90，两种模式同一位置）
-        // v1.1.0 实测二百八十二：切形态清除已选目标——旧版绿框只比药水 id 不比
+        // 早期内部二百八十二：切形态清除已选目标——旧版绿框只比药水 id 不比
         // 形态，选中"跳跃药水"后切喷溅/滞留，绿框恒亮（targetPotion 不变），玩家
         // 看到三种形态的药水"同时被勾选"（重开 GUI 依次点三形态也是全部显示
         // 选中），完全无法分辨当前到底要酿哪种形态。清空后需在当前形态下重新
@@ -163,7 +163,7 @@ public class BrewManualScreen extends Screen {
             this.gridTop = this.searchY + 22;
             this.gridBottom = this.gridTop + gridRows * GRID_CELL;
             this.rebuildPotionGrid();
-            // v1.1.0 实测二百八十三：箭头间距拉开（旧版 cx±34/-14 与居中页码
+            // 早期内部二百八十三：箭头间距拉开（旧版 cx±34/-14 与居中页码
             // "第 1/2 页"重叠）
             int py = this.gridBottom + 3;
             if (this.creativePage > 0) {
@@ -216,7 +216,7 @@ public class BrewManualScreen extends Screen {
             if (tableUsable && !BrewRecipeResolver.isBrewable(p)) {
                 continue;
             }
-            // v1.1.0 实测二百八十一：加本地化名（"跳跃药水"）——搜索框支持中文
+            // 早期内部二百八十一：加本地化名（"跳跃药水"）——搜索框支持中文
             String name = makePotionStack(key.toString(), 0).getDisplayName().getString();
             // 搜索词 = id + path + 本地化名
             potionCache.add(new String[]{key.toString(), path, name});
@@ -229,11 +229,11 @@ public class BrewManualScreen extends Screen {
         ensurePotionCache();
         String q = this.creativeQuery == null ? "" : this.creativeQuery.trim().toLowerCase();
         for (String[] e : potionCache) {
-            // v1.1.0 实测二百八十一：中文本地化名也可搜索（旧版只匹配注册名，
+            // 早期内部二百八十一：中文本地化名也可搜索（旧版只匹配注册名，
             // 输"跳跃药水"搜不到任何药水）
             if (q.isEmpty() || e[0].toLowerCase().contains(q) || e[1].toLowerCase().contains(q)
                     || (e.length > 2 && e[2] != null && e[2].toLowerCase().contains(q))) {
-                // v1.1.0 实测二百八十：图标随形态联动（喷溅/滞留用对应容器物品渲染）
+                // 早期内部二百八十：图标随形态联动（喷溅/滞留用对应容器物品渲染）
                 this.potionEntries.add(new GridEntry(e[0], makePotionStack(e[0], this.cfg.form)));
             }
         }
@@ -243,7 +243,7 @@ public class BrewManualScreen extends Screen {
     }
 
     /** 构造指定药水的药水瓶 ItemStack（图标渲染 + 本地化名用）。
-     *  v1.1.0 实测二百八十：form 决定容器物品（0=水瓶/1=喷溅/2=滞留），图标随之变化 */
+     *  早期内部二百八十：form 决定容器物品（0=水瓶/1=喷溅/2=滞留），图标随之变化 */
     private static ItemStack makePotionStack(String potionId, int form) {
         String itemId = form == BrewConfig.FORM_SPLASH ? "minecraft:splash_potion"
                 : form == BrewConfig.FORM_LINGERING ? "minecraft:lingering_potion"
@@ -298,7 +298,7 @@ public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         int cx = w / 2;
         int panelLeft = Math.max(8, cx - 290);
         int panelRight = Math.min(w - 8, cx + 290);
-        // v1.1.0 实测三百一十三（反馈："模组内新添加物品的 ui 背景都是用的原版 MC 格式，
+        // 早期内部三百一十三（反馈："模组内新添加物品的 ui 背景都是用的原版 MC 格式，
         // 过于单调。在背景加上更多的颜色，ui 颜色也变一下"）：酿造手册品牌渐变背景——
         // 半透明色带叠加 = 渐变色（fill 走 ARGB，Alpha 叠加）。紫→蓝横向
         // 渐变底色 + 顶部金色饰条 + 底部深色高光
@@ -354,7 +354,7 @@ public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
                 String name = entry.stack.getDisplayName().getString();
                 g.drawString(this.font, Component.literal("\u00a7f" + name),
                         infoX, infoY, 0xFFFFFF, false);
-                // v1.1.0 实测二百八十一：链 + 材料清单改为跟随鼠标的 tooltip
+                // 早期内部二百八十一：链 + 材料清单改为跟随鼠标的 tooltip
                 //（仿 EMC 面板悬停样式——旧版画在网格右侧固定区，链 wrap 行数多时
                 // 把"每批 3 瓶材料"推到面板底缘，材料图标行被矮窗口保护线裁掉，
                 // 玩家根本看不见；tooltip 跟随鼠标永远在视野内）
@@ -385,7 +385,7 @@ public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
     }
 
     /**
-     * v1.1.0 实测二百八十一：悬停 tooltip 行（跟随鼠标，仿 EMC 面板悬停样式）——
+     * 早期内部二百八十一：悬停 tooltip 行（跟随鼠标，仿 EMC 面板悬停样式）——
      * 药水名（白）→ 配方链（灰，尾部含形态材料步，超宽换行）→ "每批 3 瓶材料："
      * （黄）→ 每条材料一行"物品名 ×数量"（女仆一批下料 3 瓶的真实消耗：水瓶 3 +
      * 每步材料 1 + 形态材料 1/2），随当前形态实时变化。
@@ -394,10 +394,10 @@ public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         List<Component> out = new ArrayList<>();
         try {
             out.add(Component.literal("\u00a7f" + entry.stack.getDisplayName().getString()));
-            // v1.1.0 实测二百八十三：药水效果行（名称+等级+时长）——旧版只有名字，
+            // 早期内部二百八十三：药水效果行（名称+等级+时长）——旧版只有名字，
             // 玩家看不到具体效果。喷溅/滞留的实际时长酿造时才折算，此处按原版
             // tooltip 口径显示满时长
-            // v1.1.0 实测二百九十三：按当前配置形态折算时长（喷溅 ×3/4、滞留 ×1/4）
+            // 早期内部二百九十三：按当前配置形态折算时长（喷溅 ×3/4、滞留 ×1/4）
             for (net.minecraft.world.effect.MobEffectInstance eff :
                     com.maidsmart.brew.PotionCompat.allEffects(entry.stack)) {
                 out.add(Component.literal("\u00a78" + effectLine(eff, this.cfg.form)));
@@ -485,7 +485,7 @@ public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         return mats;
     }
 
-    /** v1.1.0 实测二百八十四：效果行文本（"跳跃提升 I (3:00)"）——
+    /** 早期内部二百八十四：效果行文本（"跳跃提升 I (3:00)"）——
      *  显示"跳跃提升 3601"= duration(3600) 被当成等级喂进罗马数字函数）。
      *  字节码字段序号实证：duration（第 1 个 int 字段）= duration → getDuration，
      *  amplifier（第 2 个）= amplifier → getAmplifier（vanilla 字段顺序 effect/

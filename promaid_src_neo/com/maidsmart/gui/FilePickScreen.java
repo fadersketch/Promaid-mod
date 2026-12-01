@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * 游戏内文件浏览器（v1.0.4）——替代 java.awt.FileDialog。
+ * 游戏内文件浏览器（早期内部）——替代 java.awt.FileDialog。
  *
  * 背景：部分启动器/环境以 -Djava.awt.headless=true 运行游戏，AWT 系统文件对话框
  * 直接抛 HeadlessException（getMessage()=null，聊天框显示"打开文件选择器失败: null"）。
@@ -39,7 +39,7 @@ public class FilePickScreen extends Screen {
 
     private static final int ROW_H = 18;
 
-    /** 实测九百六十六：每页行数【按屏幕高度现算】——旧版写死 12 行，矮窗口（GUI 缩放调大）
+    /** 早期内部九百六十六：每页行数【按屏幕高度现算】——旧版写死 12 行，矮窗口（GUI 缩放调大）
      *  下条目会一路画到屏幕外，并与底部翻页行重叠。列表区 = 顶部(80) 到翻页行(h-28) 之上，
      *  行距 = ROW_H + 2。 */
     private int rowsPerPage() {
@@ -125,7 +125,7 @@ public class FilePickScreen extends Screen {
         int w = this.width;
         int h = this.height;
         int cx = w / 2;
-        // 实测九百六十六：按钮宽度也随屏幕收窄——旧版固定 300 宽，窄窗口上会顶出屏幕两侧
+        // 早期内部九百六十六：按钮宽度也随屏幕收窄——旧版固定 300 宽，窄窗口上会顶出屏幕两侧
         int bw = Math.min(300, w - 16);
         int bx = cx - bw / 2;
         // 左上角：返回手册
@@ -188,7 +188,7 @@ public class FilePickScreen extends Screen {
                             })
                     .bounds(bx, y, bw, 18).build());
         }
-        // 翻页（v1.1.0 实测二十五：100 宽按钮盖底行文件名——改 20 宽纯箭头，页码画中间）
+        // 翻页（早期内部二十五：100 宽按钮盖底行文件名——改 20 宽纯箭头，页码画中间）
         if (totalPages > 1) {
             int py = h - 28;
             if (this.page > 0) {
@@ -227,7 +227,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
         } else {
             super.renderBackground(graphics, 0, 0, 0);
         }
-        // v1.1.0 实测三百一十七：蓝图文件选择（手册子界面）补上蓝金品牌渐变——与手册同款
+        // 早期内部三百一十七：蓝图文件选择（手册子界面）补上蓝金品牌渐变——与手册同款
         int w = this.width;
         int h = this.height;
         int bandL = Math.max(4, w / 2 - 300);
@@ -243,7 +243,7 @@ public void render(net.minecraft.client.gui.GuiGraphics graphics, int mouseX, in
         int perPage = this.rowsPerPage();
         int totalPages = Math.max(1, (this.entries.size() + perPage - 1) / perPage);
         if (totalPages > 1) {
-            // v1.1.0 实测二十五：页码画在两箭头中间（h-24 行），不与按钮/条目重叠
+            // 早期内部二十五：页码画在两箭头中间（h-24 行），不与按钮/条目重叠
             this.drawCentered(graphics, "\u00a77第 " + (this.page + 1) + "/" + totalPages + " 页",
                     this.height - 24, 0xAAAAAA);
         }

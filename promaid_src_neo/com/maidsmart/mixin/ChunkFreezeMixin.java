@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * v1.5.70：建造区块随机刻度冻结——1.20.1 的随机刻不在 LevelChunk，
+ * 早期内部：建造区块随机刻度冻结——1.20.1 的随机刻不在 LevelChunk，
  * 而在 ServerLevel.tickChunk（tickChunk）方法体内联循环（thunder/iceandsnow/tickBlocks）。
  * 冻结区块时直接取消整个 tickChunk：树叶不衰减消失、草不传播、作物不生长（时间静止），
  * 建造完成后解冻一切恢复。
@@ -22,7 +22,7 @@ public abstract class ChunkFreezeMixin {
     @Inject(method = "tickChunk", at = @At("HEAD"), cancellable = true)
     private void maidSmartFreezeChunkTick(LevelChunk chunk, int randomTickCount, CallbackInfo ci) {
         if (!com.maidsmart.config.MaidSmartConfig.BUILD_AREA_PROTECTION.get()) {
-            return; // v1.3.2 实测八百五十九：关 = 回原版（随机刻度照跑）
+            return; // 早期内部八百五十九：关 = 回原版（随机刻度照跑）
         }
         ChunkPos cp = chunk.getPos();
         // 区块最小方块坐标 >> 4 = 区块号；按 (维度, cx, cz) 判定是否冻结

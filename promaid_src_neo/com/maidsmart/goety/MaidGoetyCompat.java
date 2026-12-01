@@ -15,26 +15,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 诡厄巫法（Goety，modid = goety，作者 Polarice3）的**软兼容层**——让女仆能用它的
+ * 诡厄巫法（召唤术外模，modid = goety，作者 Polarice3）的**软兼容层**——让女仆能用它的
  * 风系位移聚晶当推进器。范式与 {@link com.maidsmart.combat.GunCompat}（枪械）、
  * {@link com.maidsmart.combat.SlashBladeCompat}（拔刀剑）、{@code MaidSpellCastCompat}
- * （万法皆通）一致：**全程反射，能调就调、调不到就当没有**，没装 / 换版本 / 内部改名
+ * （权威血量）一致：**全程反射，能调就调、调不到就当没有**，没装 / 换版本 / 内部改名
  * 都不该让 Promaid 起不来。
  * <h2>为什么调 {@code mobSpellResult} 而不是走玩家的施法链（源码 + 字节码实证）</h2>
- * Goety 的玩家施法入口是 {@code DarkWand#use(Level, Player, InteractionHand)}——
+ * 召唤术外模 的玩家施法入口是 {@code DarkWand#use(Level, Player, InteractionHand)}——
  * 它本身就是原版的 **Player 专属**回调，而且中间有一道硬门
  * {@code if (spell != null && caster instanceof Player)}，不满足就走
  * {@code failParticles} + 灭火音效，**根本到不了 SpellResult**。
  * 灵魂（SE）那套同理：capability 只在 Player 上注册、{@code SEHelper.*} 的形参也全是 Player。
- * <p>但 Goety **自己给怪物留了正门**：{@code Spell#mobSpellResult(LivingEntity, ItemStack)}
- * 是 public，直接进 {@code SpellResult}，**不查灵魂、不扣灵魂、不进冷却**—— Goety 自家的骷髅领主、唤风仆从全走这条路。所以女仆作为 Mob 是"有门可进的"， 代价是**灵魂与冷却得由我们（外层）自己管**。 <h2>数值（1.21.1 的 goety-3.1.5.1 字节码实测 + 配置回读）</h2> <pre> 两者都是「直接把速度**覆盖**成 视线方向 × d0」（不是累加）： d0 = power + potency / 2      // 注意 potency/2 是**整数除法** 飞行聚晶 FlyingSpell：power = 0.5；若手里是 wind_staff（rightStaff）则 power = 1.0 发射聚晶 LaunchSpell：power = 1.5；若手里是 wind_staff 则 power = 2.5 节奏：FlyingSpell 的 Cooldown() 硬编码 0 ⇒ 持杖者**每 tick** 覆盖一次（真·恒速飞行）； LaunchSpell 走普通冷却（配置 launchCoolDown = 20 tick）。 配置默认（config/goety/goety-spells.toml）：发射 灵魂4/冷却20；飞行 灵魂4/每 20 tick 扣一次。 </pre> 也就是说：**飞行聚晶 = 20 格/秒（风杖）或 10 格/秒**，比我们仿创造飞行的上限（0.35 格/tick） 高一个量级——它更像"喷气"而不是"直升机"。 <h2>已知坑（本工程踩过同名的一个）</h2> FlyingSpell 靠"每 tick 覆盖 deltaMovement"，而**女仆是 Mob**：她的 {@code MoveControl}/`travel` 会在 aiStep 阶段改速度。Goety 侧的玩家版不用管这个 （玩家的 travel 走输入速度 + hasImpulse 同步），**我们这一侧必须管**—— 与仿创造飞行同一个坑，解法也一样（源头抑制走路目标 + 晚写速度）。
+ * <p>但 召唤术外模 **自己给怪物留了正门**：{@code Spell#mobSpellResult(LivingEntity, ItemStack)}
+ * 是 public，直接进 {@code SpellResult}，**不查灵魂、不扣灵魂、不进冷却**—— 召唤术外模 自家的骷髅领主、唤风仆从全走这条路。所以女仆作为 Mob 是"有门可进的"， 代价是**灵魂与冷却得由我们（外层）自己管**。 <h2>数值（1.21.1 的 goety-3.1.5.1 字节码实测 + 配置回读）</h2> <pre> 两者都是「直接把速度**覆盖**成 视线方向 × d0」（不是累加）： d0 = power + potency / 2      // 注意 potency/2 是**整数除法** 飞行聚晶 FlyingSpell：power = 0.5；若手里是 wind_staff（rightStaff）则 power = 1.0 发射聚晶 LaunchSpell：power = 1.5；若手里是 wind_staff 则 power = 2.5 节奏：FlyingSpell 的 Cooldown() 硬编码 0 ⇒ 持杖者**每 tick** 覆盖一次（真·恒速飞行）； LaunchSpell 走普通冷却（配置 launchCoolDown = 20 tick）。 配置默认（config/goety/goety-spells.toml）：发射 灵魂4/冷却20；飞行 灵魂4/每 20 tick 扣一次。 </pre> 也就是说：**飞行聚晶 = 20 格/秒（风杖）或 10 格/秒**，比我们仿创造飞行的上限（0.35 格/tick） 高一个量级——它更像"喷气"而不是"直升机"。 <h2>已知坑（本工程踩过同名的一个）</h2> FlyingSpell 靠"每 tick 覆盖 deltaMovement"，而**女仆是 Mob**：她的 {@code MoveControl}/`travel` 会在 aiStep 阶段改速度。召唤术外模 侧的玩家版不用管这个 （玩家的 travel 走输入速度 + hasImpulse 同步），**我们这一侧必须管**—— 与仿创造飞行同一个坑，解法也一样（源头抑制走路目标 + 晚写速度）。
  */
 public final class MaidGoetyCompat {
 
-    /** Goety 的 modid（{@code ModList.get().isLoaded} 用）。 */
+    /** 召唤术外模 的 modid（{@code ModList.get().isLoaded} 用）。 */
     public static final String MOD_ID = "goety";
 
-    /** 已知的两套包根：官方 NeoForge 版在前，万法皆通 1.21 分支用的那套在后。 */
+    /** 已知的两套包根：官方 NeoForge 版在前，权威血量 1.21 分支用的那套在后。 */
     private static final String[] ROOTS = {"com.Polarice3.Goety", "za.co.infernos.goety"};
 
     /** 风之魔杖：`rightStaff()` 命中它时威力翻倍（发射 1.5→2.5、飞行 0.5→1.0）。 */
@@ -62,7 +62,7 @@ public final class MaidGoetyCompat {
     private static Class<?> cFlyingSpell;
     private static Class<?> cLaunchSpell;
     /** 命中的包根（init 时确定）——`thrustPower` 里的 WandUtil 也用它拼接，
-     *  否则《万法皆通》那套 za.co.infernos.goety 会在这里解析失败、加成永远当 0。 */
+     *  否则《权威血量》那套 za.co.infernos.goety 会在这里解析失败、加成永远当 0。 */
     private static String rootHit;
 
     private MaidGoetyCompat() {
@@ -73,8 +73,8 @@ public final class MaidGoetyCompat {
             return;
         }
         inited = true;
-        // 【两套包名都要试】官网 NeoForge 版（Vivideru/Goety-3，1.21.1 的 3.1.5.1）是
-        // com.Polarice3.Goety；而《万法皆通》1.21 分支里对接的却是 za.co.infernos.goety。
+        // 【两套包名都要试】官网 NeoForge 版（Vivideru/召唤术外模-3，1.21.1 的 3.1.5.1）是
+        // com.Polarice3.召唤术外模；而《权威血量》1.21 分支里对接的却是 za.co.infernos.goety。
         // 同一份 Promaid 要能同时吃这两种发行，所以按顺序试，命中哪个用哪个。
         // 【TD-15：这里**有意**不用 ModList.get().isLoaded("goety")】两种发行的 modid 未必相同，
         // 单 id 判断会误伤其中一套 → 保留"按包根探针 + 一次性缓存"的写法（探测已只跑一次，非每 tick）。
@@ -96,7 +96,7 @@ public final class MaidGoetyCompat {
         ok = false;
     }
 
-    /** Goety 在不在、且反射路径对不对。 */
+    /** 召唤术外模 在不在、且反射路径对不对。 */
     public static boolean available() {
         init();
         return ok;
@@ -117,7 +117,7 @@ public final class MaidGoetyCompat {
 
     /**
      * 读一件物品的"当前聚晶"（法杖单槽）。**任何物品都能问**——
-     * 不是法杖的物品会返回空栈而不是抛异常（Goety 侧走的是 item capability，取不到就是空）。
+     * 不是法杖的物品会返回空栈而不是抛异常（召唤术外模 侧走的是 item capability，取不到就是空）。
      */
     public static ItemStack focusOf(ItemStack staff) {
         init();
@@ -139,8 +139,8 @@ public final class MaidGoetyCompat {
 
     /**
      * 一只女仆身上"可能装着东西"的全部位置：双手 + 背包（{@code getAvailableBackpackInv}，
-     * TLM 自己的 {@code CombinedInvWrapper}）+ 女仆饰品栏（{@code getMaidBauble}）
-     * + Curios 饰品栏（反射）。位置描述 → 物品栈。
+     * 女仆框架 自己的 {@code CombinedInvWrapper}）+ 女仆饰品栏（{@code getMaidBauble}）
+     * + 饰品栏外模 饰品栏（反射）。位置描述 → 物品栈。
      */
     public static Map<String, ItemStack> containers(EntityMaid maid) {
         Map<String, ItemStack> out = new LinkedHashMap<>();
@@ -188,7 +188,7 @@ public final class MaidGoetyCompat {
         }
     }
 
-    /** 女仆饰品栏（Curios）里的全部物品：槽位名 → 栈（收敛到 {@link CuriosElytraCompat} 的缓存反射，TD-15）。 */
+    /** 女仆饰品栏（饰品栏外模）里的全部物品：槽位名 → 栈（收敛到 {@link 饰品栏外模ElytraCompat} 的缓存反射，TD-15）。 */
     public static Map<String, ItemStack> curios(EntityMaid maid) {
         Map<String, ItemStack> out = new LinkedHashMap<>();
         if (maid == null) {
@@ -279,7 +279,7 @@ public final class MaidGoetyCompat {
     }
 
     /**
-     * 这一发飞行聚晶的**基准速率**（格/tick）：Goety 的公式是
+     * 这一发飞行聚晶的**基准速率**（格/tick）：召唤术外模 的公式是
      * {@code d0 = power + potency / 2}，其中 {@code power = rightStaff ? 1.0 : 0.5}
      * （{@code rightStaff} = 手里的杖与法术同系，例如风系聚晶 + 风之魔杖）。
      * 我们不改威力，只是把它读出来——"速度由聚晶给"这条语义保持不变。
@@ -301,7 +301,7 @@ public final class MaidGoetyCompat {
             double potency = 0.0;
             try {
                 if (mGetStats == null) {
-                    // 【必须用命中的那个包根】原 PR 写死了 com.Polarice3.Goety，于是
+                    // 【必须用命中的那个包根】原 PR 写死了 com.Polarice3.召唤术外模，于是
                     // za.co.infernos.goety 那一套发行里这一步必然 ClassNotFound → 威力加成
                     // 永远当 0（她飞得比该有的慢），且失败被吞掉、现场看不出原因。
                     String root = rootHit == null ? ROOTS[0] : rootHit;
@@ -313,7 +313,7 @@ public final class MaidGoetyCompat {
                     if (mGetPotency == null) {
                         mGetPotency = stat.getClass().getMethod("getPotency");
                     }
-                    potency = ((Number) mGetPotency.invoke(stat)).doubleValue() / 2.0;   // 与 Goety 一致：整数除法后转 double
+                    potency = ((Number) mGetPotency.invoke(stat)).doubleValue() / 2.0;   // 与 召唤术外模 一致：整数除法后转 double
                 }
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidGoetyCompat", ignored);
                 // 拿不到加成就算 0（基准速度），不影响方向
@@ -325,12 +325,12 @@ public final class MaidGoetyCompat {
     }
 
     /**
-     * 【实测七百六十五·点2】一只诡厄仆从的"真正主人"（{@code IOwned.getTrueOwner()}）。
+     * 【早期内部七百六十五·点2】一只诡厄仆从的"真正主人"（{@code IOwned.getTrueOwner()}）。
      *
      * <p>反编译实证：{@code RedstoneMonstrosity.mobInteract} 只在
      * {@code getTrueOwner() != null && pPlayer == getTrueOwner()} 时才允许骑乘。所以"主人直接
      * 接管"这条判据必须问**它自己的**主人是谁——否则一个骑不上它的人右击一下，我们白白把女仆
-     * 请下来、而 Goety 又不会让他上。拿不到（非诡厄仆从）→ 返回 null。
+     * 请下来、而 召唤术外模 又不会让他上。拿不到（非诡厄仆从）→ 返回 null。
      */
     public static LivingEntity trueOwner(Entity e) {
         try {
@@ -398,7 +398,7 @@ public final class MaidGoetyCompat {
     }
 
     /**
-     * 让女仆放一发聚晶（走 Goety 给怪物留的正门 {@code mobSpellResult}）。
+     * 让女仆放一发聚晶（走 召唤术外模 给怪物留的正门 {@code mobSpellResult}）。
      *
      * @param key   {@code "flying"} / {@code "launch"}（其余一律返回 false）
      * @param staff 法杖栈——**它决定威力倍率**（风之魔杖 ×2）；没有就传空栈（基准威力）
@@ -427,7 +427,7 @@ public final class MaidGoetyCompat {
             mMobSpellResult.invoke(spell, maid, use);
             return null;
         } catch (Throwable t) {
-             com.maidsmart.diag.Diag.swallow("MaidGoetyCompat", t); // 【只回一行】原 PR 把整条堆栈塞进返回值，而调用方（MaidGoetyFlight）在失败时
+             com.maidsmart.diag.Diag.swallow("MaidGoetyCompat", t); // 【只回一行】原 PR 把整条堆栈塞进返回值，而调用方（Maid召唤术外模Flight）在失败时
             // **每 tick** 把它写进日志——一场飞行就是几万行堆栈。这里压缩成
             // "异常类: 首行消息"，够定位就够了；真要堆栈，探针命令 goety_probe 会打。
             String msg = t.getClass().getName();

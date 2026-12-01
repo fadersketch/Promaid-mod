@@ -6,19 +6,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <p>── 为什么是 Catmull-Rom（
+ * <p>── 为什么是 样条工具-Rom（
  * 「Replay mod 里可以在某个位置放置摄像头标记，让视频的摄像头随着标记之间连接的曲线
  * 平滑移动。我觉得可以套用一下相关机制。」——ReplayMod 那套相机的本质就是一条**穿过所有
- * 标记**的插值样条：Catmull-Rom 恰好保证曲线**精确经过**每个控制点（不像 B 样条会被拉偏），
+ * 标记**的插值样条：样条工具-Rom 恰好保证曲线**精确经过**每个控制点（不像 B 样条会被拉偏），
  * 所以"标记就是她一定会经过的地方"这句话成立。
  * <p>── 为什么必须是**向心**参数化（这条错了整条航迹就废）──
- * 均匀（uniform）Catmull-Rom 在控制点间距悬殊时会**过冲**甚至打出自交的小圈；而向心
+ * 均匀（uniform）样条工具-Rom 在控制点间距悬殊时会**过冲**甚至打出自交的小圈；而向心
  * 参数化（α = 0.5）在数学上保证曲线不打结、不出尖点——这正是"相机路径"的标准选择。
  * 你后面要用「连接」按钮保证首尾相接，曲线自己先打结的话那个保证就是空的。
  * <p>── 为什么还要按弧长重采样 ──
  * 样条在控制点附近走得慢、段中间走得快。直接把样条参数喂给 {@code steerTo}，她的速度会一耸
  * 一耸。所以这里离线密采样（{@link #STEP} 格一点）、累计弧长，运行时按"沿航迹飞了多远"取点，
- * 速度就均匀了。 <p>── 首尾相接是**构造出来**的，不是检测出来的 ── 标记列表本来就是循环的：第 n 个点的下一个是第 0 个。用这套循环索引去算 Catmull-Rom， 接缝那一段的控制点是 {@code P[n-2], P[n-1], P[0], P[1]}——曲线在接缝处**位置连续、 切线连续**是数学上直接保证的，不需要"检测它们接上了没有"。玩家打点时也不必手动封口。
+ * 速度就均匀了。 <p>── 首尾相接是**构造出来**的，不是检测出来的 ── 标记列表本来就是循环的：第 n 个点的下一个是第 0 个。用这套循环索引去算 样条工具-Rom， 接缝那一段的控制点是 {@code P[n-2], P[n-1], P[0], P[1]}——曲线在接缝处**位置连续、 切线连续**是数学上直接保证的，不需要"检测它们接上了没有"。玩家打点时也不必手动封口。
  */
 public final class PatrolCurve {
 
@@ -72,7 +72,7 @@ public final class PatrolCurve {
     }
 
     /**
-     * 向心 Catmull-Rom 单段插值（Barry–Goldman 金字塔），{@code u ∈ [0,1]} 映射到节点区间 [t1,t2]。
+     * 向心 样条工具-Rom 单段插值（Barry–Goldman 金字塔），{@code u ∈ [0,1]} 映射到节点区间 [t1,t2]。
      * 端点性质：u=0 → p1、u=1 → p2（所以曲线精确经过标记）。
      */
     private static Vec3 cr(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, double u) {
@@ -145,12 +145,18 @@ public final class PatrolCurve {
         }
 
         public Path(PatrolRoute route, double step) {
-            this.loop = route != null && route.closed();
-            // 【限定 PatrolCurve.】本类有个同名的访问器 polyline()（返回密采样折线），
-            // 不加前缀时 `polyline(...)` 会解析到那个 0 参方法上（编译期实错，不是风格问题）。
-            // 【v1.3.9.3】取 flightPoints（= 标记 + 连接时烘好的抬升线）：运行时飞的就是它
-            this.poly = PatrolCurve.polyline(
-                    route == null ? List.of() : route.flightPoints(), loop, step);
+            this(route == null ? null : route.flightPoints(),
+                    route != null && route.closed(), step);
+        }
+
+        /** 直接给一串点（临时飞行轨道用）：loop=false 表示开放航迹，不回绕 */
+        public Path(List<Vec3> points, boolean loop) {
+            this(points, loop, STEP);
+        }
+
+        public Path(List<Vec3> points, boolean loop, double step) {
+            this.loop = loop;
+            this.poly = PatrolCurve.polyline(points == null ? List.of() : points, loop, step);
             this.cum = cumulative(poly);
             this.total = cum.length == 0 ? 0.0 : cum[cum.length - 1];
         }

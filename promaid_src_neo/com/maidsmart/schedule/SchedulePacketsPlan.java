@@ -21,7 +21,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
- * 排班表网络包——排班数据本身（v1.2.4 从 ScheduleNetworking 拆出）。
+ * 排班表网络包——排班数据本身（早期内部 从 ScheduleNetworking 拆出）。
  * 
  * 状态同步/回家开关/任务重同步/打开界面/快速套用/读取/回传/保存/批量套用。
  * 原为 ScheduleNetworking 的嵌套类，搬出后外部引用已全树改写。编解码逐字未动。
@@ -57,7 +57,7 @@ public final class SchedulePacketsPlan {
         }
 
         public static void handle(MaidStateSyncPacket pkt, IPayloadContext ctx) {
-            // v1.1.0 实测十六（审查 P2-4）：S2C 方向校验（同 OpenSchedulePacket）
+            // 早期内部十六（审查 P2-4）：S2C 方向校验（同 OpenSchedulePacket）
             if (ctx.flow() != PacketFlow.CLIENTBOUND) {
                 
                 return;
@@ -106,6 +106,17 @@ public final class SchedulePacketsPlan {
                             "§c【排班】「" + (maid.getDisplayName() != null ? maid.getDisplayName().getString() : "女仆")
                                     + "」的日程表开着，在家模式由排班管理——请先关闭她的排班再单独调整"));
                     return;
+                }
+                // R1497：排班表开启「在家模式」也必须补 home 锚点——女仆框架 的布尔开关只置标志，
+                // 没绑过 Home 的女仆没有坐标，home 逻辑每拍来回拉，表现就是原地横跳。
+                if (pkt.on) {
+                    var maidSchedulePos = maid.getSchedulePos();
+                    if (maidSchedulePos != null && !maidSchedulePos.isConfigured()
+                            && com.maidsmart.schedule.PlayerCircle.mayAutoAnchor(maid)) {
+                        maidSchedulePos.setHomeModeEnable(maid, maid.blockPosition());
+                        maidSchedulePos.setConfigured(true);
+                        com.maidsmart.schedule.PlayerCircle.markAutoAnchor(maid);
+                    }
                 }
                 maid.setHomeModeEnable(pkt.on);
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
@@ -183,7 +194,7 @@ public final class SchedulePacketsPlan {
         public static void encode(OpenSchedulePacket pkt, FriendlyByteBuf buf) {
             buf.writeInt(pkt.maids.size());
             for (String[] m : pkt.maids) {
-                // v1.1.0 实测三百四十二：9 字段（追加在家模式 m[8]）
+                // 早期内部三百四十二：9 字段（追加在家模式 m[8]）
                 for (int i = 0; i < 9; i++) {
                     buf.writeUtf(m.length > i ? m[i] : "", 256);
                 }
@@ -198,7 +209,7 @@ public final class SchedulePacketsPlan {
             int n = buf.readInt();
             List<String[]> maids = new ArrayList<>();
             for (int i = 0; i < n; i++) {
-                // v1.1.0 实测三百四十二：9 字段（追加在家模式 m[8]）
+                // 早期内部三百四十二：9 字段（追加在家模式 m[8]）
                 maids.add(new String[]{buf.readUtf(256), buf.readUtf(256), buf.readUtf(256),
                         buf.readUtf(256), buf.readUtf(256), buf.readUtf(256),
                         buf.readUtf(256), buf.readUtf(256), buf.readUtf(256)});
@@ -212,7 +223,7 @@ public final class SchedulePacketsPlan {
         }
 
         public static void handle(OpenSchedulePacket pkt, IPayloadContext ctx) {
-            // v1.1.0 实测十六（审查 P2-4）：S2C 包方向校验——恶意客户端把 S2C 包 ID
+            // 早期内部十六（审查 P2-4）：S2C 包方向校验——恶意客户端把 S2C 包 ID
             // 发往服务端时，handle 会加载 ScheduleBookScreen（引用客户端 Minecraft 类）
             // → 专用服 NoClassDefFoundError。只接受 PLAY_TO_CLIENT 方向。
             if (ctx.flow() != PacketFlow.CLIENTBOUND) {
@@ -262,18 +273,18 @@ public final class SchedulePacketsPlan {
                 if (maid == null || !ScheduleNetworking.allowed(player, maid)) {
                     return;
                 }
-                // 先处理排班开关（实测七十：开排班同步进入 home 模式，关排班解除）
+                // 先处理排班开关（早期内部七十：开排班同步进入 home 模式，关排班解除）
                 if (pkt.on == 0 || pkt.on == 1) {
                     ScheduleData.setOn(maid, pkt.on == 1);
                     maid.setHomeModeEnable(pkt.on == 1);
-                    // v1.1.0 实测一百三十七【切换至排班 = 强制接管】：开启的瞬间清掉可能
+                    // 早期内部一百三十七【切换至排班 = 强制接管】：开启的瞬间清掉可能
                     // 残留的本段去抖键/尝试记录/重试冷却，立即按当前时段应用（手头任务
                     // 强制改为该时段排班的任务）。旧版只等 1 秒扫描，且残留去抖键会直接
                     // 跳过——手头任务要拖到下个时段边界才切，观感"开了排班没生效"
                     if (pkt.on == 1) {
                         com.maidsmart.schedule.ScheduleManager.clearAppliedForSave(maid);
                         com.maidsmart.schedule.ScheduleManager.applyNow(maid, level);
-                        // v1.1.0 实测一百四十四：同保存路径——战斗中开启明确告知
+                        // 早期内部一百四十四：同保存路径——战斗中开启明确告知
                         if (com.maidsmart.combat.AutoCombatSwitch.isAutoCombatActive(maid)) {
                             String nm = maid.getDisplayName() != null ? maid.getDisplayName().getString() : "女仆";
                             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
@@ -281,7 +292,7 @@ public final class SchedulePacketsPlan {
                         }
                     }
                 }
-                // v1.1.0 实测七十六：排班开着时，工作模式与任务【都】由日程表管理——
+                // 早期内部七十六：排班开着时，工作模式与任务【都】由日程表管理——
                 // 手动改哪一个都会在下个时段边界被日程翻回去，索性硬性拦下（先关排班）
                 boolean schedOn = ScheduleData.isOn(maid);
                 String maidName = maid.getDisplayName() != null ? maid.getDisplayName().getString() : "女仆";
@@ -336,7 +347,7 @@ public final class SchedulePacketsPlan {
                 }
                 EntityMaid maid = ScheduleNetworking.findMaid(level, pkt.uuid);
                 if (maid == null || !ScheduleNetworking.allowed(player, maid)) {
-                    // v1.1.0 实测十六（审查 P2-9）：跨维度女仆在本维度找不到时，
+                    // 早期内部十六（审查 P2-9）：跨维度女仆在本维度找不到时，
                     // 旧版静默 return → 客户端 waiting 永不清除，日程 tab 永远卡在
                     // "请求中…"。回一个空数据包让客户端正常显示空表
                     PacketDistributor.sendToPlayer(player, new SchedDataPacket(pkt.uuid, false, java.util.Collections.emptyList()));
@@ -388,7 +399,7 @@ public final class SchedulePacketsPlan {
         }
 
         public static void handle(SchedDataPacket pkt, IPayloadContext ctx) {
-            // v1.1.0 实测十六（审查 P2-4）：S2C 方向校验（同 OpenSchedulePacket）
+            // 早期内部十六（审查 P2-4）：S2C 方向校验（同 OpenSchedulePacket）
             if (ctx.flow() != PacketFlow.CLIENTBOUND) {
                 
                 return;
@@ -457,10 +468,10 @@ public final class SchedulePacketsPlan {
                         safe.add(new ScheduleData.Segment(st, en, md, s.taskUid()));
                     }
                 }
-                // 玩家手动保存 = 明确意图，清战斗还原宽限立即生效（实测六十一）
+                // 玩家手动保存 = 明确意图，清战斗还原宽限立即生效（早期内部六十一）
                 ((net.neoforged.neoforge.common.extensions.IEntityExtension) maid).getPersistentData().putLong(ScheduleData.GRACE_TAG, 0L);
                 ScheduleData.save(maid, safe, pkt.on);
-                // v1.1.0 实测一百二十九：保存审计日志——对账"客户端以为开了/存了，
+                // 早期内部一百二十九：保存审计日志——对账"客户端以为开了/存了，
                 // 服务端实际状态"（排班失效排查的入口证据）
                 com.maidsmart.tool.PromaidLog.log("排班",
                         com.maidsmart.tool.PromaidLog.nameOf(maid)
@@ -470,7 +481,7 @@ public final class SchedulePacketsPlan {
                                 + "~" + ScheduleData.fmt(safe.get(0).endMin())
                                 + " 模式=" + safe.get(0).mode()
                                 + " 任务=" + safe.get(0).taskUid()));
-                // v1.1.0 实测一百三十五/一百三十七：仅【开启】排班的保存才"清残留 + 立即应用"——
+                // 早期内部一百三十五/一百三十七：仅【开启】排班的保存才"清残留 + 立即应用"——
                 // 切换至排班 = 手头任务强制改为当前时段任务（去抖键只记段起点不记内容，
                 // 旧版改当前段保存后被去抖挡掉，要等段边界；一百三十七补齐 QuickApply 开启
                 // 路径）。【关闭】排班保存时不再调用 applyNow——旧版无条件调用，applyNow 会
@@ -478,11 +489,11 @@ public final class SchedulePacketsPlan {
                 // 关闭时也清掉残留记录/冷却，避免下次再开排班被旧状态干扰。
                 com.maidsmart.schedule.ScheduleManager.clearAppliedForSave(maid);
                 if (pkt.on) {
-                    // v1.1.0 实测七十：开启的瞬间她自动进入在家模式（守家按日程干活）
+                    // 早期内部七十：开启的瞬间她自动进入在家模式（守家按日程干活）
                     maid.setHomeModeEnable(true);
                     // 保存后立即按当前时间应用一次（不用等下一个整分检查）
                     com.maidsmart.schedule.ScheduleManager.applyNow(maid, level);
-                    // v1.1.0 实测一百四十四：战斗中开启排班 → 明确告知（排班让位于
+                    // 早期内部一百四十四：战斗中开启排班 → 明确告知（排班让位于
                     // 战斗，战斗结束自动按当前时段切换模式/任务——此前静默等待，
                     // 观感"开了排班没生效"）
                     if (com.maidsmart.combat.AutoCombatSwitch.isAutoCombatActive(maid)) {
@@ -533,21 +544,28 @@ public final class SchedulePacketsPlan {
                     return;
                 }
                 int applied = 0;
-                int schedSkipped = 0; // v1.1.0 实测七十：排班中被跳过的数量
+                int schedSkipped = 0; // 早期内部七十：排班中被跳过的数量
+                int retiredSkipped = 0; // R1503：被天使定住的跳过数量
                 for (ServerLevel lvl : player.level().getServer().getAllLevels()) {
                     for (net.minecraft.world.entity.Entity e : com.maidsmart.tool.MaidRoster.inAsEntities(lvl)) {
                         if (!(e instanceof EntityMaid m) || !m.isAlive() || !m.isOwnedBy(player)) {
                             continue;
                         }
-                        // v1.1.0 实测六十二（自查修复）：跳过自保中/主动战斗中的女仆——
+                        // 早期内部六十二（自查修复）：跳过自保中/主动战斗中的女仆——
                         // 批量覆盖她们的任务会打断保命流程、污染战斗还原链（还原到被
                         // 批量改过的"原任务"）。单女仆快捷设置同样不检查，但批量是
                         // 一改一整队，必须兜住
                         // 也没用"）：旧版用 isReallyCombatActive 跳过——排班关闭时它含
-                        // IAttackTask 兜底（当前任务是任意攻击任务即判"战斗中"），玩家
+                        // 攻击任务接口 兜底（当前任务是任意攻击任务即判"战斗中"），玩家
                         // 手动安排攻击任务的女仆（满血、无排班）被永久跳过。批量应用是
-                        // 玩家明确意图，只跳过【真本系统战斗】（ASSIGNED 匹配当前任务） 的女仆；残留标记由 isRealCombatActive 顺带清掉。 模式不响应"）：跳过/失败完全静默——加逐只诊断日志（latest.log 搜 "batch-apply"）+ 应用后读回校验（TLM setSchedule/setTask 有 守卫会静默拒绝）+ 单只 try/catch 隔离（一只异常不再中断整队）。
+                        // 玩家明确意图，只跳过【真本系统战斗】（ASSIGNED 匹配当前任务） 的女仆；残留标记由 isRealCombatActive 顺带清掉。 模式不响应"）：跳过/失败完全静默——加逐只诊断日志（latest.log 搜 "batch-apply"）+ 应用后读回校验（女仆框架 setSchedule/setTask 有 守卫会静默拒绝）+ 单只 try/catch 隔离（一只异常不再中断整队）。
                         String mName = m.getDisplayName() != null ? m.getDisplayName().getString() : m.getUUID().toString();
+                        if (com.maidsmart.angel.AngelRules.isRetired(m.getUUID())) {
+                            retiredSkipped++;
+                            com.mojang.logging.LogUtils.getLogger().info(
+                                    "batch-apply: skip {} reason=retired", mName);
+                            continue;
+                        }
                         if (((net.neoforged.neoforge.common.extensions.IEntityExtension) m).getPersistentData().getBoolean(com.maidsmart.combat.SelfPreservationBehavior.PRESERVE_TAG)) {
                             com.mojang.logging.LogUtils.getLogger().info(
                                     "batch-apply: skip {} reason=preserve", mName);
@@ -568,7 +586,7 @@ public final class SchedulePacketsPlan {
                             boolean changed = false;
                             if (applyMode) {
                                 m.setSchedule(modes[pkt.mode]);
-                                // 读回校验：TLM setSchedule 有守卫（睡眠/活动中）会静默拒绝
+                                // 读回校验：女仆框架 setSchedule 有守卫（睡眠/活动中）会静默拒绝
                                 var after = m.getSchedule();
                                 if (after == null || after.ordinal() != pkt.mode) {
                                     com.mojang.logging.LogUtils.getLogger().info(
@@ -585,8 +603,8 @@ public final class SchedulePacketsPlan {
                                                 m.setTask(task);
                                                 ScheduleNetworking.touchAppliedKey(m, lvl);
                                             });
-                                    // v1.1.0 实测二百七十（反馈："点击应用空闲，女仆仍然
-                                    // 显示自己在别的模式。哪怕排班没有开启"）：TLM setTask
+                                    // 早期内部二百七十（反馈："点击应用空闲，女仆仍然
+                                    // 显示自己在别的模式。哪怕排班没有开启"）：女仆框架 setTask
                                     // 无守卫但客户端实体脱钩/任务被系统换回时静默失败——
                                     // 读回校验暴露"应用了但没生效"。findTask 不存在的任务
                                     // 时 ifPresent 不执行，同样计入 changed（虚报）。
@@ -623,7 +641,9 @@ public final class SchedulePacketsPlan {
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                         "§a已为 " + applied + " 名女仆更新设置"
                                 + (schedSkipped > 0 ? "§7（" + schedSkipped
-                                + " 名排班中保持原样——先关闭她们的排班才能一键更改）" : "")));
+                                + " 名排班中保持原样——先关闭她们的排班才能一键更改）" : "")
+                                + (retiredSkipped > 0 ? "§7（" + retiredSkipped
+                                + " 名被天使定住·跳过）" : "")));
             });
             
         }

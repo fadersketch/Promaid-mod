@@ -31,8 +31,8 @@ import java.util.Set;
  * - 三瓶药水齐且燃料材料耗尽时收取成品
  */
 public class MaidBrewBehavior extends Behavior<EntityMaid> {
-    /** 搜索范围（v1.5.9+：16 格，未找到目标时更积极地寻找周围的工作方块） */
-    /** v1.5.88：读配置面板（misc.brewRadius / processCooldown） */
+    /** 搜索范围（早期内部+：16 格，未找到目标时更积极地寻找周围的工作方块） */
+    /** 早期内部：读配置面板（misc.brewRadius / processCooldown） */
     private static int brewRadius() {
         return com.maidsmart.config.MaidSmartConfig.MISC_BREW_RADIUS.get();
     }
@@ -42,11 +42,11 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     }
 
 
-    /** v1.5.102：垂直搜索范围从配置面板读取（misc.verticalRange） */
-    /** 处理间隔（v1.5.9：40 tick = 2 秒，更快） */
+    /** 早期内部：垂直搜索范围从配置面板读取（misc.verticalRange） */
+    /** 处理间隔（早期内部：40 tick = 2 秒，更快） */
 
     /**
-     * 酿造材料白名单（v1.5.25 收紧）：只含"正向"材料——净疣用于打底（粗药阶段被
+     * 酿造材料白名单（早期内部 收紧）：只含"正向"材料——净疣用于打底（粗药阶段被
      * extractFromMaidExcept 排除），其余是粗药→成品阶段能酿出正面效果的。
      * 删除了会酿出中毒(spider_eye)/虚弱(fermented_spider_eye)的负面材料，
      * 以及对粗药无效的 redstone/glowstone_dust 和喷溅化 gunpowder（全自动不碰）。
@@ -75,10 +75,10 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     private int cooldown = 0;
     /** 目标扫描节流：找不到酿造台时每 20 tick 才扫一次 */
     private int scanCooldown = 0;
-    /** 闲逛点节流（v1.2.4 实测六百三十七）：每 40 tick（2 秒）换一个闲逛点 */
+    /** 闲逛点节流（早期内部六百三十七）：每 40 tick（2 秒）换一个闲逛点 */
     private int wanderCooldown = 0;
 
-    /** v1.1.0 实测二百九十一：酿造台占用表（维度|坐标 → 占用女仆 UUID）——
+    /** 早期内部二百九十一：酿造台占用表（维度|坐标 → 占用女仆 UUID）——
      *  与熔炉同款（MaidCookBehavior.FURNACE_USERS）：多个女仆同时在场时各自
      *  绑定不同酿造台，避免全挤到第一个上（反馈："两个女仆会抢同一个酿造台"）。
      *  占用者死亡/换维/停行为时释放（stop + 扫描时懒清理）。 */
@@ -87,7 +87,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     private String myBrewKey = null;
     /** 已处理到的工位解绑代数（魂符收放/区块重载 → 解绑一次，见 MaidWorkTags#stationGen） */
     private int seenStationGen = -1;
-    /** 【R1146】上一 tick 的 TLM 坐姿标记——玩家反复坐/站时把整条链路清空重跑 */
+    /** 【R1146】上一 tick 的 女仆框架 坐姿标记——玩家反复坐/站时把整条链路清空重跑 */
     private Boolean lastSitting = null;
 
     /** 清掉该女仆在静态占用表里的记录（魂符收起/放出时台子不再被"预留"）。 */
@@ -131,7 +131,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    // v1.1.0 实测二百八十一：缺料报告——旧版缺料静默等待，玩家不知道女仆卡在
+    // 早期内部二百八十一：缺料报告——旧版缺料静默等待，玩家不知道女仆卡在
     // 缺什么（"尝试酿隐身药水缺发酵蛛眼，女仆卡在那边不动也没有相关报告"）。
     // 报告 = 女仆气泡 + 主人系统消息；30 秒冷却（按女仆）+ 同一材料不重复报，
     // 补上材料重置 missingNotified（换缺别的材料时能再报）。
@@ -141,7 +141,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     private static final java.util.Map<String, Long> MISSING_CD = new java.util.HashMap<>();
     /** 已报告过的缺料键（同一材料补上之前不重复报） */
     private static final java.util.Set<String> MISSING_REPORTED = new java.util.HashSet<>();
-    /** v1.1.0 实测三百一十：缺料 pending 表（键 → 首缺时刻）——
+    /** 早期内部三百一十：缺料 pending 表（键 → 首缺时刻）——
      *  双通道确认：第一次缺料只记 pending 不报，下一轮重试确认后才真报
      *  （防共享存储被其他女仆抢走导致的假缺料误报） */
     private static final java.util.Map<String, Long> MISSING_PENDING = new java.util.HashMap<>();
@@ -202,7 +202,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         try {
             long nowTick = maid.level().getGameTime();
             String key = missingKey(maid, itemId);
-            // v1.1.0 实测三百一十：双通道确认——第一次缺料只记 pending（下轮重试），
+            // 早期内部三百一十：双通道确认——第一次缺料只记 pending（下轮重试），
             // 连续两轮都取不到才真报（防共享存储被抢导致的假缺料误报）
             Long lastPending = MISSING_PENDING.get(key);
             if (lastPending == null) {
@@ -222,7 +222,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             }
             MISSING_CD.put(key, nowTick);
             MISSING_REPORTED.add(key);
-            // v1.1.0 实测三百二十四：缺料落盘（旧版只有气泡/聊天，事后无从验查）
+            // 早期内部三百二十四：缺料落盘（旧版只有气泡/聊天，事后无从验查）
             com.maidsmart.tool.PromaidLog.log("酿造",
                     com.maidsmart.tool.PromaidLog.nameOf(maid) + " 真缺料：" + itemId);
             String cn = MAT_CN.getOrDefault(itemId,
@@ -249,7 +249,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测二百八十一：下料/收成品/补燃料时挥臂（酿造动作可视化） */
+    /** 早期内部二百八十一：下料/收成品/补燃料时挥臂（酿造动作可视化） */
     private static void swing(EntityMaid maid) {
         try {
             maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -258,7 +258,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.2.2 实测五百九十七【副手举一下正在下的这一件】：反馈"任何一个链路行动的时候副手都
+     * 早期内部五百九十七【副手举一下正在下的这一件】：反馈"任何一个链路行动的时候副手都
      * 应该拿对应的物品"，酿造整条链（补燃料 / 补水瓶 / 下疣 / 下正向材料 / 强化 / 形态）就是
      * 最典型的一条——她手里明明"拿着一件东西在下料"，之前只有一个挥臂。
      * 收成品那一路（把药水从酿造台收回背包）不叫下料、不举。
@@ -270,13 +270,13 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
 
 
     public MaidBrewBehavior() {
-        // v1.5.124：无限运行时长（旧版默认 60 tick 上限导致行为每 3 秒重启）
+        // 早期内部：无限运行时长（旧版默认 60 tick 上限导致行为每 3 秒重启）
         super(java.util.Collections.emptyMap(), Integer.MAX_VALUE, Integer.MAX_VALUE);
     }
 
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
-        // v1.5.24 站桩（参考建筑行为）：只要任务是酿造就启动，不再依赖附近有酿造台
+        // 早期内部 站桩（参考建筑行为）：只要任务是酿造就启动，不再依赖附近有酿造台
         return isBrewTask(maid);
     }
 
@@ -291,7 +291,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         if (this.standPos == null) {
             this.standPos = this.findBrewingStand(level, maid);
         }
-        // v1.1.0 实测二百九十一：启动即登记占用（与熔炉同款——旧版启动找到的
+        // 早期内部二百九十一：启动即登记占用（与熔炉同款——旧版启动找到的
         // 台子从不进占用表，多女仆同时开酿时各自"虚占"同一台）
         if (this.standPos != null && this.myBrewKey == null) {
             this.claimBrew(level, maid, this.standPos);
@@ -323,7 +323,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             this.standUp(maid);
         }
         if (this.standPos == null) {
-            // v1.2.4 实测六百三十七【不再"没台子就把自己钉死"】：旧版这里 setStill(true)
+            // 早期内部六百三十七【不再"没台子就把自己钉死"】：旧版这里 setStill(true)
             // 站桩等待，而 WORK_STILL 经 MaidMoveSuppressMixin 是**彻底静止**（每 tick
             // 清走位 + 停导航 + 取消 MoveToTargetSink）——"酿造任务 + 附近没有酿造台"
             // 就是永久不动。现在改为一心两用（与烧制/宰杀同一套）：放行移动，
@@ -340,7 +340,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                 this.wander(maid);
                 return;
             }
-            // v1.1.0 实测二百九十一：绑定成功 → 登记占用（多女仆分散）
+            // 早期内部二百九十一：绑定成功 → 登记占用（多女仆分散）
             this.claimBrew(level, maid, this.standPos);
             if (this.standPos == null) {
                 // 台子被别的女仆占用：claimBrew 已清空，本轮重新找（旧版会拿 null 去查方块）
@@ -352,15 +352,15 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         BlockState state = level.getBlockState(this.standPos);
         if (!(state.getBlock() instanceof BrewingStandBlock)) {
             this.standPos = null;
-            this.releaseBrew(); // v1.1.0 实测二百九十一：台子没了 → 释放占用
-            this.standUp(maid); // v1.5.252：酿造台没了恢复站立
+            this.releaseBrew(); // 早期内部二百九十一：台子没了 → 释放占用
+            this.standUp(maid); // 早期内部：酿造台没了恢复站立
             MaidWorkTags.setStationLock(maid, false); // 台子被破坏 → 跟随链路恢复
             // 台子没了：不站桩（下一 tick 走上面的"找台子"分支，边走边找）
             MaidWorkTags.setStill(maid, false);
             this.wander(maid);
             return;
         }
-        // 实测一千〇五【home 检索范围】：绑着的台子落在工作区外（玩家把圈心挪了位置）→
+        // 早期内部一千〇五【home 检索范围】：绑着的台子落在工作区外（玩家把圈心挪了位置）→
         // 与"台子没了"同待遇：解绑、边走边找圈内的
         if (!com.maidsmart.follow.WorkAreaClamp.allowsWork(maid, this.standPos)) {
             this.standPos = null;
@@ -395,12 +395,12 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                     new WalkTarget(new BlockPosTracker(this.standPos), 1.0f, 2));
             return;
         }
-        // v1.5.17 站桩强化：绑定工作方块后每 tick 清移动目标 + 停止导航，
+        // 早期内部 站桩强化：绑定工作方块后每 tick 清移动目标 + 停止导航，
         // 冷却期间也清——防止漫游/跟随在冷却间隙重新设目标（完全站桩不动）
         MaidWorkTags.setStill(maid, true);
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getNavigation().recomputePath();
-        // v1.5.252：绑定完成 → 立刻坐下不动（类似建筑；每 tick 保持坐姿防状态机重置）
+        // 早期内部：绑定完成 → 立刻坐下不动（类似建筑；每 tick 保持坐姿防状态机重置）
         if (!maid.isMaidInSittingPose()) {
             maid.setPose(net.minecraft.world.entity.Pose.SITTING);
         }
@@ -438,7 +438,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
-        // v1.5.24 站桩：只要还在酿造任务就持续（酿造台在烧/暂时无事也不解除），任务切走才让位
+        // 早期内部 站桩：只要还在酿造任务就持续（酿造台在烧/暂时无事也不解除），任务切走才让位
         boolean still = isBrewTask(maid);
         if (!still) {
             MaidWorkTags.setStill(maid, false);
@@ -450,12 +450,12 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
-        // v1.5.24：行为真正停止时解除站桩标记（双保险）+ 恢复站立
+        // 早期内部：行为真正停止时解除站桩标记（双保险）+ 恢复站立
         MaidWorkTags.setStill(maid, false);
         MaidWorkTags.setStationLock(maid, false);
         clearAllMissing(maid); // 静态缺料表防残留
         this.standUp(maid);
-        // v1.1.0 实测二百九十一：行为停止 → 释放酿造台占用（其他女仆可接手）
+        // 早期内部二百九十一：行为停止 → 释放酿造台占用（其他女仆可接手）
         this.releaseBrew();
     }
 
@@ -486,7 +486,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         return best;
     }
 
-    /** v1.5.252：恢复站立（若当前是坐姿） */
+    /** 早期内部：恢复站立（若当前是坐姿） */
     private void standUp(EntityMaid maid) {
         try {
             if (maid.isMaidInSittingPose()) {
@@ -499,7 +499,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     /**
      * 与 {@code MaidCookBehavior.wander} 一字同款（那边有完整来龙去脉）：
      * WORK_STILL 是"彻底静止"（MaidMoveSuppressMixin 每 tick 停导航），
-     * 而本任务关了 TLM 随机散步、外部三条驱动也都不管她，所以旧版的
+     * 而本任务关了 女仆框架 随机散步、外部三条驱动也都不管她，所以旧版的
      * "站桩等待"实际等于永久冻结。现在每 40 tick（2 秒）在她周围 8 格内挑个
      * 闲逛点（受 {@link com.maidsmart.follow.WorkAreaClamp#allows} 钳制，
      * home 模式不逛出限制圈），边走边扫酿造台。
@@ -509,13 +509,13 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             return;
         }
         this.wanderCooldown = 40; // 2 秒换一个闲逛点
-        // 实测八百一十五【乱窜根治】：取点锚点从"她此刻位置"改为固定锚点（同 MaidCookBehavior）
+        // 早期内部八百一十五【乱窜根治】：取点锚点从"她此刻位置"改为固定锚点（同 MaidCookBehavior）
         BlockPos spot = com.maidsmart.follow.WorkAreaClamp.pickWanderSpot(
                 maid, com.maidsmart.follow.WorkAreaClamp.wanderRadius(maid), maid.getRandom());
         if (spot == null) {
             return;
         }
-        // 实测八百一十五：闲逛选点用 allowsWander（同 MaidCookBehavior.wander——跟随模式下
+        // 早期内部八百一十五：闲逛选点用 allowsWander（同 MaidCookBehavior.wander——跟随模式下
         // 也给临时圈，防"每 2 秒换个方向满地图窜找台子"）
         if (!com.maidsmart.follow.WorkAreaClamp.allowsWander(maid, spot)) {
             return; // 本轮不闲逛（下轮再选），绝不逛出工作圈
@@ -523,7 +523,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         try {
             maid.getBrain().setMemory(MemoryModuleType.WALK_TARGET,
                     new WalkTarget(new BlockPosTracker(spot),
-                            (float) (double) com.maidsmart.config.MaidSmartConfig.MISC_STROLL_SPEED.get(), 1)); // 实测八百一十六：闲逛速度走「散步速度倍率」（默认 0.4）
+                            (float) (double) com.maidsmart.config.MaidSmartConfig.MISC_STROLL_SPEED.get(), 1)); // 早期内部八百一十六：闲逛速度走「散步速度倍率」（默认 0.4）
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidBrewBehavior", ignored);
         }
     }
@@ -540,7 +540,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         IItemHandler maidInv = maid.getAvailableBackpackInv();
         com.maidsmart.brew.BrewConfig cfg = com.maidsmart.brew.BrewConfig.load(maid);
 
-        // v1.1.0 实测三百二十四：酿造诊断日志（每处理周期一条，节流 5 秒/女仆）——
+        // 早期内部三百二十四：酿造诊断日志（每处理周期一条，节流 5 秒/女仆）——
         // 整条酿造链此前零日志，"一直做动作但练不出药水"时无从定位卡点
         this.diagBrew(maid, stand, cfg);
 
@@ -549,7 +549,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             ItemStack fuel = this.extractItemFromMaid(maid, maidInv, "minecraft:blaze_powder", 1);
             if (!fuel.isEmpty()) {
                 stand.setItem(4, fuel);
-                swing(maid, fuel); // v1.1.0 实测二百八十一：动作可视化（五百九十七：副手举燃料）
+                swing(maid, fuel); // 早期内部二百八十一：动作可视化（五百九十七：副手举燃料）
                 clearMissing(maid, "minecraft:blaze_powder");
             } else {
                 // 燃料槽空且背包没烈焰粉：不报就是"站在台前一动不动"（反馈：不报缺烈焰粉）
@@ -585,7 +585,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             // 批量模式未到目标强化/形态的成品：不收，留在酿造台继续推进
         }
         // 3. 按配置下料（槽3 空时才放材料，一次一轮）
-        //    v1.5.252：手册"自动酿造"关闭时跳过——只维持（补燃料+收成品），
+        //    早期内部：手册"自动酿造"关闭时跳过——只维持（补燃料+收成品），
         //    由玩家/LLM 指令决定酿什么
         if (com.maidsmart.config.MaidSmartConfig.MISC_BREW_AUTO.get()) {
             if (cfg.mode == com.maidsmart.brew.BrewConfig.MODE_TARGETED) {
@@ -595,15 +595,15 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             }
         }
 
-        // v1.5.24：酿造中/无事可做时【不】放弃酿造台——持续站桩等待
+        // 早期内部：酿造中/无事可做时【不】放弃酿造台——持续站桩等待
         //（旧版 didSomething=false 就清 standPos → 酿造中开始漫游）
     }
 
-    /** v1.1.0 实测三百二十四：诊断日志节流（女仆 UUID → 上次记录 tick），5 秒一条 */
+    /** 早期内部三百二十四：诊断日志节流（女仆 UUID → 上次记录 tick），5 秒一条 */
     private static final java.util.Map<java.util.UUID, Long> DIAG_CD = new java.util.HashMap<>();
 
     /**
-     * v1.1.0 实测三百二十四：酿造诊断日志——旧版整条链零日志，"一直做动作但
+     * 早期内部三百二十四：酿造诊断日志——旧版整条链零日志，"一直做动作但
      * 练不出药水"（定向 3→8 分钟夜视）无从定位。每 5 秒记一条运行快照：
      * 配置（模式/强化/形态/目标）+ 反推表状态 + 酿造台三槽 + 燃料 + 缺料。
      * 槽内容用"物品id/药水id"短串，直接对出卡点（如槽3 有料但燃料空 =
@@ -637,7 +637,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             if (err != null && !err.isEmpty()) {
                 chainS += " 反射错误=" + err;
             }
-            // v1.1.0 实测三百二十六：女仆背包药水清单——槽全空且不报缺料时，
+            // 早期内部三百二十六：女仆背包药水清单——槽全空且不报缺料时，
             // 直接看背包里到底有没有可当基底的药水（给了 A 女仆、酿造的是 B
             // 之类的错位一眼可见；双手+背包全列）
             StringBuilder invS = new StringBuilder();
@@ -656,7 +656,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测三百二十四：槽内物品短描述（物品id/药水id ×数量；空 = 空） */
+    /** 早期内部三百二十四：槽内物品短描述（物品id/药水id ×数量；空 = 空） */
     private String describeStack(ItemStack s) {
         if (s.isEmpty()) {
             return "空";
@@ -673,7 +673,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         return base + "x" + s.getCount();
     }
 
-    /** v1.1.0 实测三百二十六：把容器内全部药水追加到 sb（诊断清单用） */
+    /** 早期内部三百二十六：把容器内全部药水追加到 sb（诊断清单用） */
     private void appendPotions(StringBuilder sb, IItemHandler inv) {
         for (int i = 0; i < inv.getSlots(); i++) {
             ItemStack s = inv.getStackInSlot(i);
@@ -717,7 +717,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         if (form < cfg.form) {
             return false;
         }
-        // 强化检查（v1.1.0 实测三百一十八：全形态 + 双材料——喷溅/滞留瓶也能
+        // 强化检查（早期内部三百一十八：全形态 + 双材料——喷溅/滞留瓶也能
         // 强化（喷溅夜视+红石=喷溅长夜视，原版配方表支持）；配置材料无配方时
         // 自动测另一种（配置萤石但夜视只有红石延长版 → 红石有配方 → 不算最终，
         // 等 processForm 下红石）。两种都无配方（如 healing 无任何强化变体）放行。
@@ -733,7 +733,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         return true;
     }
 
-    /** v1.1.0 实测三百一十八：当前瓶 + 指定材料能否酿出【不同药水】（原版配方表
+    /** 早期内部三百一十八：当前瓶 + 指定材料能否酿出【不同药水】（原版配方表
      *  判定——mix 返回非空且药水变了才算有配方；材料不存在/无配方返回 false） */
     private static boolean hasBrewVariant(net.minecraft.server.level.ServerLevel level, ItemStack s, String reagentId) {
         net.minecraft.world.item.Item reagent = com.maidsmart.brew.BrewRecipeResolver.item(reagentId);
@@ -757,7 +757,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         if (!left.isEmpty()) {
             stand.setItem(slot, left);
         } else {
-            swing(maid); // v1.1.0 实测二百八十一：收成品动作可视化
+            swing(maid); // 早期内部二百八十一：收成品动作可视化
         }
     }
 
@@ -817,17 +817,17 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         for (int i = 0; i <= 2; i++) {
             ItemStack s = stand.getItem(i);
             if (s.isEmpty()) {
-                // 空槽：补水瓶（v1.1.0 实测二百八十：链基底恒为 water——
+                // 空槽：补水瓶（早期内部二百八十：链基底恒为 water——
                 // 链完整回退到水瓶起步，awkward 瓶作为链上中间产物正常推进）
                 ItemStack bottle = this.extractWaterBottle(maid, maidInv);
-                // v1.1.0 实测三百二十九（反馈："不给水瓶，只给三分钟夜视药水及
+                // 早期内部三百二十九（反馈："不给水瓶，只给三分钟夜视药水及
                 // 材料，定向酿造八分钟"——练不出药水根因）：条件写反——旧版
                 // `if (!bottle.isEmpty())` 在【无水瓶】（bottle 空栈，isEmpty=
                 // isEmpty=true）时为 false → 走 else 把空栈放进槽 0（等于没放）→
                 // extractBrewableBase 永远不执行 → 3 分钟夜视永远不进酿造台 →
                 // 槽 0-3 恒空、无缺料报告（日志实证）。改为 bottle 空时走回退。
                 if (bottle.isEmpty()) {
-                    // v1.1.0 实测三百一十七（反馈："往女仆兜里只放了 3 分钟夜视和
+                    // 早期内部三百一十七（反馈："往女仆兜里只放了 3 分钟夜视和
                     // 红石粉，然后就不会自动把 3 分钟夜视放进炼药台"）：没有水瓶 →
                     // 回退取【按当前配置还能继续推进】的成品药水当基底（与批量模式
                     // extractBrewableBase 同款——如 3 分钟夜视 + 目标 long_night_vision
@@ -852,7 +852,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             if (i != 0 || !stand.getItem(3).isEmpty()) {
                 continue; // 只以槽0 为准下料；槽3 有材料等酿造台消耗
             }
-            // v1.1.0 实测三百一十七（反馈："女仆会把空的玻璃瓶也放进酿造台"）：
+            // 早期内部三百一十七（反馈："女仆会把空的玻璃瓶也放进酿造台"）：
             // 槽里非药水物品（空瓶/杂物）→ 收走腾位（isDonePotion 对非药水返回
             // true 会收，但空瓶占槽时 progressOf 返回 0 被当基底继续下疣 → 卡死）
             if (!(s.getItem() instanceof net.minecraft.world.item.PotionItem)) {
@@ -882,11 +882,11 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             ItemStack ing = this.extractItemFromMaid(maid, maidInv, rid.toString(), 1);
             if (!ing.isEmpty()) {
                 stand.setItem(3, ing);
-                swing(maid, ing); // v1.1.0 实测二百八十一：下料动作可视化（五百九十七：副手举它）
+                swing(maid, ing); // 早期内部二百八十一：下料动作可视化（五百九十七：副手举它）
                 // 补料后重置缺料记录（下次缺别的材料能再报）
                 clearMissing(maid, rid.toString());
             } else {
-                // v1.1.0 实测二百八十一：缺料立即报告（旧版静默等待，玩家不知道
+                // 早期内部二百八十一：缺料立即报告（旧版静默等待，玩家不知道
                 // 卡在缺什么）——链上已有步骤照常完成，缺的这步停下并提示
                 this.notifyMissing(maid, rid.toString());
             }
@@ -906,7 +906,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                     swing(maid, bottle);
                     clearMissing(maid, "minecraft:water_bottle");
                 } else {
-                    // v1.1.0 实测三百零六（反馈："往女仆兜里只放了 3 分钟夜视和
+                    // 早期内部三百零六（反馈："往女仆兜里只放了 3 分钟夜视和
                     // 红石粉，然后就不会自动把 3 分钟夜视放进炼药台"）：没有水瓶 →
                     // 背包里的成品药水当基底（如 3 分钟夜视 + 红石 → 自动放入酿造台，
                     // processForm 红石延长成 8 分钟）。旧版槽 0 只认水瓶，成品药水
@@ -938,11 +938,11 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             } else if (this.isPotion(s, "minecraft:awkward")) {
                 // 粗药阶段：放下界疣以外的正向材料（红石/荧石对粗药无效、
                 // 负面材料已从 INGREDIENTS 移除）
-                // v1.1.0 实测二百九十一：材料轮换（多种材料交替酿多种药水）
+                // 早期内部二百九十一：材料轮换（多种材料交替酿多种药水）
                 ItemStack ingredient = this.extractFromMaidExcept(maid, maidInv, INGREDIENTS, "minecraft:nether_wart", 1);
                 if (!ingredient.isEmpty()) {
                     stand.setItem(3, ingredient);
-                    swing(maid, ingredient); // v1.2.2 实测五百九十七：这一路旧版连挥臂都没有
+                    swing(maid, ingredient); // 早期内部五百九十七：这一路旧版连挥臂都没有
                     net.minecraft.resources.ResourceLocation iid =
                             net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ingredient.getItem());
                     if (iid != null) {
@@ -982,7 +982,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                 ItemStack reagent = this.extractItemFromMaid(maid, maidInv, reagentId, 1);
                 if (!reagent.isEmpty()) {
                     stand.setItem(3, reagent);
-                    swing(maid, reagent); // v1.2.2 实测五百九十七：强化材料同样举一下
+                    swing(maid, reagent); // 早期内部五百九十七：强化材料同样举一下
                     clearMissing(maid, reagentId);
                     return;
                 }
@@ -995,7 +995,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                 ItemStack reagent = this.extractItemFromMaid(maid, maidInv, altId, 1);
                 if (!reagent.isEmpty()) {
                     stand.setItem(3, reagent);
-                    swing(maid, reagent); // v1.2.2 实测五百九十七：强化材料同样举一下
+                    swing(maid, reagent); // 早期内部五百九十七：强化材料同样举一下
                     clearMissing(maid, altId);
                     return;
                 }
@@ -1018,11 +1018,11 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
             ItemStack ing = this.extractItemFromMaid(maid, maidInv, rid.toString(), 1);
             if (!ing.isEmpty()) {
                 stand.setItem(3, ing);
-                swing(maid, ing); // v1.1.0 实测二百八十一：下料动作可视化（五百九十七：副手举它）
+                swing(maid, ing); // 早期内部二百八十一：下料动作可视化（五百九十七：副手举它）
                 // 形态材料已补上 → 清该材料的缺料记录（下次真缺时重新双通道确认）
                 clearMissing(maid, rid.toString());
             } else {
-                // v1.1.0 实测二百八十一：缺火药/龙息立即报告（"喷溅型根本没法酿"
+                // 早期内部二百八十一：缺火药/龙息立即报告（"喷溅型根本没法酿"
                 // 的感知根因——旧版静默等待，玩家不知道还要往背包放形态材料）
                 this.notifyMissing(maid, rid.toString());
             }
@@ -1048,7 +1048,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     }
 
     /** 是否"最终状态"药水（water/awkward 之外的一切：真药水/平凡/浓稠都收走）。
-     *  v1.1.0 实测二百九十一：非药水物品（空瓶/杂物）也收走腾位——旧版只认
+     *  早期内部二百九十一：非药水物品（空瓶/杂物）也收走腾位——旧版只认
      *  PotionItem，空瓶放进槽 0 后既不是药水（不收）又占着槽（不补水瓶）→
      *  酿造台永远卡死（反馈："女仆有的时候会往酿造台里面放空瓶，导致酿造
      *  完全无法进行"）。 */
@@ -1084,7 +1084,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         return key != null && potionId.equals(key.toString());
     }
 
-    /** v1.1.0 实测二百九十一：批量模式材料轮换——每女仆记录上次用的材料，
+    /** 早期内部二百九十一：批量模式材料轮换——每女仆记录上次用的材料，
      *  选材料时优先选【与上次不同】的白名单材料（背包里只有一种材料时自然
      *  退回酿那种）。效果：给多种材料 → 交替酿多种药水（A→B→C→A…），不再
      *  按背包槽位顺序死磕第一种（反馈："批量合成本意是给大量材料时酿出各种
@@ -1092,14 +1092,14 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     private static final java.util.Map<java.util.UUID, String> LAST_INGREDIENT = new java.util.HashMap<>();
 
     /** 从白名单取材料，但排除指定 id（awkward 阶段不能再用下界疣）。
-     *  v1.1.0 实测二百九十一：优先选与上次不同的材料（轮换多样化）；
+     *  早期内部二百九十一：优先选与上次不同的材料（轮换多样化）；
      *  只有一种材料时自然选它；取到后记录"这次用的材料"。
-     *  v1.1.0 实测二百九十七：主副手优先（先扫双手再扫背包）。 */
+     *  早期内部二百九十七：主副手优先（先扫双手再扫背包）。 */
     private ItemStack extractFromMaidExcept(EntityMaid maid, IItemHandler maidInv,
                                             Set<String> whitelistIds, String excludeId, int count) {
         String last = LAST_INGREDIENT.get(maid.getUUID());
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包/双手里没有白名单材料 →
-        // 先请 TLM 从精妙背包/旅行者背包搬一组进来（谓词与下面 extractFromExcept 的白名单
+        // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包/双手里没有白名单材料 →
+        // 先请 女仆框架 从精妙背包/旅行者背包搬一组进来（谓词与下面 extractFromExcept 的白名单
         // 判定同口径：注册名在白名单里、且不是被排除的那一种）
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> {
             if (s == null || s.isEmpty() || s.getItem() == null) {
@@ -1157,14 +1157,14 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
     }
 
     /** 从背包取 1 瓶【饮用型】水瓶（PotionItem 且药水为 water，动态 key 判定）；
-     *  没有返回空。v1.1.0 实测二百九十一：严格排除喷溅/滞留水瓶——旧版只认
+     *  没有返回空。早期内部二百九十一：严格排除喷溅/滞留水瓶——旧版只认
      *  PotionItem 不区分形态，喷溅水瓶（splash_potion + water）也会被当水瓶
      *  放进槽 0，酿造台对喷溅水瓶不反应 → 卡死。
-     *  v1.1.0 实测二百九十七：主副手优先——先扫双手（getHandsInvWrapper），
+     *  早期内部二百九十七：主副手优先——先扫双手（getHandsInvWrapper），
      *  再扫背包（反馈："酿药物品不识别主副手，只识别背包"）。 */
     private ItemStack extractWaterBottle(EntityMaid maid, IItemHandler inv) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包/双手里没有水瓶 →
-        // 先请 TLM 从精妙背包/旅行者背包搬一瓶进来。这里用**粗谓词**（只要是药水）：
+        // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包/双手里没有水瓶 →
+        // 先请 女仆框架 从精妙背包/旅行者背包搬一瓶进来。这里用**粗谓词**（只要是药水）：
         // 细判（只认饮用型水瓶）仍由下面的 extractWaterBottleFrom 做——搬进来的本来就是
         // 她自己的药水，多搬一瓶不会出错，总比"因为细判口径写第二遍而分叉"安全。
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
@@ -1198,17 +1198,17 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         return ItemStack.EMPTY;
     }
 
-    /** v1.1.0 实测三百零六：批量模式基底回退——没有水瓶时，从背包取 1 瓶【按当前
+    /** 早期内部三百零六：批量模式基底回退——没有水瓶时，从背包取 1 瓶【按当前
      *  配置还能继续推进】的成品药水当基底（主副手优先，同 extractWaterBottle 约定）。
      *  推进判定 = isBatchFinal(s, cfg)==false（配置了红石/萤石/喷溅/滞留，当前瓶还没
      *  到该最终状态——如 3 分钟夜视 + 配置红石 → 还要延长）。已最终状态的药水不取
      *  （放进酿造台会被当成品收走 → 死循环）。
-     *  v1.1.0 实测三百一十七：定向模式用【目标链】判定——3 分钟夜视在
+     *  早期内部三百一十七：定向模式用【目标链】判定——3 分钟夜视在
      *  long_night_vision 链上且非最终（还要红石延长）→ 可取；批量判定（isBatchFinal）
      *  对定向配置不成立（定向的强化/形态由链决定，cfg.enhance/form 可能都是默认值）。 */
     private ItemStack extractBrewableBase(EntityMaid maid, IItemHandler inv,
                                           com.maidsmart.brew.BrewConfig cfg) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：同上（粗谓词 = 药水；
+        // 早期内部六百三十九【先判背包，再判精妙背包】：同上（粗谓词 = 药水；
         // "这瓶还能不能继续推进"的细判仍在 extractBrewableBaseFrom 里，只有一份）
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.isEmpty() && s.getItem() instanceof net.minecraft.world.item.PotionItem, 1);
@@ -1240,7 +1240,7 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                     continue; // 不在链上：不取
                 }
                 if (progress >= chain.steps().size()) {
-                    // v1.1.0 实测三百一十八：药水效果已到目标但形态未到（如目标
+                    // 早期内部三百一十八：药水效果已到目标但形态未到（如目标
                     // 滞留、背包是饮用 8 分钟夜视）→ 可取，由 processForm 下火药/
                     // 龙息推进形态。旧版直接 continue → 饮用成品永远放不进酿造台
                     // → 卡死（反馈："女仆手上一直有动作，但是一直放不进去药"）。
@@ -1276,15 +1276,15 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
         return ItemStack.EMPTY;
     }
 
-    /** v1.1.0 实测二百九十七：主副手优先取材料（反馈："酿药物品不识别主副手，
+    /** 早期内部二百九十七：主副手优先取材料（反馈："酿药物品不识别主副手，
      *  只识别背包"）——先扫双手（getHandsInvWrapper），再扫背包。 */
     private ItemStack extractItemFromMaid(EntityMaid maid, IItemHandler maidInv, String itemId, int count) {
         Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemId));
         if (item == null) {
             return ItemStack.EMPTY;
         }
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包/双手里没有这件材料 →
-        // 先请 TLM 从精妙背包/旅行者背包搬一组进来（下界疣/烈焰粉/红石/萤石/火药……都走这里）
+        // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包/双手里没有这件材料 →
+        // 先请 女仆框架 从精妙背包/旅行者背包搬一组进来（下界疣/烈焰粉/红石/萤石/火药……都走这里）
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> !s.isEmpty() && s.getItem() == item, count);
         ItemStack fromHands = this.extractItemFrom(maid.getHandsInvWrapper(), item, count);
         if (!fromHands.isEmpty()) {
@@ -1315,12 +1315,12 @@ public class MaidBrewBehavior extends Behavior<EntityMaid> {
                 for (int dz = -brewRadius(); dz <= brewRadius(); dz++) {
                     BlockPos p = pos.offset(dx, dy, dz);
                     if (level.getBlockState(p).getBlock() instanceof BrewingStandBlock) {
-                        // 实测一千〇五【home 检索范围】：只认工作区（河童罗盘/排班锚点画的圈）
+                        // 早期内部一千〇五【home 检索范围】：只认工作区（河童罗盘/排班锚点画的圈）
                         // 里的台子——圈外的一概不管；非 home 模式恒放行（口径见 WorkAreaClamp）
                         if (!com.maidsmart.follow.WorkAreaClamp.allowsWork(maid, p)) {
                             continue;
                         }
-                        // v1.1.0 实测二百九十一：跳过被【其他女仆】占用的酿造台
+                        // 早期内部二百九十一：跳过被【其他女仆】占用的酿造台
                         //（自己占的不跳）——多个女仆分散到不同台子，不挤同一个；
                         // 占用者已死/已移除 → 懒清理该占用（与熔炉同款）
                         String k = brewKey(level, p);

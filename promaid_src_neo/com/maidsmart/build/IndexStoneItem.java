@@ -37,7 +37,7 @@ public class IndexStoneItem extends Item {
     /**
      * 右键【近处方块】：锁定 / 解锁。客户端返回 SUCCESS 让挥手动画正常。
      *
-     * v1.2.0 实测四百八十五：锁定期间右击【别的】近处方块会被 `toggleLock` 拒绝并保持原锁定，
+     * 早期内部四百八十五：锁定期间右击【别的】近处方块会被 `toggleLock` 拒绝并保持原锁定，
      * 旧文案会把被拒的那一格误报成"已锁定 X,Y,Z"。这里据"本次操作后是否仍锁定在原格"分流，
      * 只在【真正锁上新格】时报告坐标。提示本身由 Service 给出（含"锁定中不可改选"）。
      */
@@ -91,11 +91,22 @@ public class IndexStoneItem extends Item {
     }
 
     /**
-     * v1.2.0 实测四百八十五：锁定期间的提示——期间不能改选别的方块。
+     * 早期内部四百八十五：锁定期间的提示——期间不能改选别的方块。
      * 与 {@link #usageHint} 一样是纯字符串，无客户端类型依赖。
      */
     public static String lockedHint() {
         return "\u00a7e指标石：锁定中——右击【那个锁定方块】解除锁定后才能选新的方块。"
                 + "（若已经瞄不到那一格：\u00a7f潜行 + 右键\u00a7e = 强制解锁）";
+    }
+
+
+    /** R1506：两行来历暗线（lang：item.maid_smart.index_stone.loreN）。 */
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context,
+                                java.util.List<net.minecraft.network.chat.Component> tooltip,
+                                net.minecraft.world.item.TooltipFlag flag) {
+        super.appendHoverText(stack, context, tooltip, flag);
+        tooltip.add(net.minecraft.network.chat.Component.translatable("item.maid_smart.index_stone.lore1"));
+        tooltip.add(net.minecraft.network.chat.Component.translatable("item.maid_smart.index_stone.lore2"));
     }
 }

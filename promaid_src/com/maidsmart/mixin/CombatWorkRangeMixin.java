@@ -7,10 +7,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 实测六百一十九【战斗时临时扩圈】（
+ * 早期内部六百一十九【战斗时临时扩圈】（
  *
- * 只挂一个读数：{@code EntityMaid.getRestrictRadius}（SRG {@code m_21535_}，javap 实证
- * 是读同步数据 RESTRICT_RADIUS 的纯 getter）。TLM 里"工作范围"的**全部**判据都读它
+ * 只挂一个读数：{@code 女仆基类.getRestrictRadius}（SRG {@code m_21535_}，javap 实证
+ * 是读同步数据 RESTRICT_RADIUS 的纯 getter）。女仆框架 里"工作范围"的**全部**判据都读它
  * （{@code isWithinRestriction} 的圈内判定、寻路 MaidNodeEvaluator、
  * {@code SchedulePos.tick} 的"半径 + 4 就传送回工位"、各任务"离家多远该回去"），
  * 所以一处出口改完 = 全线一致，且不写任何存储（活动切段的 restrictTo 照常覆盖半径，

@@ -18,7 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 感知变化检测（v1.5.95，借鉴 maidsoulcore PerceptionEventDetector）。
+ * 感知变化检测（早期内部，借鉴 maidsoulcore PerceptionEventDetector）。
  *
  * 每 20 tick（1 秒）对主人周围女仆采集"世界快照"，对比上一快照检测【变化】，
  * 变化以【气泡】即时播报（零 LLM token 成本，规则直判）：
@@ -32,15 +32,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * 冷却：每只女仆同类事件 30 秒限频（防刷屏）。
  */
 public class PerceptionManager {
-    /** v1.5.102：以下数值均从配置面板读取（perception 段，玩家可调） */
+    /** 早期内部：以下数值均从配置面板读取（perception 段，玩家可调） */
 
     /** 上一快照（女仆 UUID → 快照事实） */
     private final Map<UUID, Snapshot> lastSnapshots = new HashMap<>();
     /**
-     * v1.5.193：敌袭判定缓存（女仆 UUID → {判定, 游戏tick}）——
+     * 早期内部：敌袭判定缓存（女仆 UUID → {判定, 游戏tick}）——
      * dangerActive 被气泡镜像/主动对话/自主决策高频调用，0.5 秒 TTL 内不重复
      * 12 格实体扫描。与感知总开关无关（关掉感知播报，敌袭冻结仍生效）。
-     * 实测七百九十五：改用 ConcurrentHashMap——本表是 static，且 dangerActive 被
+     * 早期内部七百九十五：改用 ConcurrentHashMap——本表是 static，且 dangerActive 被
      * 气泡镜像（ChatBubbleLimitMixin）/ 主动对话 / 自主决策多路调用；与本子系统其余
      * 状态表口径一致，避免跨线程写坏普通 HashMap（旧版是 HashMap）。
      */
@@ -48,31 +48,31 @@ public class PerceptionManager {
     /** 敌袭判定缓存 TTL（tick，10 = 0.5 秒） */
     private static final int DANGER_TTL_TICKS = 10;
 
-    /** 审计M4修复（v1.5.383）：女仆实体卸载时清理其危险缓存（防长会话泄漏） */
+    /** 审计M4修复（早期内部）：女仆实体卸载时清理其危险缓存（防长会话泄漏） */
     public static void forget(UUID maidUuid) {
         DANGER_CACHE.remove(maidUuid);
     }
     /**
-     * v1.5.99b：同类事件上次播报时间【全局限频】（事件名 → tick）——
+     * 早期内部b：同类事件上次播报时间【全局限频】（事件名 → tick）——
      * 旧版按女仆各自计：17 只女仆同秒各报一次"天气变了"→ 刷屏 17 条。
      * 现在同一事件全服 30 秒只报一次（由触发的那只女仆代表播报）。
      */
     private final Map<String, Long> eventCooldowns = new HashMap<>();
     /**
-     * v1.5.98c：主人注视滞回状态（女仆 UUID → 当前判定状态）——用双阈值消除
+     * 早期内部c：主人注视滞回状态（女仆 UUID → 当前判定状态）——用双阈值消除
      * "看/不看"在临界角抖动导致的反复触发；持续注视计数（tick）≥3 秒才报一次
      * "主人一直在看我"，且不再报"主人不看我了"（不看是常态，无信息量）。
      */
     private final Map<UUID, Boolean> lookingState = new HashMap<>();
     private final Map<UUID, Integer> lookingTicks = new HashMap<>();
     /**
-     * 实测八百二十五：「主人一直在看着我…」这条播报带语音（owner_looking.ogg），
+     * 早期内部八百二十五：「主人一直在看着我…」这条播报带语音（owner_looking.ogg），
      * 玩家要求【每只女仆】各自 1800 秒（30 分钟）最多触发一次——独立于本类其余
      * 事件的 30 秒同类全局限频。map：女仆 UUID → 上次播报的游戏 tick。
      */
     private final Map<UUID, Long> lookCooldowns = new HashMap<>();
     /**
-     * 实测九百九十一【敌袭语音改口径】：每只女仆"接敌中"的上一帧状态（边沿检测用）——
+     * 早期内部九百九十一【敌袭语音改口径】：每只女仆"接敌中"的上一帧状态（边沿检测用）——
      * 口径与链路走位独占**同一条腿**：她自己有活着的攻击目标（attacking desire）才算接敌。
      */
     private final Map<UUID, Boolean> engageState = new HashMap<>();
@@ -80,7 +80,7 @@ public class PerceptionManager {
     private final Map<UUID, Long> engageSince = new HashMap<>();
     /** "清掉了"要求接敌至少持续这么多 tick（默认 20 = 一次感知扫描周期）——防目标一闪一没刷屏 */
     private static final int CLEAR_MIN_ENGAGE_TICKS = 20;
-    /** 她最近一个真在打的目标（"清掉了"要核对它死没死——活着跟丢不算清掉，实测九百九十六） */
+    /** 她最近一个真在打的目标（"清掉了"要核对它死没死——活着跟丢不算清掉，早期内部九百九十六） */
     private final Map<UUID, net.minecraft.world.entity.LivingEntity> engageLast = new HashMap<>();
     /** "清掉了"确认窗（tick）：目标死了也再等 2 秒、没重新接敌才播 */
     private static final int CLEAR_CONFIRM_TICKS = 40;
@@ -115,7 +115,7 @@ public class PerceptionManager {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
-        // v1.5.96：感知总开关（配置面板 perception.enable）
+        // 早期内部：感知总开关（配置面板 perception.enable）
         if (!com.maidsmart.config.MaidSmartConfig.PERCEPTION_ENABLE.get()) {
             return;
         }
@@ -143,7 +143,7 @@ public class PerceptionManager {
                 });
             }
         }
-        // 清理离开范围的女仆快照（防内存泄漏；v1.5.98c 含注视状态；实测九百九十一含接敌状态）
+        // 清理离开范围的女仆快照（防内存泄漏；早期内部c 含注视状态；早期内部九百九十一含接敌状态）
         this.lastSnapshots.keySet().removeIf(id -> !this.isAnyMaidNearby(server, id));
         this.lookingState.keySet().removeIf(id -> !this.lastSnapshots.containsKey(id));
         this.lookingTicks.keySet().removeIf(id -> !this.lastSnapshots.containsKey(id));
@@ -183,7 +183,7 @@ public class PerceptionManager {
                 return false; // 女仆永远不算威胁（女仆之间不打）
             }
             if (candidate instanceof Mob mob) {
-                LivingEntity t = mob.m_5448_(); // getTarget（已实证 EntityMaid 覆写即读 brain）
+                LivingEntity t = mob.m_5448_(); // getTarget（已实证 女仆基类 覆写即读 brain）
                 if (t == null) {
                     return false;
                 }
@@ -197,7 +197,7 @@ public class PerceptionManager {
     }
 
     /**
-     * v1.5.193：敌袭状态判定——女仆周围 12 格内存在威胁生物（v1.5.195：敌对生物
+     * 早期内部：敌袭状态判定——女仆周围 12 格内存在威胁生物（早期内部：敌对生物
      * 或对女仆/主人携带仇恨的中立生物）。带 0.5 秒 TTL 缓存（高频调用不反复扫描）；
      * 独立于感知总开关；非服务端/异常返回 false（冻结失败只不冻，不影响游戏）。
      */
@@ -230,13 +230,13 @@ public class PerceptionManager {
 
     /** 采集快照 + 对比上一快照 → 事件播报 */
     private void scan(ServerLevel level, EntityMaid maid, ServerPlayer player, long tick) {
-        // 采集（v1.5.195：威胁 = 敌对生物 + 对女仆/主人带仇恨的中立生物）
+        // 采集（早期内部：威胁 = 敌对生物 + 对女仆/主人带仇恨的中立生物）
         int hostiles = 0;
         double nearest = -1.0;
         for (Mob m : level.m_6443_(Mob.class, maid.m_20191_().m_82400_(12.0),
                 e -> e instanceof LivingEntity && isThreat((LivingEntity) e, maid))) {
             hostiles++;
-            // v1.1.0 修复：m_20238_(Vec3) 是【平方距离】（distanceToSqr，字节码 dx²+dy²+dz²
+            // 早期内部 修复：m_20238_(Vec3) 是【平方距离】（distanceToSqr，字节码 dx²+dy²+dz²
             // 无 sqrt）——旧版直接当"格"显示，扫描盒 ±12 格时最多报 432 格（反馈：
             // "很容易检索到几百格之外的敌人"）。改用 m_20270_(Entity)（distanceTo，带 sqrt）。
             double d = maid.m_20270_(m);
@@ -246,7 +246,7 @@ public class PerceptionManager {
         }
         double ownerHealth = player.m_21223_() / Math.max(1.0f, player.m_21233_()) * 100.0;
         boolean ownerLooking = isLookingAt(maid, player);
-        // v1.5.103：修天气判定——旧版 `m_46758_ ? thunder : m_46749_ ? rain : clear` 是错的：
+        // 早期内部：修天气判定——旧版 `m_46758_ ? thunder : m_46749_ ? rain : clear` 是错的：
         // m_46758_ = isRainingAt（雨/雷雨都 true），m_46749_ = isLoaded（女仆所在区块恒已加载）
         // → 非雷雨时 weather 恒为 "rain"，"clear" 永不出现。正确区分：m_46470_ = isThundering（无参）。
         // 【雨中误报"雨停了"】isRainingAt(她的位置) 还要求"她头顶能看见天空"：她站在屋里/树下/
@@ -263,12 +263,12 @@ public class PerceptionManager {
         if (prev == null) {
             return; // 首次快照，不对比
         }
-        // 对比检测事件（v1.5.96：各类型独立开关）
+        // 对比检测事件（早期内部：各类型独立开关）
         List<String[]> events = new ArrayList<>(); // {事件类型, 文案}
         boolean hostileOn = com.maidsmart.config.MaidSmartConfig.PERCEPTION_HOSTILE.get();
         boolean ownerOn = com.maidsmart.config.MaidSmartConfig.PERCEPTION_OWNER.get();
         boolean weatherOn = com.maidsmart.config.MaidSmartConfig.PERCEPTION_WEATHER.get();
-        // 敌袭语音（实测九百九十一【改口径】）：旧版拿"她周围 12 格威胁数"的快照差分判，
+        // 敌袭语音（早期内部九百九十一【改口径】）：旧版拿"她周围 12 格威胁数"的快照差分判，
         // 三个子事件还共用同一个 300 秒限频 key——"有敌人靠近"播过之后"清掉了"基本被吞
         //（反馈："这个语音原本出现的判定也有问题"），而且"附近没威胁"也不代表她没在打
         //（怪被引走 / 她在圈外打）。现在与链路走位独占统一成**她自己的接敌口径**
@@ -296,7 +296,7 @@ public class PerceptionManager {
                                     Math.sqrt(maid.m_20280_(foe))) + " 格"});
                 } else if (was && !engaged) {
                     Long since = this.engageSince.get(id);
-                    // 实测九百九十六【清敌语音两重确认】：目标丢失 ≠ 都清掉了——先核对刚打
+                    // 早期内部九百九十六【清敌语音两重确认】：目标丢失 ≠ 都清掉了——先核对刚打
                     // 的那个还活着没有：只是跟丢（钻地 / 被掀飞 / 记忆闪断）不算清掉，真的
                     // 打死了才挂起等确认窗。日志实证：那条"安全了"竟带着 [警示] 前缀一块播、
                     // 几秒后她又挨监守者一炮——都是"活着跟丢"造成的误报。
@@ -321,7 +321,7 @@ public class PerceptionManager {
                 }
             }
         }
-        // 主人受伤（v1.5.227：限频按事件类型，不再按"含血量数字的完整文案"——
+        // 主人受伤（早期内部：限频按事件类型，不再按"含血量数字的完整文案"——
         // 旧版 70%/60%/30% 每个百分比都是新 key，30 秒限频形同虚设）
         if (ownerOn && prev.ownerHealth >= 0 && now.ownerHealth >= 0 && now.ownerHealth < prev.ownerHealth - 5.0) {
             events.add(new String[]{"owner_hurt",
@@ -330,11 +330,11 @@ public class PerceptionManager {
                 && (prev.ownerHealth >= com.maidsmart.config.MaidSmartConfig.PERCEPTION_OWNER_LOW_HEALTH.get() || prev.ownerHealth < 0)) {
             events.add(new String[]{"owner_low", "主人血量很低了，我好担心…"});
         }
-        // v1.5.120：威胁抑制——附近有怪物（hostiles>0）时，"不合时宜"的非紧急感知
+        // 早期内部：威胁抑制——附近有怪物（hostiles>0）时，"不合时宜"的非紧急感知
         // （主人注视/天气变化）停止播报；紧急类（敌对出现/靠近/消失、主人受伤）
         // 照常。危险中注视计时也不累计，解除威胁后重新计时。
         boolean threatened = now.hostiles > 0;
-        // v1.5.98c：主人注视——滞回状态机 + 持续注视 ≥3 秒才报一次
+        // 早期内部c：主人注视——滞回状态机 + 持续注视 ≥3 秒才报一次
         //（不再"看/不看"抖动刷屏，也不报"不看"这种常态事件）
         if (ownerOn) {
             UUID id = maid.m_20148_();
@@ -355,7 +355,7 @@ public class PerceptionManager {
             if (nowLooking && !threatened) {
                 int t = this.lookingTicks.getOrDefault(id, 0) + 1;
                 this.lookingTicks.put(id, t);
-                // 持续注视达到阈值才播报；实测八百二十五：再加【每只女仆 1800 秒】
+                // 持续注视达到阈值才播报；早期内部八百二十五：再加【每只女仆 1800 秒】
                 // 独立限频——这条带语音（owner_looking.ogg），不能像别的事件那样
                 // 30 秒一次。注视一直持续时每满 1800 秒报一次，中途打断则重新计时。
                 if (t >= com.maidsmart.config.MaidSmartConfig.PERCEPTION_LOOK_TICKS.get() * 20) {
@@ -367,10 +367,10 @@ public class PerceptionManager {
                     }
                 }
             } else {
-                this.lookingTicks.put(id, 0); // v1.5.120：危险中注视不累计（解除后重新计时）
+                this.lookingTicks.put(id, 0); // 早期内部：危险中注视不累计（解除后重新计时）
             }
         }
-        // 天气变化（v1.5.120：有威胁时不播——危险时"下雨了"不合时宜）
+        // 天气变化（早期内部：有威胁时不播——危险时"下雨了"不合时宜）
         if (weatherOn && !prev.weather.equals(now.weather) && !threatened) {
             events.add(new String[]{"weather", "天气变成" + weatherName(now.weather) + "了"});
         }
@@ -429,18 +429,18 @@ public class PerceptionManager {
         };
     }
 
-    /** 气泡播报（v1.5.99b：同类事件【全局限频】30 秒——多女仆不再各喊一遍）
-     *  v1.5.119：敌人感知显示单独限频（默认 300 秒）；主人受伤/注视/天气用 30 秒。
-     *  v1.5.227：限频 key 从【完整文案】改为【事件类型】（旧版文案含距离数字，key 永不
-     *  重复、限频完全失效）。实测九百九十一：敌袭两条语音各用各的 key——enemy_near 吃
+    /** 气泡播报（早期内部b：同类事件【全局限频】30 秒——多女仆不再各喊一遍）
+     *  早期内部：敌人感知显示单独限频（默认 300 秒）；主人受伤/注视/天气用 30 秒。
+     *  早期内部：限频 key 从【完整文案】改为【事件类型】（旧版文案含距离数字，key 永不
+     *  重复、限频完全失效）。早期内部九百九十一：敌袭两条语音各用各的 key——enemy_near 吃
      *  300 秒敌袭限频，enemy_clear 吃 30 秒普通事件限频（原先三条敌袭语音共用一个 key，
      *  靠近播过之后清敌语音被吞）。
      */
     private void bubble(EntityMaid maid, String type, String text, long tick) {
-        // 实测八百二十五：owner_look 已在 scan 里做【每只女仆 1800 秒】独立限频，
+        // 早期内部八百二十五：owner_look 已在 scan 里做【每只女仆 1800 秒】独立限频，
         // 此处不再叠加同类事件的全局限频——否则多只女仆同时被注视时互相压制。
         if (!"owner_look".equals(type)) {
-            // 实测九百九十一：敌袭两条语音改用**各自**的 key——"有敌人靠近"（enemy_near）仍吃
+            // 早期内部九百九十一：敌袭两条语音改用**各自**的 key——"有敌人靠近"（enemy_near）仍吃
             // 「敌对感知显示限频」（默认 300 秒，防"发现怪"刷屏）；"附近的敌人都清掉了"
             // （enemy_clear）改吃普通事件限频（PERCEPTION_EVENT_COOLDOWN，默认 30 秒）——
             // 旧版两条共用一个 key，靠近播过一次之后清敌语音 5 分钟内全被吞（反馈的那条问题）。

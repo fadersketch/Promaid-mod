@@ -1,7 +1,7 @@
 package com.maidsmart.build;
 
 /**
- * v1.5.252j：建造 HUD（客户端）——左上角实时显示进行中区块：
+ * 早期内部j：建造 HUD（客户端）——左上角实时显示进行中区块：
  *
  * 建造进度
  *   olymp-final 12,345 / 493,527 (2%) [暂停]
@@ -23,10 +23,10 @@ public final class BuildHudRenderer {
     private static int hiddenCount = 0;
     private static final int MAX_REGIONS = 3;
     private static final int LINE_H = 10;
-    /** v1.1.0 实测四百二十一：最近一次渲染的底部 Y（空/未渲染 = 4）——冷却 HUD 在下方避让 */
+    /** 早期内部四百二十一：最近一次渲染的底部 Y（空/未渲染 = 4）——冷却 HUD 在下方避让 */
     private static int lastBottomY = 4;
     /**
-     * v1.2.0 实测五百五十七【建造完成后 HUD 不消失】的第二道保险：
+     * 早期内部五百五十七【建造完成后 HUD 不消失】的第二道保险：
      * 服务端每秒推一次快照；超过 5 秒一个都没来（计划结束但空快照丢包、服务端广播异常、
      * 切世界/重连）就本地清屏——HUD 绝不允许永久挂在左上角。
      */
@@ -39,7 +39,7 @@ public final class BuildHudRenderer {
     private BuildHudRenderer() {
     }
 
-    /** v1.1.0 实测四百二十一：建造 HUD 当前占用的底部 Y（继续画应从这行开始） */
+    /** 早期内部四百二十一：建造 HUD 当前占用的底部 Y（继续画应从这行开始） */
     public static int bottomY() {
         return lastBottomY;
     }
@@ -71,7 +71,7 @@ public final class BuildHudRenderer {
     }
 
     /**
-     * 实测九百八十四：改用 {@code RenderGuiEvent.Post}（1.20.1 ForgeGui.render 末尾每帧必发一次）。
+     * 早期内部九百八十四：改用 {@code RenderGuiEvent.Post}（1.20.1 ForgeGui.render 末尾每帧必发一次）。
      * 旧版监听 {@code RenderGuiOverlayEvent.Post}，与冷却 HUD 当初“回调从未进入”是同一个坑
      * （见 {@code CooldownHudRenderer} 类注释）：1.20.1 上那个事件不能保证每帧到达。
      */
@@ -82,7 +82,7 @@ public final class BuildHudRenderer {
             loggedEvent = true;
             com.mojang.logging.LogUtils.getLogger().info("build hud: first render event");
         }
-        // v1.2.0 实测五百五十七：快照超时（5 秒无推送）→ 本地清屏，防 HUD 永久挂在左上角
+        // 早期内部五百五十七：快照超时（5 秒无推送）→ 本地清屏，防 HUD 永久挂在左上角
         if (!SNAPSHOT.isEmpty() && System.nanoTime() - lastSnapshotNanos > SNAPSHOT_TIMEOUT_NANOS) {
             SNAPSHOT.clear();
             hiddenCount = 0;
@@ -91,7 +91,7 @@ public final class BuildHudRenderer {
             return;
         }
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.m_91087_();
-        // 实测四百二十九附：F3 判定修正——旧版误用 options.useNativeTransport
+        // 早期内部四百二十九附：F3 判定修正——旧版误用 options.useNativeTransport
         // （f_92028_，默认 true → 恒真 → 建造 HUD 也一直不渲染）；正确字段是
         // Options.renderDebug（f_92063_）。
         if (mc.f_91080_ != null || mc.f_91066_.f_92063_) {
@@ -101,7 +101,7 @@ public final class BuildHudRenderer {
         if (font == null) {
             return;
         }
-        // 实测四百四十六：Window 的 SRG 名是 m_85445_=getGuiScaledWidth /
+        // 早期内部四百四十六：Window 的 SRG 名是 m_85445_=getGuiScaledWidth /
         // m_85446_=getGuiScaledHeight（m_85447_ 其实是 getX）——旧版 w/h 都取错，
         // 建造 HUD 的折行宽度与"超出屏幕不画"判定一起失真（x=0 时干脆整块不画）。
         int w = event.getWindow().m_85445_();

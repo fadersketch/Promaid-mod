@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * - 每 10 分钟最多一次；每天最多 10 次；LLM 未启用不触发
  */
 public class AutonomousTaskManager {
-    /** v1.5.102：检查间隔 / 主人范围 / 工作时间段均从配置面板读取（dialogue 段） */
+    /** 早期内部：检查间隔 / 主人范围 / 工作时间段均从配置面板读取（dialogue 段） */
 
     private static final Map<UUID, Long> lastDecideTime = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> dailyCount = new ConcurrentHashMap<>();
@@ -38,7 +38,7 @@ public class AutonomousTaskManager {
     }
     private long lastDay = -1;
 
-    /** v1.5.88：读配置面板（dialogue 段，分钟→tick） */
+    /** 早期内部：读配置面板（dialogue 段，分钟→tick） */
     private static long decideCooldown() {
         return (long) com.maidsmart.config.MaidSmartConfig.DIALOGUE_AUTONOMOUS_COOLDOWN.get() * 1200L;
     }
@@ -78,7 +78,7 @@ if (!AIConfig.LLM_ENABLED.get()) {
                     return;
                 }
                 // 仅空闲任务触发；白天才工作
-                // v1.5.287：idle 判定改 UID 比较——旧版对象同一性比较
+                // 早期内部：idle 判定改 UID 比较——旧版对象同一性比较
                 //（maid.getTask() != TaskManager.getIdleTask()）：第三方任务/
                 // 数据驱动任务的对象不同 → 自主决策永远静默不触发（无日志可查）
                 if (maid.getTask() == null
@@ -101,11 +101,11 @@ if (!AIConfig.LLM_ENABLED.get()) {
                 if (this.dailyCount.getOrDefault(maidId, 0) >= autonomousDaily()) {
                     return;
                 }
-                // v1.5.193：敌袭冻结——战斗中不自主切换任务（先保命/打架，别惦记干活）
+                // 早期内部：敌袭冻结——战斗中不自主切换任务（先保命/打架，别惦记干活）
                 if (com.maidsmart.dialogue.PerceptionManager.dangerActive(maid)) {
                     return;
                 }
-                // v1.5.191：配额先判后记（与主动对话同一修正）——旧版先记冷却/日计数
+                // 早期内部：配额先判后记（与主动对话同一修正）——旧版先记冷却/日计数
                 // 再 tryAcquire，配额满时女仆白烧 10 分钟冷却、日计数照涨（"自主决策没反应"根因）
                 if (!ApiQuotaManager.tryAcquire()) {
                     return;
@@ -118,7 +118,7 @@ if (!AIConfig.LLM_ENABLED.get()) {
                         + "请根据现在的天色、天气和你自己的状态，判断现在最该做什么："
                         + "需要干活就切换到合适的工作任务，"
                         + "一切正常也可以继续休息。不用问主人，自己决定就好。）";
-                // v1.5.198：语言强制（dialogue.outputLanguage；留空 = 跟随 TLM/客户端语言）
+                // 早期内部：语言强制（dialogue.outputLanguage；留空 = 跟随 女仆框架/客户端语言）
                 maid.getAiChatManager().chat(ChatInfoUtil.internal(selfPrompt), ChatInfoUtil.fromMaid(maid), player);
             });
         }

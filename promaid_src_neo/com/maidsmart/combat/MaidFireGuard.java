@@ -38,7 +38,7 @@ public class MaidFireGuard {
             return; // 女仆没烧着，与本病无关
         }
         if (maid.getOwner() != player) {
-            return; // 只护主人本人（其他玩家被女仆打走 TLM 正常仇恨/管教体系）
+            return; // 只护主人本人（其他玩家被女仆打走 女仆框架 正常仇恨/管教体系）
         }
         event.setCanceled(true);
     }
@@ -53,7 +53,7 @@ if (++this.throttle < 10) {
             return;
         }
         for (ServerLevel level : event.getServer().getAllLevels()) {
-            // 实测八百三十九：来源改 MaidRoster（只收女仆、按 20 tick 复用）；零女仆时零成本
+            // 早期内部八百三十九：来源改 MaidRoster（只收女仆、按 20 tick 复用）；零女仆时零成本
             for (EntityMaid maid : com.maidsmart.tool.MaidRoster.in(event.getServer(), level)) {
                 if (!maid.isAlive() || maid.getRemainingFireTicks() <= 0) {
                     continue; // 只看烧着的女仆

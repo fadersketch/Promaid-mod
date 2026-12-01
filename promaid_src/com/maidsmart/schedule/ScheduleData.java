@@ -10,17 +10,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 排班数据（v1.1.0）——每女仆一张 00:00～24:00 的日程表（游戏内时间，一天 20 分钟）。
+ * 排班数据（早期内部）——每女仆一张 00:00～24:00 的日程表（游戏内时间，一天 20 分钟）。
  * 结构：分段列表，每段 {startMin, endMin, 工作模式, 任务UID}（分钟 0~1440）。
- * **时钟口径 = 游戏内挂钟**（v1.2.0 实测五百五十八修正）：00:00 = 游戏午夜
+ * **时钟口径 = 游戏内挂钟**（早期内部五百五十八修正）：00:00 = 游戏午夜
  * （dayTime 18000）、06:00 = 日出（dayTime 0）、12:00 = 正午（6000）、18:00 = 日落（12000）。
- * 与 `/time set midnight`（= 18000）、以及 TLM 自己显示"游戏时间"的算法
+ * 与 `/time set midnight`（= 18000）、以及 女仆框架 自己显示"游戏时间"的算法
  * （`dayTime/1000 + 6` 小时，反编译实证）完全同口径。
  * 时间换算：dayTime 24000 tick = 1440 分钟，1 分钟 = 50/3 tick。
  * 【旧版的病】把 dayTime 0 当成了 00:00（其实那是日出），整张表比挂钟**早 6 小时**——
  * 玩家按挂钟填的"12:00~16:00"实际跑在傍晚、"06:00~14:00 睡觉"实际跑到晚上，
  * 观感就是"排班表和游戏时间不一致：深夜在加班、白天在睡觉"。
- * 工作模式 = TLM MaidSchedule：0=DAY(早班)，1=NIGHT(晚班)，2=ALL(全天)。
+ * 工作模式 = 女仆框架 MaidSchedule：0=DAY(早班)，1=NIGHT(晚班)，2=ALL(全天)。
  * 持久化：女仆 persistentData（ListTag "maid_smart_schedule" + 开关 + 去抖键），
  * 随实体存档——魂符收放/跨存档不丢。
  */
@@ -29,14 +29,50 @@ public final class ScheduleData {
     public static final String ON_TAG = "maid_smart_schedule_on";
     /** 去抖：当前已应用段的标识（"dayIndex|startMin"），段没变不重设任务 */
     public static final String APPLIED_TAG = "maid_smart_schedule_applied";
-    /** v1.1.0 实测六十一：战斗还原后排班宽限到期时刻（gameTime）——宽限期内调度不接管 */
+    /** 早期内部六十一：战斗还原后排班宽限到期时刻（gameTime）——宽限期内调度不接管 */
     public static final String GRACE_TAG = "maid_smart_schedule_grace";
+
+    /** 【R1211】休息判定缓存：UUID → [天数*1440+分钟, 0/1] */
+    private static final java.util.Map<java.util.UUID, long[]> REST_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 一段的排班：[startMin, endMin) 分钟 + 工作模式 + 要切的任务 */
     public record Segment(int startMin, int endMin, int mode, String taskUid) {
     }
 
     private ScheduleData() {
+    }
+
+    /**
+     * 【R1211】现在是不是排班的休息时段：排班开关开着、日程表非空、当前分钟没有任何段覆盖。
+     * 挖矿与伐木据此收手——旧版休息时照挖，女仆被送回家里后会顺着脚下的矿把地板凿穿。
+     * 结果按天数加分钟缓存（一分钟内只读一次数据，行为每 tick 调用也不心疼）。
+     */
+    public static boolean isRestNow(EntityMaid maid, net.minecraft.server.level.ServerLevel level) {
+        try {
+            if (maid == null || level == null || !isOn(maid)) {
+                return false;
+            }
+            if (!com.maidsmart.config.MaidSmartConfig.MISC_SCHEDULE_ENABLED.get()) {
+                return false;
+            }
+            long key = dayIndex(level) * 1440L + currentMinute(level);
+            java.util.UUID id = maid.m_20148_();
+            long[] hit = REST_CACHE.get(id);
+            if (hit != null && hit[0] == key) {
+                return hit[1] != 0L;
+            }
+            List<Segment> segs = load(maid);
+            boolean rest = !segs.isEmpty() && segmentAt(segs, currentMinute(level)) == null;
+            REST_CACHE.put(id, new long[]{key, rest ? 1L : 0L});
+            if (REST_CACHE.size() > 256) {
+                REST_CACHE.entrySet().removeIf(e -> e.getValue()[0] != key);
+            }
+            return rest;
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("ScheduleData", t);
+            return false;
+        }
     }
 
     /* ---------------- 持久化 ---------------- */
@@ -72,7 +108,7 @@ public final class ScheduleData {
     }
 
     public static boolean isOn(EntityMaid maid) {
-        // v1.1.0 实测十六（审查 P3-11）：getBoolean 缺键本就返回 false，
+        // 早期内部十六（审查 P3-11）：getBoolean 缺键本就返回 false，
         // contains 检查冗余——单 getBoolean 即可
         return maid.getPersistentData().m_128471_(ON_TAG);
     }
@@ -127,7 +163,7 @@ public final class ScheduleData {
      * 游戏内时钟 → 分钟（0~1439，**挂钟口径**：0 = 午夜、360 = 06:00 日出、
      * 720 = 正午、1080 = 18:00 日落）。
      *
-     * v1.2.0 实测五百五十八：补上 6 小时（6000 tick）偏移——原版 dayTime 0 是**日出 06:00**
+     * 早期内部五百五十八：补上 6 小时（6000 tick）偏移——原版 dayTime 0 是**日出 06:00**
      * 而不是午夜（`/time set midnight` = 18000 即证），旧版少了这个偏移，整张排班表比
      * 游戏挂钟早 6 小时。服务端（调度决策）与客户端（手册高亮/显示）现在共用这一份实现。
      */
@@ -164,15 +200,15 @@ public final class ScheduleData {
         }
     }
 
-    /* ================= 班次 × 6 任务槽（v1.1.0 实测五十一） ================= */
+    /* ================= 班次 × 6 任务槽（早期内部五十一） ================= */
 
     /**
-     * 【窗口口径（v1.2.0 实测五百五十八改为挂钟）】
-     * - 早班（DAY）= 白天 **06:00~18:00**（与 TLM 自家 DAY 作息完全重合：晚上她睡觉）；
+     * 【窗口口径（早期内部五百五十八改为挂钟）】
+     * - 早班（DAY）= 白天 **06:00~18:00**（与 女仆框架 自家 DAY 作息完全重合：晚上她睡觉）；
      * - 晚班（NIGHT）= 夜晚 **18:00~06:00**，跨午夜，下半段的槽落在 0:00~6:00
-     *   （与 TLM NIGHT 白天睡觉重合）；
+     *   （与 女仆框架 NIGHT 白天睡觉重合）；
      * - 全天（ALL）= 00:00~24:00。
-     * 【休息时间不排段】——segmentAt 返回 null → 调度器不切任务，由 TLM 作息让她睡觉。 实际跑在挂钟 06:00~18:00 之外——本次一并校正。
+     * 【休息时间不排段】——segmentAt 返回 null → 调度器不切任务，由 女仆框架 作息让她睡觉。 实际跑在挂钟 06:00~18:00 之外——本次一并校正。
      */
 
     /** 班次工作窗口起点（挂钟分钟）：早班 06:00 = 360、晚班 18:00 = 1080、全天 00:00 = 0 */

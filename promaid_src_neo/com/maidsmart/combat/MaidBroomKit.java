@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * ── 这是什么 ──
- * 一个 TLM 任务模式：女仆取出扫帚、在脚下放出 {@code EntityBroom} 并骑上去飞起来，
+ * 一个 女仆框架 任务模式：女仆取出扫帚、在脚下放出 {@code 扫帚实体} 并骑上去飞起来，
  * 用**远程武器**打（开火链路整条复用飞行远战，见 {@link MaidFlightRangedTask#fireRangedWeapon}），
  * 平时悬停跟着主人。**不做编队**（玩家明确排除：成本太高）。
  * ── 为什么需要单独的 Kit（而不是直接用 MaidFlightKit）──
@@ -21,10 +21,6 @@ import java.util.Set;
  * 扫帚模式要的是两件套：**扫帚 + 远程武器**（骑扫帚本身就是推进方式，不需要鞘翅，
  * 也不需要烟花）。所以判定要另写一份，但**远程武器与弹药那两条口径一字不改地复用**
  * {@link MaidFlightKit}——本模组反复强调的红线：同一个口径只能有一处实现。
- * ── 与空袭的关系（用户）──
- * <pre>
- *   空袭：  hasElytra && hasWeaponForFlightTask && hasFlightPropellant && rangedAmmoOk
- *   扫帚：  hasBroom  && hasRangedWeapon                            && rangedAmmoOk </pre> "弹药"这一条照搬：远程空袭本来就是"没弹药不必起飞"，扫帚同理（弓/弩要箭、枪械要子弹； 御币/三叉戟/能量枪不消耗弹药，那一档 {@code hasAmmoForWeapon} 自己放行）。
  */
 public final class MaidBroomKit {
 
@@ -60,10 +56,10 @@ public final class MaidBroomKit {
     /* ==================== 扫帚 ==================== */
 
     /**
-     * 是不是 TLM 的扫帚**物品**。
+     * 是不是 女仆框架 的扫帚**物品**。
      *
-     * 【判据用类型而不是注册名】`touhou_little_maid:broom` 这个 id 在两版 TLM 里都是它，
-     * 但写死字符串等于把"TLM 改 id"变成我们的静默失效点；`instanceof ItemBroom` 由编译器
+     * 【判据用类型而不是注册名】`女仆框架:broom` 这个 id 在两版 女仆框架 里都是它，
+     * 但写死字符串等于把"女仆框架 改 id"变成我们的静默失效点；`instanceof ItemBroom` 由编译器
      * 盯着，类型被删/改名时**编译期**就报错。MaidFlightKit 认鞘翅是同一种思路。
      */
     public static boolean isBroomItem(ItemStack stack) {
@@ -180,10 +176,24 @@ public final class MaidBroomKit {
     /** 有没有远程武器——**任务无关**判据，直接复用 MaidFlightKit（不另写一份） */
     public static boolean hasRangedWeapon(EntityMaid maid) {
         try {
-            return MaidFlightKit.hasRangedWeaponOnly(maid);
+            // R1633：带法术射表且会用术——法术书就是扫帚模式的武器（射表允许骑乘施法）
+            return MaidFlightKit.hasRangedWeaponOnly(maid) || isSpellCaster(maid);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidBroomKit", ignored);
             return false;
         }
+    }
+
+    /**
+     * R1634：带「法术射表」+ **万法专属槽位里存着法术书** + 施法通道探针可用。
+     * 【为什么不认主手/背包】附属的施法链路只读它自己那份法术书数据；我们另扫一遍背包把
+     * "带着书"当成"放得出术"，结果就是起飞后一个法术都不放（R1633 实机现象）。
+     * 现在判据与真正施法的地方同源：能通过这条，就一定调得到 castSpell。
+     */
+    public static boolean isSpellCaster(EntityMaid maid) {
+        return maid != null && MaidSpellCompat.isLoaded()
+                && MaidSpellCastCompat.available()
+                && MaidSpellCompat.hasRideCastBauble(maid)
+                && MaidSpellCompat.hasAddonSpellBook(maid);
     }
 
     /** 弹药够不够——**与远程空袭同一份判据**（{@link MaidFlightKit#hasAmmoForWeapon}） */
@@ -192,7 +202,10 @@ public final class MaidBroomKit {
             if (maid == null) {
                 return false;
             }
-            // 实测七百一十二：主手那把打不响时，**背包里还有能接着打的**也算齐备——口径与
+            if (isSpellCaster(maid)) {
+                return true; // R1633：法术不吃箭/弹，有射表就不用报缺弹药
+            }
+            // 早期内部七百一十二：主手那把打不响时，**背包里还有能接着打的**也算齐备——口径与
             // {@link MaidFlightKit#ensureUsableRangedWeapon} 的换装口径同源（门禁与换装同一句话）。
             return MaidFlightKit.hasAmmoForWeapon(maid, MaidFlightKit.resolveRangedWeaponAny(maid))
                     || MaidFlightKit.hasUsableRangedWeaponAny(maid);
@@ -228,8 +241,8 @@ public final class MaidBroomKit {
      * 冲锋枪 / 狙击枪打空弹匣的那一拍就当场上 {@code dismount} —— 她是扫帚的乘客，下鞍 = 从空中
      * 掉下去。
      * <pre>
-     *   [远程开火] …主手=tacz:modern_kinetic_gun 距敌 14.93 格 开镜=true TLM档=true 弹=无
-     *   [扫帚模式] …下扫帚（理由=缺远程武器/弹药，这把是世界里那把，原地留着） </pre> 落地后 TLM 自己的枪械链路又给她换弹 → 判定"齐备" → 再骑上 → 约 5 秒一循环（同一分钟里 7 次）。 冲锋枪（射速高，一梭子秒空）与狙击枪（弹匣小 + 栓动）最先撞上这一拍，其它枪种只是晚一点。 <p>【为什么"弹匣空了"不该下鞍】那是"这一拍打不响"，不是"她没必要待在扫帚上"：TLM 的 {@code GunCommonUtil.performGunAttack} 自己就有 {@code ShootResult.NO_AMMO → IGunOperator.reload()} 那一支（javap 实证，那是我们开火链路每一步都在调的方法）， 换完弹她照打。所以弹药只该决定"要不要起飞"（{@link #isModeActive}，实测四百九十五 的口径 一字不改），不该决定"要不要把她摔下去"。
+     *   [远程开火] …主手=枪械外模:modern_kinetic_gun 距敌 14.93 格 开镜=true 女仆框架档=true 弹=无
+     *   [扫帚模式] …下扫帚（理由=缺远程武器/弹药，这把是世界里那把，原地留着） </pre> 落地后 女仆框架 自己的枪械链路又给她换弹 → 判定"齐备" → 再骑上 → 约 5 秒一循环（同一分钟里 7 次）。 冲锋枪（射速高，一梭子秒空）与狙击枪（弹匣小 + 栓动）最先撞上这一拍，其它枪种只是晚一点。 <p>【为什么"弹匣空了"不该下鞍】那是"这一拍打不响"，不是"她没必要待在扫帚上"：女仆框架 的 {@code 枪械工具.performGunAttack} 自己就有 {@code ShootResult.NO_AMMO → 枪械接口Operator.reload()} 那一支（javap 实证，那是我们开火链路每一步都在调的方法）， 换完弹她照打。所以弹药只该决定"要不要起飞"（{@link #isModeActive}，早期内部四百九十五 的口径 一字不改），不该决定"要不要把她摔下去"。
      */
     public static boolean canStayMounted(EntityMaid maid) {
         if (maid == null || !enabled()) {
@@ -288,17 +301,17 @@ public final class MaidBroomKit {
     /**
      * 把一个飞行目标点夹进她的**活动范围圈**（home 模式）——扫帚模式的"与 home 模式的关系"
      * 这条最难的账，全部收在这一个方法里。
-     * 【为什么必须我们自己夹】她一旦骑上扫帚就是**乘客**：TLM {@code canBrainMoving()} 在
-     * {@code isPassenger()} 时为 false（字节码实证），于是 TLM 自身那套"范围约束"（寻路节点
+     * 【为什么必须我们自己夹】她一旦骑上扫帚就是**乘客**：女仆框架 {@code canBrainMoving()} 在
+     * {@code isPassenger()} 时为 false（字节码实证），于是 女仆框架 自身那套"范围约束"（寻路节点
      * 评估、任务选点过滤）**整条失效**——她自己的移动全停，往哪飞只听我们的。
-     * 好消息是 TLM 的硬约束 {@code SchedulePos.tick} 里紧跟着 `if (!canBrainMoving()) return;`， 所以**不会被传送拉回**（不会出现"飞出去→被拽回来→再飞出去"的循环，也不会被拽下扫帚）。 坏消息是"守家"这件事**没人管了**，必须由这里补上。 【只夹水平，不夹垂直】活动范围圈在 TLM 里就是个水平圆（{@code getRestrictCenter()} 是 BlockPos、{@code getRestrictRadius()} 是 float，没有纵向半径这一说）；而扫帚模式本来 就只在目标/地面之上 1~3 格悬停，纵向夹取没有意义、还会把她按进地里。 【半径读的是"放大后"的值】战斗任务下 {@code CombatWorkRangeMixin} 会把 {@code getRestrictRadius()} 的读数临时放大到 {@code combat.workRange}（默认 15，见 {@link CombatWorkRange}）——我们**直接读 {@code maid.getRestrictRadius()}**，所以吃得到 同一次放大：与近战/空袭"接战时可以追远一点"的口径完全一致，不需要另写一套。 【圈心没配好就不夹】{@code WorkAreaClamp.circleCenter} 已经把"从未 restrictTo 过" （圈心是 {@code BlockPos.ZERO}）挡成 null——那种情况下照夹会把她拴到世界原点。 @return 夹取后的点（任何异常 / 未开 home / 关掉本项 → 原样返回）
+     * 好消息是 女仆框架 的硬约束 {@code SchedulePos.tick} 里紧跟着 `if (!canBrainMoving()) return;`， 所以**不会被传送拉回**（不会出现"飞出去→被拽回来→再飞出去"的循环，也不会被拽下扫帚）。 坏消息是"守家"这件事**没人管了**，必须由这里补上。 【只夹水平，不夹垂直】活动范围圈在 女仆框架 里就是个水平圆（{@code getRestrictCenter()} 是 BlockPos、{@code getRestrictRadius()} 是 float，没有纵向半径这一说）；而扫帚模式本来 就只在目标/地面之上 1~3 格悬停，纵向夹取没有意义、还会把她按进地里。 【半径读的是"放大后"的值】战斗任务下 {@code CombatWorkRangeMixin} 会把 {@code getRestrictRadius()} 的读数临时放大到 {@code combat.workRange}（默认 15，见 {@link CombatWorkRange}）——我们**直接读 {@code maid.getRestrictRadius()}**，所以吃得到 同一次放大：与近战/空袭"接战时可以追远一点"的口径完全一致，不需要另写一套。 【圈心没配好就不夹】{@code WorkAreaClamp.circleCenter} 已经把"从未 restrictTo 过" （圈心是 {@code BlockPos.ZERO}）挡成 null——那种情况下照夹会把她拴到世界原点。 @return 夹取后的点（任何异常 / 未开 home / 关掉本项 → 原样返回）
      */
     public static Vec3 clampToHome(EntityMaid maid, Vec3 desired) {
         if (desired == null) {
             return null;
         }
         try {
-            // 【v1.3.8 巡逻航迹】巡逻生效期间**跳过夹取**：航迹就是来替代"绕工作圈"的，
+            // 【早期内部 巡逻航迹】巡逻生效期间**跳过夹取**：航迹就是来替代"绕工作圈"的，
             // 再把她夹回工作圈等于两条链路互相打架（她就永远贴不出圈、沿不了航迹）。
             // 口径只有一处：这里问的就是 PatrolFlight.effective 那三件（任务=扫帚 + home + 闭环航迹）。
             // 其余 home 语义一个字不动——没绑航迹时这一句恒 false，夹取照旧。

@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   带电 → 点燃 + 移除。
  * 背景（字节码实证 forge-1.20.1-47.4.21-client）：
  * - LevelChunk.setBlockState（setBlockState）服务端【无条件】调用 BlockState.onRemove
- *   （onPlace），flag 2 静默放置【不】阻止 onPlace（v1.5.317 的"flag 2 防点燃"无效）；
+ *   （onPlace），flag 2 静默放置【不】阻止 onPlace（早期内部 的"flag 2 防点燃"无效）；
  * - TntBlock.onPlace/neighborChanged 均为 `if (level.hasNeighborSignal(pos)) { onCaughtFire; removeBlock; }`。
  * 【观察者→活塞→推 TNT】点火（TNT 六邻无红石，活塞推动发生在 doPlace 之外）——
  * 时间窗覆盖建造期+完工激活期+宽限期，窗口内任何入口都压制；完工
@@ -31,7 +31,7 @@ public abstract class MixinTntBuildGuard {
     private void maidsmart$guardBuildTntIgnite(BlockState state, Level level, BlockPos pos,
                                                BlockState oldState, boolean isMoving, CallbackInfo ci) {
         if (!com.maidsmart.config.MaidSmartConfig.BUILD_AREA_PROTECTION.get()) {
-            return; // v1.3.2 实测八百五十九：关 = 回原版（TNT 照常点火）
+            return; // 早期内部八百五十九：关 = 回原版（TNT 照常点火）
         }
         if (level instanceof net.minecraft.server.level.ServerLevel sl
                 && com.maidsmart.build.BuildTntGuard.suppressing(sl)) {
@@ -44,7 +44,7 @@ public abstract class MixinTntBuildGuard {
                                                  Block block, BlockPos fromPos, boolean isMoving,
                                                  CallbackInfo ci) {
         if (!com.maidsmart.config.MaidSmartConfig.BUILD_AREA_PROTECTION.get()) {
-            return; // v1.3.2 实测八百五十九：关 = 回原版（TNT 照常点火）
+            return; // 早期内部八百五十九：关 = 回原版（TNT 照常点火）
         }
         if (level instanceof net.minecraft.server.level.ServerLevel sl
                 && com.maidsmart.build.BuildTntGuard.suppressing(sl)) {

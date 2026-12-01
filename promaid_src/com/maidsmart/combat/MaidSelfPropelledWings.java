@@ -15,17 +15,11 @@ import java.util.UUID;
 /**
  * ──
  * <pre>
- *   "我现在又安装了伊卡洛斯之翼和神秘遗物+，加完模组之后有两种鞘翅不需要烟花也可以起飞。
+ *   "我现在又安装了翅膀外模之翼和召唤术外模+，加完模组之后有两种鞘翅不需要烟花也可以起飞。
  *    我觉得需要做相关的兼容，如果装配了这些物品，相当于同时满足了烟花以及推进物品的要求。
  *    然后同时也需要考虑一下他们的运动逻辑是怎么样的，看看怎么安排在女仆身上。
  *    之后其他的类似物品看有没有一个通解通法。"
  * </pre>
- * ── 一、这两家到底加了什么（反编译实证，逐条）──
- * <b>伊卡洛斯之翼</b>（1.21.1：{@code locusazzurro_icaruswings-1.21-0.7.0}）：
- * <ul>
- *   <li>{@code feather_wings} / {@code colored_feather_wings} / {@code golden_feather_wings}
- *       / {@code paper_wings} / {@code magic_wings} / {@code flandre_magic_wings}
- *       —— 普通 {@code ElytraItem}（{@code FeatherWings} / 匿名 {@code AbstractWings}）， <b>没有任何自推</b>，只是耐久不同。<b>不列进本表</b>（列了也没用： {@link #paramsOf} 认不出它们，只会走兜底模型）。</li> <li>{@code ikaros_wings} / {@code nymph_wings} / {@code astraea_wings} / {@code chaos_wings} / {@code hiyori_wings} / {@code melan_wings} —— {@code SynapseWings}，**自推**： {@code FlyingEventsHandler.onPlayerTick}（{@code PlayerTickEvent.Pre}）里， 只要她在滑翔就每 tick 加一份推力 {@code v += (look·d + (look·i − v)·t) · c}（d/i/t 见 {@link #paramsOf}， c = 它自己的配置 {@code wings_speed_mod}，默认 1）。**不需要按跳跃键**。</li> </ul> <b>神秘遗物 / 神秘遗物+</b>： <ul> <li>1.21.1（{@code enigmaticlegacyplus-1.21.1-1.1.2}）：{@code majestic_elytra}（壮丽鞘翅）与 {@code chaos_elytra}（混沌之傲）继承 {@code BaseElytraItem}，它把 {@code canElytraFly} 直接写成 {@code true}（**不看是不是玩家**）→ 女仆穿得上、滑得起来。 自推在 {@code flyingBoost(player)}：**按住跳跃键**时 {@code v = v×0.48 + look×0.64}（壮丽）/ {@code v = v×0.5 + look×k}（混沌， k = 它自己的 {@code flyingSpeedModifier}，默认 0.8）。</li> <li>1.20.1（{@code EnigmaticLegacy-2.30.1} / {@code enigmaticaddons-1.2.6}）：**不可用**—— 两件的 {@code canElytraFly} 都写死 {@code entity instanceof Player && ...} （{@code EnigmaticElytra.java:204}、{@code ChaosElytra.java:312} 实证）， 女仆**连滑翔都做不到**，穿上去就是一件普通胸甲。所以 1.20.1 树里本表为空、 功能自然不生效（手册里写明，不做 hack 去强改别人的类）。</li> </ul> ── 二、为什么"认物品"远远不够：三家都只推玩家 ── 上面的自推入口**全部**挂在 {@code PlayerTickEvent} / {@code instanceof ServerPlayer} / 客户端跳跃键包上。**女仆不是 Player**，所以： 只把它算作"推进剂"的结果是——她跳起来、展开滑翔、然后**一路往下沉**（没有任何东西在推）。 所以本类真正的活是 <b>由我们替她施加推力</b>（{@link #tick}）， "认物品"只是资格凭证（{@link #hasWings}）。 ── 三、通解通法：同一个形状、各自的小数 ── 三家的推力公式其实是**同一个形状**（每 tick 把速度往视线方向拉一档）： <pre> v ← v×GAIN + look×add        // GAIN/add 因型号而异 </pre> 原版挂载烟花也是这一条（{@code v ← v×0.5 + look×0.85}，不动点 = 视线×1.7）。 所以通解 = <b>一张表（{@link #paramsOf}：物品 id → 这条公式的两个系数）+ 一个窗口 （{@link #tick}）+ 一条接入链（空袭/飞行跟随各一处调用）</b>。 以后再有同类模组，只要往 {@link com.maidsmart.config.MaidSmartConfig#COMBAT_SELF_WINGS_ITEMS} 里加 id —— 认不出具体型号就走 {@link #FALLBACK} 兜底模型，**不需要改代码**。 ── 四、刻意做的三件事（与其它推进剂的边界）── <ol> <li><b>不消耗、不扣额外耐久</b>：模组那边对玩家自推是**额外扣耐久**的 （伊卡洛斯 {@code elytraFlightTick} 每 20 tick 扣、神秘遗物自推时每 5 tick 扣）， 女仆这边**只按原版滑翔的节奏扣**（{@code updateFallFlying} 自己每 20 tick 扣 1）—— 与"烟花/羽扇/激流"那几条腿的"按它自己的口径扣"区分开： 那两个是我们**借它的动作**，这里只是借它的**物理**，不该替它扣钱。 想让她飞得更贵？把 {@code combat.selfWingsScale} 调小（慢）而不是罚耐久。</li> <li><b>排在补推链最末</b>：扇子 → 烟花 → 法术 → 激流 → **自推鞘翅**。前三样存在的存档 手感一字不变（与 实测六百三十三 加激流那条腿时同一个纪律）。</li> <li><b>窗口收敛、不会飞走</b>：这条公式本身是收敛的（不动点 = 视线 × add/(1−GAIN)）， 窗口开着时速度往那一个值收敛，不会"越推越快一路飞走"；窗口到期（ {@link #WINDOW_TICKS} 40 tick = 2 秒）就交还滑翔，掉高了由链路的 {@code shouldBoost} 按同一个判据（速度 &lt; 0.35）再补一次。</li> </ol> ── 五、与"仿创造飞行"（{@code MISC_FREE_FLIGHT}）的分工 ── 那个是**另一个功能**：给女仆"创造模式飞行"（悬浮+自由升降，不需要鞘翅、也不是滑翔）。 本类走的是**鞘翅滑翔**这条物理（原版滑翔位 + 滑翔阻力），两者互不干涉： 资格物品表也各自独立（那个默认空、这个默认放自推鞘翅），可以同时开。
  */
 public final class MaidSelfPropelledWings {
 
@@ -38,7 +32,7 @@ public final class MaidSelfPropelledWings {
      * 一条推力公式的两个系数：{@code v ← v×gain + look×add}。
      *
      * <p>之所以是"gain + add"而不是"不动点 + 收敛率"：这正是三家源码里**逐字**的那个形状
-     * （伊卡洛斯 {@code v + (look·d + (look·i − v)·t)} 展开后 = {@code v·(1−t) + look·(d + i·t)}，
+     * （翅膀外模 {@code v + (look·d + (look·i − v)·t)} 展开后 = {@code v·(1−t) + look·(d + i·t)}，
      * 所以 {@code gain = 1−t}、{@code add = d + i·t}）——照抄形状，将来对不上也能一眼看出差在哪。
      */
     public static final class Params {
@@ -46,7 +40,7 @@ public final class MaidSelfPropelledWings {
         public final double gain;
         /** 每 tick 沿视线加的这一份（原版烟花 = 0.85） */
         public final double add;
-        /** 一句话说明（日志 / 诊断用，形如「伊卡洛斯·双重可变翼」） */
+        /** 一句话说明（日志 / 诊断用，形如「翅膀外模·双重可变翼」） */
         public final String label;
 
         Params(double gain, double add, String label) {
@@ -77,29 +71,30 @@ public final class MaidSelfPropelledWings {
      * 运行期也只是"退回兜底模型"；② 1.20.1 树不该 import 1.21.1 才有的类；
      * ③ 这些数值是"物理常量"，抄进注释里比"运行时去问"更容易核对（本模组一贯做法，
      * 见 {@code TwilightFanKit} 抄暮色森林的公式）。
-     * <p>【伊卡洛斯空域系的换算】源码是 {@code v + (look·d + (look·i − v)·t)}： {@code gain = 1 − t}、{@code add = d + i·t}，c（{@code wings_speed_mod}，默认 1） 整体乘在括号里，所以这里按 c=1 折算（玩家改了对方的配置我们这边不跟——那是"它自己的手感"， 本模组的倍数旋钮是 {@code combat.selfWingsScale}）。 <pre> 型号      d     i     t     → gain  add   不动点 ALPHA   0.1   0.5   0.5       0.5   0.35    0.70 BETA    0.08  1.2   0.5       0.5   0.68    1.36 DELTA   0.3   1.6   0.5       0.5   1.10    2.20 EPSILON 0.04  1.2   0.5       0.5   0.64    1.28 ZETA    0.08  1.1   0.5       0.5   0.63    1.26 THETA   0.1   0.5   0.5       0.5   0.35    0.70 </pre>
+     * <p>【翅膀外模空域系的换算】源码是 {@code v + (look·d + (look·i − v)·t)}： {@code gain = 1 − t}、{@code add = d + i·t}，c（{@code wings_speed_mod}，默认 1） 整体乘在括号里，所以这里按 c=1 折算（玩家改了对方的配置我们这边不跟——那是"它自己的手感"， 本模组的倍数旋钮是 {@code combat.selfWingsScale}）。 <pre> 型号      d     i     t     → gain  add   不动点 ALPHA   0.1   0.5   0.5       0.5   0.35    0.70 BETA    0.08  1.2   0.5       0.5   0.68    1.36 DELTA   0.3   1.6   0.5       0.5   1.10    2.20 EPSILON 0.04  1.2   0.5       0.5   0.64    1.28 ZETA    0.08  1.1   0.5       0.5   0.63    1.26 THETA   0.1   0.5   0.5       0.5   0.35    0.70 </pre>
      */
     private static final Map<String, Params> TABLE = new HashMap<>();
 
     static {
-        // ── 伊卡洛斯之翼 · 空域系（SynapseWings，不用按键，滑着就推）──
+        // ── 翅膀外模之翼 · 空域系（SynapseWings，不用按键，滑着就推）──
         TABLE.put("locusazzurro_icaruswings:ikaros_wings", new Params(0.5, 0.35, "伊卡洛斯·双重可变翼"));
         TABLE.put("locusazzurro_icaruswings:nymph_wings", new Params(0.5, 0.68, "伊卡洛斯·电子战用隐秘翼"));
         TABLE.put("locusazzurro_icaruswings:astraea_wings", new Params(0.5, 1.10, "伊卡洛斯·超加速型羽翼"));
         TABLE.put("locusazzurro_icaruswings:chaos_wings", new Params(0.5, 0.64, "伊卡洛斯·混沌进化之翼"));
         TABLE.put("locusazzurro_icaruswings:hiyori_wings", new Params(0.5, 0.63, "伊卡洛斯·缓滞时空羽翼"));
         TABLE.put("locusazzurro_icaruswings:melan_wings", new Params(0.5, 0.35, "伊卡洛斯·反逆可变翼"));
-        // ── 神秘遗物+（1.21.1）：v = v×gain + look×add ──
+        // ── 召唤术外模+（1.21.1）：v = v×gain + look×add ──
         // 壮丽 = v×0.48 + look×0.64（MajesticElytra.flyingBoost 逐字）
         TABLE.put("enigmaticlegacyplus:majestic_elytra", new Params(0.48, 0.64, "神秘遗物+·壮丽鞘翅"));
         // 混沌 = v×0.5 + look×flyingSpeedModifier（默认 0.8；ChaosElytra.flyingBoost 逐字）
         TABLE.put("enigmaticlegacyplus:chaos_elytra", new Params(0.5, 0.80, "神秘遗物+·混沌之傲"));
-        // ── 1.20.1 神秘遗物（EnigmaticLegacy）──
-        // 【刻意留空注释】那两件的 canElytraFly 写死 instanceof Player，女仆滑不起来，
-        //   这里列了也是死的（且会让"她能动"这件事看起来像我们在瞎认）。详见类注释。
-        // 万一将来那个模组放开非玩家（或装了别的版本），把 id 填回来即可：
-        // TABLE.put("enigmaticlegacy:enigmatic_elytra", new Params(0.5, 0.85, "神秘遗物·壮丽鞘翅"));
-        // TABLE.put("enigmaticaddons:chaos_elytra",     new Params(0.5, 0.85, "神秘遗物扩展·混沌之傲"));
+        // ── 1.20.1 某饰品模组·那件自推鞘翅 ──
+        // boostPlayer 逐字：v ← v + (look×0.1 + (look×1.5 − v)×0.5) = v×0.5 + look×0.85。
+        // R1538：该模组 canElytraFly 写死 instanceof Player → 女仆判不了"能滑翔"，
+        // 这里按注册名强制认作鞘翅 + 推进剂，滑翔位由本模组每 tick 置位。
+        TABLE.put("enigmaticlegacy:enigmatic_elytra", new Params(0.5, 0.85, "神秘遗物·壮丽鞘翅"));
+        // 早期内部：同类扩展模组那件同理；玩家本次只点名这一件，留注释待补。
+        // TABLE.put("enigmaticaddons:chaos_elytra", new Params(0.5, 0.85, "神秘遗物扩展·混沌之傲"));
         // ── 原版挂载烟花那一档的参考值（**不列进来**，只是注释：它由烟花那条腿负责）──
         // new Params(0.5, 0.85)  → 不动点 1.7（原版 FireworkRocketEntity 对骑手的推力）
     }
@@ -116,7 +111,8 @@ public final class MaidSelfPropelledWings {
             "locusazzurro_icaruswings:hiyori_wings",
             "locusazzurro_icaruswings:melan_wings",
             "enigmaticlegacyplus:majestic_elytra",
-            "enigmaticlegacyplus:chaos_elytra");
+            "enigmaticlegacyplus:chaos_elytra",
+            "enigmaticlegacy:enigmatic_elytra");
 
     /* ==================== 状态表 ==================== */
 
@@ -197,7 +193,9 @@ public final class MaidSelfPropelledWings {
                     return true;
                 }
             }
-            return false;
+            // R1538：强制兼容 1.20.1 那件"只认玩家"的鞘翅——老配置里没有这一行也认，
+            // 否则玩家升级后不改 toml 就"看起来还是不支持"。
+            return "enigmaticlegacy:enigmatic_elytra".equals(id);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSelfPropelledWings", ignored);
             return false;
         }
@@ -220,10 +218,8 @@ public final class MaidSelfPropelledWings {
     /**
      * 她**胸甲槽**里那件是不是自推鞘翅（返回它，不是就空）。
      *
-     * <p>【为什么只认胸甲槽】自推的前提是"她正在滑翔"，而原版滑翔闸门
-     * （{@code LivingEntity.updateFallFlying} → 胸甲槽 {@code ItemStack.canElytraFly}）
-     * **只认胸甲槽那一件**——背包里有、胸甲槽没有，她根本滑不起来，推力也就无从谈起。
-     * 所以**推力**只从胸甲槽那一件发（资格那件事见 {@link #hasWings}：放宽到"能不能穿上来"）。
+     * <p>【R1538：背饰也算】胸甲槽没有、而饰品栏（背饰）里有那件 → 返回背饰那件，
+     * 推力照发，但**不动它的槽位**——玩家口径："使用背饰鞘翅飞行时不应该动背饰鞘翅的位置"。
      */
     public static ItemStack wornWings(EntityMaid maid) {
         try {
@@ -231,7 +227,12 @@ public final class MaidSelfPropelledWings {
                 return ItemStack.f_41583_;
             }
             ItemStack chest = maid.m_6844_(EquipmentSlot.CHEST);
-            return isSelfPropelled(chest) ? chest : ItemStack.f_41583_;
+            if (isSelfPropelled(chest)) {
+                return chest;
+            }
+            ItemStack curio = com.maidsmart.combat.CuriosElytraCompat.findElytra(maid,
+                    MaidSelfPropelledWings::isSelfPropelled);
+            return curio == null ? ItemStack.f_41583_ : curio;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSelfPropelledWings", ignored);
             return ItemStack.f_41583_;
         }
@@ -397,7 +398,7 @@ public final class MaidSelfPropelledWings {
             StringBuilder sb = new StringBuilder("自推鞘翅: 开关=").append(enabled())
                     .append(" 胸甲=").append(describe(chest))
                     .append(" 在表里=").append(isSelfPropelled(chest))
-                    // v1.3.2：判定已放宽到双手/饰品栏/背包——这一项把"她到底能不能靠它飞"写全
+                    // 早期内部：判定已放宽到双手/饰品栏/背包——这一项把"她到底能不能靠它飞"写全
                     .append(" 可获得=").append(MaidFlightKit.canWearSelfWings(maid));
             if (isSelfPropelled(chest)) {
                 Params p = paramsOf(chest);

@@ -17,8 +17,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.bus.api.EventPriority;
 
 /**
- * 蛋糕投喂与好感加成（实测一百二十五）：
- * - 女仆吃完蛋糕好感 +10——TLM 原版工作餐/家餐只按营养随机给 0~1 点，蛋糕没有额外
+ * 蛋糕投喂与好感加成（早期内部一百二十五）：
+ * - 女仆吃完蛋糕好感 +10——女仆框架 原版工作餐/家餐只按营养随机给 0~1 点，蛋糕没有额外
  *   价值；这里统一为"每次吃完一整块蛋糕 = +10 好感"（与 MaidCakeFavorMixin 同口径，
  *   玩家投喂和女仆自吃都算）。
  * - 玩家用蛋糕右击自己的女仆 = 女仆立刻触发吃掉事件：玩家手上蛋糕消失（消耗 1 个）、
@@ -27,9 +27,6 @@ import net.neoforged.bus.api.EventPriority;
  * 注意：气泡走 addChatBubble 直发而非 addTextChatBubble——后者会被
  * ChatBubbleLimitMixin 统一染成青色（§b）且受 5 秒限频；投喂是玩家主动操作，
  * 需要蓝色（§9）即时反馈，故绕过。
- * ── v1.2.4 实测六百四十四：1.21.1 的「蛋糕可食用」挂法（崩服修复）──
- * 1.20.1 那条 MaidCakeEdibleMixin 注入的是 Item.m_41472_ / m_41473_
- *（isEdible / getFoodProperties，javap 实证返回值就是 boolean / FoodProperties）。 1.21.1 的食物**已经全面数据组件化**：Item 上这两个方法都不存在了，一切改读 {@code DataComponents.FOOD}——javap 实证 Item.use 读 FOOD（有就 startUsingItem + consume）、Item.getUseAnimation = has(FOOD) ? EAT : NONE、Item.getUseDuration = food.eatDurationTicks()，物品提示也读它。 移植时那条 mixin 却被写成注入 {@code Item.use} 与 {@code Item.finishUsingItem}， handler 却是 CallbackInfoReturnable<Boolean> / <FoodProperties>—— 右键蛋糕（手上那块；或对着地上已放好的蛋糕、而当时又吃不下的那一路）会走到 Item.use，它的真实返回值是 InteractionResultHolder，于是 Boolean 强转 InteractionResultHolder 当场崩服：粉丝回报的「右键蛋糕直接被踢出世界」 （1.2.0~1.2.3 都一样）。 【现在】改走 NeoForge 的 ModifyDefaultComponentsEvent：模组加载时给 {@code minecraft:cake} 补一个 FOOD 组件——与任何原版食物同一挂法，上面那串 派生行为全部自动成立，一条 mixin 都不需要。
  */
 public class MaidCakeEatHandler {
     /** 每次吃完一块蛋糕的好感加成 */
@@ -39,10 +36,10 @@ public class MaidCakeEatHandler {
     private static volatile boolean AUTO_DISABLED = false;
 
     /**
-     * 【R1102·实测一千一百〇三】会把「可食用物品」直接喂给女仆并取消原交互的附属（反编译实证）：
-     * solmaid（生活调味料：酒狐萝贝）的 MaidFeeding 对**任意**女仆——包括野生未驯服的——
-     * 只要主手物品有食物属性就塞给她吃掉并 setCanceled：TLM 的驯服交互
-     * （EntityMaid.mobInteract → tameMaid，蛋糕正是驯服物）根本走不到。我们给蛋糕挂上
+     * 【R1102·早期内部一千一百〇三】会把「可食用物品」直接喂给女仆并取消原交互的附属（反编译实证）：
+     * 喂食类外模（喂食类外模：喂食类外模）的 MaidFeeding 对**任意**女仆——包括野生未驯服的——
+     * 只要主手物品有食物属性就塞给她吃掉并 setCanceled：女仆框架 的驯服交互
+     * （女仆基类.mobInteract → tameMaid，蛋糕正是驯服物）根本走不到。我们给蛋糕挂上
      * FOOD 组件之后正好武装了它——这类附属在场时蛋糕功能必须让出（与"别的模组改过蛋糕"
      * 同一条自动关闭口径，只是探测信号不同：那边看 FOOD 组件，这边看附属名单 + 运行时抢答）。
      */
@@ -157,7 +154,7 @@ public class MaidCakeEatHandler {
 
     /** 是否为蛋糕物品（判定口径：注册名 minecraft:cake——与上方
      *  onModifyDefaultComponents 挂 FOOD 组件同一口径）
-     *  实测四百四十八：misc.cakeEdible 关掉后本功能整体停用（组件也不再挂）。 */
+     *  早期内部四百四十八：misc.cakeEdible 关掉后本功能整体停用（组件也不再挂）。 */
     public static boolean isCake(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
@@ -172,11 +169,11 @@ public class MaidCakeEatHandler {
 
     /** 吃完一整块蛋糕回血量（= 蛋糕营养 14，与上方 CAKE_FOOD 同口径）——女仆不是
      *  Player 没有 FoodData，喂蛋糕要直接 heal 回血，
-     *  否则右键喂食只加好感不回复生命（实测一百二十八反馈） */
+     *  否则右键喂食只加好感不回复生命（早期内部一百二十八反馈） */
     private static final float CAKE_HEAL = 14.0F;
 
     /**
-     * 女仆吃完蛋糕（TLM 语义：onMaidEat 进食动画开始瞬间即生效——与 TLM 原版好感
+     * 女仆吃完蛋糕（女仆框架 语义：onMaidEat 进食动画开始瞬间即生效——与 女仆框架 原版好感
      * apply 时机一致）。notify=true 时（玩家投喂）额外弹蓝色气泡 + 主人系统消息；
      * 女仆自吃静默，只有回血粒子 + FavorabilityManager.add 的心形粒子反馈。
      */
@@ -187,7 +184,7 @@ public class MaidCakeEatHandler {
         // 回血：像喂驯养动物一样按营养回复生命（heal = heal，满血自动无效）
         maid.heal(CAKE_HEAL);
         maid.getFavorabilityManager().add(CAKE_FAVOR_POINTS); // 自带升阶/心形粒子/事件
-        // 实测四百二十九：睡觉中不弹投喂气泡/消息（回血与好感照常结算）
+        // 早期内部四百二十九：睡觉中不弹投喂气泡/消息（回血与好感照常结算）
         if (notify && !maid.isSleeping()) {
             showCakeMessage(maid);
         }
@@ -202,7 +199,7 @@ public class MaidCakeEatHandler {
         }
         maid.getChatBubbleManager().addChatBubble(
                 TextChatBubbleData.type2(Component.literal(text).withStyle(ChatFormatting.LIGHT_PURPLE)));
-        // v1.3.0 实测六百五十五【"投喂蛋糕没有语音"】：全模组只有两个语音入口，一个在
+        // 早期内部六百五十五【"投喂蛋糕没有语音"】：全模组只有两个语音入口，一个在
         // ChatBubbleLimitMixin（拦的是 addTextChatBubble），另一个在排班闲聊行为——而本方法
         // 刻意走**直发 addChatBubble**（为了保住蓝色、跳过 5 秒限频，见类注释），于是它
         // 从来就没进过语音链路。这里显式补一次 speak()：气泡的颜色与限频行为一个字不动，
@@ -241,7 +238,7 @@ public class MaidCakeEatHandler {
     }
 
     /**
-     * 【R1102·实测一千一百〇三】低优先级哨兵：所有监听跑完、原版 mobInteract 之前，
+     * 【R1102·早期内部一千一百〇三】低优先级哨兵：所有监听跑完、原版 mobInteract 之前，
      * 看「野生女仆 + 我们的蛋糕」的交互是不是被【别的模组】取消并抢去喂了
      * （对方会把蛋糕塞进她手里并让她开吃）——是就当场自动关闭蛋糕功能。
      * 名单外的喂食型附属靠这一条兜底（第一个被抢的蛋糕收不回来，之后恢复正常）。

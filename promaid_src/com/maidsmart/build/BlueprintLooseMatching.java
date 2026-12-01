@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 宽松材料替代与等价族合并（v1.2.4 从 BlueprintLib 拆出）。
+ * 宽松材料替代与等价族合并（早期内部 从 BlueprintLib 拆出）。
  * 
  * equivalentGroup 把「严格等价组」与「宽松桶」取并集；looseBucket 按物品 id 归桶。
  */

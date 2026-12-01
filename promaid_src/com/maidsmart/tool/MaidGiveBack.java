@@ -5,7 +5,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.ItemHandlerHelper;
 
 /**
- * v1.2.2 实测五百九十五【"还给她"的时候绝不吞】：换装、动作展示、回收这些
+ * 早期内部五百九十五【"还给她"的时候绝不吞】：换装、动作展示、回收这些
  * "先把东西从她身上/背包里取下来、用完再放回去"的路径，统一走这里。
  * 【为什么要有这个类】这类"还回去"的旧写法几乎都是同一个形状：
  * <pre>
@@ -15,7 +15,7 @@ import net.minecraftforge.items.ItemHandlerHelper;
  * 那个 `return` 是致命的：`insertItem` 会把**没塞进去的部分原样退回来**，而下面三种
  * 情形都会让它退货——
  * <ol>
- *   <li>TLM 的女仆背包有禁放规则（`MaidBackpackHandler.isItemValid` → `EntityMaid.canInsertItem`）；</li>
+ *   <li>女仆框架 的女仆背包有禁放规则（`MaidBackpackHandler.isItemValid` → `女仆基类.canInsertItem`）；</li>
  *   <li>模组背包（箱子 / 熔炉 / 抽屉背包等）对槽位有自己的限制，第一格空格未必要收这件；</li>
  *   <li>那一件物品一栈根本放不进这一格的剩余空间。</li> </ol> 不看返回值 = 把物品扔进黑洞：反馈里的"收放魂符之后在物品栏 / 装备栏之间反复拖动、 装备会被卡掉"，以及此前出现过的"换下来的装备不见了"，都是这个形状。 【现在的口径】走 Forge / NeoForge 的标准实现 `ItemHandlerHelper.insertItemStacked`： 先往同类物品上堆叠、再找空槽，返回**最后没塞进去的那一份**；只要还有剩的就 `spawnAtLocation` 掉在她脚下（与挖矿 / 搭路的方块回收同一口径）。于是最坏情况是 "东西掉在地上"，而不是"凭空消失"。
  */
@@ -45,7 +45,7 @@ public final class MaidGiveBack {
         if (rest == null || rest.m_41619_()) {
             return;
         }
-        // v1.2.4 实测六百三十六【精妙背包适配】：她自己的背包塞不下时，先问问她身上的
+        // 早期内部六百三十六【精妙背包适配】：她自己的背包塞不下时，先问问她身上的
         // "额外容器"（饰品栏里的精妙背包 / 旅行者背包）——见 MaidExtraContainer
         rest = MaidExtraContainer.overflow(maid, rest);
         if (rest == null || rest.m_41619_()) {

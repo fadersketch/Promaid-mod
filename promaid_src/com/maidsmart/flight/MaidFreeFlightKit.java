@@ -20,7 +20,7 @@ import java.util.List;
  * 【1.20.1 精简版：只有两路探测（1.21.1 那版是三路）】
  * <ol>
  *   <li>{@code freeFlightItems}（默认空）：物品 id 列表，可写 {@code #命名空间:标签} 认整条标签；
- *       扫描范围 = 双手 / 护甲 / 背包 / TLM 饰品栏 / 额外容器（精妙背包等）；</li>
+ *       扫描范围 = 双手 / 护甲 / 背包 / 女仆框架 饰品栏 / 额外容器（精妙背包等）；</li>
  *   <li>{@code freeFlightEffects}（默认空）：药水效果 id 列表（效果挂在实体上，这一路对女仆天然有效）。</li>
  * </ol>
  * 【1.20.1 砍掉的两路，以及为什么砍】
@@ -75,7 +75,7 @@ public final class MaidFreeFlightKit {
                     return true;
                 }
             }
-            // 背包（含 TLM 的女仆背包）——getAvailableInv 返回的 MaidInvWrapper 就是 IItemHandler
+            // 背包（含 女仆框架 的女仆背包）——getAvailableInv 返回的 MaidInvWrapper 就是 IItemHandler
             try {
                 net.minecraftforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
                 for (int i = 0; i < inv.getSlots(); i++) {
@@ -85,7 +85,7 @@ public final class MaidFreeFlightKit {
                 }
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFreeFlightKit", ignored);
             }
-            // TLM 饰品栏（戒指/挂坠这类飞行物品多半在这）
+            // 女仆框架 饰品栏（戒指/挂坠这类飞行物品多半在这）
             try {
                 com.github.tartaricacid.touhoulittlemaid.inventory.handler.BaubleItemHandler bauble = maid.getMaidBauble();
                 for (int i = 0; i < bauble.getSlots(); i++) {

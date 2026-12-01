@@ -4,7 +4,7 @@ import com.github.tartaricacid.touhoulittlemaid.ai.agent.context.AbstractMaidCon
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 
 /**
- * 工作清单上下文（v1.5.196）：把 LLM 的跨轮任务计划注入对话。
+ * 工作清单上下文（早期内部）：把 LLM 的跨轮任务计划注入对话。
  *
  * 对齐 AiMemoryContext 的做法：prompt 只放短投影（当前任务计划文本），
  * 详细查询走 work_list 工具的 query_todo / build_need。

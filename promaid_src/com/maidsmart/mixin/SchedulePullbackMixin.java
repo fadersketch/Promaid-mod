@@ -20,12 +20,12 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * misc.workUninterrupted。
  */
     /**
-     * v1.3.0(beta) 实测六百六十四：豁免口径收到一处——非战斗的活儿 + **扫帚模式**。
+     * 早期内部六百六十四：豁免口径收到一处——非战斗的活儿 + **扫帚模式**。
      * <p>。扫帚模式要飞来飞去，
      * 切班时被 restrictTo 收紧半径 + setWalkAndLookTarget 拽回工位一次，她就得重新起飞一次。
      * 与 {@code SchedulePosTickMixin} 同一口径（那边管每 2 秒的周期拉回，这边管切班那一拍）。
      */
-@Mixin(MaidUpdateActivityFromSchedule.class)
+@Mixin(value = MaidUpdateActivityFromSchedule.class, priority = 500)
 public abstract class SchedulePullbackMixin {
 
     private static boolean maidsmart$exempt(EntityMaid maid) {
@@ -40,7 +40,7 @@ public abstract class SchedulePullbackMixin {
 
     @Redirect(method = "start",
             at = @At(value = "INVOKE",
-                    target = "Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/SchedulePos;restrictTo(Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/EntityMaid;)V"))
+                    target = "Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/SchedulePos;restrictTo(Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/EntityMaid;)V"), require = 0)
     private void maidsmart$noRestrictWhileWorking(SchedulePos pos, EntityMaid maid) {
         if (!maidsmart$exempt(maid)) {
             pos.restrictTo(maid);
@@ -49,7 +49,7 @@ public abstract class SchedulePullbackMixin {
 
     @Redirect(method = "start",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/ai/behavior/BehaviorUtils;m_22617_(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/core/BlockPos;FI)V"))
+                    target = "Lnet/minecraft/world/entity/ai/behavior/BehaviorUtils;m_22617_(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/core/BlockPos;FI)V"), require = 0)
     private void maidsmart$noPullbackWalkWhileWorking(LivingEntity entity, BlockPos pos,
                                                       float speed, int closeEnough) {
         boolean working = entity instanceof EntityMaid maid && maidsmart$exempt(maid);

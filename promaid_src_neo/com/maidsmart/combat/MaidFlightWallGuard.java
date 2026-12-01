@@ -15,8 +15,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  * 【「大运」佩戴者的冲撞免疫也挂这里】（开关 {@code accessory.daYunNoWallDamage}，默认开）：戴「大运」的
  * **玩家或女仆**只要在鞘翅滑翔撞方块就不掉血——它与上面"女仆飞行链路"是**两道独立闸**（那条认"女仆在
  * 飞任务/跟随/收手中"，这条只认"戴大运 + 在滑翔"），所以玩家自己飞、或女仆不在飞任务时也管。判"戴没戴"
- * 复用现成的两处：{@code DaYunPlayerHook.hasDaYun}（玩家，Curios 反射）、{@code DaYunWallPhase
- * .wearsDaYun}（女仆，TLM 饰品栏）。**只认服务端**——客户端也取消会造成"本地不掉血、服务端照扣"错位。
+ * 复用现成的两处：{@code DaYunPlayerHook.hasDaYun}（玩家，饰品栏外模 反射）、{@code DaYunWallPhase
+ * .wearsDaYun}（女仆，女仆框架 饰品栏）。**只认服务端**——客户端也取消会造成"本地不掉血、服务端照扣"错位。
  */
 @EventBusSubscriber(modid = "promaid")
 public final class MaidFlightWallGuard {
@@ -31,7 +31,7 @@ public final class MaidFlightWallGuard {
 
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
-        // 实测八百五十六：「大运」佩戴者的冲撞免疫（前置闸；不归它管就落回下面的女仆飞行链路）
+        // 早期内部八百五十六：「大运」佩戴者的冲撞免疫（前置闸；不归它管就落回下面的女仆飞行链路）
         if (tryDaYunWallImmunity(event)) {
             return;
         }
@@ -39,7 +39,7 @@ public final class MaidFlightWallGuard {
             return;
         }
         if (!MaidFlightKit.isFlightTask(maid)) {
-            // v1.2.2 实测六百〇八【飞行跟随也要一起管】：她不是飞行任务，但此刻确实挂在鞘翅上
+            // 早期内部六百〇八【飞行跟随也要一起管】：她不是飞行任务，但此刻确实挂在鞘翅上
             // ——撞墙/摔落这两个开关若按"飞行任务"判就会把她整个漏掉（女仆 20 血，撞一次墙
             // 就没）。只多认这一个状态，普通坠落/撞墙照旧不碰。
             // 【isSettling 那一半】她收手时若还在空中，鞘翅会继续戴着让她滑翔落地（空中摘 =
@@ -59,14 +59,14 @@ public final class MaidFlightWallGuard {
             if (FLY_INTO_WALL.equals(msg)
                     && com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_NO_WALL_DAMAGE.get()) {
                 event.setCanceled(true);
-                // v1.2.0 实测四百七十二：留一条可核验的记录。此前，
+                // 早期内部四百七十二：留一条可核验的记录。此前，
                 // 但日志里根本没有 flyIntoWall —— 无从分辨"没触发"还是"触发了没拦住"。
                 // 记一笔之后，latest.log 搜「飞行撞击免疫」即可确认是本闸拦下的。
                 com.maidsmart.tool.PromaidLog.log("飞行撞击免疫",
                         com.maidsmart.tool.PromaidLog.nameOf(maid) + " 拦下鞘翅撞击伤害");
                 return;
             }
-            // 摔落免疫（实测五百二十六 起默认开）——v1.2.0 实测四百九十四 引入
+            // 摔落免疫（早期内部五百二十六 起默认开）——早期内部四百九十四 引入
             if (FALL.equals(msg)
                     && com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_NO_FALL_DAMAGE.get()) {
                 event.setCanceled(true);
@@ -114,7 +114,7 @@ public final class MaidFlightWallGuard {
         }
     }
 
-    /** 这个实体戴着「大运」吗：玩家走 Curios 反射，女仆走 TLM 饰品栏。 */
+    /** 这个实体戴着「大运」吗：玩家走 饰品栏外模 反射，女仆走 女仆框架 饰品栏。 */
     private static boolean isDaYunWearer(net.minecraft.world.entity.Entity entity) {
         if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
             return com.maidsmart.accessory.DaYunPlayerHook.hasDaYun(player);

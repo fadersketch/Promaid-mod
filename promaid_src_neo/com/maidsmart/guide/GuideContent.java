@@ -1,18 +1,18 @@
 package com.maidsmart.guide;
 
 /**
- * 「详细介绍」内容定义（v1.5.252h 收官；v1.5.304 全面重写为保姆式教学）。
+ * 「详细介绍」内容定义（早期内部h 收官；早期内部 全面重写为保姆式教学）。
  *
  * 与 Promaid 手册（BlueprintBookScreen）的「建筑页面」同构：
  * 章节目录（分页按钮列表）→ 点章节 → 正文分页阅读（< 上一页 / 下一页 >）。
  *
- * v1.5.304 重写原则（反馈："重新整改 + 更详细 + 实操例子，手把手保姆式教学"）：
+ * 早期内部 重写原则（反馈："重新整改 + 更详细 + 实操例子，手把手保姆式教学"）：
  * - 每章：先一句话讲清"这是什么"，再给分步操作，关键步骤附【举例】；
- * - 事实全部对齐当前版本（v1.5.303）：投喂直接喂（不再塞背包）、手持食物可喂、
+ * - 事实全部对齐当前版本（早期内部）：投喂直接喂（不再塞背包）、手持食物可喂、
  *   被动技能独立成栏、红石机器只剩自动熔炉组、门落地修复、阈值 4-20 真实生效、
  *   区块坐标显示、名单页跳转、进度条位置、输出语言选项选择等。
  *
- * 【实测八百四十四】手册不再有「更新日志」章：开发者决定撤掉游戏内更新日志（连资源文件一起删），
+ * 【早期内部八百四十四】手册不再有「更新日志」章：开发者决定撤掉游戏内更新日志（连资源文件一起删），
  * 以后的版本更新内容写在桌面 `Promaid文本` 目录里，release 说明从那里取素材（见 WORKFLOW §6.1）。
  */
 public final class GuideContent {
@@ -41,7 +41,7 @@ public final class GuideContent {
 
     /** 全部章节 */
     public static Chapter[] chapters() {
-        return new Chapter[]{
+        Chapter[] base = new Chapter[]{
                 GuideChaptersBasics.foreword(),
                 GuideChaptersBasics.featureOverviewGuide(),
                 GuideChaptersBasics.intro(),
@@ -98,6 +98,7 @@ public final class GuideContent {
                 GuideChaptersSystem.perceptionAffectGuide(),
                 GuideChaptersSystem.toolsGuide(),
                 GuideChaptersSystem.voiceGuide(),
+                GuideChaptersSystem.maidRepairGuide(),
                 GuideChaptersSystem.configPanelGuide(),
                 slice("专业术语解释 · 基础与建造", GuideChaptersSystem.termsGuide(), 0, 8),
                 slice("专业术语解释 · 生存与飞行", GuideChaptersSystem.termsGuide(), 8, 15),
@@ -107,7 +108,12 @@ public final class GuideContent {
                 GuideChaptersSystem.costRules(),
                 GuideChaptersBasics.specialThanks(),
         };
-
+        // 【R1192】自动生成的全开关索引：面板加行后重跑 tools/build/gen_guide_switch_list.py
+        Chapter[] extra = GuideChaptersSwitchList.all();
+        Chapter[] all = new Chapter[base.length + extra.length];
+        System.arraycopy(base, 0, all, 0, base.length);
+        System.arraycopy(extra, 0, all, base.length, extra.length);
+        return all;
     }
 
     // ================= 〇、功能总览（一键跳转配置） =================
@@ -124,7 +130,7 @@ public final class GuideContent {
 
     // ================= 五之二、指标石（独立章节） =================
 
-    // ================= 五之三、压缩盒（v1.2.2 实测六百一十六，六百一十七 补外观与界面，六百一十八 补交互与食物/附魔） =================
+    // ================= 五之三、压缩盒（早期内部六百一十六，六百一十七 补外观与界面，六百一十八 补交互与食物/附魔） =================
 
     // ================= 六、女仆管理与区块 =================
 
@@ -136,7 +142,7 @@ public final class GuideContent {
 
     // ================= 十、农场与杂项 =================
 
-    // ================= 十一、排班表（v1.1.0） =================
+    // ================= 十一、排班表（早期内部） =================
 
     // ================= 十二、战斗与自保 =================
 
@@ -175,7 +181,7 @@ public final class GuideContent {
     // ================= 二十六、细则：记忆与对话成本控制 =================
 
     /**
-     * 实测四百二十四：章节标题 → 模组详细配置跳转目标（按标题关键词匹配，容忍标点差异）。
+     * 早期内部四百二十四：章节标题 → 模组详细配置跳转目标（按标题关键词匹配，容忍标点差异）。
      * 目标格式 "GROUP" / "GROUP:SECTION" / "GROUP:SECTION:行标签"；null = 该章不加链接。
      * 章节正文末尾由 GuideScreen 自动追加一行可点击的「配置入口」。
      */
@@ -197,6 +203,7 @@ public final class GuideContent {
             {"被动技能", "SURVIVAL"},
             {"自动复活", "SURVIVAL:REVIVE:女仆自动复活"},
             {"床铺互通", "SYSTEM:UTILITY:床铺互通"},
+            {"女仆保养", "SYSTEM:UTILITY:经验修补对女仆生效"},
             {"贴身辅助", "COMBAT:AID"},
             {"药水与投喂", "COMBAT:AID"},
             {"单兵战术", "COMBAT:TACTICS"},
@@ -208,22 +215,22 @@ public final class GuideContent {
             {"AI 工具", "AI:AITOOLS"},
             {"语音系统", "UI:VOICE"},
             {"压缩盒", "SYSTEM:COMPRESSION_BOX"},
-            // v1.3.9【巡逻航图】：配置行已独立到「物品 → 巡逻航图」页（R1149），
+            // 早期内部【巡逻航图】：配置行已独立到「物品 → 巡逻航图」页（R1149），
             //  直接跳到该页的总开关行（带行标签）。**必须排在「扫帚」那条前面**——本章标题里含
             //  「扫帚女仆」，否则会被扫帚那条先命中、只跳到扫帚页顶。
             {"巡逻航图", "ITEM:PATROL:巡逻航迹总开关"},
-            // v1.3.6 实测六百六十一：扫帚模式（配置板块此时在「移动与行为」下）
+            // 早期内部六百六十一：扫帚模式（配置板块此时在「移动与行为」下）
             {"扫帚", "MOVE:BROOM"},
-            // 【实测六百七十五】武装拴绳（自己的板块；带行标签 = 打开就落在那一行上）。
+            // 【早期内部六百七十五】武装拴绳（自己的板块；带行标签 = 打开就落在那一行上）。
             //  注意顺序：本表按顺序取**第一个**命中的关键词，所以这条要放在不会误伤的后面
             //  （它的标题里不含"扫帚/战斗"等词，放在这里也安全）。
             {"武装拴绳", "MOVE:TETHER:武装拴绳·总开关"},
-            // v1.5.398 实测八百一十三：「饰品「大运」」章此前**没有**配置入口（八百零四 加这章时
+            // 早期内部八百一十三：「饰品「大运」」章此前**没有**配置入口（八百零四 加这章时
             //  漏了），补上——它的参数页在「移动与行为 → 饰品「大运」」。
             {"大运", "MOVE:DA_YUN"},
     };
 
-    /** 实测四百二十四：取该章的配置跳转目标；null = 不附加链接。 */
+    /** 早期内部四百二十四：取该章的配置跳转目标；null = 不附加链接。 */
     public static String configLinkFor(String title) {
         if (title == null) {
             return null;

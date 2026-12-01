@@ -45,7 +45,7 @@ public final class RideBindManager {
     public static final String TAG_RIDE_MOUNT = MaidRideKit.TAG_RIDE_MOUNT;
     /** persistentData：这只坐骑驮的是哪位女仆（UUID 字符串）——坐骑侧留痕，双向可查 */
     public static final String TAG_RIDE_MAID = "maid_smart_ride_maid";
-    /** 【实测七百一十六·点3】persistentData：这只实体正被棍子"待配对"选中（金色"光标"）。
+    /** 【早期内部七百一十六·点3】persistentData：这只实体正被棍子"待配对"选中（金色"光标"）。
      *  与链路标记分开记——选中是瞬时的：选另一只 / 超时 / 绑定完成都要能干净撤掉，
      *  且只撤"我们打的那一下"（不误清光灵箭等别的发光来源）。 */
     public static final String TAG_PENDING_MARK = "maid_smart_ride_pending";
@@ -58,14 +58,14 @@ public final class RideBindManager {
      * {@code PathNavigation.createPath} 直接返回缓存路径，不重新 A*）。
      */
     private static final int TICK_DIV = 1;
-    /** 【实测七百五十六·点1】房子活（重建链路的全实体扫描）节流：每 N 次驱动跑一遍。 */
+    /** 【早期内部七百五十六·点1】房子活（重建链路的全实体扫描）节流：每 N 次驱动跑一遍。 */
     private static final int HOUSEKEEP_DIV = 10;
     /** 拒绝/提示节流（ms） */
     private static final long DENY_INTERVAL_MS = 3000L;
     /** "离主人这么近就不喂目标"的地面余量（格）：防坐骑顶着主人打转 */
     private static final double STOP_SLACK = 1.5;
 
-    // 【实测七百二十四】旧的 CHAIR_MAX_GAP（偏离 8 格就解除悬空鞍位链路）已删除：
+    // 【早期内部七百二十四】旧的 CHAIR_MAX_GAP（偏离 8 格就解除悬空鞍位链路）已删除：
     // 距离不再是"断开"的理由——她本来就每拍被摆回鞍位；只有她/龙/主人真没了或跨维度才解除。
     // 详见 tick() 里那段注释。
 
@@ -84,7 +84,7 @@ public final class RideBindManager {
     private static final Map<UUID, Long> DENY_LOG = new HashMap<>();
 
     /**
-     * 【实测七百二十七·点4】悬空鞍位（龙）配对的**客户端镜像**：女仆实体 id → 龙的实体 id。
+     * 【早期内部七百二十七·点4】悬空鞍位（龙）配对的**客户端镜像**：女仆实体 id → 龙的实体 id。
      *
      * <p>客户端**没有链路表**（{@link #LINKS} 只活在服务端），所以"她挂在哪条龙上"这项知识
      * 必须由服务端 S2C 同步（{@link MaidSeatNetworking}）。见 {@link #onSeatSync}。
@@ -92,7 +92,7 @@ public final class RideBindManager {
     public static final Map<Integer, Integer> SYNCED_CHAIRS = new HashMap<>();
 
     private static int tickTimer = 0;
-    /** 【实测七百五十六·点1】房子活（{@link #restore}）的节流计数——见 {@link #HOUSEKEEP_DIV}。 */
+    /** 【早期内部七百五十六·点1】房子活（{@link #restore}）的节流计数——见 {@link #HOUSEKEEP_DIV}。 */
     private static int housekeepTimer = 0;
 
     private static final class Link {
@@ -100,14 +100,14 @@ public final class RideBindManager {
         final java.lang.ref.WeakReference<Entity> mount;
         final java.lang.ref.WeakReference<ServerPlayer> owner;
         /**
-         * 【实测七百二十三】冰火传说龙专用：**降级方案**里她不是乘客，只是挂在鞍位上。
+         * 【早期内部七百二十三】龙类外模龙专用：**降级方案**里她不是乘客，只是挂在鞍位上。
          * {@code true} = 这一对走的是"悬空鞍位"（不 {@code startRiding}、每拍由我们摆位）。
          */
         final boolean chair;
         /** 绑上之前龙的 {@code getCommand()}（解绑时还原；非龙 / 没读到 → -1）。 */
         final int dragonCommand;
         /**
-         * 【实测七百二十五】绑上之前她的 TLM 坐姿标志——解绑时原样还原（玩家手动让她坐下 /
+         * 【早期内部七百二十五】绑上之前她的 女仆框架 坐姿标志——解绑时原样还原（玩家手动让她坐下 /
          * 原版"坐下"指令都不会被我们吃掉）。
          */
         final boolean prevSitting;
@@ -135,7 +135,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百二十·点2】骑乘指挥棒是否**独占右击**（配置 {@code ride.batonExclusive}，默认开）。
+     * 【早期内部七百二十·点2】骑乘指挥棒是否**独占右击**（配置 {@code ride.batonExclusive}，默认开）。
      *
      * <p>
      *
@@ -154,8 +154,8 @@ public final class RideBindManager {
 
     /**
      * 手持骑乘指挥棒右击实体（女仆 / 坐骑）——骨架同 {@code GunnerTetherManager.onInteract}：
-     * EntityInteract 比 TLM 的 mobInteract 先到，cancel 掉就不会误开女仆 GUI。
-     * <p>【实测七百二十·点2】目标先过一道 {@link MaidMountCompat#resolveMount}：冰火传说的龙是
+     * EntityInteract 比 女仆框架 的 mobInteract 先到，cancel 掉就不会误开女仆 GUI。
+     * <p>【早期内部七百二十·点2】目标先过一道 {@link MaidMountCompat#resolveMount}：龙类外模的龙是
      * **多部件实体**，准星常常打中的是它的**翅膀/尾巴/头**那些部位实体，而部位会把右击**转发给
      * 本体**（{@code EntityMultipartPart.m_6096_} → {@code getParent().m_6096_}，反编译实证）。
      * 不解析的话我们看到的只是一块"部位"（既不是女仆也不是 Mob）→ 放行 → 转发到龙 → 玩家就骑上去了。
@@ -165,19 +165,19 @@ public final class RideBindManager {
         if (!isEnabled()) {
             return;
         }
-        // 【实测七百二十三】判据从 ServerPlayer 放宽到 Player：这个事件**两侧都发**
+        // 【早期内部七百二十三】判据从 ServerPlayer 放宽到 Player：这个事件**两侧都发**
         // （服务端 Player.interactOn → CommonHooks/ForgeHooks；客户端 MultiPlayerGameMode
         // → LocalPlayer.interactOn 同一条链）。旧版只认 ServerPlayer，等于**客户端那一份
-        // 从来没被拦**——而卓越前线的 VehicleEntity.interact 是在**客户端本地**也跑的
+        // 从来没被拦**——而载具外模的 载具实体.interact 是在**客户端本地**也跑的
         // （`player.startRiding` 在 `level() instanceof ServerLevel` 之外还有本地分支），
         // 它一跑就会 setDriverAngle（把玩家转向车头）+ 把第一个非玩家乘客 stopRiding 踢掉。
         // 这正是。
-        // 现在两侧都拦：客户端这一下直接被吃掉，本地预测也不会跑 SWB 那段。
+        // 现在两侧都拦：客户端这一下直接被吃掉，本地预测也不会跑 载具外模 那段。
         if (!(event.getEntity() instanceof Player)) {
             return;
         }
         Player player = event.getEntity();
-        // 【实测七百七十三·点1】骑乘状态下，指挥棒的右击效果**一律取消**。
+        // 【早期内部七百七十三·点1】骑乘状态下，指挥棒的右击效果**一律取消**。
         // 所以这里不查目标、不问能不能绑：**只要他正骑着任何东西、手里拿的又是指挥棒，
         // 这一下就整个吃掉**（两侧都吃——客户端那一份不吃还会走本地预测）。绑定/解绑/换座
         // 都需要人站在地上瞄目标，骑乘中的右击没有任何正当用途，反倒会碰到载具自己的
@@ -201,16 +201,16 @@ public final class RideBindManager {
             return;
         }
         if (!(stack.m_41720_() instanceof RideBatonItem)) {
-            // 【实测七百三十七·双人座·空手右击】
+            // 【早期内部七百三十七·双人座·空手右击】
             //
-            //  女仆开的车时，卓越前线自己的 VehicleEntity.interact 走的是"第一乘客不是玩家 →
+            //  女仆开的车时，载具外模自己的 载具实体.interact 走的是"第一乘客不是玩家 →
             //  把她踢下来、主人坐座位 0"那一支（反编译实证），正是"女仆被顶下车"的根因。
             //  所以这一档由我们接管：两侧都吞掉这一下（客户端那一份不吞，本地预测仍会把她踢下去），
             //  服务端把主人放进**副驾**（{@link #handlePassengerSeat}），女仆留在驾驶位。
             handlePassengerSeat(player, event);
-            // 【实测七百六十五·点2】无鞍可骑仆从（红石巨兽等）：主人空手右击 = **主人直接接管**。
+            // 【早期内部七百六十五·点2】无鞍可骑仆从（红石巨兽等）：主人空手右击 = **主人直接接管**。
             // 与上面"载具让主人坐副驾、女仆继续开"不同——这类仆从只有一个驾驶位，玩家要骑就是
-            // 自己开，所以我们先把女仆**干净请下来**（撤标记/断链路），再放行 Goety 自己的
+            // 自己开，所以我们先把女仆**干净请下来**（撤标记/断链路），再放行 召唤术外模 自己的
             // mobInteract 把主人骑上去。见 tryOwnerTakeover 的完整口径。
             tryOwnerTakeover(player, event);
             return;
@@ -222,14 +222,14 @@ public final class RideBindManager {
         Entity target = MaidMountCompat.resolveMount(raw);
         boolean maid = target instanceof EntityMaid;
         boolean mount = !maid && MaidRideKit.isRideableMount(target, null);
-        // v1.3.0(beta) 实测七百一十八·点4：家具（椅子/坐垫）与扫帚**不是 Mob**，若不单独
+        // 早期内部七百一十八·点4：家具（椅子/坐垫）与扫帚**不是 Mob**，若不单独
         // 认出来就会在下面那句"对着别的实体挥棍子没效果"里直接 return —— 玩家看不到任何
         // 提示。这里把它们收进来，让它们在 denyReason 里给出明确拒绝（"这是家具，不是坐骑～"
         // / "扫帚有它自己的飞法"）。
         boolean rejected = !maid && (MaidRideKit.isFurniture(target) || MaidRideKit.isBroom(target));
         /** 这一下棍子认得出是什么（女仆 / 能骑的 / 家具扫帚 / 任何 Mob）——认得出才回话 */
         boolean recognized = maid || mount || rejected || (target instanceof Mob);
-        // 【实测七百二十·点2 独占档】
+        // 【早期内部七百二十·点2 独占档】
         //
         // 所以独占档开着时，只要手里拿的是骑乘棒，这一下实体右击**一律由棍子吃掉**——不管目标是
         // 什么，绝不再往下走 {@code m_6096_}/{@code m_6071_}（登龙/上车都在那里）。
@@ -237,7 +237,7 @@ public final class RideBindManager {
         if (!recognized && !batonExclusive()) {
             return; // 既不是女仆也不是生物：不接（对着别的实体挥棍子没有任何效果）
         }
-        // 【实测七百二十四】右击载具会转玩家视角：SWB 的 VehicleVecUtils.setDriverAngle 在
+        // 【早期内部七百二十四】右击载具会转玩家视角：载具外模 的 VehicleVecUtils.setDriverAngle 在
         // player.m_7998_ 之前就调用了，而我们随后拦下 startRiding 也拦不回已经转过的视角。
         // 所以这一下前后做"视角快照 / 还原"——只把**这一下右击**造成的转动抹掉，玩家自己转视角不受影响。
         float[] snap = ViewSnapshot.capture(player);
@@ -250,7 +250,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 的这一下**取消掉**，于是本地预测不会再进 {@code VehicleEntity.interact}（SWB 的
+     * 的这一下**取消掉**，于是本地预测不会再进 {@code 载具实体.interact}（载具外模 的
      * {@code player.startRiding} / {@code setDriverAngle} / 把女仆 {@code stopRiding} 都在里面）。
      * <p>为什么客户端也要拦：绑定/解除本身只由服务端那份事件做（客户端做会双绑），
      * 但**客户端本地预测**是独立跑的——不拦它，玩家屏幕上就会出现"转了一下头 / 位置跳了一下"
@@ -258,8 +258,8 @@ public final class RideBindManager {
      */
     private static void cancelClientBatonInteract(Player player, PlayerInteractEvent.EntityInteract event) {
         try {
-            // 【实测七百三十七·双人座】空手右击"自己女仆开的车"同样要在客户端吞掉这一下：
-            // 本地预测里 SWB 的 VehicleEntity.interact 会当场把女仆 stopRiding 踢下去
+            // 【早期内部七百三十七·双人座】空手右击"自己女仆开的车"同样要在客户端吞掉这一下：
+            // 本地预测里 载具外模 的 载具实体.interact 会当场把女仆 stopRiding 踢下去
             // （服务端随后纠正也救不回玩家眼前这一下）。这一档与"拿不拿棍子"无关，放最前。
             if (cancelClientPassengerSeatInteract(player, event)) {
                 return;
@@ -279,7 +279,7 @@ public final class RideBindManager {
                     || MaidRideKit.isRideableMount(target, null)
                     || MaidMountCompat.kindOf(target) != null;
             if (recognized) {
-                // 【实测七百二十四】客户端本地预测那一拍：SWB 的 VehicleEntity.interact 在**客户端**
+                // 【早期内部七百二十四】客户端本地预测那一拍：载具外模 的 载具实体.interact 在**客户端**
                 // 也跑，setDriverAngle 会当场把玩家转向车头。快照 + 钉住几拍把这一下抹掉。
                 ViewSnapshot.pin(player, ViewSnapshot.capture(player));
                 event.setCanceled(true);
@@ -289,10 +289,10 @@ public final class RideBindManager {
     }
 
     /**
-     * 原版 TLM 的「用鞍抱起女仆」：拿鞍右击女仆 → 她坐到你身上（{@code SaddleMaidEvent}）。
-     * 抱起后再点卓越前线载具时，TLM 自己的 {@code MaidSaddleClickEvent} 放的是女仆，但
-     * SWB 的 {@code interact} 会同时把玩家本人塞上驾驶位（客户端本地预测也会）。所以这一档
-     * 全程由我们接管：手里拿鞍 + 怀里有女仆 + 点是卓越前线载具 = 只把女仆放进空座，玩家一步不上。
+     * 原版 女仆框架 的「用鞍抱起女仆」：拿鞍右击女仆 → 她坐到你身上（{@code SaddleMaidEvent}）。
+     * 抱起后再点载具外模载具时，女仆框架 自己的 {@code MaidSaddleClickEvent} 放的是女仆，但
+     * 载具外模 的 {@code interact} 会同时把玩家本人塞上驾驶位（客户端本地预测也会）。所以这一档
+     * 全程由我们接管：手里拿鞍 + 怀里有女仆 + 点是载具外模载具 = 只把女仆放进空座，玩家一步不上。
      */
     private static boolean tryPlaceCarriedMaid(Player player, PlayerInteractEvent.EntityInteract event) {
         try {
@@ -300,11 +300,11 @@ public final class RideBindManager {
                 return false;
             }
             if (!(player instanceof ServerPlayer)) {
-                // 本地预测那一拍 SWB 的 interact 会 setDriverAngle（把视角拧向车头）：
+                // 本地预测那一拍 载具外模 的 interact 会 setDriverAngle（把视角拧向车头）：
                 // 先快照并钉几拍，这一下放女仆不该带动镜头。
                 ViewSnapshot.pin(player, ViewSnapshot.capture(player));
             }
-            event.setCanceled(true); // 两侧都吞：别让 SWB 把玩家自己塞上驾驶位/把女仆踢下去
+            event.setCanceled(true); // 两侧都吞：别让 载具外模 把玩家自己塞上驾驶位/把女仆踢下去
             return true;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
             return false;
@@ -312,8 +312,8 @@ public final class RideBindManager {
     }
 
     /**
-     * 「鞍抱女仆上载具」的唯一入口：手里拿着鞍 + 身上正驮着一位女仆（TLM 的抱起 =
-     * 女仆 {@code startRiding(player)}）+ 目标是卓越前线载具。服务端顺手把她放上去。
+     * 「鞍抱女仆上载具」的唯一入口：手里拿着鞍 + 身上正驮着一位女仆（女仆框架 的抱起 =
+     * 女仆 {@code startRiding(player)}）+ 目标是载具外模载具。服务端顺手把她放上去。
      * <p>返回 true = 这一下归"放女仆"，调用方必须 cancel。除了真正放下女仆的那一下，
      * **同一次点击的第二个交互入口**（interactAt / interact 各发一次）也要吞掉：那时女仆
      * 已经不在身上了，若放行就会溜进 {@code handlePassengerSeat}，把主人当成"来坐副驾"
@@ -370,7 +370,7 @@ public final class RideBindManager {
         return null;
     }
 
-    /** 玩家身上正驮着的那位女仆（TLM 的"用鞍抱起" = 女仆 startRiding(player)）；没有 → null。 */
+    /** 玩家身上正驮着的那位女仆（女仆框架 的"用鞍抱起" = 女仆 startRiding(player)）；没有 → null。 */
     private static EntityMaid carriedMaid(Player player) {
         for (Entity p : player.m_20197_()) {
             if (p instanceof EntityMaid m) {
@@ -418,7 +418,7 @@ public final class RideBindManager {
         SADDLE_PLACE_UNTIL.remove(saddlePlaceKey(player, vehicle));
     }
 
-    /** 卓越前线载具的宽判据：反射初始化失败时按类名兜底（"玩家不许跟着上车"这道闸不能漏）。 */
+    /** 载具外模载具的宽判据：反射初始化失败时按类名兜底（"玩家不许跟着上车"这道闸不能漏）。 */
     private static boolean isSwbVehicleLoose(Entity e) {
         try {
             if (e == null) {
@@ -447,14 +447,20 @@ public final class RideBindManager {
                 player.m_213846_(Component.m_237113_("\u00a7c这辆车没有空座了～"));
                 return;
             }
-            if (carried.m_7998_(target, true)) {
-                player.m_213846_(Component.m_237113_("\u00a7a把她放上载具了～\u00a7f（"
-                        + MaidRideKit.describe(target) + "\u00a7f）"));
-                com.maidsmart.tool.PromaidLog.log("骑乘指挥棒", "鞍抱女仆上车：女仆="
-                        + com.maidsmart.tool.PromaidLog.nameOf(carried)
-                        + " 载具=" + MaidRideKit.describe(target));
-            } else {
-                player.m_213846_(Component.m_237113_("\u00a7c放不上去：这辆车没有空座～"));
+            // R1386：本模组自己的落座，给天使开放行条（她的 startRiding 对外来机制全拒）
+            com.maidsmart.angel.AngelRidePermit.begin();
+            try {
+                if (carried.m_7998_(target, true)) {
+                    player.m_213846_(Component.m_237113_("\u00a7a把她放上载具了～\u00a7f（"
+                            + MaidRideKit.describe(target) + "\u00a7f）"));
+                    com.maidsmart.tool.PromaidLog.log("骑乘指挥棒", "鞍抱女仆上车：女仆="
+                            + com.maidsmart.tool.PromaidLog.nameOf(carried)
+                            + " 载具=" + MaidRideKit.describe(target));
+                } else {
+                    player.m_213846_(Component.m_237113_("\u00a7c放不上去：这辆车没有空座～"));
+                }
+            } finally {
+                com.maidsmart.angel.AngelRidePermit.end();
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
@@ -471,22 +477,29 @@ public final class RideBindManager {
             if (!isEnabled()) {
                 return;
             }
-            // 潜行右击 = 玩家要看载具自己的物品栏（SWB VehicleEntity.interact 的
+            // 潜行右击 = 玩家要看载具自己的物品栏（载具外模 载具实体.interact 的
             // isShiftKeyDown + hasMenu 分支），不是要坐副驾。这一下必须原样放行。
             if (player.m_6144_()) {
                 return;
             }
+            // R1173：手持巡逻航图右击"自己女仆开的飞行载具" = 下飞行指令，不是要坐副驾。
+            // 这一下整段让给 PatrolMaidInteractHandler（它要把驾驶位那只女仆开成面板），
+            // 否则会先把主人塞进副驾，玩家就永远够不到"不登机控制"这条路。
+            if (com.maidsmart.patrol.PatrolChartKit.isChart(
+                    player.m_21120_(event.getHand()))) {
+                return;
+            }
             if (event.isCanceled()) {
-                return; // 已经被 TLM 的鞍联动/别的模组处理掉
+                return; // 已经被 女仆框架 的鞍联动/别的模组处理掉
             }
             Entity target = MaidMountCompat.resolveMount(event.getTarget());
             if (target == null || !allowsOwnerPassengerSeat(player, target)) {
                 return; // 不是"自己女仆开的车"→ 不插手（骑马/普通坐骑的鞍也照旧）
             }
-            // 手里拿鞍 = TLM 的 SWB 联动"MaidSaddleClickEvent"要用：玩家正骑着一只女仆时，
-            // 拿鞍右击载具是让**这只女仆**坐上去。这一档要放行给 TLM，不能吞。
-            // 但玩家没骑女仆、或这辆车已满员时 TLM 不会成功；此时必须由我们吞掉这一下，
-            // 否则 SWB 的 interact 会把驾驶位的女仆踢下车、自己坐上去。
+            // 手里拿鞍 = 女仆框架 的 载具外模 联动"MaidSaddleClickEvent"要用：玩家正骑着一只女仆时，
+            // 拿鞍右击载具是让**这只女仆**坐上去。这一档要放行给 女仆框架，不能吞。
+            // 但玩家没骑女仆、或这辆车已满员时 女仆框架 不会成功；此时必须由我们吞掉这一下，
+            // 否则 载具外模 的 interact 会把驾驶位的女仆踢下车、自己坐上去。
             if (player.m_21120_(event.getHand()).m_41720_() == net.minecraft.world.item.Items.f_42450_) {
                 Entity riding = player.m_146895_();
                 boolean tlmCanBoard = riding instanceof EntityMaid
@@ -496,7 +509,7 @@ public final class RideBindManager {
                 }
                 return;
             }
-            event.setCanceled(true); // 两侧都吞：挡住 SWB 本地预测把她踢下车
+            event.setCanceled(true); // 两侧都吞：挡住 载具外模 本地预测把她踢下车
             if (!(player instanceof ServerPlayer sp)) {
                 return; // 客户端只 cancel，不执行业务
             }
@@ -522,12 +535,18 @@ public final class RideBindManager {
             if (player.m_6144_()) {
                 return false;
             }
+            // R1173：航图右击由 PatrolMaidInteractHandler 接管（它自己会 cancel）——
+            // 这里别再顺手把玩家塞副驾。
+            if (com.maidsmart.patrol.PatrolChartKit.isChart(
+                    player.m_21120_(event.getHand()))) {
+                return false;
+            }
             Entity target = MaidMountCompat.resolveMount(event.getTarget());
             if (target == null || !allowsOwnerPassengerSeat(player, target)) {
                 return false;
             }
-            // 手持鞍：正骑着女仆时交给 TLM 的鞍联动（客户端座位表可能还没同步，别抢）；
-            // 没骑女仆时 TLM 不会处理，这一下要吞掉，否则本地预测会把驾驶位女仆踢下去。
+            // 手持鞍：正骑着女仆时交给 女仆框架 的鞍联动（客户端座位表可能还没同步，别抢）；
+            // 没骑女仆时 女仆框架 不会处理，这一下要吞掉，否则本地预测会把驾驶位女仆踢下去。
             if (player.m_21120_(event.getHand()).m_41720_() == net.minecraft.world.item.Items.f_42450_) {
                 if (player.m_146895_() instanceof EntityMaid) {
                     return false;
@@ -536,7 +555,7 @@ public final class RideBindManager {
                 event.setCanceled(true);
                 return true;
             }
-            ViewSnapshot.pin(player, ViewSnapshot.capture(player)); // 顺带抹掉 SWB 本地那一拍转视角
+            ViewSnapshot.pin(player, ViewSnapshot.capture(player)); // 顺带抹掉 载具外模 本地那一拍转视角
             event.setCanceled(true);
             return true;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
@@ -545,12 +564,12 @@ public final class RideBindManager {
     }
 
     /**
-     * 把女仆干净请下来，再把这一下右击**放行**给 Goety 自己的 {@code mobInteract}（它会
+     * 把女仆干净请下来，再把这一下右击**放行**给 召唤术外模 自己的 {@code mobInteract}（它会
      * {@code doPlayerRide(player)} 把主人骑上去）。
      * <h2>
-     * 「主人也不太能移动他们」；追问后定档 = **主人直接接管**（主人骑上去就按 Goety 原版由主人操控，
+     * 「主人也不太能移动他们」；追问后定档 = **主人直接接管**（主人骑上去就按 召唤术外模 原版由主人操控，
      * 女仆不占驾驶位）。
-     * <h2>根因（反编译 goety-3.1.5.1 实证）</h2> {@code RedstoneMonstrosity.getControllingPassenger()} 对**非玩家**乘客直接返回那只 Mob （即我们的女仆），而 {@code travel()} 只在 {@code rider instanceof Player} 时才应用输入速度 ——所以女仆当乘客时，Goety 侧**压根没有给她任何转向能力**；它自己的技能 goal 又每拍抢导航 （点1 已治）。玩家要"自己开"这条路，唯一正门就是 Goety 的 {@code mobInteract → doPlayerRide} ——而它只在**没有别的乘客**时才会把主人放上去（{@code getFirstPassenger() != null} 那一支会 直接把现有乘客踢下来）。所以我们必须**先**把女仆请下来，否则女仆会被 Goety 用 {@code stopRiding} 粗暴踢掉、我们这边的链路/标记/坐姿全成脏状态。 <h2>判据（尽量窄，避免误伤原版兽与载具）</h2> <ol> <li>这一下是**空手**右击（拿指挥棒走的是原来的选中/解绑，不进本档）；</li> <li>目标是一只 **{@link MaidRideKit#isNoSaddleRideable} 的无鞍可骑仆从**（只治这一类： 原版马/骆驼/载具/龙一个字节不动）；</li> <li>它身上驮着**这位玩家自己的、我们用棍子绑的**女仆（{@link MaidRideKit#isRideRider}）；</li> <li>玩家是它的**真正主人**（诡厄 {@code IOwned.getTrueOwner()}，反射；拿不到就不接管 ——因为 Goety 自己也不会让非主人骑上去）。</li> </ol> 四条全过：请下女仆 + **不 cancel**（让这一下继续走到 Goety 的 {@code mobInteract}）。 <p>【为什么"不 cancel"就能让主人骑上去】Goety 的骑乘入口在 {@code Mob.mobInteract} 里 （反编译实证），而 {@code PlayerInteractEvent.EntityInteract} 在它**之前**发——我们不吞这一下， 原版链路就会照常调用它。女仆已在上一行被我们请下来，于是它那条 {@code getFirstPassenger() != null} 的踢人分支不会触发，主人直接进 {@code doPlayerRide}。
+     * <h2>根因（反编译 goety-3.1.5.1 实证）</h2> {@code RedstoneMonstrosity.getControllingPassenger()} 对**非玩家**乘客直接返回那只 Mob （即我们的女仆），而 {@code travel()} 只在 {@code rider instanceof Player} 时才应用输入速度 ——所以女仆当乘客时，召唤术外模 侧**压根没有给她任何转向能力**；它自己的技能 goal 又每拍抢导航 （点1 已治）。玩家要"自己开"这条路，唯一正门就是 召唤术外模 的 {@code mobInteract → doPlayerRide} ——而它只在**没有别的乘客**时才会把主人放上去（{@code getFirstPassenger() != null} 那一支会 直接把现有乘客踢下来）。所以我们必须**先**把女仆请下来，否则女仆会被 召唤术外模 用 {@code stopRiding} 粗暴踢掉、我们这边的链路/标记/坐姿全成脏状态。 <h2>判据（尽量窄，避免误伤原版兽与载具）</h2> <ol> <li>这一下是**空手**右击（拿指挥棒走的是原来的选中/解绑，不进本档）；</li> <li>目标是一只 **{@link MaidRideKit#isNoSaddleRideable} 的无鞍可骑仆从**（只治这一类： 原版马/骆驼/载具/龙一个字节不动）；</li> <li>它身上驮着**这位玩家自己的、我们用棍子绑的**女仆（{@link MaidRideKit#isRideRider}）；</li> <li>玩家是它的**真正主人**（诡厄 {@code IOwned.getTrueOwner()}，反射；拿不到就不接管 ——因为 召唤术外模 自己也不会让非主人骑上去）。</li> </ol> 四条全过：请下女仆 + **不 cancel**（让这一下继续走到 召唤术外模 的 {@code mobInteract}）。 <p>【为什么"不 cancel"就能让主人骑上去】召唤术外模 的骑乘入口在 {@code Mob.mobInteract} 里 （反编译实证），而 {@code PlayerInteractEvent.EntityInteract} 在它**之前**发——我们不吞这一下， 原版链路就会照常调用它。女仆已在上一行被我们请下来，于是它那条 {@code getFirstPassenger() != null} 的踢人分支不会触发，主人直接进 {@code doPlayerRide}。
      */
     private static boolean tryOwnerTakeover(Player player, PlayerInteractEvent.EntityInteract event) {
         try {
@@ -573,7 +592,7 @@ public final class RideBindManager {
             }
             LivingEntity trueOwner = com.maidsmart.goety.MaidGoetyCompat.trueOwner(target);
             if (trueOwner == null || !trueOwner.m_20148_().equals(sp.m_20148_())) {
-                return false; // 不是它的真正主人：Goety 不会让他上，我们别白请女仆下来
+                return false; // 不是它的真正主人：召唤术外模 不会让他上，我们别白请女仆下来
             }
             // 干净请她下来：撤标记 + 断链路 + 还原坐姿（releaseMaidImpl 全套），并回一句话。
             releaseMaid(maid, true, "主人接管");
@@ -581,7 +600,7 @@ public final class RideBindManager {
             com.maidsmart.tool.PromaidLog.log("骑乘指挥棒", "主人接管无鞍仆从：坐骑="
                     + MaidRideKit.describe(target) + "（玩家=" + name(sp)
                     + "，女仆=" + com.maidsmart.tool.PromaidLog.nameOf(maid) + " 已下鞍，本档不吞右击）");
-            // 【关键】不 event.setCanceled：这一下继续走到 Goety 的 mobInteract → doPlayerRide。
+            // 【关键】不 event.setCanceled：这一下继续走到 召唤术外模 的 mobInteract → doPlayerRide。
             return true;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
             return false;
@@ -589,13 +608,13 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百二十四】"右击载具不再转玩家视角"的兜底口径。
-     * <p>根因（反编译实证）：SWB {@code VehicleVecUtils.setDriverAngle(vehicle, player)} 是**全 jar
-     * 唯一**改玩家 yRot/xRot/yHeadRot 的地方，而它在 {@code VehicleEntity.interact} 里
+     * 【早期内部七百二十四】"右击载具不再转玩家视角"的兜底口径。
+     * <p>根因（反编译实证）：载具外模 {@code VehicleVecUtils.setDriverAngle(vehicle, player)} 是**全 jar
+     * 唯一**改玩家 yRot/xRot/yHeadRot 的地方，而它在 {@code 载具实体.interact} 里
      * {@code player.m_7998_} **之前**就被调用（:3172 / :3184）。我们虽然后面把 startRiding 拦了，
      * 但"转视角"这一下已经发生——。
      * <p>所以右击之后**短时间内每客户端 tick 复述一次快照**（只覆盖那几拍，过期自动失效），
-     * 把 SWB 本地预测写进去的朝向抹平。玩家自己主动转视角不受影响。
+     * 把 载具外模 本地预测写进去的朝向抹平。玩家自己主动转视角不受影响。
      * <p><b>客户端类型隔离</b>：本类两侧都会加载（NeoForge 专用服务器也加载），所以这里**不碰
      * {@code net.minecraft.client.*}**——每客户端 tick 的复述放在客户端专属类
      * {@code com.maidsmart.client.RideBatonViewClamp}（只在客户端注册，见 {@code ProMaidExtension}）。
@@ -651,7 +670,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百二十四】给客户端专属类调的：若这位玩家的视角还被钉着，就复述回快照（返回 true = 钉着）。
+     * 【早期内部七百二十四】给客户端专属类调的：若这位玩家的视角还被钉着，就复述回快照（返回 true = 钉着）。
      * 纯原版字段操作，服务端加载本类也安全。
      */
     public static boolean clampPinnedView(Player player) {
@@ -677,11 +696,11 @@ public final class RideBindManager {
         }
     }
 
-    /** 右击之后"钉住视角"持续多少个客户端 tick（约 4 拍，足够盖住 SWB 本地预测那一拍）。 */
+    /** 右击之后"钉住视角"持续多少个客户端 tick（约 4 拍，足够盖住 载具外模 本地预测那一拍）。 */
     private static final int PIN_TICKS = 4;
 
     /**
-     * 【实测七百二十·点2】独占档的第二道闸：{@code EntityInteractSpecific}（= 原版 {@code interactAt}）。
+     * 【早期内部七百二十·点2】独占档的第二道闸：{@code EntityInteractSpecific}（= 原版 {@code interactAt}）。
      * 客户端先发 interactAt、未被消费才发 interact（反编译实证），所以两个入口都拦掉才算"不触发
      * 原本的右击效果"。这里**只 cancel、不调 handle**——两个入口都做事会重复执行一遍绑定/解除。
      */
@@ -690,7 +709,7 @@ public final class RideBindManager {
         if (!isEnabled()) {
             return;
         }
-        // 【实测七百七十三·点1】骑乘 + 手持指挥棒 → 这一下整个取消（与 onInteract 同一口径；
+        // 【早期内部七百七十三·点1】骑乘 + 手持指挥棒 → 这一下整个取消（与 onInteract 同一口径；
         // 不依赖 batonExclusive 档位——玩家的要求是"骑乘时右击一律无效"）。
         // （这里的 getEntity() 已经是 Player，不用 instanceof 模式变量——1.17 的 -source 不接受"无条件模式"。）
         Player riding = event.getEntity();
@@ -700,7 +719,7 @@ public final class RideBindManager {
             return;
         }
         // 【鞍抱女仆上载具】手里拿鞍、身上驮着女仆：只把女仆放上去。interactAt 是客户端
-        // 右击的第一个入口，不吞掉的话 SWB 的本地链路会让玩家也一起坐上去。
+        // 右击的第一个入口，不吞掉的话 载具外模 的本地链路会让玩家也一起坐上去。
         if (handleCarriedMaidClick(riding, event.getTarget(), event.getHand())) {
             if (!(riding instanceof ServerPlayer)) {
                 ViewSnapshot.pin(riding, ViewSnapshot.capture(riding));
@@ -711,8 +730,8 @@ public final class RideBindManager {
         if (!batonExclusive()) {
             return; // 关掉独占 = 与今天一字不差（今天不碰 interactAt）
         }
-        // 【实测七百二十三】与 onInteract 同款放宽到 Player：这个事件同样两侧都发，
-        // 客户端那份不拦就还会走 SWB 的本地 interactAt 分支。这里纯当闸门（只 cancel）。
+        // 【早期内部七百二十三】与 onInteract 同款放宽到 Player：这个事件同样两侧都发，
+        // 客户端那份不拦就还会走 载具外模 的本地 interactAt 分支。这里纯当闸门（只 cancel）。
         if (!(event.getEntity() instanceof Player)) {
             return;
         }
@@ -726,11 +745,11 @@ public final class RideBindManager {
 
     /**
      * <h2>
-     * 「右击问题还是没有解决，拿着骑乘棒右击卓越前线的载具会直接坐上去，而不是绑定。」
+     * 「右击问题还是没有解决，拿着骑乘棒右击载具外模的载具会直接坐上去，而不是绑定。」
      * <h2>720 那两道闸为什么拦不住它（字节码实证）</h2>
      * 720 拦的是 {@code PlayerInteractEvent.EntityInteract( Specific )}——它们由
      * {@code Player.m_36157_}（= {@code interactOn}，服务端）与
-     * {@code MultiPlayerGameMode.m_105230_/m_105226_}（客户端本地）里各发一次，**只覆盖"原版那条 右击链路"**。而"坐上载具"这件事在更下面一层：**任何** {@code startRiding} 都会走 {@code Entity.m_7998_} → {@code ForgeEventFactory.canMountEntity} / {@code EventHooks.canMountEntity} → 发 {@code EntityMountEvent}（javap 实证： {@code Entity.m_7998_} 偏移 49 就是这次调用）。卓越前线的载具/轮椅走的是它自己那条 客户端本地链路（{@code WheelChairEntity.attractEntity} 每 tick 把附近的**非玩家** 生物 {@code startRiding} 上来、玩家那条走 {@code VehicleEntity.interact} → {@code player.startRiding}），**客户端本地那一下**根本不过我们那两个事件。 <h2>所以补这一道（唯一收口）</h2> 独占档开着时：**手里拿着骑乘指挥棒的玩家，不通过任何方式登乘**——{@code EntityMountEvent} 是**所有**登乘路径（原版右击 / 模组自己的本地链路 / 别的模组调 {@code startRiding}） 的共同必经点，而且客户端与服务端**各发一次**（{@code canMountEntity} 在两侧的 {@code m_7998_} 里都调），所以两边都拦得住。 <p><b>只拦"玩家本人"</b>：女仆自己登乘（{@link #bind} 里的 {@code maid.m_7998_(mount, true)}）与武装拴绳那条链路（它压根不用 {@code startRiding}） 一个字节都不受影响。关掉 {@code ride.batonExclusive} = 与今天一字不差。
+     * {@code MultiPlayerGameMode.m_105230_/m_105226_}（客户端本地）里各发一次，**只覆盖"原版那条 右击链路"**。而"坐上载具"这件事在更下面一层：**任何** {@code startRiding} 都会走 {@code Entity.m_7998_} → {@code ForgeEventFactory.canMountEntity} / {@code EventHooks.canMountEntity} → 发 {@code EntityMountEvent}（javap 实证： {@code Entity.m_7998_} 偏移 49 就是这次调用）。载具外模的载具/轮椅走的是它自己那条 客户端本地链路（{@code WheelChairEntity.attractEntity} 每 tick 把附近的**非玩家** 生物 {@code startRiding} 上来、玩家那条走 {@code 载具实体.interact} → {@code player.startRiding}），**客户端本地那一下**根本不过我们那两个事件。 <h2>所以补这一道（唯一收口）</h2> 独占档开着时：**手里拿着骑乘指挥棒的玩家，不通过任何方式登乘**——{@code EntityMountEvent} 是**所有**登乘路径（原版右击 / 模组自己的本地链路 / 别的模组调 {@code startRiding}） 的共同必经点，而且客户端与服务端**各发一次**（{@code canMountEntity} 在两侧的 {@code m_7998_} 里都调），所以两边都拦得住。 <p><b>只拦"玩家本人"</b>：女仆自己登乘（{@link #bind} 里的 {@code maid.m_7998_(mount, true)}）与武装拴绳那条链路（它压根不用 {@code startRiding}） 一个字节都不受影响。关掉 {@code ride.batonExclusive} = 与今天一字不差。
      */
     @SubscribeEvent
     public static void onMount(EntityMountEvent event) {
@@ -742,8 +761,8 @@ public final class RideBindManager {
                 return; // 不是玩家（女仆自己坐上去 / 别的生物）→ 放行，这是我们要的绑定那条路
             }
             Entity beingMounted = event.getEntityBeingMounted();
-            // 【鞍抱女仆上载具】玩家拿鞍 + 身上驮着女仆 + 目标是卓越前线载具 = 这一下只放女仆，
-            // 玩家本人一步都不许上。放在 ride 总开关与 batonExclusive 之前：这是 TLM"抱起"功能的
+            // 【鞍抱女仆上载具】玩家拿鞍 + 身上驮着女仆 + 目标是载具外模载具 = 这一下只放女仆，
+            // 玩家本人一步都不许上。放在 ride 总开关与 batonExclusive 之前：这是 女仆框架"抱起"功能的
             // 安全修正，关掉本模组骑乘也要生效；只拦玩家，女仆自己 startRiding 不受影响。
             EntityMaid carried = carriedMaidWithSaddle(player);
             boolean saddlePlace = saddlePlacementActive(player, beingMounted);
@@ -766,11 +785,11 @@ public final class RideBindManager {
             if (!holdsBaton(player)) {
                 return; // 手里不是骑乘指挥棒 → 原版一字不动
             }
-            // 【实测七百四十二·点1】换座自己那一下必须放行（否则"拿指挥棒"的人永远回不到车上）。
+            // 【早期内部七百四十二·点1】换座自己那一下必须放行（否则"拿指挥棒"的人永远回不到车上）。
             if (remountPermitted(player, beingMounted)) {
                 return;
             }
-            // 【实测七百三十八·指挥棒绝不登乘】手里拿着指挥棒 = 一律拦下（含副驾）。
+            // 【早期内部七百三十八·指挥棒绝不登乘】手里拿着指挥棒 = 一律拦下（含副驾）。
             // 空手坐副驾那条路不受影响（handlePassengerSeat 里不查手里拿什么）。
             event.setCanceled(true);
             PlayerMountLog.throttled(player);
@@ -788,7 +807,7 @@ public final class RideBindManager {
         }
     }
 
-    /* ==================== 实测七百四十二·点1：换座期间的"重新登乘放行条" ==================== */
+    /* ==================== 早期内部七百四十二·点1：换座期间的"重新登乘放行条" ==================== */
 
     /**
      * 而我们自己那两道登乘闸（{@link #denyMountForBatonHolder} 拦 {@code startRiding} 本体 +
@@ -865,7 +884,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百四十一·点1】给客户端专用类问的"手里拿着指挥棒吗"——**两边都能安全调**
+     * 【早期内部七百四十一·点1】给客户端专用类问的"手里拿着指挥棒吗"——**两边都能安全调**
      * （{@link #holdsBaton} 是 private，且客户端那一支需要它但拿不到）。
      */
     public static boolean holdsBatonClient(Player player) {
@@ -873,7 +892,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百四十一·点1】给客户端专用类问的"这是不是卓越前线的载具"——只走反射探测
+     * 【早期内部七百四十一·点1】给客户端专用类问的"这是不是载具外模的载具"——只走反射探测
      * （{@link MaidMountCompat#kindOf} 在两侧都安全，不碰客户端专属类型）。
      */
     public static boolean isModVehicleClient(Entity e) {
@@ -888,9 +907,9 @@ public final class RideBindManager {
      * <p>规则（服务端权威，客户端只发"我要换"）：
      * <ol>
      *   <li>手里得拿着骑乘指挥棒（左击这一下由客户端闸放进来的；服务端再核一遍，防伪造包）；</li>
-     *   <li>目标载具得是**卓越前线载具**（{@link MaidMountCompat.Kind#VEHICLE}）——原版马/猪那种
+     *   <li>目标载具得是**载具外模载具**（{@link MaidMountCompat.Kind#VEHICLE}）——原版马/猪那种
      *       只有一个座位，没有"主副驾"可言；</li>
-     *   <li>她（我们绑的那位女仆）得**还在这辆车上**，且是棍子绑的（{@link MaidRideKit#isRideRider}）。</li> </ol> 换座走 SWB 自己的 {@code changeSeat(Entity,int)}——见 {@link MaidMountCompat#swapOwnerSeat}。
+     *   <li>她（我们绑的那位女仆）得**还在这辆车上**，且是棍子绑的（{@link MaidRideKit#isRideRider}）。</li> </ol> 换座走 载具外模 自己的 {@code changeSeat(Entity,int)}——见 {@link MaidMountCompat#swapOwnerSeat}。
      */
     public static void handleSwapSeatRequest(ServerPlayer player, int vehicleId) {
         try {
@@ -911,7 +930,7 @@ public final class RideBindManager {
             if (maid == null || !ownable(player, maid) || !MaidRideKit.isRideRider(maid)) {
                 return; // 车上不是我们绑的女仆 → 不插手（纯玩家自己开的车，座位由他自己管）
             }
-            // 【实测七百四十二·点1】先给**客户端**发一个"这一辆车，这一小会儿放行登乘"的包——
+            // 【早期内部七百四十二·点1】先给**客户端**发一个"这一辆车，这一小会儿放行登乘"的包——
             // 服务端 startRiding 成功后客户端会跟着本地再上一次车，而客户端也装着那道
             // "拿指挥棒不许上车"的 mixin（见 armClientRemount 的注释）。
             MaidSeatNetworking.armRemount(player, mount.m_19879_());
@@ -937,12 +956,12 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百二十二】独占档的**唯一收口**：{@code Entity.m_7998_}（{@code startRiding}）的最前面。
+     * 【早期内部七百二十二】独占档的**唯一收口**：{@code Entity.m_7998_}（{@code startRiding}）的最前面。
      * <h2>
-     * 「右击问题还是没有解决，拿着骑乘棒右击卓越前线的载具会直接坐上去，而不是绑定。」
+     * 「右击问题还是没有解决，拿着骑乘棒右击载具外模的载具会直接坐上去，而不是绑定。」
      * <h2>为什么上面那道 {@code EntityMountEvent} 也不够（实机日志实证）</h2>
      * 2026-09-29 16:07 那次测试的日志里，这两行**同时**打出：
-     * <pre> 16:07:10.572  [骑乘指挥棒] 绑定：… 坐骑=卓越前线载具(WHEELCHAIR) 16:07:10.573  [骑乘指挥棒] Khragg 手里拿着指挥棒 → 不登乘（独占右击：这一下只归棍子） </pre> 绑定成功、闸也拦下了，玩家眼前却仍然是"自己坐上去了"：{@code EntityMountEvent} 是在 {@code startRiding} **内部**发的，取消它 = "先同意上车、再撤销"。而卓越前线的载具是 **客户端本地**上车的（{@code VehicleEntity.interact} → {@code player.startRiding}， 以及它自己那条"非玩家驾驶位一律清掉"的分支）——客户端那一份预测不看服务端的事件结果， 所以"坐上去"这一下照样在你屏幕上发生。 <h2>所以再往下一层：拦 {@code startRiding} 本身</h2> {@code m_7998_} 是**所有**登乘路径唯一的收口，且在 HEAD 返回 false 时**什么状态都还没改** ——没有"上车再撤销"，也就没有可见的坐上去。由 {@code EntityBatonMountGateMixin} 调用。 判据保持最窄：**玩家本人 + 手里拿着指挥棒 + 独占档开着**；女仆自己坐上去、 武装拴绳（玩家拿的不是指挥棒）一律放行。关掉 {@code ride.batonExclusive} = 一字不差。 @return true = 这一下不许上车
+     * <pre> 16:07:10.572  [骑乘指挥棒] 绑定：… 坐骑=载具外模载具(WHEELCHAIR) 16:07:10.573  [骑乘指挥棒] Khragg 手里拿着指挥棒 → 不登乘（独占右击：这一下只归棍子） </pre> 绑定成功、闸也拦下了，玩家眼前却仍然是"自己坐上去了"：{@code EntityMountEvent} 是在 {@code startRiding} **内部**发的，取消它 = "先同意上车、再撤销"。而载具外模的载具是 **客户端本地**上车的（{@code 载具实体.interact} → {@code player.startRiding}， 以及它自己那条"非玩家驾驶位一律清掉"的分支）——客户端那一份预测不看服务端的事件结果， 所以"坐上去"这一下照样在你屏幕上发生。 <h2>所以再往下一层：拦 {@code startRiding} 本身</h2> {@code m_7998_} 是**所有**登乘路径唯一的收口，且在 HEAD 返回 false 时**什么状态都还没改** ——没有"上车再撤销"，也就没有可见的坐上去。由 {@code EntityBatonMountGateMixin} 调用。 判据保持最窄：**玩家本人 + 手里拿着指挥棒 + 独占档开着**；女仆自己坐上去、 武装拴绳（玩家拿的不是指挥棒）一律放行。关掉 {@code ride.batonExclusive} = 一字不差。 @return true = 这一下不许上车
      */
     public static boolean denyMountForBatonHolder(Player player, Entity vehicle) {
         try {
@@ -951,7 +970,7 @@ public final class RideBindManager {
             }
             // 【鞍抱女仆上载具】玩家拿鞍 + 抱着女仆（或刚放下女仆的那一拍）→ 玩家本人不许登乘。
             // 这里是 startRiding 的 HEAD：客户端本地预测与服务端在同一处一刀切，没有"先坐上去再撤销"。
-            // 不看 ride 总开关：这是 TLM 自带"抱起"功能的安全修正，关掉本模组骑乘也要生效。
+            // 不看 ride 总开关：这是 女仆框架 自带"抱起"功能的安全修正，关掉本模组骑乘也要生效。
             EntityMaid carried = carriedMaidWithSaddle(player);
             if ((carried != null || saddlePlacementActive(player, vehicle))
                     && isSwbVehicleLoose(vehicle)
@@ -968,7 +987,7 @@ public final class RideBindManager {
             if (!isEnabled()) {
                 return false;
             }
-            // 【实测七百二十三】被"悬空鞍位"占着的龙：**谁都不许骑上去**（
+            // 【早期内部七百二十三】被"悬空鞍位"占着的龙：**谁都不许骑上去**（
             // 「阻止一下右击骑龙的行为」）。这一条不看手里拿什么——因为降级方案里女仆
             // 就挂在玩家鞍位上，玩家再骑上去就会跟她重叠、而且龙会立刻把她当"非控制乘客"
             // （原版 getControllingPassenger 只认主人）走猎物分支。放在棍子判据之前。
@@ -988,11 +1007,11 @@ public final class RideBindManager {
                     || MaidRideKit.isBroom(vehicle)) {
                 return false;
             }
-            // 【实测七百三十八·指挥棒绝不登乘】
+            // 【早期内部七百三十八·指挥棒绝不登乘】
             //
             // 所以这里**删掉了 737 那道"放行主人坐副驾"的豁口**——手里拿着指挥棒的玩家，一律
             // 拦下登乘（包括副驾）。想坐副驾请**空手**右击（那条路仍然通，见 handlePassengerSeat）。
-            // 【实测七百四十二·点1】唯一例外：**换座自己那一下**（grantRemount 开的放行条）。
+            // 【早期内部七百四十二·点1】唯一例外：**换座自己那一下**（grantRemount 开的放行条）。
             if (remountPermitted(player, vehicle)) {
                 return false;
             }
@@ -1004,9 +1023,9 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百三十七·双人座】这位玩家现在能不能"作为副驾"登上这辆车——**唯一**的放行口径，
+     * 【早期内部七百三十七·双人座】这位玩家现在能不能"作为副驾"登上这辆车——**唯一**的放行口径，
      * 供两道登乘闸（{@code denyMountForBatonHolder} 与 {@code onMount}）共用。
-     * <p>判据取最窄的三条：① 这是卓越前线的载具（其余坐骑一字不动）；② 车上驮着**这位玩家
+     * <p>判据取最窄的三条：① 这是载具外模的载具（其余坐骑一字不动）；② 车上驮着**这位玩家
      * 自己的、我们用指挥棒绑的**女仆（{@link MaidRideKit#riderOf} + 归属 + {@link MaidRideKit#isRideRider}）；
      * ③ 还有**除她之外的**空座。三条都满足 = 玩家是来坐副驾的，不是来抢驾驶位的——女仆稳在
      * 0 号座（引擎唯一认的驾驶位），这条放行不会让她被顶下车。
@@ -1017,7 +1036,7 @@ public final class RideBindManager {
                 return false;
             }
             if (MaidMountCompat.kindOf(vehicle) != MaidMountCompat.Kind.VEHICLE) {
-                return false; // 只管卓越前线载具：原版兽/龙/扫帚不在此列
+                return false; // 只管载具外模载具：原版兽/龙/扫帚不在此列
             }
             EntityMaid rider = MaidRideKit.riderOf(vehicle);
             if (rider == null || !MaidRideKit.isRideRider(rider)) {
@@ -1095,7 +1114,7 @@ public final class RideBindManager {
                     deny(player, m, "我处于扫帚模式");
                     return;
                 }
-                // 【实测七百二十六·点5】绑定顺序**强制"先瞄载具、再瞄女仆"**。
+                // 【早期内部七百二十六·点5】绑定顺序**强制"先瞄载具、再瞄女仆"**。
                 // 「如果先用骑乘棒绑定女仆再绑定载具是无效的。必须要先绑定载具再绑定女仆。
                 // 也罢，咱们干脆就堵死了。描述以及代码上都要求必须要先瞄载具再瞄女仆。」
                 // 旧版这里给女仆挂"待选"光标、等玩家再指坐骑（那条"先选女仆"的链路实机里
@@ -1115,10 +1134,10 @@ public final class RideBindManager {
                 bind(player, pendingMaid, target);
                 return;
             }
-            // 【实测七百二十三】龙被"悬空鞍位"占着：
+            // 【早期内部七百二十三】龙被"悬空鞍位"占着：
             //
             //
-            // 【实测七百二十七·点2】改成与载具同口径：**自己的**女仆挂在上面 → 直接右击就让她
+            // 【早期内部七百二十七·点2】改成与载具同口径：**自己的**女仆挂在上面 → 直接右击就让她
             // 下来（旧版只回一句"潜行右击可以让我下来"，而那条路实际走不通，玩家等于下不来）。
             // 不是自己的 → 才提示"已经有女仆了"。
             EntityMaid chairRider = chairRiderOf(target);
@@ -1133,7 +1152,7 @@ public final class RideBindManager {
             // 这只坐骑上是不是已经驮着**我的**女仆、且是我们绑的 → 再选一次 = 解除
             EntityMaid rider = MaidRideKit.riderOf(target);
             if (rider != null && ownable(player, rider) && MaidRideKit.isRideRider(rider)) {
-                // 【实测七百三十八·指挥棒绝不登乘】
+                // 【早期内部七百三十八·指挥棒绝不登乘】
                 //
                 // 所以这里**删掉了 737 那个"先试坐上副驾"的分支**——拿着指挥棒右击自己女仆开的车，
                 // 只有一种结果：解绑（下面那句 releaseMaid）。想坐副驾请空手右击（那条路没变）。
@@ -1151,7 +1170,7 @@ public final class RideBindManager {
 
     /** 潜行右击：把这只坐骑上（或这只）女仆弄下来 */
     private static void dismountByClick(ServerPlayer player, Entity target) {
-        // 【实测七百二十七·点2】目标是她自己、或她驮的坐骑、或她挂的龙（悬空鞍位）。
+        // 【早期内部七百二十七·点2】目标是她自己、或她驮的坐骑、或她挂的龙（悬空鞍位）。
         // 龙那条她**不是乘客**，{@code riderOf} 找不到她 —— 必须补 {@link #chairRiderOf}。
         EntityMaid m = target instanceof EntityMaid mm ? mm : MaidRideKit.riderOf(target);
         if (m == null) {
@@ -1165,7 +1184,7 @@ public final class RideBindManager {
             deny(player, m, "她不是我的女仆～");
             return;
         }
-        // 实测七百一十八·点4 + 实测七百二十七·点2：只有"骑乘棒绑上去的"才由我们负责弄下来。
+        // 早期内部七百一十八·点4 + 早期内部七百二十七·点2：只有"骑乘棒绑上去的"才由我们负责弄下来。
         // 判据用 {@link #isOurRider}（乘客档 + 悬空鞍位档，龙那条她也算）。
         if (!isOurRider(m)) {
             player.m_5661_(Component.m_237113_(
@@ -1177,9 +1196,9 @@ public final class RideBindManager {
 
     /**
      * <ul>
-     *   <li><b>乘客档</b>（原版兽 / 卓越前线载具）：{@link MaidRideKit#isRideRider}（它要求
+     *   <li><b>乘客档</b>（原版兽 / 载具外模载具）：{@link MaidRideKit#isRideRider}（它要求
      *       她确实是乘客，见那个方法的说明）；</li>
-     *   <li><b>悬空鞍位档</b>（冰火传说的龙）：她**不是乘客**，判据只能看链路表里那条
+     *   <li><b>悬空鞍位档</b>（龙类外模的龙）：她**不是乘客**，判据只能看链路表里那条
      *       {@code chair} 标记（{@link #isDragonChairRider}）。</li>
      * </ul> <p>【为什么必须补第二条】 都只问 {@code isRideRider}（对龙恒 false），所以她一旦上了龙就下不来。
      */
@@ -1202,7 +1221,7 @@ public final class RideBindManager {
             deny(player, maid, why);
             return;
         }
-        // 【实测七百二十四·点3：绑定语义修正】旧版这里有一句
+        // 【早期内部七百二十四·点3：绑定语义修正】旧版这里有一句
         //   {@code releaseOtherLinks(player, maid)}——"一位玩家名下只留一条骑乘链路"，于是
         //   玩家给甲+载具A 绑好之后，再去给乙+载具B 配对，**甲会被静默放掉**（实机日志实证：
         //   22:08:48 绑甲(TRACK) → 22:08:57 绑乙(同一辆 TRACK)，中间没有任何"换绑"日志）。
@@ -1212,7 +1231,7 @@ public final class RideBindManager {
         if (LINKS.containsKey(maid.m_20148_())) {
             releaseMaid(maid, false, "换绑");
         }
-        // 【实测七百二十四·点3】同一辆坐骑只服务一位女仆：车上已有**另一位**女仆 → 拒绝乙、
+        // 【早期内部七百二十四·点3】同一辆坐骑只服务一位女仆：车上已有**另一位**女仆 → 拒绝乙、
         // **绝不碰甲**（旧版是 releaseMountLinks 把甲拆掉）。龙走悬空鞍位（不是乘客），
         // 用 chairRiderOf；普通坐骑/载具走 riderOf。
         EntityMaid occupant = chairRiderOf(mount);
@@ -1225,12 +1244,12 @@ public final class RideBindManager {
                     : "这只坐骑已经有女仆了～");
             return;
         }
-        // 【实测七百二十五·点1】绑上就是坐姿：她的**可见坐姿**只由 TLM 的坐姿标志
+        // 【早期内部七百二十五·点1】绑上就是坐姿：她的**可见坐姿**只由 女仆框架 的坐姿标志
         // ({@code isMaidInSittingPose}) 决定（bedrock JS 与 gecko molang 两条渲染路径都问它，
         // 反编译实证），而骑载具/龙这条路没人替她置位 → 她一直用站立模型。
         // 记下绑前的值，解绑时原样还原。
         boolean prevSitting = MaidMountCompat.isSitting(maid);
-        // 【实测七百二十三】冰火传说的龙走**降级方案**：不 startRiding（她不是乘客），
+        // 【早期内部七百二十三】龙类外模的龙走**降级方案**：不 startRiding（她不是乘客），
         // 改成"每 tick 由我们把她摆到龙的玩家鞍位上 + 无重力 + 龙置跟随档"。
         // 完整口径见 MaidMountCompat 那一节的类注释（为什么真骑这条路走不通）。
         boolean chair = MaidMountCompat.isDragon(mount);
@@ -1251,12 +1270,12 @@ public final class RideBindManager {
             // force = true：跳过原版 canRide / canAddPassenger（javap 实证 m_7998_ 的 iload_2 ifne 直接跳门）
             boolean ok = false;
             try {
-                // 【实测七百四十一·点4】她已经在这辆车上了？——
+                // 【早期内部七百四十一·点4】她已经在这辆车上了？——
                 // 根因（javap 反编译原版 {@code Entity.startRiding(Entity,boolean)} 实证）：
                 // 它**第一句**就是 {@code if (this.vehicle == vehicle) return false;}——她已经在这辆车上
                 // 时恒返回 false。于是这里走"没能坐上去……再试一次？"分支、**不写链路表**；
                 // 而她不写链路 = 我们的驱动不生效（"卡在车上不动"），并且 {@code isOurRider} 认不出她，
-                // 连"右击让她下来"都做不到。她**自己坐上去**（SWB 的 VehicleEntity.interact 允许
+                // 连"右击让她下来"都做不到。她**自己坐上去**（载具外模 的 载具实体.interact 允许
                 // Mob 上车；或原版别的路径）是很常见的场景。
                 // 修法：她已在这辆车上 → **直接采纳现状**当作绑定成功（不重坐），继续走下面那套 "坐姿 + 挪到驾驶位 + 写表 + 打标记"。若她坐在**别的**车上，则先把她请下来。
                 if (maid.m_20202_() == mount) {
@@ -1268,7 +1287,13 @@ public final class RideBindManager {
                     if (maid.m_20202_() != null) {
                         maid.m_8127_(); // 她坐在**别的**车上 → 先请下来
                     }
-                    ok = maid.m_7998_(mount, true);
+                    // R1386：本模组自己的绑定，给天使开放行条
+                    com.maidsmart.angel.AngelRidePermit.begin();
+                    try {
+                        ok = maid.m_7998_(mount, true);
+                    } finally {
+                        com.maidsmart.angel.AngelRidePermit.end();
+                    }
                 }
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
             }
@@ -1277,7 +1302,7 @@ public final class RideBindManager {
                 return;
             }
             MaidMountCompat.setSitting(maid, true); // 点1：骑上去就是坐姿
-            // v1.3.0(beta) 实测七百一十九：卓越前线的引擎只认**座位 0**（getFirstPassenger）——
+            // 早期内部七百一十九：载具外模的引擎只认**座位 0**（getFirstPassenger）——
             // 女仆若被排到别的座位（驾驶位已被玩家占了）她能开火却开不动，这里把她挪回座位 0。
             try {
                 if (!MaidMountCompat.ensureDriverSeat(mount, maid)) {
@@ -1294,7 +1319,7 @@ public final class RideBindManager {
         MaidAirCombat.clear(maid);
         MaidAirCombat.forgetMount(mount);
         LINKS.put(maid.m_20148_(), new Link(maid, mount, player, chair, prevCmd, prevSitting));
-        // v1.3.2 实测八百六十三：绑定**飞行载具**后先给一段"启动时间"（引擎起、车不动），让玩家上机
+        // 早期内部八百六十三：绑定**飞行载具**后先给一段"启动时间"（引擎起、车不动），让玩家上机
         double startupSecs = com.maidsmart.config.MaidSmartConfig.COMBAT_RIDE_STARTUP_SECONDS.get();
         if (startupSecs > 0.0 && MaidMountCompat.isFlyingVehicle(mount)) {
             STARTUP_UNTIL.put(maid.m_20148_(), maid.m_9236_().m_46467_() + (long) (startupSecs * 20.0));
@@ -1304,7 +1329,7 @@ public final class RideBindManager {
                     + com.maidsmart.tool.PromaidLog.nameOf(maid) + "|" + mount.m_20148_());
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
-        // 【实测七百二十九·点2·必补】坐骑侧也要留痕——**旧版从来没有写过它**（全树只有 remove、
+        // 【早期内部七百二十九·点2·必补】坐骑侧也要留痕——**旧版从来没有写过它**（全树只有 remove、
         // 没有 put）。后果不只是"留痕白写"：重启后 {@link #restore} 只认"她还在马/车上"这一条
         // （{@code maid.m_20202_() != null}），而**龙那条她不是乘客，getVehicle() 恒为 null**
         // → 那条龙**重建不出链路，也就永远没人去撤它的发光标记**（
@@ -1318,7 +1343,8 @@ public final class RideBindManager {
         }
         mark(maid);
         mark(mount);
-        // 【实测七百二十七·点4】悬空鞍位（龙）那条：把"她挂在哪条龙上"同步给客户端，
+        com.maidsmart.PromaidAdvancements.award(player, "item_ride_baton");
+        // 【早期内部七百二十七·点4】悬空鞍位（龙）那条：把"她挂在哪条龙上"同步给客户端，
         // 客户端才能按同一个算式与她同帧摆位（见 MaidSeatNetworking 与 onClientEntityTickPost）。
         if (chair) {
             syncSeat(maid, mount.m_19879_());
@@ -1346,7 +1372,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百二十三】给传送链路用的公开入口：跨维度跟随要先把"悬空鞍位"那条链路干净解除
+     * 【早期内部七百二十三】给传送链路用的公开入口：跨维度跟随要先把"悬空鞍位"那条链路干净解除
      * （还原她的重力与龙的行动档），再单独传她一个人。与包内 {@code releaseMaid} 同一实现。
      */
     public static void releaseDragonChairForTravel(EntityMaid maid) {
@@ -1363,7 +1389,7 @@ public final class RideBindManager {
         }
         Link link = LINKS.remove(maid.m_20148_());
         STARTUP_UNTIL.remove(maid.m_20148_());
-        // 【实测七百二十六·点3】下鞍 = 空战这一场遭遇结束：清掉爬升相位/盘旋高度（与扫帚 clearClimb
+        // 【早期内部七百二十六·点3】下鞍 = 空战这一场遭遇结束：清掉爬升相位/盘旋高度（与扫帚 clearClimb
         // 同口径）。不清的话她下次再骑上去会带着上一场的盘旋高度/方位角。
         MaidAirCombat.clear(maid);
         Entity mount = link == null ? null : link.mount.get();
@@ -1371,15 +1397,15 @@ public final class RideBindManager {
         if (mount != null) {
             MaidMountCompat.restoreEngineAutoFire(mount);
         }
-        // 【实测七百二十五·点1】解绑还原坐姿（绑前是站姿就还原站姿）——玩家的原版"坐下"指令 /
+        // 【早期内部七百二十五·点1】解绑还原坐姿（绑前是站姿就还原站姿）——玩家的原版"坐下"指令 /
         // 手动让她坐下，都不会被我们吃掉。
         MaidMountCompat.setSitting(maid, link != null && link.prevSitting);
-        // 【实测七百二十三】悬空鞍位（龙）那条：还原重力 + 还原龙的行动档。
+        // 【早期内部七百二十三】悬空鞍位（龙）那条：还原重力 + 还原龙的行动档。
         // 她压根不是乘客，所以下面那些"下鞍"动作对她无意义（原版 stopRiding 也会是空操作）。
         if (link != null && link.chair) {
             MaidMountCompat.setGravity(maid, true);
             MaidMountCompat.restoreDragonCommand(mount, link.dragonCommand);
-            // 【实测七百二十七·点4】通知客户端解除镜像（否则客户端还在按旧配对摆位）
+            // 【早期内部七百二十七·点4】通知客户端解除镜像（否则客户端还在按旧配对摆位）
             syncSeat(maid, -1);
         }
         unmark(maid);
@@ -1398,7 +1424,7 @@ public final class RideBindManager {
                 mount.getPersistentData().m_128473_(TAG_RIDE_MAID);
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
             }
-            // 【实测七百七十】模组仆从坐骑：把"她的速度"修改器摘掉，还它原本的移速。
+            // 【早期内部七百七十】模组仆从坐骑：把"她的速度"修改器摘掉，还它原本的移速。
             MaidRideKit.clearRiddenSpeed(mount);
             MaidRideKit.stopNavigation(mount);
             LAST_MOUNT_POS.remove(mount.m_20148_());
@@ -1433,7 +1459,7 @@ public final class RideBindManager {
     /* ==================== 待配对状态 ==================== */
 
     /**
-     * 【实测七百一十六·点3】选中即亮"光标"——
+     * 【早期内部七百一十六·点3】选中即亮"光标"——
      *
      *
      * <p>所以打标记的时机从"绑定成功"提前到"被选中"：选中的这一只立刻 {@code setGlowingTag(true)}
@@ -1447,7 +1473,7 @@ public final class RideBindManager {
             clearPendingMark(old.get());
         }
         PENDING.put(player.m_20148_(), new java.lang.ref.WeakReference<>(e));
-        // 【实测七百二十九·点2】记下开始时刻——超时清理要用（见 PENDING_AT 的说明）。
+        // 【早期内部七百二十九·点2】记下开始时刻——超时清理要用（见 PENDING_AT 的说明）。
         PENDING_AT.put(player.m_20148_(), System.currentTimeMillis());
         markPending(e);
     }
@@ -1457,7 +1483,7 @@ public final class RideBindManager {
         PENDING_AT.remove(player.m_20148_());
         Entity e = ref == null ? null : ref.get();
         if (e == null || !e.m_6084_() || e.m_9236_() != player.m_9236_()) {
-            // 【实测七百二十九·点2】目标已经没了/换了维度：这一下右击等于白点，**必须把光标撤掉**。
+            // 【早期内部七百二十九·点2】目标已经没了/换了维度：这一下右击等于白点，**必须把光标撤掉**。
             // 旧版这里直接 return null，那条实体身上的"待选发光"就永远留在它身上了（
             // 「再也没有办法解除他身上的光标了」——这是其中一条泄漏路径）。
             clearPendingMark(e);
@@ -1507,7 +1533,7 @@ public final class RideBindManager {
     /** 玩家退服：清他的瞬时状态（链路本身按女仆清理） */
     public static void forgetPlayer(UUID playerId) {
         java.lang.ref.WeakReference<Entity> ref = PENDING.remove(playerId);
-        PENDING_AT.remove(playerId); // 实测七百二十九·点2：时刻表一并清，免得残留旧时间戳
+        PENDING_AT.remove(playerId); // 早期内部七百二十九·点2：时刻表一并清，免得残留旧时间戳
         if (ref != null) {
             clearPendingMark(ref.get()); // 点3：下线时把"待选光标"撤掉
         }
@@ -1518,7 +1544,7 @@ public final class RideBindManager {
     public static void forgetMaid(UUID maidId) {
         Link link = LINKS.remove(maidId);
         if (link != null) {
-            // 【实测七百二十九·点2】解绑必须连**坐骑侧的光标**一起撤（
+            // 【早期内部七百二十九·点2】解绑必须连**坐骑侧的光标**一起撤（
             //
             // 看着对——但 unmark 走的是 {@code setGlowingTag(false)}，而那条龙如果**同时**还挂着
             // "待选光标"（先点龙、再点女仆配对成功时，takePending 已清待选，所以正常不重叠），
@@ -1542,7 +1568,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百二十三】她是不是"坐在龙的悬空鞍位上"（**不是乘客**，由本类每拍摆位）。
+     * 【早期内部七百二十三】她是不是"坐在龙的悬空鞍位上"（**不是乘客**，由本类每拍摆位）。
      * 传送链路据此分叉：**只传她不传龙**（
      *
      * 载具/兽那两条走 {@code startRiding}，龙这条不走。
@@ -1561,11 +1587,11 @@ public final class RideBindManager {
 
     /**
      * <h2>
-     * 「对于卓越前线以及龙这两个特殊的载具……不会触发大部分传送，只有玩家手动使用排班表
+     * 「对于载具外模以及龙这两个特殊的载具……不会触发大部分传送，只有玩家手动使用排班表
      *  进行的传送，可以将她们传送过来。不会连着载具一起传送。只会把人传送过来。并且一旦进行
      *  传送了，那么就会立刻进行一次清除标记和解绑。也就是说，相比于原版的坐骑女仆并不会去
      *  主动产生传送。所有的传送方面的行为必须由玩家来。」
-     * <p>所以这一档的语义与**普通原版坐骑**（马/猪/骆驼，{@link MaidRideKit#isRideRider}）**故意不同**： <ul> <li><b>普通坐骑</b>：保留旧口径——自动/手动传送都"连人带坐骑一起搬"（玩家 716 点名要的）。</li> <li><b>特殊载具（本档）</b>：**一切自动传送一律不生效**（跨维跟随 / 同维远距拉回 / 危险撤离 / 主人死亡归位 / TLM 原生 teleportToOwner 全部让位）；**只有玩家手动**的 排班表传送（「传送到我身边」/「一键集合」）能把人传过来，且**只传人不传载具**， 传送的同时**解除绑定、清掉光标标记**。</li> </ul> <p>判据同时认"链路表里的 chair（龙）"与"她骑的是卓越前线载具（{@code kindOf == VEHICLE}）"， 并对"服务端重启后链路表还没重建"的那一拍兜底（按 {@code TAG_RIDE_MOUNT} 痕迹 + 当前载具类型认）。
+     * <p>所以这一档的语义与**普通原版坐骑**（马/猪/骆驼，{@link MaidRideKit#isRideRider}）**故意不同**： <ul> <li><b>普通坐骑</b>：保留旧口径——自动/手动传送都"连人带坐骑一起搬"（玩家 716 点名要的）。</li> <li><b>特殊载具（本档）</b>：**一切自动传送一律不生效**（跨维跟随 / 同维远距拉回 / 危险撤离 / 主人死亡归位 / 女仆框架 原生 teleportToOwner 全部让位）；**只有玩家手动**的 排班表传送（「传送到我身边」/「一键集合」）能把人传过来，且**只传人不传载具**， 传送的同时**解除绑定、清掉光标标记**。</li> </ul> <p>判据同时认"链路表里的 chair（龙）"与"她骑的是载具外模载具（{@code kindOf == VEHICLE}）"， 并对"服务端重启后链路表还没重建"的那一拍兜底（按 {@code TAG_RIDE_MOUNT} 痕迹 + 当前载具类型认）。
      */
     public static boolean isSpecialMountRider(EntityMaid maid) {
         try {
@@ -1574,9 +1600,9 @@ public final class RideBindManager {
             }
             Link link = LINKS.get(maid.m_20148_());
             if (link != null && link.chair) {
-                return true; // 冰火传说的龙（悬空鞍位）
+                return true; // 龙类外模的龙（悬空鞍位）
             }
-            // 卓越前线的载具：她一定是乘客（走 startRiding）；链路表未重建的那一拍按痕迹 + 类型认
+            // 载具外模的载具：她一定是乘客（走 startRiding）；链路表未重建的那一拍按痕迹 + 类型认
             Entity v = maid.m_20202_();
             if (v != null && MaidMountCompat.kindOf(v) == MaidMountCompat.Kind.VEHICLE) {
                 if (link != null || MaidRideKit.isBatonBound(maid)) {
@@ -1601,7 +1627,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 但她确实是卓越前线载具的乘客（{@code kindOf == VEHICLE}）。
+     * 但她确实是载具外模载具的乘客（{@code kindOf == VEHICLE}）。
      * <h2>
      * 「有的时候，女仆会自己坐到某个载具上，这个时候就会导致骑乘棒没有办法绑定女仆，
      *  女仆就会一直卡在车上不动。……我想的是在排班表里面的召她过来最好可以规避掉骑乘模式。
@@ -1624,7 +1650,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百四十一·点4】把她从"自己坐上去的模组载具"上请下来（只下鞍，不碰任何我们的标记）。
+     * 【早期内部七百四十一·点4】把她从"自己坐上去的模组载具"上请下来（只下鞍，不碰任何我们的标记）。
      * 供排班表的手动召唤在传送前调用。
      *
      * @return true = 现在她确实不在那辆车上了（本来就不在 / 已下来）
@@ -1676,7 +1702,7 @@ public final class RideBindManager {
      * <p>为什么单开这一路：723 的摆位只挂在 {@link #tick} 里（每 2 tick 一次），她跟不上龙——
      * 龙每拍在动，她两拍才被纠正一次，玩家看到的就是"坐的位置时不时错一下"。而且她是**普通实体**，
      * 大脑/寻路每拍都可能把她往外挪。所以这里照抄 {@code GunnerTetherManager.onMaidTick} 的做法
-     * （TLM 的 {@code MaidTickEvent}，每 tick、且在 {@code super.tick()} 之前），
+     * （女仆框架 的 {@code 女仆 tick 事件}，每 tick、且在 {@code super.tick()} 之前），
      * 每拍：无重力 + 停导航/清速度（{@link MaidMountCompat#freezeOnSeat}）+ 摆回鞍位。
      * {@link #tick} 里那条 2 拍摆位保留作兜底（链路校验/自愈仍在那一档）。
      */
@@ -1711,14 +1737,14 @@ public final class RideBindManager {
      * 「目前女仆跟龙之间还是有一点点小小的错位，就是女仆换位置的速度赶不上龙飞行的速度。」
      * <h2>根因（服务端 tick 顺序，javap 实证）</h2>
      * {@code ServerLevel.tickNonPassenger(e)} 的顺序是
-     * {@code setOldPosAndRot → fireEntityTickPre → e.m_8119_() → fireEntityTickPost → 摆乘客}， 而**同一 tick 内龙与女仆谁先 tick 由实体 ID 决定**。{@link #onMaidTick} 挂在 {@code MaidTickEvent}（在她**自己的** {@code tick()} 里），所以： <ul> <li>龙**先** tick：她 tick 时拿到的是龙的新位置 → 摆位正确；</li> <li>她**先** tick：她按龙的**旧**位置摆好，随后这一 tick 龙才飞到新位置 → 她整整落后龙一帧（每拍 0.5~1 格，飞起来就是"明显的错位"）。</li> </ul> 也就是说 {@link #onMaidTick} 是"在**她**的 tick 里摆"，而真正稳的做法是"在**龙的** tick 里摆"——不管谁先谁后，{@code TickEvent.EntityTickEvent} 对**两者**都发，谁后 tick 谁的 Post 就是这一帧的最后一次摆位，天然收敛到"她的位置 = 龙这一帧的最终鞍位"。 <h2>为什么用 Post 而不是 Pre</h2> Post 在 {@code e.m_8119_()} **返回之后**发（javap 实证），龙的 {@code setPos} 已经落地——这正是 我们要的那一帧的最终位置。Pre 会拿到上一帧的位置，等于没修。 <h2>成本</h2> {@code TickEvent.EntityTickEvent} 对**每个实体每 tick** 都发，所以这里两道最便宜的守卫排在最前： ① 她（{@code EntityMaid}）或 ② 龙（{@link MaidMountCompat#isDragon}）——其余实体一次 方法调用就返回；真正的摆位只在"确实是悬空鞍位链路里的那两只之一"时才做。
+     * {@code setOldPosAndRot → fireEntityTickPre → e.m_8119_() → fireEntityTickPost → 摆乘客}， 而**同一 tick 内龙与女仆谁先 tick 由实体 ID 决定**。{@link #onMaidTick} 挂在 {@code 女仆 tick 事件}（在她**自己的** {@code tick()} 里），所以： <ul> <li>龙**先** tick：她 tick 时拿到的是龙的新位置 → 摆位正确；</li> <li>她**先** tick：她按龙的**旧**位置摆好，随后这一 tick 龙才飞到新位置 → 她整整落后龙一帧（每拍 0.5~1 格，飞起来就是"明显的错位"）。</li> </ul> 也就是说 {@link #onMaidTick} 是"在**她**的 tick 里摆"，而真正稳的做法是"在**龙的** tick 里摆"——不管谁先谁后，{@code TickEvent.EntityTickEvent} 对**两者**都发，谁后 tick 谁的 Post 就是这一帧的最后一次摆位，天然收敛到"她的位置 = 龙这一帧的最终鞍位"。 <h2>为什么用 Post 而不是 Pre</h2> Post 在 {@code e.m_8119_()} **返回之后**发（javap 实证），龙的 {@code setPos} 已经落地——这正是 我们要的那一帧的最终位置。Pre 会拿到上一帧的位置，等于没修。 <h2>成本</h2> {@code TickEvent.EntityTickEvent} 对**每个实体每 tick** 都发，所以这里两道最便宜的守卫排在最前： ① 她（{@code 女仆基类}）或 ② 龙（{@link MaidMountCompat#isDragon}）——其余实体一次 方法调用就返回；真正的摆位只在"确实是悬空鞍位链路里的那两只之一"时才做。
      */
     public static void onEntityTickPost(Entity e) {
         try {
             if (e == null) {
                 return;
             }
-            // 【实测七百二十七·点4】客户端这一支：**悬空鞍位（龙）**那条她不是乘客、又没人摆位，
+            // 【早期内部七百二十七·点4】客户端这一支：**悬空鞍位（龙）**那条她不是乘客、又没人摆位，
             // 位置只能靠原版限流位置包 + 客户端 lerp 插值 → 龙一飞就"位置严重改变和错乱"。
             // 这里用服务端同步过来的配对（{@link #SYNCED_CHAIRS}）在客户端把她按**同一个算式**
             // 摆到龙的当前（插值后）位置上，与服务端逐字同源、且与龙同帧。见 MaidSeatNetworking。
@@ -1758,7 +1784,7 @@ public final class RideBindManager {
         }
     }
 
-    /* ==================== 实测七百二十七·点4：悬空鞍位（龙）的客户端同行 ==================== */
+    /* ==================== 早期内部七百二十七·点4：悬空鞍位（龙）的客户端同行 ==================== */
 
     /**
      * 客户端那一半的摆位（{@link #onEntityTickPost} 在 {@code isClientSide()} 时转进来）。
@@ -1904,7 +1930,7 @@ public final class RideBindManager {
         }
         tickTimer = 0;
         capTables();
-        // 【实测七百二十九·点2】光标（发光标记）的两条清理：待选超时 + 死标记兜底扫描。
+        // 【早期内部七百二十九·点2】光标（发光标记）的两条清理：待选超时 + 死标记兜底扫描。
         // 放在最前——它们与链路驱动无关，且越早熄灯玩家越早看得见。
         sweepPendingTimeout();
         sweepStaleMarks(server);
@@ -1936,10 +1962,10 @@ public final class RideBindManager {
                 }
                 // 外部「一键传送」把载具整体搬走 → 先作废旧位置上的飞行状态，再驱动
                 checkMountTeleport(maid, mount);
-                // 【实测七百二十三 / 七百二十四】悬空鞍位（龙）：她**不是乘客**，判据换成"由我们每拍摆位"。
+                // 【早期内部七百二十三 / 七百二十四】悬空鞍位（龙）：她**不是乘客**，判据换成"由我们每拍摆位"。
                 // 723 的旧版这里 gap > CHAIR_MAX_GAP 就**解除链路**——但解除走的是 releaseMaidQuiet，
                 // 它不还原重力/龙的行动档（她永久无重力、龙永久卡跟随档），而且是"时不时断开"的来源：
-                // TLM 原生 teleportToOwner / 救援传送把她拽离鞍位几格就够触发。724 起：
+                // 女仆框架 原生 teleportToOwner / 救援传送把她拽离鞍位几格就够触发。724 起：
                 // ① 距离只是"该拉回来"的信号（seatOnDragon 本来就是把她 setPos 回鞍位），不再解除；
                 // ② 只有她/龙/主人真没了或跨维度才解除（上面那两道 already）。
                 if (link.chair) {
@@ -1955,8 +1981,8 @@ public final class RideBindManager {
                     deferred.add(maid);
                     continue;
                 }
-                // 【实测七百二十五·点1】每拍复述坐姿：TLM 的任务里有几处会 her 清回站姿
-                // （MaidBedTask/MaidJoyTask 等），一掉就变回站姿模型、看着又"站着骑"。
+                // 【早期内部七百二十五·点1】每拍复述坐姿：女仆框架 的任务里有几处会 her 清回站姿
+                // （睡觉任务/MaidJoyTask 等），一掉就变回站姿模型、看着又"站着骑"。
                 // 与龙那一档的 freezeOnSeat 同口径，只是她这条是真乘客、不需要停导航。
                 MaidMountCompat.setSitting(maid, true);
                 if (owner == null || !owner.m_6084_() || owner.m_9236_() != maid.m_9236_()) {
@@ -1972,7 +1998,7 @@ public final class RideBindManager {
                 }
                 releaseMaidQuiet(m);
             }
-            // 【实测七百五十六·点1】驱动改每 tick 之后，这条"全实体扫描重建链路"的房子活
+            // 【早期内部七百五十六·点1】驱动改每 tick 之后，这条"全实体扫描重建链路"的房子活
             // 单独节流（每 HOUSEKEEP_DIV 次驱动跑一遍）——它是重载后的自愈兜底，不需要 20 Hz。
             if (++housekeepTimer >= HOUSEKEEP_DIV) {
                 housekeepTimer = 0;
@@ -1982,22 +2008,22 @@ public final class RideBindManager {
         }
     }
 
-    /** 循环内不能改 map —— 攒下来再解（与 GunnerTetherManager 实测六百八十二 同款教训） */
+    /** 循环内不能改 map —— 攒下来再解（与 GunnerTetherManager 早期内部六百八十二 同款教训） */
     private static void releaseMaidQuiet(EntityMaid maid) {
         Link link = LINKS.remove(maid.m_20148_());
-        MaidAirCombat.clear(maid); // 实测七百二十六·点3：自动解除同样作废这一场遭遇
-        // 【实测七百三十】飞行坐骑的索敌器锁定也要跟着撤（与扫帚 stop() 里那一句同口径）
+        MaidAirCombat.clear(maid); // 早期内部七百二十六·点3：自动解除同样作废这一场遭遇
+        // 【早期内部七百三十】飞行坐骑的索敌器锁定也要跟着撤（与扫帚 stop() 里那一句同口径）
         com.maidsmart.combat.FlightTargeting.forget(maid.m_20148_());
         LEASH_LOGGED.remove(maid.m_20148_());
         Entity mount = link == null ? null : link.mount.get();
-        // 【实测七百二十五·点1】自动解除同样要还原坐姿（与 releaseMaidImpl 同口径）。
+        // 【早期内部七百二十五·点1】自动解除同样要还原坐姿（与 releaseMaidImpl 同口径）。
         MaidMountCompat.setSitting(maid, link != null && link.prevSitting);
-        // 【实测七百二十四】自动解除这条以前**不还原**重力/龙的行动档（只有 releaseMaidImpl 才还原）
+        // 【早期内部七百二十四】自动解除这条以前**不还原**重力/龙的行动档（只有 releaseMaidImpl 才还原）
         // → 她永久无重力飘着、龙永久卡跟随档。这里补齐，与 releaseMaidImpl 同口径。
         if (link != null && link.chair) {
             MaidMountCompat.setGravity(maid, true);
             MaidMountCompat.restoreDragonCommand(mount, link.dragonCommand);
-            // 【实测七百二十七·点4】自动解除（链路失效）同样要通知客户端撤掉镜像
+            // 【早期内部七百二十七·点4】自动解除（链路失效）同样要通知客户端撤掉镜像
             syncSeat(maid, -1);
         }
         unmark(maid);
@@ -2011,7 +2037,7 @@ public final class RideBindManager {
                 mount.getPersistentData().m_128473_(TAG_RIDE_MAID);
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
             }
-            // 【实测七百七十】模组仆从坐骑：把"她的速度"修改器摘掉，还它原本的移速。
+            // 【早期内部七百七十】模组仆从坐骑：把"她的速度"修改器摘掉，还它原本的移速。
             MaidRideKit.clearRiddenSpeed(mount);
             MaidRideKit.stopNavigation(mount);
             LAST_MOUNT_POS.remove(mount.m_20148_());
@@ -2020,8 +2046,8 @@ public final class RideBindManager {
 
     /**
      * 驱动：把"她本来要去的地方"转达给坐骑自己的寻路。
-     * <p>目的地来源（按优先级，【实测七百一十六·点2】重排）：
-     * <ol> <li><b>她自己的导航目标</b>（{@link MaidRideKit#ownNavigationTarget}）——这是"1:1 还原 女仆原有走路逻辑"的那一档：我们的单兵战术（core 230）与 TLM 跟随（core 3）都照常 在她自己的 {@code PathNavigation} 上写目的地，只是位移被她"是乘客"这一条吃掉。 把这个点原样转达给坐骑，坐骑就按她原本的近战/远程走位跑（马这种只会跑的坐骑 由此完全复现）。</li> <li>退而读脑里的 {@code WALK_TARGET}（任务/跟随行为写的走位记忆——她自己的导航 没被写时用它兜底）；</li> <li>再退就用主人当前的位置（离主人超过 followDist 才喂）。</li> </ol> 目标够近就 {@code stop()}——让坐骑原地站住，别顶着自己人打转。
+     * <p>目的地来源（按优先级，【早期内部七百一十六·点2】重排）：
+     * <ol> <li><b>她自己的导航目标</b>（{@link MaidRideKit#ownNavigationTarget}）——这是"1:1 还原 女仆原有走路逻辑"的那一档：我们的单兵战术（core 230）与 女仆框架 跟随（core 3）都照常 在她自己的 {@code PathNavigation} 上写目的地，只是位移被她"是乘客"这一条吃掉。 把这个点原样转达给坐骑，坐骑就按她原本的近战/远程走位跑（马这种只会跑的坐骑 由此完全复现）。</li> <li>退而读脑里的 {@code WALK_TARGET}（任务/跟随行为写的走位记忆——她自己的导航 没被写时用它兜底）；</li> <li>再退就用主人当前的位置（离主人超过 followDist 才喂）。</li> </ol> 目标够近就 {@code stop()}——让坐骑原地站住，别顶着自己人打转。
      */
     /**
      * <p>只用来打**一次**交接日志 + 只跑一次 {@link MaidMountCompat#stop}（清掉我们残留的 输入位）；玩家离开驾驶位后从表里摘掉，我们再接手。表的大小天然有界（同时被玩家开着的 已绑定载具数量）。
@@ -2029,7 +2055,7 @@ public final class RideBindManager {
     private static final java.util.Set<UUID> PLAYER_DRIVING = new java.util.HashSet<>();
     /** 玩家作为**副驾/乘客**坐在女仆的陆地载具上：只停一次跟随驱动，避免车原地鬼畜。 */
     private static final java.util.Set<UUID> PLAYER_ABOARD_GROUND = new java.util.HashSet<>();
-    /** v1.3.2 实测八百六十三：绑定飞行载具后的「启动截止时刻」（gameTime tick；到时清）。 */
+    /** 早期内部八百六十三：绑定飞行载具后的「启动截止时刻」（gameTime tick；到时清）。 */
     private static final java.util.Map<java.util.UUID, Long> STARTUP_UNTIL = new java.util.HashMap<>();
 
     /**
@@ -2100,9 +2126,9 @@ public final class RideBindManager {
 
     private static void drive(EntityMaid maid, Entity mount, ServerPlayer owner) {
         try {
-            // 【实测七百七十三·点2】第一道闸（放最前，连守家档都不许越过它）：**驾驶位上坐着
+            // 【早期内部七百七十三·点2】第一道闸（放最前，连守家档都不许越过它）：**驾驶位上坐着
             // 玩家 ⇒ 方向盘归玩家，我们一个字都不许写**。
-            // （数学上主人确实坐进了 0 号座），坏在**我们还在开**：卓越前线的引擎只认座位 0
+            // （数学上主人确实坐进了 0 号座），坏在**我们还在开**：载具外模的引擎只认座位 0
             // （{@code getFirstPassenger()}，反编译实证），而本类每拍都在往 {@code processInput}
             // 写位掩码、往机头写 yaw、甚至硬刹；守家档还会 stopNavigation 去清输入——玩家那一侧
             // 的按键输入与我们的写入**每拍对撞**，结果就是"坐在主驾却没反应"。
@@ -2138,7 +2164,7 @@ public final class RideBindManager {
                 return;
             }
             PLAYER_ABOARD_GROUND.remove(mount.m_20148_());
-            // v1.3.2 实测八百六十三【飞行载具"启动时间"】：绑定后这段时间内不喂任何移动（起飞/接敌都压后），
+            // 早期内部八百六十三【飞行载具"启动时间"】：绑定后这段时间内不喂任何移动（起飞/接敌都压后），
             // 给玩家上机的机会；玩家若已坐上驾驶位，上面那一档已把控制权交给他。
             Long startUntil = STARTUP_UNTIL.get(maid.m_20148_());
             if (startUntil != null) {
@@ -2148,7 +2174,7 @@ public final class RideBindManager {
                 }
                 STARTUP_UNTIL.remove(maid.m_20148_());
             }
-            // 【实测七百八十三 / 七百九十四】丢掉降落用的跑道规划缓存——但**只在"从降到不降"的过渡那一拍**。
+            // 【早期内部七百八十三 / 七百九十四】丢掉降落用的跑道规划缓存——但**只在"从降到不降"的过渡那一拍**。
             //
             // 【七百九十四·修正】783 写的是这行注释（"离开 home 档 → 丢掉缓存"），代码却是
             // **每拍无条件清**：于是**降落进行中**规划每拍被清，`aircraftLandPlan` 每拍重扫
@@ -2156,14 +2182,14 @@ public final class RideBindManager {
             // {@link MaidMountCompat#endAircraftLanding}——它按心跳（载具 UUID → 最后接管时刻）
             // 判"上一拍还在降吗"，只有真的不再降了才清。
             MaidMountCompat.endAircraftLanding(mount);
-            // 【实测七百五十六·点3：守家（home 模式）→ 坐骑立刻停】
-            // 口径与 TLM 自己的跟随完全同源——{@code MaidFollowOwnerTask.maidStateConditions} 就是
+            // 【早期内部七百五十六·点3：守家（home 模式）→ 坐骑立刻停】
+            // 口径与 女仆框架 自己的跟随完全同源——{@code 跟随任务.maidStateConditions} 就是
             // {@code !maid.isHomeModeEnable() && maid.canBrainMoving()}：守家的女仆**不跟随**。
             // 她自己在地上时"不跟随"= 站着不动；她骑在坐骑上时，"站着不动"当然就该是**坐骑停住**，
             // 而不是我们的骑乘链路还把她（和车）往主人/敌人那边带。
             // 756 为了不让直升机"守家时掉下来"把飞行载具整个排除在这条闸之外——代价是**飞行载具
             // 在守家时仍然追着主人/敌人飞**（玩家要的是"她坐的坐骑立刻停止"）。其实这一档早就有
-            // 现成的"停"：把目标点设成它**此刻的位置**（水平+竖直都保持）就是定高悬停——正是 七百二十九/七百三十八 玩家坐副驾那一档用的同一套驱动（{@link MaidAirCombat#holdHere}）。 所以飞行载具改成走 holdHere：不再产生任何往主人/敌人去的驱动。 冰火传说龙走悬空鞍位（{@code link.chair}），在 tick() 里就 continue 了，天然不经过这里。 区间。不影响其他区间以及原版生物或者通用的骑乘逻辑。」 于是这一类（诡厄无鞍可骑仆从）在本档里**我们什么都不做，只赋速度**：不喂走位、 不写目标、不替它出招、不拦它的寻路——它自己的 targetSelector（SummonTargetGoal / ServantHurtByTargetGoal）自主锁敌，goalSelector 里的巡逻/接近/全部技能自己跑。 它自己的 goal 之所以能跑，靠的是 MobRiddenControlFlagsMixin 每 5 拍（在 updateControlFlags 之后）把控制位开回来；home 模式那一档不接管 = 控制位保持关闭 = 它自己的 goal 全停 = 坐骑停住（玩家要求保留的通用例外）。这些判据全在 {@link MaidRideKit#reopenRiddenCombatGoals} 里，本处不重复。
+            // 现成的"停"：把目标点设成它**此刻的位置**（水平+竖直都保持）就是定高悬停——正是 七百二十九/七百三十八 玩家坐副驾那一档用的同一套驱动（{@link MaidAirCombat#holdHere}）。 所以飞行载具改成走 holdHere：不再产生任何往主人/敌人去的驱动。 龙类外模龙走悬空鞍位（{@code link.chair}），在 tick() 里就 continue 了，天然不经过这里。 区间。不影响其他区间以及原版生物或者通用的骑乘逻辑。」 于是这一类（诡厄无鞍可骑仆从）在本档里**我们什么都不做，只赋速度**：不喂走位、 不写目标、不替它出招、不拦它的寻路——它自己的 targetSelector（SummonTargetGoal / ServantHurtByTargetGoal）自主锁敌，goalSelector 里的巡逻/接近/全部技能自己跑。 它自己的 goal 之所以能跑，靠的是 MobRiddenControlFlagsMixin 每 5 拍（在 updateControlFlags 之后）把控制位开回来；home 模式那一档不接管 = 控制位保持关闭 = 它自己的 goal 全停 = 坐骑停住（玩家要求保留的通用例外）。这些判据全在 {@link MaidRideKit#reopenRiddenCombatGoals} 里，本处不重复。
             if (MaidRideKit.servantAutoEnabled() && MaidRideKit.isNoSaddleRideable(mount)) {
                 MaidRideKit.applyRiddenSpeed(mount, maid);
                 return;
@@ -2188,7 +2214,7 @@ public final class RideBindManager {
                     && com.maidsmart.patrol.PatrolFlight.onFlyingVehicle(maid)
                     && com.maidsmart.patrol.PatrolFlight.effective(maid) != null;
             if (maid.isHomeModeEnable() && !patrolFlight) {
-                // 【实测七百八十三】固定翼（AC-130H 这类）单独开一档"安全降落"：
+                // 【早期内部七百八十三】固定翼（AC-130H 这类）单独开一档"安全降落"：
                 //   地面 → 与别的坐骑一样**停住不动**；
                 //   空中 → **立刻执行一次降落进近**（选一块够平的地、照下滑道轻轻接地）。
                 //
@@ -2218,12 +2244,12 @@ public final class RideBindManager {
                 faceOwner(mount, owner);
                 return;
             }
-            // 【实测七百五十六·点2】载具之间"挤成一团"的互斥：5 格以内的**别的女仆骑着的载具**
+            // 【早期内部七百五十六·点2】载具之间"挤成一团"的互斥：5 格以内的**别的女仆骑着的载具**
             // 朝远离方向弹开（每 tick 一点点，见 repelPeerVehicles）。守家档已经在上面 return，
             // 不会把停住的载具互相弹开。
             repelPeerVehicles(mount);
             double mod = MaidRideKit.speedModifierFor(mount, maid);
-            // 【实测七百二十七·点1 + 七百二十八·玩家补正】飞行载具（卓越前线的直升机 /
+            // 【早期内部七百二十七·点1 + 七百二十八·玩家补正】飞行载具（载具外模的直升机 /
             // 固定翼）分**两档高度**：
             //   ① **有敌人** → 升到**敌人上方 fightAlt 格**（默认 15）、绕着敌人盘旋射击；
             //      高度进的是目标点 Y（由总距升降），不是俯仰 —— 所以敌人比她在下很多也不会
@@ -2232,13 +2258,13 @@ public final class RideBindManager {
             //      高度锁在**离地 airAlt 格**（默认 3，）；
             //      主人就在旁边则原地悬停。 两条都把结果交给 driveFlight——它是唯一能写总距/悬停开关的地方。飞艇/地面车不在 这一档里。
             if (MaidAirCombat.enabled() && MaidMountCompat.isFlyingVehicle(mount)) {
-                // 【实测七百三十】锁敌改用**本模组自己的索敌器**（与扫帚/空袭同一套：
+                // 【早期内部七百三十】锁敌改用**本模组自己的索敌器**（与扫帚/空袭同一套：
                 // 发现 50 格 / 维持 128 格、无视排班盒子）——
                 //
-                // 而 TLM 那条链按 16/8 格援护半径丢目标，boss 一飞高/一掉下去就没了。
-                // 【实测一千零五十八】固定翼**不许退回 brain**：索敌器说没有目标就真的没有
+                // 而 女仆框架 那条链按 16/8 格援护半径丢目标，boss 一飞高/一掉下去就没了。
+                // 【早期内部一千零五十八】固定翼**不许退回 brain**：索敌器说没有目标就真的没有
                 // （它已按 384/576 + 视线 + LiveThreat 判过）。旧版回退 liveTargetOf 会把
-                // TLM 写的远目标捞回来——实机：索敌器说没有活敌人，飞机却追着 400+ 格外的目标开火。
+                // 女仆框架 写的远目标捞回来——实机：索敌器说没有活敌人，飞机却追着 400+ 格外的目标开火。
                 boolean fixedWing = MaidMountCompat.isAircraft(mount);
                 LivingEntity foe = FlightTargeting.resolve(maid);
                 if (foe == null && !fixedWing
@@ -2246,12 +2272,12 @@ public final class RideBindManager {
                         && MaidMountCompat.riderEngageAllowed(maid)) {
                     foe = liveTargetOf(maid); // 索敌器这一拍没结果 → 退回 brain（只认"活敌人"，见 LiveThreat）
                 }
-                // 【实测七百三十·点2】"发现攻击范围内没有主人"→ 放弃当前敌人、转去追主人。
+                // 【早期内部七百三十·点2】"发现攻击范围内没有主人"→ 放弃当前敌人、转去追主人。
                 // 固定翼用 {@link MaidMountCompat#AIRCRAFT_ENGAGE_LEASH} = 450 格：它一次
                 // ingress + egress 就要飞出 300 多格，按 50 判等于每一趟都在半路把敌人丢掉。
                 // 直升机/扫帚/飞艇用 {@link MaidMountCompat#FLY_ENGAGE_LEASH} = 100 格
                 // （【R1078】50 → 100：玩家实测稍微飞远一点就脱战）。
-                // 【实测一千零五十四】固定翼分两档：侧射炮艇（AC-130H）→ 敌上方 165 格、半径
+                // 【早期内部一千零五十四】固定翼分两档：侧射炮艇（AC-130H）→ 敌上方 165 格、半径
                 // 84 格盘旋；前射机（A-10/J-16/Ju-87/TOM6）→ REJOIN/ATTACK/EGRESS 通场，只在 ATTACK 开火。
                 boolean gunship = fixedWing && MaidMountCompat.isGunship(mount);
                 double engageLeash = fixedWing
@@ -2269,7 +2295,7 @@ public final class RideBindManager {
                 Vec3 air;
                 String branch = "?";
                 if (foe != null && foe.m_6084_() && foe.m_9236_() == maid.m_9236_()) {
-                    // 【实测七百七十九·点2 → 一千零五十四】固定翼不再统一走"敌正上方"轰炸航线：
+                    // 【早期内部七百七十九·点2 → 一千零五十四】固定翼不再统一走"敌正上方"轰炸航线：
                     // 侧射炮艇要高位横飞让侧炮压住目标，前射机要直线通场把机炮/火箭打完。
                     branch = "接敌";
                     air = !fixedWing ? MaidAirCombat.combatTarget(maid, foe)
@@ -2294,8 +2320,12 @@ public final class RideBindManager {
                             && com.maidsmart.patrol.PatrolFlight.boundRoute(maid) != null;
                     if (travel != null) {
                         branch = "飞过去";
-                        air = MaidAirCombat.hoverAt(maid, travel.f_82479_, travel.f_82481_,
-                                travel.f_82480_);
+                        // 【R1162】直线被挡时改飞绕行折线的下一个拐点；直线可通时原样返回终点。
+                        // 只接直升机（固定翼是速度/俯仰积分，拐点对它没有意义，仍走原链路）。
+                        Vec3 wp = com.maidsmart.flight.FlightTrack.steer(maid, travel,
+                                new Vec3(mount.m_20185_(), mount.m_20186_(), mount.m_20189_()));
+                        air = MaidAirCombat.hoverAt(maid, wp.f_82479_, wp.f_82481_,
+                                wp.f_82480_);
                     } else if (patrol != null) {
                         branch = "航迹";
                         air = patrol;
@@ -2312,18 +2342,18 @@ public final class RideBindManager {
                         air = MaidAirCombat.holdHere(maid, mount);
                     } else if (MaidMountCompat.hasPlayerAboard(mount)) {
                         branch = "机上有人→悬停";
-                        // 【实测七百九十四·玩家报的"飞行立刻丢失目标"】固定翼（AIRCRAFT）**不能悬停**
+                        // 【早期内部七百九十四·玩家报的"飞行立刻丢失目标"】固定翼（AIRCRAFT）**不能悬停**
                         // ——它没有竖直轴（反编译 aircraftEngine 实证：高度只由"速度 × 俯仰"积分），
                         // 738/741 给它的 holdHere 等于"目标点=它此刻的位置"→ 距离死区 FLIGHT_ARRIVE
                         // 立刻判"到了"→ 不给油，可它**没有制动**，于是带着残余速度一路平飞漂出战场；
                         // 下一拍锁敌器的圆心是**主人**、又只在主人水平 50 格内找，飞机早已飞出那个圈
                         // →「女仆的飞行就会立刻丢失掉目标」就是这么来的。
-                        // 所以这一档改走**同一条降落链路**（实测七百八十三那套 home 安全降落，
+                        // 所以这一档改走**同一条降落链路**（早期内部七百八十三那套 home 安全降落，
                         // 红线"口径只有一处"）：选一块够平的地 → 怠速 → 受控下沉 → 轻接地 → 停住。 返回 false（拿不到驱动口 / 找不到平地）→ 落回下面的 holdHere 悬停，一个字节不变。 为什么"降落"能救回锁敌：落点是在**她当前位置周围 48 格**里选平地，且下降段 每拍水平阻尼 0.94（约 2 秒降到亚音速以下）——她**留在主人附近**，于是下一拍 锁敌器（圆心=主人、水平 50 格）照样能发现敌人。敌人一出现，上面 `foe != null` 那一支立刻接管：爬升 → 敌正上方轰炸航线（= 玩家要的"绕着敌人转圈并攻击"）。 若敌人在**接地后**才出现，下一拍 driveFlight 的接敌档会照常把她从地面拔起来。
                         if (fixedWing && MaidMountCompat.aircraftHomeLanding(mount, maid, "机上有人且周围无敌人")) {
                             return;
                         }
-                        // 【实测七百四十一·点2a】基准是**载具**（她自己是乘客，座位 Y 比机身
+                        // 【早期内部七百四十一·点2a】基准是**载具**（她自己是乘客，座位 Y 比机身
                         // 高约 1.5 格 → 用它当基准就是"永久缓慢爬升"，见 holdHere 的注释）。
                         air = MaidAirCombat.holdHere(maid, mount);
                         if (air != null) {
@@ -2336,7 +2366,7 @@ public final class RideBindManager {
                         // 「生效=true 分支=跟随主人」就是它。主人坐进机舱后目标随主人一起涨，
                         // 于是每拍 +3 的爬升棘轮（玩家看到的"直升机无限向上"）。
                         // 跟随：**高度基准永远是主人**（比主人高三格，七百三十三 玩家纠正口径）。
-                        // 【实测七百三十四·棘轮修正】两档的差别只应在**水平位置**：够远飞到他
+                        // 【早期内部七百三十四·棘轮修正】两档的差别只应在**水平位置**：够远飞到他
                         // 正上方，够近就守住当前水平位置；**竖直基准一律是主人的 Y**，任何情况下
                         // 都不拿她自己的高度当参照。
                         if (horizontalDist(mount, owner) > MaidRideKit.followDist()) {
@@ -2370,7 +2400,7 @@ public final class RideBindManager {
                     return;
                 }
             }
-            // 【实测七百三十八·地面载具接敌】
+            // 【早期内部七百三十八·地面载具接敌】
             //
             //
             // 根因：接敌机动那一整套此前**只挂在飞行载具那一支**上，地面载具永远走"跟着主人走"
@@ -2392,7 +2422,7 @@ public final class RideBindManager {
                 if (gfoe != null && gfoe.m_6084_() && gfoe.m_9236_() == maid.m_9236_()) {
                     Vec3 gair = MaidAirCombat.groundOrbitTarget(maid, mount, gfoe);
                     if (gair != null) {
-                        // 【实测七百五十八】绕圈的"胡萝卜"点同样过一道"别叠罗汉"：两辆车同半径同旋向
+                        // 【早期内部七百五十八】绕圈的"胡萝卜"点同样过一道"别叠罗汉"：两辆车同半径同旋向
                         // 时（日志实证：两辆车同为 13.9 格），旧版会在圈上追尾/穿模——玩家报的
                         // "坦克和坦克堆在一起"。combat=true 走大档间距，载具再按车体尺寸放大
                         // （见 separateFromPeers 的 758 注释）；modeMove 传 false 是这里的本意——
@@ -2401,7 +2431,7 @@ public final class RideBindManager {
                         if (gsep != null) {
                             gair = gsep;
                         }
-                        // 【实测七百三十九·点3】绕圈走**专用驱动档**：不刹车、不因转向收油
+                        // 【早期内部七百三十九·点3】绕圈走**专用驱动档**：不刹车、不因转向收油
                         // （见 MaidMountCompat.driveOrbit 的注释——停车带的车速前瞻会每拍命中
                         // "前方的胡萝卜"，用普通档就是"冲一下刹一下、最后撞上去"）。
                         // 反射拿不到（返回 false）就退回通用档，行为与 738 一致。
@@ -2414,21 +2444,21 @@ public final class RideBindManager {
                     MaidAirCombat.clear(maid);
                 }
             }
-            // 【实测七百五十五】陆地坐骑（原版马/驴/骡/骆驼，以及任何**别的模组**的可骑乘
+            // 【早期内部七百五十五】陆地坐骑（原版马/驴/骡/骆驼，以及任何**别的模组**的可骑乘
             // Mob）**不再由我们写第二套移动逻辑**——直接换成**她自己的移动逻辑**。
             // 【为什么"她自己的移动逻辑"能用】她**是乘客**，但她自己的大脑与寻路**照常每拍跑**
-            // （反编译实证：{@code EntityMaid.serverAiStep} 不因乘客身份停 brain；乘客的
+            // （反编译实证：{@code 女仆基类.serverAiStep} 不因乘客身份停 brain；乘客的
             // {@code GroundPathNavigation.canUpdatePath()} 反而因为 {@code isPassenger()} 返回 true
             // 而**照样建路**；{@code LivingEntity.aiStep} 也无条件走 {@code travel()}）。所以她的
             // 战斗走位（单兵战术 core 230 直连导航）本来就一直在产出位移——只是位移被
-            // rideTick 的 positionRider 抹掉、只剩"意图"。我们这里做的就是**把她的位移意图 原样转给坐骑**，而不是自己去算目标点。 【为什么 749~754 那几层要在这里让开】那几层（模式分流 / 按坐标猜"这条是不是跟随" / 停车带 / 转向主人）全是为了"替她决定去哪"而写的——正是 不经过它们：**她往哪走，坐骑就往哪走**，跟随与作战走的是同一条通道，天然同步。 【跟随时"她往哪走"从哪来】TLM 自己的跟随（{@code MaidFollowOwnerTask}）对**乘客** 是关的（{@code EntityMaid.canBrainMoving()} 里那条 {@code !isPassenger()}，反编译 实证），平时没人往她的导航写目标。所以这一档在**没有攻击目标**时，按**与 TLM 跟随 相同的语义**把"主人"写进**她自己的导航**（不是写进坐骑）——之后就跟战斗走位一样， 由她的导航 → 她的 MoveControl → 她的位移 → 坐骑，全程只有她这一条逻辑。 卓越前线载具（{@code Kind.VEHICLE}）与冰火传说龙（{@code Kind.DRAGON}）在 {@code kindOf} 里不是 {@code null}，一个字节都不进这一档，走上面的原路。
+            // rideTick 的 positionRider 抹掉、只剩"意图"。我们这里做的就是**把她的位移意图 原样转给坐骑**，而不是自己去算目标点。 【为什么 749~754 那几层要在这里让开】那几层（模式分流 / 按坐标猜"这条是不是跟随" / 停车带 / 转向主人）全是为了"替她决定去哪"而写的——正是 不经过它们：**她往哪走，坐骑就往哪走**，跟随与作战走的是同一条通道，天然同步。 【跟随时"她往哪走"从哪来】女仆框架 自己的跟随（{@code 跟随任务}）对**乘客** 是关的（{@code 女仆基类.canBrainMoving()} 里那条 {@code !isPassenger()}，反编译 实证），平时没人往她的导航写目标。所以这一档在**没有攻击目标**时，按**与 女仆框架 跟随 相同的语义**把"主人"写进**她自己的导航**（不是写进坐骑）——之后就跟战斗走位一样， 由她的导航 → 她的 MoveControl → 她的位移 → 坐骑，全程只有她这一条逻辑。 载具外模载具（{@code Kind.VEHICLE}）与龙类外模龙（{@code Kind.DRAGON}）在 {@code kindOf} 里不是 {@code null}，一个字节都不进这一档，走上面的原路。
             if (MaidMountCompat.kindOf(mount) == null) {
                 driveLandMount(maid, mount, owner);
                 return;
             }
-            // 【实测七百四十九·点1：默认档 = 跟着主人走，够近就停】
+            // 【早期内部七百四十九·点1：默认档 = 跟着主人走，够近就停】
             // 根因：716 立的规矩是「① 她自己的导航目标最优先」，而**她自己的导航目标在"没有模式
-            // 在指挥"时并不为空**——TLM 的跟随（MaidFollowOwnerTask）与她大脑里的 WALK_TARGET
+            // 在指挥"时并不为空**——女仆框架 的跟随（跟随任务）与她大脑里的 WALK_TARGET
             // 一直在写，于是坐骑永远在追一个"她自己的走位点"，而不是"主人"。她成了乘客、位移被
             // rideTick 吃掉，那些走位点又每拍变，坐骑就表现为**乱窜**。
             // 新口径（就是玩家这句话的字面）：
@@ -2436,7 +2466,7 @@ public final class RideBindManager {
             //     运动逻辑，照旧把它转达给坐骑（下面 ①② 两条，716 的"1:1 还原走位"只在这一档生效）。 · **没有模式**（idle / 纯跟随）→ 不读她的走位点，直接**朝主人去、够近就停**， 停下时把马头转向主人（玩家要的"马头朝着主人…靠近了就停止"）。 【接敌也算"模式"】她此刻**有攻击目标**时同样走模式档——"骑马远程"的走位（绕圈/拉开） 本来就在她自己的导航上（724 点5 的口径），归到"跟随主人"会把接敌走位整条抹掉。
             boolean fighting = targetOf(maid) != null;
             boolean modeMove = MaidRideKit.hasModeMovement(maid) || fighting;
-            // 【实测七百二十四·点5 保留·实测七百四十九 前移】骑载具时更主动接敌：她此刻没目标就补一次
+            // 【早期内部七百二十四·点5 保留·早期内部七百四十九 前移】骑载具时更主动接敌：她此刻没目标就补一次
             // 索敌评估（像骑马远程一样主动找目标）。**必须在"默认档提前 return"之前跑**——
             // 旧位置在方法末尾，而 749 给默认档加了"够近就直接 return"，那之后这里就永远到不了，
             // 749 的"够近就停"会把 724 点5 的主动索敌整个吃掉（坦克停在你身边、再也不去找敌人）。
@@ -2448,11 +2478,11 @@ public final class RideBindManager {
             }
             // ① 模式下的走位意图（1:1 还原）——只在"确实有模式在指挥"时才认
             Vec3 target = modeMove ? MaidRideKit.ownNavigationTarget(maid) : null;
-            // 【实测七百五十三·点3】① 也要过**同一道**"这是跟随、不是任务走位"的筛子。
+            // 【早期内部七百五十三·点3】① 也要过**同一道**"这是跟随、不是任务走位"的筛子。
             // ——战斗时 fighting=true，① 拿到的是接敌走位（照常工作）；**平时**她多半处在一个
             // 非空闲任务里（战斗任务的待机段 / 农田 / 挖矿），modeMove 于是为真，而 751 只在
             // **②**（brain 的 WALK_TARGET）上做了"指着主人那条不算任务"的剔除，**① 没做**。
-            // 她**是乘客**、位移被 rideTick 吃掉，TLM 的跟随与 MoveToTargetSink 仍然每拍在她自己的
+            // 她**是乘客**、位移被 rideTick 吃掉，女仆框架 的跟随与 MoveToTargetSink 仍然每拍在她自己的
             // PathNavigation 上留着一条**永远走不完**的路（乘客走不动 → isDone() 恒 false →
             // getTargetPos() 恒非空），于是 ① 永远返回一个"其实是在跟主人/早已过时"的点，
             // 座骑就朝着它蹭过去、然后站住——**永远走不到下面 ④ 的"跟着主人"那一档**。 判据与 ② 那条完全同源（同一句玩家要求、同一个"跟随 ≠ 任务"的口径），只是 ① 拿到的 是**坐标**不是 tracker，所以按"是不是就落在主人身上"来认（见 navTargetIsOwner）。 根因：753 给 ① 加这道"落在主人身上就当跟随"的筛子时**没有排除接敌**，而它是按 **坐标距离**猜的——她接敌时的迂回点（单兵战术 core 230 每拍写的绕圈/蛇形/拉扯点， 见 {@code MaidCombatTacticsBehavior}）**本来就落在敌人旁边**；你就在她身边打怪时， 敌人离你也就两三格，于是"走位点在主人 1.5 格内"这条判据把**正常的接敌走位**整条 误判成"跟随"，`target` 被清空 → 落到 ④ 朝你走过来然后站住——观感正是 「骑上马之后不会用迂回走位」，而 716 那版（无条件转达 ①）是会的。 修法就是"别在打架的时候猜"：`fighting` 为真（她有活的攻击目标）时**不看距离、 原样转达 ①**，与 716 同口径；这道按坐标猜的筛子只在**非接敌**时才生效——那正是 753 真正要治的场景（平时她落在某个非空闲任务里、导航上留着一条走不完的跟随路）。
@@ -2463,8 +2493,8 @@ public final class RideBindManager {
             if (target == null && modeMove) {
                 try {
                     var wt = maid.m_6274_().m_21952_(net.minecraft.world.entity.ai.memory.MemoryModuleType.f_26370_);
-                    // 【实测七百五十一，七百五十二保留】模式档里**不认**"指着主人那一条"：
-                    // TLM 的跟随（MaidFollowOwnerTask，core 3，任何活动都在跑）在她离主人
+                    // 【早期内部七百五十一，七百五十二保留】模式档里**不认**"指着主人那一条"：
+                    // 女仆框架 的跟随（跟随任务，core 3，任何活动都在跑）在她离主人
                     // 62~66 格时会 setWalkAndLookTargetMemories(主人)；那一格是"跟随"，不是
                     // "这个模式要去的地方"。剔除它之后本拍就没有"模式走位点"了，落到下面 ③
                     // 的**默认档：跟着主人**（七百五十一 那版把它当"原地待命"是错的，见 ③ 注释）。
@@ -2477,7 +2507,7 @@ public final class RideBindManager {
                 } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
                 }
             }
-            // ③ 【实测七百五十二更正】模式这一拍**没有**给出走位点（站桩活贴方块 / 农田暂时
+            // ③ 【早期内部七百五十二更正】模式这一拍**没有**给出走位点（站桩活贴方块 / 农田暂时
             // 没活 / 接敌走位的间隙），或者她**本来就没有模式**（空闲）→ **默认档：跟着主人走**
             // （够远才喂，够近就停 + 转向主人）。
             // 【为什么必须在这里更正】七百五十一 把"没有模式"和"有模式但这一拍没给走位点"
@@ -2499,21 +2529,21 @@ public final class RideBindManager {
                 MaidRideKit.stopNavigation(mount);
                 return;
             }
-            // 【实测七百四十九·点3】"别叠罗汉"：与扫帚**同一套标准**（MaidRideKit.separateAim）。
+            // 【早期内部七百四十九·点3】"别叠罗汉"：与扫帚**同一套标准**（MaidRideKit.separateAim）。
             // 目标点附近有别的"女仆正骑着的坐骑"时，把它朝远离同伴的方向推出去一点。
             target = separateFromPeers(maid, mount, target, modeMove, fighting);
-            // 【实测七百二十四·点2】停车距离按**车体尺寸**：坦克这种大车若还用旧的固定 1.5 格，
+            // 【早期内部七百二十四·点2】停车距离按**车体尺寸**：坦克这种大车若还用旧的固定 1.5 格，
             // 等于"顶到主人身上才停"——。
             // 模组载具用 stopSlackFor(车体半宽)；并与"跟随距离"取大（别比主人自己设的还近）。
             double slack = stopSlackFor(mount);
             if (horizontalDist(mount, target) <= slack) {
                 MaidRideKit.stopNavigation(mount);
-                // 【实测七百四十九·点1】停下来的那一拍把马头转向主人——玩家要的"马头朝着主人"。
+                // 【早期内部七百四十九·点1】停下来的那一拍把马头转向主人——玩家要的"马头朝着主人"。
                 faceOwner(mount, owner);
                 return;
             }
             MaidRideKit.feedNavigation(mount, target, mod, maid);
-            // 【实测七百二十四·点5】主动索敌已前移到本方法开头（见那里"749 前移"的说明）——
+            // 【早期内部七百二十四·点5】主动索敌已前移到本方法开头（见那里"749 前移"的说明）——
             // 749 给默认档加了"够近就 return"，留在这里会被那条提前返回吃掉。
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
@@ -2522,13 +2552,65 @@ public final class RideBindManager {
     /**
      * <h2>
      * 「如果女仆骑上了陆地坐骑，那么我们不需要再额外写一套移动逻辑，直接换成女仆自己的移动
-     *  逻辑就行了。这样子跟随和作战等各方面就会自然同步。当然，卓越前线和冰火传说的就不要
+     *  逻辑就行了。这样子跟随和作战等各方面就会自然同步。当然，载具外模和龙类外模的就不要
      *  动了。那两个算特殊位置。」
      * <h2>这条链为什么成立（全部反编译实证）</h2>
-     * 她**是乘客**，但她自己的大脑与寻路**照常每拍跑**： <ul> <li>{@code EntityMaid.serverAiStep} 不因乘客身份停 brain；</li> <li>乘客的 {@code GroundPathNavigation.canUpdatePath()} 因为 {@code isPassenger()} 返回 true 而照样建路（{@code onGround() || canFloat() || isPassenger()}）；</li> <li>{@code LivingEntity.aiStep} 无条件走 {@code travel()}。</li> </ul> 也就是说**她的位移意图一直在产出**，只是被 {@code Entity.rideTick} 里的 {@code positionRider} 抹掉（她人被按在鞍位上）。所以"换成她自己的移动逻辑"= 把她的 位移意图**原样转给坐骑**，而不是我们另算一个目标点。 <h2>跟随时她往哪走</h2> TLM 的跟随（{@code MaidFollowOwnerTask}）对**乘客**是关的（{@code canBrainMoving()} 里 {@code !isPassenger()} 那条，反编译实证），平时没人往她的导航写目标。所以这里在没有 攻击目标、她自己也没有任务走位时，直接把**主人**交给坐骑（走到 2 格内停下）—— 补的正是"她原本会跟随"这一条意图，只是执行者换成了坐骑。 <h2>【七百五十六】755 的"读操纵层坐标"已废弃</h2> 755 读的是她 {@code MoveControl} 里的 wanted 坐标（= 她的**下一个路径节点**）。那是 一两格外的点，每 tick 喂给坐骑就是每 tick 重新规划一小步、步步收油——玩家实测 「遇到敌人之后虽然有所动作，但相比正常情况下女仆移动的反应和速度都差了一大截」。 756 改回 716 的通道：喂的是她寻路的**终点**（远点），坐骑一次规划、全程全速； 平时她寻路上没有终点时，才补上主人。 <h2>与 749~754 的关系</h2> 那几层（模式分流 / 按坐标猜"这条是不是跟随" / 停车带 / 停下转向主人）都是"替她决定去哪" 的补丁，反复打补丁反复出新问题。这一档**完全不经过它们**——她往哪走坐骑就往哪走。 <p>卓越前线载具与冰火传说龙由调用方挡在门外（{@code kindOf != null}），不进本方法。
+     * 她**是乘客**，但她自己的大脑与寻路**照常每拍跑**： <ul> <li>{@code 女仆基类.serverAiStep} 不因乘客身份停 brain；</li> <li>乘客的 {@code GroundPathNavigation.canUpdatePath()} 因为 {@code isPassenger()} 返回 true 而照样建路（{@code onGround() || canFloat() || isPassenger()}）；</li> <li>{@code LivingEntity.aiStep} 无条件走 {@code travel()}。</li> </ul> 也就是说**她的位移意图一直在产出**，只是被 {@code Entity.rideTick} 里的 {@code positionRider} 抹掉（她人被按在鞍位上）。所以"换成她自己的移动逻辑"= 把她的 位移意图**原样转给坐骑**，而不是我们另算一个目标点。 <h2>跟随时她往哪走</h2> 女仆框架 的跟随（{@code 跟随任务}）对**乘客**是关的（{@code canBrainMoving()} 里 {@code !isPassenger()} 那条，反编译实证），平时没人往她的导航写目标。所以这里在没有 攻击目标、她自己也没有任务走位时，直接把**主人**交给坐骑（走到 2 格内停下）—— 补的正是"她原本会跟随"这一条意图，只是执行者换成了坐骑。 <h2>【七百五十六】755 的"读操纵层坐标"已废弃</h2> 755 读的是她 {@code MoveControl} 里的 wanted 坐标（= 她的**下一个路径节点**）。那是 一两格外的点，每 tick 喂给坐骑就是每 tick 重新规划一小步、步步收油——玩家实测 「遇到敌人之后虽然有所动作，但相比正常情况下女仆移动的反应和速度都差了一大截」。 756 改回 716 的通道：喂的是她寻路的**终点**（远点），坐骑一次规划、全程全速； 平时她寻路上没有终点时，才补上主人。 <h2>与 749~754 的关系</h2> 那几层（模式分流 / 按坐标猜"这条是不是跟随" / 停车带 / 停下转向主人）都是"替她决定去哪" 的补丁，反复打补丁反复出新问题。这一档**完全不经过它们**——她往哪走坐骑就往哪走。 <p>载具外模载具与龙类外模龙由调用方挡在门外（{@code kindOf != null}），不进本方法。
      */
+
+    /** 【R1298】驱动层探针：每只女仆每 20 拍一条，回答"骑乘远程时坐骑为什么慢"。 */
+    private static final java.util.Map<java.util.UUID, Long> PROBE_DRIVE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void probeDrive(EntityMaid maid, Entity mount, ServerPlayer owner,
+                                  boolean modeMove, boolean fighting, boolean spearOwns) {
+        try {
+            long now = maid.m_9236_().m_46467_();
+            java.util.UUID id = maid.m_20148_();
+            Long last = PROBE_DRIVE.get(id);
+            if (last != null && now - last < 20L) {
+                return;
+            }
+            PROBE_DRIVE.put(id, now);
+            Vec3 own = MaidRideKit.ownNavigationTarget(maid);
+            com.maidsmart.tool.PromaidLog.log("骑乘探针", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                    + " 模式=" + modeMove + " 接敌=" + fighting + " 长矛接管=" + spearOwns
+                    + "｜她导航终点=" + (own == null ? "null"
+                    : fmt(own.f_82479_) + "," + fmt(own.f_82480_) + "," + fmt(own.f_82481_))
+                    + "｜主人距离=" + fmt(horizontalDist(mount, owner))
+                    + "｜坐骑=" + mount.getClass().getSimpleName()
+                    + " 坐骑v=" + fmt(mount.m_20184_().f_82479_) + "," + fmt(mount.m_20184_().f_82480_)
+                    + "," + fmt(mount.m_20184_().f_82481_)
+                    + " 寻路完=" + (mount instanceof net.minecraft.world.entity.Mob navMob ? navMob.m_21573_().m_26571_() : true)
+                    + "｜使用中=" + maid.m_6117_() + " 主手=" + maid.m_21205_()
+                    + " 速度倍率=" + fmt(MaidRideKit.speedModifierFor(mount, maid)));
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
+        }
+    }
+
+    private static String fmt(double v) {
+        return String.format(java.util.Locale.ROOT, "%.2f", v);
+    }
+
     private static void driveLandMount(EntityMaid maid, Entity mount, ServerPlayer owner) {
         try {
+            // 【R1299】探针必须放在"长矛让位"之前：否则骑马持矛/远程那几档一条都记不到。
+            probeDrive(maid, mount, owner, MaidRideKit.hasModeMovement(maid) || targetOf(maid) != null,
+                    targetOf(maid) != null, MaidSpearUseBehavior.ridesMount(maid));
+            // 【R1296】骑乘长矛作战时坐骑由 MaidSpearUseBehavior 直接驱动：它喂的是"朝敌人冲"，
+            // 这里喂的是"她自己的导航终点"——乘客的终点不可达时会掉到"跟着主人"，
+            // 观感就是「又慢又打不着，稍微高一点就上不去」；两边同时写还会互相盖。
+            if (MaidSpearUseBehavior.ridesMount(maid)) {
+                return;
+            }
+            // 【R1309】乘客的身体朝向每拍跟坐骑对齐（原版不会替非玩家乘客转身体）：她自己的 AI
+            // 只转头、身体留在旧朝向上，渲染出来就是"脖子扭着、头在乱转"。同样逐拍限速。
+            try {
+                net.minecraft.world.entity.Entity first = mount.m_20197_().isEmpty()
+                        ? null : mount.m_20197_().get(0);
+                alignRiderYaw(first, mount.m_146908_(), RIDER_TURN_DEG);
+            } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
+            }
             boolean fighting = targetOf(maid) != null;
             // ── 唯一的事：把**她自己的走路意图**转给坐骑 ──
             // 【为什么是"她自己导航的终点"而不是别的】她自己的移动栈是
@@ -2545,10 +2627,10 @@ public final class RideBindManager {
             if (!fighting && !MaidRideKit.hasModeMovement(maid)) {
                 target = null;
             }
-            // 【平时没有走位意图 → 跟着主人】TLM 的跟随（{@code MaidFollowOwnerTask}）对**乘客**
+            // 【平时没有走位意图 → 跟着主人】女仆框架 的跟随（{@code 跟随任务}）对**乘客**
             // 是关的（{@code canBrainMoving()} 里那条 {@code !isPassenger()}，反编译实证），所以这一档
             // 只能由我们补：把**主人**交给坐骑。补的是主人本人，不是我们自造的走位点；停车距离
-            // 与 TLM 跟随自己的 stopDistance 同口径（2 格），不再有我们自造的 followDist。
+            // 与 女仆框架 跟随自己的 stopDistance 同口径（2 格），不再有我们自造的 followDist。
             boolean following = false;
             if (target == null && !fighting && owner != null
                     && horizontalDist(mount, owner) > LANDFOLLOW_STOP) {
@@ -2559,7 +2641,7 @@ public final class RideBindManager {
                 // 接敌、但她的寻路这一拍恰好是空的（两段走位之间的间隙）：**什么都不做**，
                 // 让坐骑顺着上一拍的目标再走几步——这一拍直接掐停会把迂回变成"一顿一顿"。
                 if (fighting) {
-                    // v1.3.2 实测八百六十二：超出战术接战范围（>8 格）时她自己的寻路上没有点 →
+                    // 早期内部八百六十二：超出战术接战范围（>8 格）时她自己的寻路上没有点 →
                     // 由坐骑朝她的攻击目标走过去，别原地罚站（否则只有主人离得远才动一下）。
                     pursueTarget(maid, mount);
                     return;
@@ -2576,17 +2658,24 @@ public final class RideBindManager {
                 faceOwner(mount, owner);
                 return;
             }
-            MaidRideKit.feedNavigation(mount, target, MaidRideKit.speedModifierFor(mount, maid), maid);
+            if (following && owner != null) {
+                // 【R1312】跟主人：不另写朝向状态机，直接走坐骑自己的跟随口径 ——
+                // navigation.moveTo(实体, 速度)，和原版生物跟随同一句调用；
+                // 车头朝哪、怎么转身全交给它自己的 MoveControl / LookControl。
+                MaidRideKit.followEntity(mount, owner, MaidRideKit.speedModifierFor(mount, maid));
+            } else {
+                MaidRideKit.feedNavigation(mount, target, MaidRideKit.speedModifierFor(mount, maid), maid);
+            }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
     }
 
-    /** v1.3.2 实测八百六十二：骑马追击攻击目标的停车距离（格，进到近身距离内即停）。 */
+    /** 早期内部八百六十二：骑马追击攻击目标的停车距离（格，进到近身距离内即停）。 */
     private static final double RIDE_PURSUE_STOP = 2.5;
 
     /**
-     * v1.3.2 实测八百六十二【骑马近战「打一下就罚站」】：她接敌、但她自己的寻路这一拍是空的
-     * （战术行为只在 {@code ≤8} 格接管走位，再远没人往她导航写目标；她是乘客，TLM 原版那条
+     * 早期内部八百六十二【骑马近战「打一下就罚站」】：她接敌、但她自己的寻路这一拍是空的
+     * （战术行为只在 {@code ≤8} 格接管走位，再远没人往她导航写目标；她是乘客，女仆框架 原版那条
      * 「目标超出近战距离就走过去」对乘客是关的）→ 由坐骑**朝她的攻击目标**走过去，进到近身
      * 距离即停。只在「她有活目标、且上面几条都没给出走位点」时调用，不与战术抢移动。
      * 关掉 = 回旧行为（超出接战范围就原地等，直到主人离得远）。
@@ -2604,6 +2693,8 @@ public final class RideBindManager {
             if (horizontalDist(mount, foe) > RIDE_PURSUE_STOP) {
                 MaidRideKit.feedNavigation(mount, foe.m_20182_(),
                         MaidRideKit.speedModifierFor(mount, maid), maid);
+                // 【R1311】追击时车头朝敌人
+                MaidRideKit.aimMount(mount, foe.m_20182_(), MOUNT_TURN_DEG);
             } else {
                 MaidRideKit.stopNavigation(mount); // 进了近身距离 → 停下，交给她的攻击/战术
             }
@@ -2611,12 +2702,12 @@ public final class RideBindManager {
         }
     }
 
-    /** 【实测七百五十五/七百五十六】陆地坐骑跟随的停车距离（格）：与 TLM 跟随自己的 stopDistance（2）同口径。 */
+    /** 【早期内部七百五十五/七百五十六】陆地坐骑跟随的停车距离（格）：与 女仆框架 跟随自己的 stopDistance（2）同口径。 */
     private static final double LANDFOLLOW_STOP = 2.0;
 
     /**
-     * 【实测七百二十四·点2】停车距离（格）：普通坐骑沿用 {@code STOP_SLACK=1.5}；
-     * 卓越前线载具（坦克/装甲车这类大车）用 {@code max(1.5, 车体半宽 + 1)}，
+     * 【早期内部七百二十四·点2】停车距离（格）：普通坐骑沿用 {@code STOP_SLACK=1.5}；
+     * 载具外模载具（坦克/装甲车这类大车）用 {@code max(1.5, 车体半宽 + 1)}，
      * 再与主人的"跟随停下距离"取大——这样大车永远停在车体之外，不会把主人撞倒。
      */
     private static double stopSlackFor(Entity mount) {
@@ -2635,7 +2726,7 @@ public final class RideBindManager {
      *  明显太麻烦了，能不能把女仆收进魂符以后就立刻解除一次光标呢？」
      * <h2>为什么"收符"这一下必须接</h2>
      * 光标的真身是**原版发光标记**（{@code setGlowingTag}）——它会**跟着 NBT 一起进魂符**
-     * （javap 实证：{@code Entity.saveWithoutId}/{@code load} 读写 {@code "Glowing"} 键）。 于是"收进符里 → 再放出来"这套最常见的操作，会让**她和那只坐骑**带着上一轮的光标回来， 而链路表在收符那一刻就断了 → 没有任何入口再去熄灯，玩家只能"重新骑上去再解绑一次"。 <h2>为什么挂在 ToItem（收进去）而不是"放出来"那一头</h2> 放出来那头 729 已经有兜底（{@link #sweepStaleMarks} 每 5 秒扫一遍死标记）。但玩家要的是 **收符时立刻**干净——魂符收进去的东西会被存档/交易/搬运，等 5 秒甚至等一个存档周期都不合适； 而且"符里的女仆"根本不在世界里，扫描扫不到她。所以在**收进去那一刻**就把该清的清掉。 <h2>清什么、绝不动什么</h2> <ul> <li><b>先解绑</b>（{@code releaseMaidQuiet}）：坐姿 / 重力 / 龙的行动档 / 链路表 / 留痕键 全部按正常解绑口径还原——这是。</li> <li><b>再熄灯**双方**</b>：她和坐骑各自 {@code setGlowingTag(false)}。坐骑侧在解绑时 已经 unmark 过，这里再补一次是幂等的兜底（龙那条链路表可能已经先断了）。</li> <li><b>只碰带我们留痕的那两个</b>：判据是 {@code TAG_RIDE_MOUNT} / {@code TAG_RIDE_MAID} / {@code TAG_PENDING_MARK} 这三个**我们的私有键**。她自己中了光灵箭（GLOWING 效果）时 {@code setGlowingTag(false)} 内部会重新求值 {@code isCurrentlyGlowing()}， **不会**把与光灵箭无关的那一份清掉（javap 实证）。</li> </ul> <p>【1.20.1 的事件 API】与 {@code MaidSoulSpellGuard.onSoulSpellToItem} 同款： TLM 的 {@code storeMaidData} 会发 {@code MaidAndItemTransformEvent.ToItem}（反编译实证）。
+     * （javap 实证：{@code Entity.saveWithoutId}/{@code load} 读写 {@code "Glowing"} 键）。 于是"收进符里 → 再放出来"这套最常见的操作，会让**她和那只坐骑**带着上一轮的光标回来， 而链路表在收符那一刻就断了 → 没有任何入口再去熄灯，玩家只能"重新骑上去再解绑一次"。 <h2>为什么挂在 ToItem（收进去）而不是"放出来"那一头</h2> 放出来那头 729 已经有兜底（{@link #sweepStaleMarks} 每 5 秒扫一遍死标记）。但玩家要的是 **收符时立刻**干净——魂符收进去的东西会被存档/交易/搬运，等 5 秒甚至等一个存档周期都不合适； 而且"符里的女仆"根本不在世界里，扫描扫不到她。所以在**收进去那一刻**就把该清的清掉。 <h2>清什么、绝不动什么</h2> <ul> <li><b>先解绑</b>（{@code releaseMaidQuiet}）：坐姿 / 重力 / 龙的行动档 / 链路表 / 留痕键 全部按正常解绑口径还原——这是。</li> <li><b>再熄灯**双方**</b>：她和坐骑各自 {@code setGlowingTag(false)}。坐骑侧在解绑时 已经 unmark 过，这里再补一次是幂等的兜底（龙那条链路表可能已经先断了）。</li> <li><b>只碰带我们留痕的那两个</b>：判据是 {@code TAG_RIDE_MOUNT} / {@code TAG_RIDE_MAID} / {@code TAG_PENDING_MARK} 这三个**我们的私有键**。她自己中了光灵箭（GLOWING 效果）时 {@code setGlowingTag(false)} 内部会重新求值 {@code isCurrentlyGlowing()}， **不会**把与光灵箭无关的那一份清掉（javap 实证）。</li> </ul> <p>【1.20.1 的事件 API】与 {@code MaidSoulSpellGuard.onSoulSpellToItem} 同款： 女仆框架 的 {@code storeMaidData} 会发 {@code MaidAndItemTransformEvent.ToItem}（反编译实证）。
      */
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onSoulCharmStore(
@@ -2693,7 +2784,7 @@ public final class RideBindManager {
             }
             // ⑤ **收进去的那份 NBT 也要熄灯**——这一条是 749 漏掉的地方，也是玩家报的
             //    「收回魂符只清了坐骑的光标，女仆自己没有」的真正原因。
-            //    TLM 的 {@code ItemSmartSlab.storeMaidData} 先
+            //    女仆框架 的 {@code ItemSmartSlab.storeMaidData} 先
             //    {@code maid.saveWithoutId(tag)} **再** 发 ToItem 事件，而符里的女仆 NBT
             //    就是这个 event.getData()（反编译实证）。所以只对**世界里的活实体**
             //    setGlowingTag(false)，对"将来从符里放出来的那只"一个字节都不起作用——
@@ -2705,7 +2796,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百五十一】把"收进符里那一份女仆 NBT"的发光标记清掉。
+     * 【早期内部七百五十一】把"收进符里那一份女仆 NBT"的发光标记清掉。
      *
      * <p>键名来自反编译实证：{@code Entity.saveWithoutId} 把 {@code hasGlowingTag} 写进
      * {@code "Glowing"}，{@code Entity.load} 再读回来调 {@code setGlowingTag}
@@ -2716,6 +2807,33 @@ public final class RideBindManager {
         try {
             if (data != null && data.m_128441_("Glowing")) {
                 data.m_128379_("Glowing", false);
+            }
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
+        }
+    }
+
+    /** 【R1309】坐骑转向限速（度/拍）：8°/拍 ≈ 0.4 秒转完 90° */
+    private static final float MOUNT_TURN_DEG = 8.0F;
+    /** 【R1309】乘客身体转向限速（度/拍） */
+    private static final float RIDER_TURN_DEG = 12.0F;
+
+    /**
+     * 【R1309】乘客的朝向跟给定角度走，逐拍限速（yRot / yBodyRot / yHeadRot 三项一起写）。
+     * <p>她坐在鞍上时原版不替这个"非玩家乘客"转身体，身体停在旧朝向、只有 LookControl 在转头，
+     * 渲染出来就是头在乱转；而且以前是一帧拧到位，观感更冲。这里改成渐进转向。
+     */
+    private static void alignRiderYaw(net.minecraft.world.entity.Entity rider, float target, float maxStep) {
+        try {
+            if (rider == null) {
+                return;
+            }
+            float yaw = MaidRideKit.turnToward(rider.m_146908_(), target, maxStep);
+            rider.m_146922_(yaw);
+            // 头不写：LookControl 是唯一写入者（原版口径），这里再写一份就成了每拍互相覆盖 ——
+            // 那正是"头在乱动"的残留来源。
+            if (rider instanceof net.minecraft.world.entity.LivingEntity le) {
+                le.f_20883_ = yaw;
+                le.f_20884_ = yaw;
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
@@ -2746,17 +2864,17 @@ public final class RideBindManager {
             if (dx * dx + dz * dz < 1.0E-4) {
                 return; // 已经重合：没有可靠的"朝向主人"方向，保持原样
             }
-            float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx))) - 90.0f; // 与 feedNavigation 同一套 yaw 口径
-            mount.m_146922_(yaw);
-            mount.m_5618_(yaw);
+            // 【R1312】交回坐骑自己的转头机制：只给它"看向主人"这个目标，
+            // 转多快、怎么转由它自己的 LookControl 决定（不再手写 yRot/yBodyRot/yHeadRot）
+            if (mount instanceof net.minecraft.world.entity.Mob mob) {
+                mob.m_21563_().m_24960_(owner, 10.0F, 10.0F);
+            }
             // 同步给她的身体（她是乘客，模型朝向跟着她自己的 yRot 走）——不转的话会"车头对着主人、
-            // 人还侧着坐"。
+            // 人还侧着坐"。同样限速，别一拍拧过去。
             try {
-                if (!mount.m_20197_().isEmpty()) {
-                    net.minecraft.world.entity.Entity first = mount.m_20197_().get(0);
-                    first.m_146922_(yaw);
-                    first.m_5618_(yaw);
-                }
+                net.minecraft.world.entity.Entity first = mount.m_20197_().isEmpty()
+                        ? null : mount.m_20197_().get(0);
+                alignRiderYaw(first, mount.m_146908_(), RIDER_TURN_DEG);
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
@@ -2780,10 +2898,10 @@ public final class RideBindManager {
                 return aim;
             }
             double sepR = MaidRideKit.SEP_R_COMBAT;
-            // 【实测七百五十八】间距/封顶按"是不是载具"分档（搜索盒仍用大档，扫宽一点无妨）。
+            // 【早期内部七百五十八】间距/封顶按"是不是载具"分档（搜索盒仍用大档，扫宽一点无妨）。
             double want = combat ? MaidRideKit.SEP_R_COMBAT : MaidRideKit.SEP_R;
             double cap = combat ? MaidRideKit.SEP_MAX_COMBAT : MaidRideKit.SEP_MAX;
-            // 载具按**车体尺寸**放大：卓越前线的坦克/装甲车车体 4 格上下，而 749 那套
+            // 载具按**车体尺寸**放大：载具外模的坦克/装甲车车体 4 格上下，而 749 那套
             // "平时 2 格 / 接敌 4 格"是按扫帚与人形定的——对坦克等于没让位，几辆车照样叠在一起
             // （玩家实测：「多个女仆乘坐多个坦克，仍然会出现严重的叠罗汉情况」）。
             // 取"车体全宽 + 1.5 格缝"，与 MaidMountCompat.stopSlackFor（车体全宽 + 1）同一套尺寸口径。
@@ -2807,7 +2925,7 @@ public final class RideBindManager {
     }
 
     /**
-     * 【实测七百四十九·点3】"这只坐骑是女仆在骑着的"——{@link #separateFromPeers} 的障碍判据。
+     * 【早期内部七百四十九·点3】"这只坐骑是女仆在骑着的"——{@link #separateFromPeers} 的障碍判据。
      * 与扫帚那边 {@code carriesMaid} 逐字同口径：普通坐骑看乘客，悬空鞍位（龙）看我们的链路表。
      */
     private static boolean isMaidMount(Entity e) {
@@ -2827,11 +2945,11 @@ public final class RideBindManager {
         }
     }
 
-    /* ==================== 【实测七百五十六·点2 / 七百五十八】载具之间"5 格内互相弹开" ==================== */
+    /* ==================== 【早期内部七百五十六·点2 / 七百五十八】载具之间"5 格内互相弹开" ==================== */
 
-    /** 【实测七百五十六·点2】载具互斥半径下限（格）：。 */
+    /** 【早期内部七百五十六·点2】载具互斥半径下限（格）：。 */
     private static final double VEHICLE_SEP_R = 5.0;
-    /** 【实测七百五十八】两车之间要留的缝（格）：实际间距 = max(5, 两车全宽之和 ÷ 2 + 这个缝)。 */
+    /** 【早期内部七百五十八】两车之间要留的缝（格）：实际间距 = max(5, 两车全宽之和 ÷ 2 + 这个缝)。 */
     private static final double VEHICLE_SEP_GAP = 1.0;
     /** 每 tick 的弹开位移基准（格/tick）：越近越狠（最多 4 倍），封顶约 0.28 格/tick。 */
     private static final double VEHICLE_SEP_PUSH = 0.07;
@@ -2840,16 +2958,16 @@ public final class RideBindManager {
 
     /**
      * <h2>
-     * 「多个女仆在乘坐卓越前线的坐骑的时候还是很容易挤在一块儿，这边最好加一个 5 格以内的其他
+     * 「多个女仆在乘坐载具外模的坐骑的时候还是很容易挤在一块儿，这边最好加一个 5 格以内的其他
      *  载具会被弹开的效果」→ 756 实装后仍报「多个女仆乘坐多个坦克，仍然会出现严重的叠罗汉情况」。
      * <h2>【七百五十八】756 的两个失因（都已修）</h2>
      * <ol>
-     *   <li><b>通道错</b>：756 往 {@code deltaMovement} 叠速度。可卓越前线的载具**每拍都用自己的 引擎结果重写 deltaMovement**（724 的刹车就是靠写它起效，反编译实证），别的实体在它 tick 之前/之后写进去的那一点速度，要么被覆盖、要么只影响一帧位移——实测就是 "推了等于没推"。现在改成**直接挪位置**（{@code setPos}，水平方向、每拍 ≤0.28 格、 不碰 Y）：位移不会被引擎重算，是唯一保证"真的分开"的通道。</li> <li><b>半径没跟车体走</b>：固定 5 格是按"小车"定的；坦克车体就 4 格上下，两辆 5 格间距 仍然几乎贴脸。现在间距 = {@code max(5, (两车全宽之和) ÷ 2 + 1 格缝)} ——两辆 4 格宽的车 = 5 格；再大就跟着涨。</li> </ol> 另外把"已经在跑就不推"换成"**沿分离方向已经在往外走**才不推"（756 按速度大小一刀切， 把"并排高速同向"也一起跳过了——而并排同向正是最容易叠罗汉的情形）。 <h2>为什么只推"别的车"、且只推"我们驱动的车"</h2> 对称：每辆被驱动的车每 tick 都跑这一遍、都去推**它看到的**别的车 ⇒ 两两互推 = 真的分开。 判据用 {@link MaidRideKit#isDriven}（骑乘指挥棒绑的、我们正在驱动的那些）；玩家自己开着车、 带只女仆当乘客那种**不推**（推玩家的车只会挨骂）。
+     *   <li><b>通道错</b>：756 往 {@code deltaMovement} 叠速度。可载具外模的载具**每拍都用自己的 引擎结果重写 deltaMovement**（724 的刹车就是靠写它起效，反编译实证），别的实体在它 tick 之前/之后写进去的那一点速度，要么被覆盖、要么只影响一帧位移——实测就是 "推了等于没推"。现在改成**直接挪位置**（{@code setPos}，水平方向、每拍 ≤0.28 格、 不碰 Y）：位移不会被引擎重算，是唯一保证"真的分开"的通道。</li> <li><b>半径没跟车体走</b>：固定 5 格是按"小车"定的；坦克车体就 4 格上下，两辆 5 格间距 仍然几乎贴脸。现在间距 = {@code max(5, (两车全宽之和) ÷ 2 + 1 格缝)} ——两辆 4 格宽的车 = 5 格；再大就跟着涨。</li> </ol> 另外把"已经在跑就不推"换成"**沿分离方向已经在往外走**才不推"（756 按速度大小一刀切， 把"并排高速同向"也一起跳过了——而并排同向正是最容易叠罗汉的情形）。 <h2>为什么只推"别的车"、且只推"我们驱动的车"</h2> 对称：每辆被驱动的车每 tick 都跑这一遍、都去推**它看到的**别的车 ⇒ 两两互推 = 真的分开。 判据用 {@link MaidRideKit#isDriven}（骑乘指挥棒绑的、我们正在驱动的那些）；玩家自己开着车、 带只女仆当乘客那种**不推**（推玩家的车只会挨骂）。
      */
     private static void repelPeerVehicles(Entity mount) {
         try {
             if (MaidMountCompat.kindOf(mount) != MaidMountCompat.Kind.VEHICLE) {
-                return; // 只对卓越前线的载具生效（
+                return; // 只对载具外模的载具生效（
             }
             if (!(mount.m_9236_() instanceof ServerLevel level)) {
                 return;
@@ -2897,7 +3015,7 @@ public final class RideBindManager {
         }
     }
 
-    /** 【实测七百五十八】载具互斥的留痕节流表（独立一张，免得与其它几条日志互相顶掉对方）。 */
+    /** 【早期内部七百五十八】载具互斥的留痕节流表（独立一张，免得与其它几条日志互相顶掉对方）。 */
     private static final Map<UUID, Long> SEP_LOG_AT = new HashMap<>();
 
     /** 一行留痕（节流 5 秒/车）：日志搜「载具互斥」就能看到"哪两辆车、多近、推开多少"。 */
@@ -2921,13 +3039,13 @@ public final class RideBindManager {
         }
     }
 
-    /** 【实测七百三十】"主人超出接敌半径 → 收手追主人"这条日志的每只女仆一次闩（回来了就拔）。 */
+    /** 【早期内部七百三十】"主人超出接敌半径 → 收手追主人"这条日志的每只女仆一次闩（回来了就拔）。 */
     private static final java.util.Set<UUID> LEASH_LOGGED = new java.util.HashSet<>();
 
-    /** 【实测七百二十四·点5】节流地给"骑载具的女仆"补一次主动索敌（避免每 2 tick 都扫）。 */
+    /** 【早期内部七百二十四·点5】节流地给"骑载具的女仆"补一次主动索敌（避免每 2 tick 都扫）。 */
     private static final Map<UUID, Long> ENGAGE_AT = new HashMap<>();
 
-    /** 【实测七百二十六·点6】装弹节流表：车 UUID → 下次可搬的时间（毫秒）。 */
+    /** 【早期内部七百二十六·点6】装弹节流表：车 UUID → 下次可搬的时间（毫秒）。 */
     private static final Map<UUID, Long> AMMO_FEED_AT = new HashMap<>();
     /** 装弹检查间隔（毫秒）：0.5 秒——弹药消耗远慢于此，扫太勤是纯浪费。 */
     private static final long AMMO_FEED_INTERVAL_MS = 500L;
@@ -2970,7 +3088,7 @@ public final class RideBindManager {
      * <p>为什么要单独认这一条：那个目标是**跟随**写下的，不是"她这个模式要去的地方"。
      * 坐骑的模式档把它当任务走位转达出去，就变成"农田/挖矿/站桩任务中的坐骑照样朝主人走"
      * （）。
-     * 判据只认 {@code EntityTracker} 且实体 UUID == 主人——**方块型的走位点 （{@code BlockPosTracker}，TLM 农田/挖矿/我们的行为都用它）一律不算**，绝不误伤真正的任务走位。
+     * 判据只认 {@code EntityTracker} 且实体 UUID == 主人——**方块型的走位点 （{@code BlockPosTracker}，女仆框架 农田/挖矿/我们的行为都用它）一律不算**，绝不误伤真正的任务走位。
      */
     private static boolean walkTargetIsOwner(LivingEntity owner,
                                              net.minecraft.world.entity.ai.memory.WalkTarget wt) {
@@ -2992,8 +3110,8 @@ public final class RideBindManager {
      * {@code WalkTarget}／{@code EntityTracker}（能直接问实体），
      * 这一头是 {@link MaidRideKit#ownNavigationTarget} 给的**坐标**，所以按"是不是就落在
      * 主人身上"来认：水平距离在 {@link #NAV_OWNER_EPS} 格以内即视为"跟随着主人"。
-     * <p>为什么①也必须过这道筛子：她**是乘客**、位移被 {@code rideTick} 吃掉，TLM 的跟随
-     * （{@code MaidFollowOwnerTask}）与 {@code MoveToTargetSink} 会**每拍**在她自己的 {@code PathNavigation} 上留一条走不完的路（乘客走不动 → {@code isDone()} 恒 false → {@code getTargetPos()} 恒非空）。751 只在②上剔了"指着主人那条"，① 就成了没堵上的后门： 非空闲任务里（战斗任务的待机段等）座骑永远朝那个点蹭、走不到 ④ 的"跟着主人"。
+     * <p>为什么①也必须过这道筛子：她**是乘客**、位移被 {@code rideTick} 吃掉，女仆框架 的跟随
+     * （{@code 跟随任务}）与 {@code MoveToTargetSink} 会**每拍**在她自己的 {@code PathNavigation} 上留一条走不完的路（乘客走不动 → {@code isDone()} 恒 false → {@code getTargetPos()} 恒非空）。751 只在②上剔了"指着主人那条"，① 就成了没堵上的后门： 非空闲任务里（战斗任务的待机段等）座骑永远朝那个点蹭、走不到 ④ 的"跟着主人"。
      */
     private static boolean navTargetIsOwner(LivingEntity owner, Vec3 navTarget) {
         try {
@@ -3014,8 +3132,8 @@ public final class RideBindManager {
     private static final double NAV_OWNER_EPS = 1.5;
 
     /**
-     * 【实测七百五十七】brain 里的目标，**只有还算是"活敌人"才认**——见 {@link com.maidsmart.combat.LiveThreat}。
-     * 载具的接敌 / 绕圈 / 开火判定必须走这一条：TLM 的 canAttack 对中立生物**没有时间窗**，
+     * 【早期内部七百五十七】brain 里的目标，**只有还算是"活敌人"才认**——见 {@link com.maidsmart.combat.LiveThreat}。
+     * 载具的接敌 / 绕圈 / 开火判定必须走这一条：女仆框架 的 canAttack 对中立生物**没有时间窗**，
      * "主人很久以前打过一下的马"会永远合法（玩家实测：车上的女仆对着自家的马开炮）。
      */
     private static LivingEntity liveTargetOf(EntityMaid maid) {
@@ -3053,7 +3171,7 @@ public final class RideBindManager {
     /** 恢复：她 persistentData 有标记、链路表却没有 → 重建（服务端重启/区块重载后） */
     private static void restore(MinecraftServer server) {
         for (ServerLevel level : server.m_129785_()) {
-            // 实测八百三十九：来源改 MaidRoster（只攒女仆、每游戏刻一份）——重建只看女仆身上
+            // 早期内部八百三十九：来源改 MaidRoster（只攒女仆、每游戏刻一份）——重建只看女仆身上
             // 的标记，不需要知道这维度还有别的什么实体；零女仆时零成本
             for (EntityMaid maid : com.maidsmart.tool.MaidRoster.in(server, level)) {
                 if (LINKS.containsKey(maid.m_20148_())) {
@@ -3083,7 +3201,13 @@ public final class RideBindManager {
                             if (maid.m_20202_() != null) {
                                 maid.m_8127_();
                             }
-                            maid.m_7998_(mount, true);
+                            // R1386：本模组自己的重载还原，给天使开放行条
+                            com.maidsmart.angel.AngelRidePermit.begin();
+                            try {
+                                maid.m_7998_(mount, true);
+                            } finally {
+                                com.maidsmart.angel.AngelRidePermit.end();
+                            }
                         }
                     } catch (Throwable ignored) {
                         com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
@@ -3094,7 +3218,7 @@ public final class RideBindManager {
                 }
                 LivingEntity owner = maid.m_269323_();
                 if (owner instanceof ServerPlayer sp) {
-                    // 【实测七百二十五·点1】重载后重建链路同样保持坐姿（与 bind 同口径；
+                    // 【早期内部七百二十五·点1】重载后重建链路同样保持坐姿（与 bind 同口径；
                     // 这里她是乘客，绑前值无从得知，就用"当前值"当还原目标，最保守）。
                     LINKS.put(maid.m_20148_(), new Link(maid, mount, sp, MaidMountCompat.isSitting(maid)));
                     MaidMountCompat.setSitting(maid, true);
@@ -3138,12 +3262,13 @@ public final class RideBindManager {
         if (e == null) {
             return;
         }
-        // 实测九百八十五：总闸关掉就不点亮（链路与留痕照旧——那两样由调用方写）。
+        // 早期内部九百八十五：总闸关掉就不点亮（链路与留痕照旧——那两样由调用方写）。
         if (!batonMarkOn()) {
             return;
         }
         try {
             e.m_146915_(true);
+            com.maidsmart.combat.PromaidGlowNetworking.mark(e);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
     }
@@ -3155,12 +3280,13 @@ public final class RideBindManager {
         }
         try {
             e.m_146915_(false);
+            com.maidsmart.combat.PromaidGlowNetworking.unmark(e);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
     }
 
     /**
-     * 【实测七百一十六·点3】"待选光标"：选中即亮（未绑定也亮）。与正式链路标记用同一个
+     * 【早期内部七百一十六·点3】"待选光标"：选中即亮（未绑定也亮）。与正式链路标记用同一个
      * 原版发光渲染（金色描边），只是用 {@link #TAG_PENDING_MARK} 单独留痕，方便"只撤我们
      * 打的那一下"。
      */
@@ -3169,19 +3295,20 @@ public final class RideBindManager {
         if (e == null) {
             return;
         }
-        // 实测九百八十五：总闸关掉时连留痕都不写——这道光不是我们打的，别让清扫链去管它。
+        // 早期内部九百八十五：总闸关掉时连留痕都不写——这道光不是我们打的，别让清扫链去管它。
         if (!batonMarkOn()) {
             return;
         }
         try {
             e.m_146915_(true);
             e.getPersistentData().m_128359_(TAG_PENDING_MARK, "1");
+            com.maidsmart.combat.PromaidGlowNetworking.mark(e);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
     }
 
     /**
-     * 【实测九百八十五】总闸：骑乘指挥棒那道光标（金色描边）**要不要渲染**（配置
+     * 【早期内部九百八十五】总闸：骑乘指挥棒那道光标（金色描边）**要不要渲染**（配置
      * {@code combat.ride.batonMark}，默认开）。关掉只影响“点亮”这一条路——熄灯
      * （{@link #unmark} 与 {@link #clearPendingMark}）永远不查它，免得关闸后旧光标熄不掉。
      */
@@ -3209,6 +3336,7 @@ public final class RideBindManager {
                 return;
             }
             e.m_146915_(false);
+            com.maidsmart.combat.PromaidGlowNetworking.unmark(e);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
     }
@@ -3280,15 +3408,15 @@ public final class RideBindManager {
         try {
             com.maidsmart.tool.StateTables.cap("骑乘.LINKS", LINKS);
             com.maidsmart.tool.StateTables.cap("骑乘.PENDING", PENDING);
-            com.maidsmart.tool.StateTables.cap("骑乘.PENDING_AT", PENDING_AT); // 实测七百二十九·点2
+            com.maidsmart.tool.StateTables.cap("骑乘.PENDING_AT", PENDING_AT); // 早期内部七百二十九·点2
             com.maidsmart.tool.StateTables.cap("骑乘.DENY_LOG", DENY_LOG);
-            com.maidsmart.tool.StateTables.cap("骑乘.ENGAGE_AT", ENGAGE_AT); // 实测七百二十六·点6
-            com.maidsmart.tool.StateTables.cap("骑乘.AMMO_FEED_AT", AMMO_FEED_AT); // 实测七百二十六·点6
+            com.maidsmart.tool.StateTables.cap("骑乘.ENGAGE_AT", ENGAGE_AT); // 早期内部七百二十六·点6
+            com.maidsmart.tool.StateTables.cap("骑乘.AMMO_FEED_AT", AMMO_FEED_AT); // 早期内部七百二十六·点6
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
     }
 
-    /* ==================== 实测七百二十九·点2：光标（发光标记）不再泄漏 ==================== */
+    /* ==================== 早期内部七百二十九·点2：光标（发光标记）不再泄漏 ==================== */
 
     /**
      * <p>取 {@code 30000}（30 秒）：正常玩法里"点坐骑 → 再点女仆"是紧接着的两下（实测日志里
@@ -3300,7 +3428,7 @@ public final class RideBindManager {
     private static final long PENDING_TTL_MS = 30000L;
 
     /**
-     * 【实测七百二十九·点2】扫掉过期的"待选光标"。
+     * 【早期内部七百二十九·点2】扫掉过期的"待选光标"。
      *
      * <p>每个 2 tick 由 {@link #tick} 调一次。它治的是三件事里的"点了一下就走开"；
      * 另外两条泄漏路径（目标消失/换维度、解绑后坐骑侧没撤干净）分别在
@@ -3398,7 +3526,7 @@ public final class RideBindManager {
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }
 
-        // 【实测九百八十五】总闸（combat.ride.batonMark）关掉时，把**已经点亮**的光标熄掉——
+        // 【早期内部九百八十五】总闸（combat.ride.batonMark）关掉时，把**已经点亮**的光标熄掉——
         // 只熄灯，留痕（TAG_RIDE_MOUNT / TAG_RIDE_MAID）一个不动：{@link #restore} 重建龙的链路还要靠它们。
         if (!batonMarkOn()) {
             for (Map.Entry<UUID, Link> en : LINKS.entrySet()) {

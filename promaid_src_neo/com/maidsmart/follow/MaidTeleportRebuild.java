@@ -15,19 +15,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 【实测七百九十九·issue #36 根因重定位】远距离传送后「女仆在服务端活着、客户端却没有她」的
+ * 【早期内部七百九十九·issue #36 根因重定位】远距离传送后「女仆在服务端活着、客户端却没有她」的
  * 真正机制，**不是**追踪关系（{@code seenBy}）掉了，而是**客户端插值被冻住**。
  * ── 报告
  * 「经过远距离传送（同维度内）后，文本里说女仆传送到身边了，但看不见……怪物会被攻击、
  * 也会有搭路方块在身边放置，唯一的问题是看不见女仆，无法对其进行右键点击操作。」（MingDeee）
- * ── 机制（照抄上游开源项目 2415564388/maidsync 的现场实测，MIT） ──
- * <ol>
- *   <li>大跳变（传送）会让服务端在 {@code ServerEntity.sendChanges()} 里发
- *       {@code ClientboundTeleportEntityPacket}；客户端收到后走
- *       {@code Entity.lerpTo(目标, 3 步)} **逐 tick 插值**，公式
- *       {@code d0 = getX() + (lerpX - getX()) / lerpSteps}——第一步的落点<b>恰好是起终点的 1/3</b>。</li>
- *   <li>若那个 1/3 落点在客户端**没加载的区块**里，实体就脱离 {@code ClientLevel.tickingEntities}
- *       ——{@code Entity.tick()} 永不执行，插值**永久冻结在 1/3**。</li> <li>此时她所在 section 未编译 → 渲染循环直接跳过她 → **模型与碰撞箱一起消失**（玩家看到的"幽灵"）。</li> <li>而服务端**不会自愈**：{@code positionCodec} 基线已对齐到真实位置、{@code delta ≈ 0}， 于是判定"客户端知道她在哪"、再也不发位置包。</li> </ol> 这正好解释了 #36 的全部现象：她能打怪、能搭路（服务端一切正常），只是客户端画不出她， 右键也点不到（客户端实体还冻在 1/3 处的那个未加载区块里）。 ── 上游的修法（本项目照搬） ── <ol> <li><b>拦传送包</b>：在 {@code ServerEntity.sendChanges()} 入口检测"位置基线大跳变"， 用 {@code removePairing + addPairing} 代替传送包——客户端把实体**整个重建**、坐标一次到位， 完全不经过插值。这就是 {@code /maid_smart resync} 之所以有效的原因，这里把它自动化。</li> <li><b>延迟补包</b>（真正的修复手段）：跳变当帧重建是**无效的**——那一刻她的服务端位置 可能还是旧的，生成包会把客户端实体放到一个不 tick 的区块里。必须等传送真正生效之后 再补一次「删+生成+数据+装备」，生成包才会带**玩家身边的新坐标**（那个区块客户端是加载的）。</li> </ol> ── 与上游的两处差异（本项目已有设施，不必照抄） ── <ul> <li>上游收件人判定要**反射**读 {@code ChunkMap.entityMap / seenBy}（1.21.1 没有公开访问器）。 本项目已有编译期核对过的桥 {@link RemoteTrackBridge}（由 {@code ChunkMapTrackRemoteMixin} 实现在 {@code ChunkMap$TrackedEntity} 上）， 且 {@code ChunkMapRemotePumpMixin} 已经拿到了 {@code entityMap}——这里直接借它， 一行反射都不写（反射失败是"运行时静默 no-op"，正是本项目最不想要的失败模式）。</li> <li>上游自己抄了一份「删+生成+数据+装备+乘客」的四包序列；本项目 {@link MaidResyncCommand#resyncToViewer} 早就是同一套（口径与 {@code ServerEntity.sendPairingData} 逐包对齐，含乘客两个方向与 TLM 饰品全量同步）。这里复用它，**不抄第三份**。</li> </ul> <p>常量全部照抄上游默认：重建阈值 64 格、延迟 20 tick（1 秒）、冷却 40 tick（2 秒）。 冷却挡的是"判定连续成立 → 每 tick 重建一次"那种风暴；跳过时**刻意不 cancel** （cancel 会吞掉本 tick 的旋转包与脏数据同步，只有确实要重建时才划算）。
  */
 public final class MaidTeleportRebuild {
 
@@ -45,6 +37,25 @@ public final class MaidTeleportRebuild {
 
     /** 延迟补包队列：女仆 UUID → 到期 gameTime。 */
     private static final java.util.Map<UUID, Long> DEFERRED = new ConcurrentHashMap<>();
+
+    /**
+     * 【R1264】平台搬运判定：同一只女仆在这么短的窗口里再次出现大跳变，说明她不是被传送，
+     * 而是**脚下那块东西在动**（Sable / 机械动力航空学的子关卡每 tick 把她从 plot 坐标系
+     * 踢回世界坐标系，位移是两套坐标系的间距）。这种情况下重建客户端实体只会在她身上
+     * 每 2 秒删一次再生成一次 —— 玩家看到的就是"来回偏移 + 模型延迟"。
+     * <p>窗口取 45 tick（比重建冷却的 40 tick 略宽）：平台上的大跳变可能是每 tick 一次，
+     * 也可能只在基线被重置后每 40 tick 冒一次，两种节奏都要能判成"搬运"。
+     */
+    private static final int CARRY_WINDOW_TICKS = 45;
+
+    /** 连续搬运的静默期：判成搬运后这么多 tick 内一律不重建（平台停了也先等一会儿）。 */
+    private static final int CARRY_SUPPRESS_TICKS = 200;
+
+    /** 女仆 UUID → 上一次大跳变的 gameTime。 */
+    private static final java.util.Map<UUID, Long> LAST_JUMP = new ConcurrentHashMap<>();
+
+    /** 女仆 UUID → 搬运豁免截止的 gameTime。 */
+    private static final java.util.Map<UUID, Long> CARRY_UNTIL = new ConcurrentHashMap<>();
 
     /** 冷却表：女仆 UUID → 上次重建的 gameTime。 */
     private static final java.util.Map<UUID, Long> LAST_REBUILD = new ConcurrentHashMap<>();
@@ -132,7 +143,7 @@ public final class MaidTeleportRebuild {
                 if (!(en instanceof EntityMaid maid) || !maid.isAlive() || maid.isRemoved()) {
                     continue;
                 }
-                // 她的界面开着时不重建（删+生成会让 TLM 容器槽位抓着一只已删实体）——与既有多条链路同口径
+                // 她的界面开着时不重建（删+生成会让 女仆框架 容器槽位抓着一只已删实体）——与既有多条链路同口径
                 if (maid.guiOpening) {
                     schedule(maid);
                     continue;
@@ -233,6 +244,40 @@ public final class MaidTeleportRebuild {
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidTeleportRebuild", ignored);
         }
         return sableHelper != null && mSableGetContaining != null;
+    }
+
+    /**
+     * 【R1264】记一次大跳变，并回答"这是不是被平台搬运"。
+     * <p>判据只用一个事实：**大跳变会不会连着来**。真传送是一次性的（跳完就静下来），
+     * 而站在物理方块/子关卡上的女仆每 tick 都在跳。第一次见到放行（照旧重建，保住 issue #36
+     * 的修复），窗口内第二次起判成搬运，并静默 {@link #CARRY_SUPPRESS_TICKS} 拍。
+     */
+    public static boolean noteJumpAndCheckCarried(EntityMaid maid, long now) {
+        if (maid == null) {
+            return false;
+        }
+        try {
+            UUID id = maid.getUUID();
+            if (LAST_JUMP.size() > 4096) {
+                LAST_JUMP.clear();
+            }
+            if (CARRY_UNTIL.size() > 4096) {
+                CARRY_UNTIL.clear();
+            }
+            Long until = CARRY_UNTIL.get(id);
+            if (until != null && now < until) {
+                LAST_JUMP.put(id, now);
+                return true;
+            }
+            Long last = LAST_JUMP.put(id, now);
+            if (last != null && now - last <= CARRY_WINDOW_TICKS) {
+                CARRY_UNTIL.put(id, now + CARRY_SUPPRESS_TICKS);
+                return true;
+            }
+            return false;
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidTeleportRebuild", ignored);
+            return false;
+        }
     }
 
     /** 供 {@code EntityMoveToMarkMixin} 算位移（避免在 mixin 里再写一遍世界坐标相减）。 */

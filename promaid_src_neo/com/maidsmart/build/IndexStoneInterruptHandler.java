@@ -14,7 +14,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
  *    绝不能结束会话。
  * ② {@link LivingDeathEvent}：死亡兜底（部分流程"死亡→复活"会先移除再重建实体，上面那个事件的
  *    时机不保证）。
- * ③ 魂符收回（{@code MaidAndItemTransformEvent.ToItem}）：TLM 收女仆进魂符的唯一汇聚点。**注意
+ * ③ 魂符收回（{@code MaidAndItemTransformEvent.ToItem}）：女仆框架 收女仆进魂符的唯一汇聚点。**注意
  *    storeMaidData 是"先存 NBT 快照、再 post ToItem"**——所以只清活体标记晚了一步（标记已进快照），
  *    必须把 {@code event.getData()} 一起洗掉，否则放出来时会连同"临时建造"任务读回 → 建造不停 + 僵住。
  */

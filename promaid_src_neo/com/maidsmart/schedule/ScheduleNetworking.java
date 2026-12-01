@@ -22,7 +22,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
- * 排班表网络层（v1.1.0）——排班表物品（纸+墨囊合成）右键打开的 UI 全走这里。
+ * 排班表网络层（早期内部）——排班表物品（纸+墨囊合成）右键打开的 UI 全走这里。
  *
  * 包清单：
  * - 0 OpenSchedulePacket（S2C）：打开 UI——女仆列表 + 可选任务清单
@@ -53,20 +53,20 @@ public final class ScheduleNetworking {
         r.playToServer(SchedulePacketsMaid.MaidSummonPacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.MaidSummonPacket::encode, SchedulePacketsMaid.MaidSummonPacket::decode), SchedulePacketsMaid.MaidSummonPacket::handle);
         r.playToClient(SchedulePacketsPlan.MaidStateSyncPacket.TYPE, StreamCodec.ofMember(SchedulePacketsPlan.MaidStateSyncPacket::encode, SchedulePacketsPlan.MaidStateSyncPacket::decode), SchedulePacketsPlan.MaidStateSyncPacket::handle);
         r.playToServer(SchedulePacketsPlan.HomeTogglePacket.TYPE, StreamCodec.ofMember(SchedulePacketsPlan.HomeTogglePacket::encode, SchedulePacketsPlan.HomeTogglePacket::decode), SchedulePacketsPlan.HomeTogglePacket::handle);
-        // v1.2.2 实测六百二十一：BatchHomePacket（列表页「全员在家」批量包）已整条删除——
+        // 早期内部六百二十一：BatchHomePacket（列表页「全员在家」批量包）已整条删除——
         // 按钮与包一起移除（玩家裁定），单只女仆的在家开关走上面那条 HomeTogglePacket。
         r.playToClient(SchedulePacketsMaid.MaidRenameSyncPacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.MaidRenameSyncPacket::encode, SchedulePacketsMaid.MaidRenameSyncPacket::decode), SchedulePacketsMaid.MaidRenameSyncPacket::handle);
-        // v1.2.0：快捷设置页显示女仆当前坐标 + 「去她身边」——坐标由服务端回（客户端
+        // 早期内部：快捷设置页显示女仆当前坐标 + 「去她身边」——坐标由服务端回（客户端
         // 只拿到打开排班表那一刻的快照，女仆走动后就不准了，所以每秒问一次）
         r.playToServer(SchedulePacketsMaid.MaidCoordRequestPacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.MaidCoordRequestPacket::encode, SchedulePacketsMaid.MaidCoordRequestPacket::decode), SchedulePacketsMaid.MaidCoordRequestPacket::handle);
         r.playToClient(SchedulePacketsMaid.MaidCoordPacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.MaidCoordPacket::encode, SchedulePacketsMaid.MaidCoordPacket::decode), SchedulePacketsMaid.MaidCoordPacket::handle);
         r.playToServer(SchedulePacketsMaid.MaidTeleportToPacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.MaidTeleportToPacket::encode, SchedulePacketsMaid.MaidTeleportToPacket::decode), SchedulePacketsMaid.MaidTeleportToPacket::handle);
-        // 实测九百一十四：中键工位标记包已删除（功能下线）
-        // v1.3.0 实测六百五十五：快捷设置页「女仆配置」按钮 → 服务端替玩家打开她的原版女仆界面
+        // 早期内部九百一十四：中键工位标记包已删除（功能下线）
+        // 早期内部六百五十五：快捷设置页「女仆配置」按钮 → 服务端替玩家打开她的原版女仆界面
         //（排班表挡着右键不到她；她骑上扫帚后右键又变成"上/下扫帚"——两条路都断了，
         // 只能让服务端开）
         r.playToServer(SchedulePacketsMaid.OpenMaidConfigPacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.OpenMaidConfigPacket::encode, SchedulePacketsMaid.OpenMaidConfigPacket::decode), SchedulePacketsMaid.OpenMaidConfigPacket::handle);
-        // 实测八百二十八：排班表快捷页「站立 / 坐下」键（骑乘时服务端拒绝）。
+        // 早期内部八百二十八：排班表快捷页「站立 / 坐下」键（骑乘时服务端拒绝）。
         r.playToServer(SchedulePacketsMaid.MaidSitTogglePacket.TYPE, StreamCodec.ofMember(SchedulePacketsMaid.MaidSitTogglePacket::encode, SchedulePacketsMaid.MaidSitTogglePacket::decode), SchedulePacketsMaid.MaidSitTogglePacket::handle);
     }
 
@@ -96,7 +96,7 @@ public final class ScheduleNetworking {
 
 
     /** 服务端：收集女仆列表 + 任务清单，给玩家发打开包（排班表物品右键调用）
-     *  v1.1.0 实测六十：扫描【全部维度】（旧版只扫玩家所在维度——下界/末地的
+     *  早期内部六十：扫描【全部维度】（旧版只扫玩家所在维度——下界/末地的
      *  女仆直接消失在列表里）；条目扩到 8 字段：+血量百分比 + 维度标签
      *  （空串 = 与玩家同维度不显示），借鉴 Maid_Roster 的状态显示（在场/其他维度）*/
     public static void openFor(ServerPlayer player) {
@@ -117,12 +117,12 @@ public final class ScheduleNetworking {
                 String taskUid = m.getTask() == null ? "touhou_little_maid:idle"
                         : m.getTask().getUid().toString();
                 int mode = m.getSchedule() == null ? 2 : m.getSchedule().ordinal();
-                // v1.3.3【字段 6 停用：血量百分比 → 列表行改版】：
+                // 早期内部【字段 6 停用：血量百分比 → 列表行改版】：
                 //
                 // 显示【任务名 + 工作模式 + 排班 + 在家】（任务名由客户端按 UID 查翻译键，见
                 // ScheduleBookScreen 的 taskCn），血量百分比没有任何消费方了。
                 // 【为什么保留字段位而不删】协议形状不变（客户端仍按 0..8 读下标），少一处
-                // "服务端发 9 个、客户端读 8 个"的错位风险。v1.2.0 那条"血量公式取反"的账
+                // "服务端发 9 个、客户端读 8 个"的错位风险。早期内部 那条"血量公式取反"的账
                 // 随字段一起作废——那个值已经不显示了。
                 String dimTag = "";
                 if (lvl != level) {
@@ -137,7 +137,8 @@ public final class ScheduleNetworking {
                         taskUid, String.valueOf(mode),
                         ScheduleData.isOn(m) ? "1" : "0",
                         String.valueOf(ScheduleData.load(m).size()),
-                        "", dimTag,
+                        com.maidsmart.angel.AngelRules.isRetired(m.getUUID()) ? "1" : "0",
+                        dimTag,
                         m.isHomeModeEnable() ? "1" : "0"});
                 // 任务清单：用第一只女仆生成（隐藏任务因女仆而异，取代表）
                 if (taskUids.isEmpty()) {
@@ -156,7 +157,7 @@ public final class ScheduleNetworking {
                 break;
             }
         }
-        // ==================== 实测六百九十九：她不在实体表里也照常入列 ====================
+        // ==================== 早期内部六百九十九：她不在实体表里也照常入列 ====================
         // 两类"实体表里没有她"的女仆，现在从服务端的两本账里补进列表：
         // ① 已阵亡、等待自动复活的（MaidAutoResurrect 登记表）→ 任务列显示「✚ 复活中」；
         // ② 不在已加载区块的（MaidChunkLoadManager 最后出现位置登记，跨重启落盘）
@@ -218,7 +219,7 @@ public final class ScheduleNetworking {
 
 
     /** 按 UUID 找女仆（当前维度；找不到返回 null）。
-     *  v1.1.0 实测二百六十一：排班书列表是全维度扫描的（openFor 跨维度收集），但
+     *  早期内部二百六十一：排班书列表是全维度扫描的（openFor 跨维度收集），但
      *  快捷设置/开关/保存只查【玩家当前维度】——女仆在别的维度（下界/末地/别的
      *  区块）时"开排班/关排班/改模式"全部静默失败：客户端列表显示已改、服务端
      *  根本没执行（开关没写、模式没切、锁定没解除）。改为跨维度查找（与列表口径
@@ -238,8 +239,13 @@ public final class ScheduleNetworking {
         }
     }
 
-    /** 权限：主人本人或 OP */
+    /** 权限：主人本人或 OP；被天使定住的先拒绝并说明 */
     static boolean allowed(ServerPlayer player, EntityMaid maid) {
+        if (com.maidsmart.angel.AngelRules.isRetired(maid.getUUID())) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "§c她被天使定住了，暂时不能通过排班表操作"));
+            return false;
+        }
         return maid.isOwnedBy(player) || player.hasPermissions(2);
     }
 

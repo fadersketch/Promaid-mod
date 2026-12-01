@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * v1.5.49：批量召唤建造女仆指令 —— /maid_smart summon_builders &lt;数量&gt;
+ * 早期内部：批量召唤建造女仆指令 —— /maid_smart summon_builders &lt;数量&gt;
  * 新存档开局一键：N 只【已驯服（绑定执行者）+ 已切"建筑"任务】的女仆围成一圈生成，
  * 直接进入建造模式等待下达蓝图（配合Promaid 手册使用）。
  * 权限：OP（requires hasPermission(2)），防止服务器上任意玩家刷女仆。
@@ -31,7 +31,7 @@ public final class MaidArmyCommand {
                                             .getInteger(ctx, "count");
                                     return summon(ctx.getSource(), count);
                                 })))
-                // v1.5.87：AI 记忆 per-maid 开关（调试面板门控无法打开时的命令兜底）
+                // 早期内部：AI 记忆 per-maid 开关（调试面板门控无法打开时的命令兜底）
                 .then(net.minecraft.commands.Commands.literal("memory")
                         .then(net.minecraft.commands.Commands.literal("on")
                                 .executes(ctx -> memory(ctx.getSource(), true)))
@@ -39,11 +39,11 @@ public final class MaidArmyCommand {
                                 .executes(ctx -> memory(ctx.getSource(), false)))
                         .then(net.minecraft.commands.Commands.literal("status")
                                 .executes(ctx -> memoryStatus(ctx.getSource()))))
-                // v1.2.0 实测五百四十五：投喂回血的**可验证入口**。
+                // 早期内部五百四十五：投喂回血的**可验证入口**。
                 // 【为什么必须有】"女仆喂女仆"发生在两个实体之间、不产生任何原版事件，
                 // 而互助链要求"被喂的那只有主人且主人在线"——专用服务器上没有玩家，
                 // 这条链**结构上无法端到端触发**（前两轮回归都卡在这里）。所以留一条
-                // 控制台可用的调试命令：对最近的女仆执行"一份食物 → 原版进食 → TLM
+                // 控制台可用的调试命令：对最近的女仆执行"一份食物 → 原版进食 → 女仆框架
                 // 餐食口径回血"（与 MaidMealBridge 完全同一条路径），把回血量打进日志。
                 .then(net.minecraft.commands.Commands.literal("feedtest")
                         .then(net.minecraft.commands.Commands.argument("item", // argument
@@ -56,9 +56,9 @@ public final class MaidArmyCommand {
                                 .executes(ctx -> feedTest(ctx.getSource(),
                                         com.mojang.brigadier.arguments.StringArgumentType
                                                 .getString(ctx, "item")))))
-                // v1.2.2 实测六百〇八【飞行跟随的可验证入口】。
+                // 早期内部六百〇八【飞行跟随的可验证入口】。
                 // 【为什么必须有】这条链的 target 是**在线主人实体**（{@code maid.getOwner()}
-                // 走 PlayerList，专用服务器上没有玩家就是 null），与"女仆喂女仆"（实测五百四十五）
+                // 走 PlayerList，专用服务器上没有玩家就是 null），与"女仆喂女仆"（早期内部五百四十五）
                 // 完全同一类困境：结构上无法端到端触发。照那条的先例留一条控制台可用的命令——
                 // 给指定女仆挂一个"替代主人"，走的仍是 MaidFlightFollowBehavior **同一套**判定与
                 // 飞行链路，只替换目标来源（就为了能在专用服务器上验证"她真的会起飞追人"）。
@@ -82,12 +82,12 @@ public final class MaidArmyCommand {
                                                         .getEntity(ctx, "target"),
                                                 net.minecraft.commands.arguments.EntityArgument
                                                         .getEntity(ctx, "maid"))))))
-                // v1.2.2 实测六百一十四【飞行跟随的坐标档】——取自粉丝 Roderick32 的「鞘翅赶路」分支。
+                // 早期内部六百一十四【飞行跟随的坐标档】——取自粉丝 外模作者 的「鞘翅赶路」分支。
                 // 【两个用途】① 实用：想让她"飞去那边的高台/浮空岛"时，不必先跑一趟再等她飞丢；
                 // ② 排查：专用服务器上没有在线主人（{@code getOwner()} 恒为 null），这条链结构上
                 // 无法自动触发（与"女仆喂女仆"同一类困境）——给一个坐标就能把整条起飞链路跑起来。
                 // 【本仓没有照搬他那套的哪一半】他的命令只是"挂个请求"，由他自己那套平行飞行状态机
-                // 消费；本仓的飞行跟随已经把这套链路做全了（实测六百〇八～六百一十三），所以这里
+                // 消费；本仓的飞行跟随已经把这套链路做全了（早期内部六百〇八～六百一十三），所以这里
                 // 只做"设目标"这一件事（与上面 flyfollow 同形），判定/起飞/补推/收手全部复用。
                 .then(net.minecraft.commands.Commands.literal("elytra_goto")
                         .then(net.minecraft.commands.Commands.argument("x", // argument
@@ -104,7 +104,7 @@ public final class MaidArmyCommand {
                                                 // 【第 4 个参数是可选的指定女仆】不给就取"离执行点最近的一只"。
                                                 // 取实体选择器而不是他自己那版的"名字字符串"：能补全、能写
                                                 // @e[type=...]，多女仆时点名同样准（他给的理由——"否则很容易
-                                                // 把命令下给旁边一只站桩的旧女仆"——本仓实测六百〇八 也踩到过）。
+                                                // 把命令下给旁边一只站桩的旧女仆"——本仓早期内部六百〇八 也踩到过）。
                                                 .then(net.minecraft.commands.Commands.argument("maid", // argument
                                                                 net.minecraft.commands.arguments.EntityArgument.entity())
                                                         .executes(ctx -> elytraGoto(ctx.getSource(),
@@ -113,10 +113,10 @@ public final class MaidArmyCommand {
                                                                 com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(ctx, "z"),
                                                                 net.minecraft.commands.arguments.EntityArgument
                                                                         .getEntity(ctx, "maid"))))))))
-                // v1.2.2 实测六百一十九【战斗感知的诊断入口】——只读（摆出来的场景用完复原）。
+                // 早期内部六百一十九【战斗感知的诊断入口】——只读（摆出来的场景用完复原）。
                 // 【为什么要有】本批两条改的都是**判据**（"被方块挡住的怪算不算威胁"、
                 // "接战时工作圈多大"），而这两条都要求**在线主人在场**（专用服务器上没有玩家、
-                // 结构上触发不了）。照 实测五百四十五/六百〇八 的先例：把场景摆出来、调真方法、
+                // 结构上触发不了）。照 早期内部五百四十五/六百〇八 的先例：把场景摆出来、调真方法、
                 // 把判据的取值打日志（细则见 CombatSenseCheck）。
                 .then(net.minecraft.commands.Commands.literal("combat")
                         .then(net.minecraft.commands.Commands.literal("check")
@@ -126,12 +126,12 @@ public final class MaidArmyCommand {
                                         .executes(ctx -> combatCheck(ctx.getSource(),
                                                 net.minecraft.commands.arguments.EntityArgument
                                                         .getEntity(ctx, "maid")))))
-                        // v1.2.2 实测六百二十一：分类表查询（只读）——把当前所有攻击类任务
+                        // 早期内部六百二十一：分类表查询（只读）——把当前所有攻击类任务
                         // 列出来，好让玩家知道该往「模式分类表」里写什么 UID（表是
                         // uid=近战/远程/不参与，玩家不该去翻 jar 找注册名）
                         .then(net.minecraft.commands.Commands.literal("modes")
                                 .executes(ctx -> combatModes(ctx.getSource()))))
-                // v1.2.2 实测六百一十六【压缩盒的诊断入口】——只读，不改任何东西。
+                // 早期内部六百一十六【压缩盒的诊断入口】——只读，不改任何东西。
                 // 【为什么要有】"她到底看没看见盒子里那十万个石头"是这一档最容易让人困惑的地方：
                 // 盒子在她背包里、开关也开着，但她一次只拿 64（大堆不许漏进她的存档，理由见
                 // CompressionBoxData），光看背包界面看不出"她的代码能看见什么"。这条命令把
@@ -171,7 +171,7 @@ public final class MaidArmyCommand {
         return lines.size();
     }
 
-    /** v1.2.2 实测六百一十九：{@code /maid_smart combat check [女仆]} —— 战斗感知自检 */
+    /** 早期内部六百一十九：{@code /maid_smart combat check [女仆]} —— 战斗感知自检 */
     private static int combatCheck(net.minecraft.commands.CommandSourceStack source,
                                   net.minecraft.world.entity.Entity entity) {
         com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid =
@@ -188,7 +188,7 @@ public final class MaidArmyCommand {
     }
 
 
-    /** v1.2.2 实测六百一十六：{@code /maid_smart box <女仆>} —— 把她的背包视图（含压缩盒那几格）打进日志 */
+    /** 早期内部六百一十六：{@code /maid_smart box <女仆>} —— 把她的背包视图（含压缩盒那几格）打进日志 */
     private static int boxReport(net.minecraft.commands.CommandSourceStack source,
                                  net.minecraft.world.entity.Entity entity) {
         if (!(entity instanceof EntityMaid maid)) {
@@ -209,7 +209,7 @@ public final class MaidArmyCommand {
         return lines.size();
     }
 
-    /** v1.2.2 实测六百〇八：{@code /maid_smart flyfollow clear} —— 摘掉全部"替代主人"（调试目标表很小） */
+    /** 早期内部六百〇八：{@code /maid_smart flyfollow clear} —— 摘掉全部"替代主人"（调试目标表很小） */
     private static int flightFollowClear(net.minecraft.commands.CommandSourceStack source) {
         com.maidsmart.combat.MaidFlightFollowBehavior.clearDebugTargets();
         source.sendFailure(Component.literal("\u00a77已摘掉全部飞行跟随调试目标。"));
@@ -274,7 +274,7 @@ public final class MaidArmyCommand {
     }
 
     /**
-     * v1.2.2 实测六百一十四：从命令上下文里挑一只女仆——显式给了就用它，否则取**离执行点最近**的一只
+     * 早期内部六百一十四：从命令上下文里挑一只女仆——显式给了就用它，否则取**离执行点最近**的一只
      * （64 格内，按到执行点的 3D 距离排序）。
      *
      * 【为什么抽出来】{@code flyfollow} 与 {@code elytra_goto} 是同一件事的两个目标来源（实体 / 坐标），
@@ -377,8 +377,8 @@ public final class MaidArmyCommand {
     }
 
     /**
-     * v1.2.0 实测五百四十五：`/maid_smart feedtest &lt;itemId&gt;` —— 对最近的女仆结算一次
-     * "投喂"（原版进食 + TLM 餐食回血），并把血量变化写进 promaid.log。
+     * 早期内部五百四十五：`/maid_smart feedtest &lt;itemId&gt;` —— 对最近的女仆结算一次
+     * "投喂"（原版进食 + 女仆框架 餐食回血），并把血量变化写进 promaid.log。
      *
      * 【只用于验证】走的是与 {@code MaidAidOwnerBehavior.feedSisterFood} 完全相同的调用序列
      * （eat 快照 → eat → MaidMealBridge），所以它能证明"这条路径在实机上确实回血"；
@@ -431,7 +431,7 @@ public final class MaidArmyCommand {
             float before = maid.getHealth();
             // 与 feedSisterFood 同一序列：先把"喂进去的那一份"存快照（eat 会 shrink 掉原栈）
             net.minecraft.world.item.ItemStack fed = food.copy();
-            // 实测五百七十九：与喂食链同一入口（普通食物等价于旧版 eat()，
+            // 早期内部五百七十九：与喂食链同一入口（普通食物等价于旧版 eat()，
             // "吃完不消失"的遗物类不会被手搓消耗毁掉）
             com.maidsmart.combat.MaidMealBridge.eatByItemLogic(maid, food);
             boolean meal = com.maidsmart.combat.MaidMealBridge.applySelfEatingEffect(maid, fed);
@@ -447,7 +447,7 @@ public final class MaidArmyCommand {
         }
     }
 
-    /** v1.5.87：/maid_smart memory on|off —— 切换最近一只女仆的 AI 记忆开关 */
+    /** 早期内部：/maid_smart memory on|off —— 切换最近一只女仆的 AI 记忆开关 */
     private static int memory(net.minecraft.commands.CommandSourceStack source, boolean enabled) {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
             source.sendSystemMessage(Component.literal("\u00a7c\u8be5\u6307\u4ee4\u53ea\u80fd\u7531\u73a9\u5bb6\u6267\u884c\u3002"));
@@ -469,7 +469,7 @@ public final class MaidArmyCommand {
         return 1;
     }
 
-    /** v1.5.87：/maid_smart memory status —— 列出附近女仆的记忆开关状态 */
+    /** 早期内部：/maid_smart memory status —— 列出附近女仆的记忆开关状态 */
     private static int memoryStatus(net.minecraft.commands.CommandSourceStack source) {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
             return 0;
@@ -493,7 +493,7 @@ public final class MaidArmyCommand {
         return 1;
     }
 
-    /** v1.5.87：玩家 32 格内最近的女仆 */
+    /** 早期内部：玩家 32 格内最近的女仆 */
     private static EntityMaid nearestMaid(ServerPlayer player) {
         EntityMaid best = null;
         double bestDist = Double.MAX_VALUE;
@@ -542,7 +542,7 @@ public final class MaidArmyCommand {
             level.addFreshEntity(maid); // addFreshEntity
             spawned++;
         }
-        // 同步 TLM 女仆数量上限（绕过 canAdd 逐只累加，保持"已驯服数"与实际一致，
+        // 同步 女仆框架 女仆数量上限（绕过 canAdd 逐只累加，保持"已驯服数"与实际一致，
         // 否则之后右击驯服新女仆会因计数不符被拒）
         final int total = spawned;
         com.github.tartaricacid.touhoulittlemaid.data.MaidNumAttachment cap =

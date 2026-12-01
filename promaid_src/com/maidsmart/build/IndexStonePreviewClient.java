@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
- * 指标石客户端渲染 + 输入（v1.2.0）。
+ * 指标石客户端渲染 + 输入（早期内部）。
  * 渲染三样东西：
  * 1. 绿色追踪框：手持指标石且未锁定时，每帧用【512 格长射线】取视线指向的方块，
  *    画绿色线框 + 半透明填充（跟随指针实时移动）；
@@ -43,9 +43,11 @@ public final class IndexStonePreviewClient {
 
     private static boolean registered = false;
     private static boolean hinted = false;
-    /** v1.2.0 实测四百八十五：锁定期间的提示标记（与 hinted 互斥，共用 hintCooldown 限频） */
+    /** 早期内部四百八十五：锁定期间的提示标记（与 hinted 互斥，共用 hintCooldown 限频） */
     private static boolean hintedLocked = false;
     private static int hintCooldown = 0;
+    /** R1479：性能优化模组/Iris 下填充降级为线框，只记一次日志。 */
+    private static boolean fillDegradedLogged = false;
 
     private IndexStonePreviewClient() {
     }
@@ -67,7 +69,7 @@ public final class IndexStonePreviewClient {
         cells = cellsIn == null ? java.util.Collections.emptyList() : cellsIn;
     }
 
-    /** v1.2.2 实测五百八十四（issue #13）：把客户端镜像清回空态。
+    /** 早期内部五百八十四（issue #13）：把客户端镜像清回空态。
      *  这份状态是 static（单人档里"退出世界"不会重载客户端类），而它只在收到 S2C
      *  时才更新——旧版"退出世界再进"仍是锁定中，右键被无限拦截、也锁不上新方块，
      *  玩家体感就是"指标石永久死锁、退出世界都救不回来"（服务端那边其实早清了）。 */
@@ -83,7 +85,7 @@ public final class IndexStonePreviewClient {
         hintCooldown = 0;
     }
 
-    /** v1.2.2 实测五百八十四（issue #13）：断线/重连时清一次本地镜像（双保险——
+    /** 早期内部五百八十四（issue #13）：断线/重连时清一次本地镜像（双保险——
      *  服务端另有登录/换维度补推，两条独立通道任意一条生效即可自愈）。 */
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onLoggingOut(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
@@ -108,7 +110,7 @@ public final class IndexStonePreviewClient {
     }
 
     /**
-     * v1.2.0 实测四百八十五：锁定期间的专属提示——右击别的方块无效，要先解锁。
+     * 早期内部四百八十五：锁定期间的专属提示——右击别的方块无效，要先解锁。
      * 与 {@link #hintUsage} 共用限频（同一 tick 不会刷两条）。
      */
     public static void hintLocked() {
@@ -148,11 +150,11 @@ public final class IndexStonePreviewClient {
             return;
         }
         if (locked) {
-            // v1.2.0 实测四百八十五【锁定期间不可改选】：锁定的语义 = 期间只能操作这一格。
+            // 早期内部四百八十五【锁定期间不可改选】：锁定的语义 = 期间只能操作这一格。
             // 等于锁定期间还能改选别的方块 —— 与用户要求不符。现在改为：
             //  ① 右击的就是那个锁定方块 → 解除锁定；
             //  ② 右击任何【别的方块 / 空气】→ 一律无效（锁定保持不变），只提示怎么解锁；
-            //  ③【潜行 + 右键】= 无条件解锁出口（v1.2.2 实测五百八十四，issue #13）。
+            //  ③【潜行 + 右键】= 无条件解锁出口（早期内部五百八十四，issue #13）。
             // 解锁原本只有"重新右击那一格"一条路，而锁定格完全可能已经瞄不到（水/地形
             // 遮挡、走远超出 512 格长射线）→ 永久死锁。潜行右键在这里不占任何既有操作，
             // 是安全的逃生通道；服务端仍按原规则校验（女仆正在搭建时会婉拒）。
@@ -284,6 +286,7 @@ public final class IndexStonePreviewClient {
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onRender(net.minecraftforge.client.event.RenderLevelStageEvent event) {
+        // R1479：建造/索引石预览不再整体早退；性能优化模组/Iris 下只停实心填充，线框继续画。
         if (event.getStage()
                 != net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
             return;
@@ -340,6 +343,17 @@ public final class IndexStonePreviewClient {
         return null;
     }
 
+    /** R1479：性能优化模组/Iris 下停用实心填充，只保留线框；首次命中记一行日志。 */
+    private static boolean fillBlocked() {
+        boolean blocked = com.maidsmart.compat.SodiumIrisGuard.fillOverlayBlocked();
+        if (blocked && !fillDegradedLogged) {
+            fillDegradedLogged = true;
+            com.maidsmart.tool.PromaidLog.log("投影",
+                    "Sodium/Iris 环境：索引石幽灵填充停用，保留线框");
+        }
+        return blocked;
+    }
+
     /** 一个方块的线框 + 半透明填充 */
     private static void drawBox(PoseStack pose, Minecraft mc, Vec3 camera,
                                 int bx, int by, int bz, float r, float g, float b, float a) {
@@ -347,10 +361,12 @@ public final class IndexStonePreviewClient {
                 .m_6299_(net.minecraft.client.renderer.RenderType.f_110371_);
         drawBoxEdges(pose, edge, camera, bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0,
                 Math.min(1.0f, r * 1.5f), Math.min(1.0f, g * 1.5f), Math.min(1.0f, b * 1.4f));
-        GhostBufferSource src = new GhostBufferSource();
-        AABB box = new AABB(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0).m_82383_(camera);
-        net.minecraft.client.renderer.debug.DebugRenderer.m_269311_(pose, src, box, r, g, b, a);
-        src.m_109912_(net.minecraft.client.renderer.RenderType.m_269313_());
+        if (!fillBlocked()) {
+            GhostBufferSource src = new GhostBufferSource();
+            AABB box = new AABB(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0).m_82383_(camera);
+            net.minecraft.client.renderer.debug.DebugRenderer.m_269311_(pose, src, box, r, g, b, a);
+            src.m_109912_(net.minecraft.client.renderer.RenderType.m_269313_());
+        }
     }
 
     /** 橙色幽灵格集合（与建造投影同一渲染口径：线框 + 近处填充，限 2400 盒） */
@@ -358,7 +374,8 @@ public final class IndexStonePreviewClient {
         VertexConsumer edge = mc.m_91269_().m_110104_()
                 .m_6299_(net.minecraft.client.renderer.RenderType.f_110371_);
         float r = 1.0f, g = 0.55f, b = 0.25f, a = 0.55f;
-        GhostBufferSource src = new GhostBufferSource();
+        boolean fill = !fillBlocked();
+        GhostBufferSource src = fill ? new GhostBufferSource() : null;
         int filled = 0;
         for (int[] c : list) {
             int bx = c[0], by = c[1], bz = c[2];
@@ -367,13 +384,15 @@ public final class IndexStonePreviewClient {
             double dx = bx + 0.5 - camera.f_82479_;
             double dy = by + 0.5 - camera.f_82480_;
             double dz = bz + 0.5 - camera.f_82481_;
-            if (dx * dx + dy * dy + dz * dz <= 1024.0 && filled < 2400) { // 32 格内填充
+            if (fill && dx * dx + dy * dy + dz * dz <= 1024.0 && filled < 2400) { // 32 格内填充
                 AABB box = new AABB(bx, by, bz, bx + 1.0, by + 1.0, bz + 1.0).m_82383_(camera);
                 net.minecraft.client.renderer.debug.DebugRenderer.m_269311_(pose, src, box, r, g, b, a);
                 filled++;
             }
         }
-        src.m_109912_(net.minecraft.client.renderer.RenderType.m_269313_());
+        if (src != null) {
+            src.m_109912_(net.minecraft.client.renderer.RenderType.m_269313_());
+        }
     }
 
     /** 从绑定女仆到锁定格画一条橙色引导线（客户端实体位置可用，无需额外包） */
@@ -404,7 +423,7 @@ public final class IndexStonePreviewClient {
         }
     }
 
-    /** 画一个方框的 12 条棱（TLM RenderHelper.renderLine） */
+    /** 画一个方框的 12 条棱（女仆框架 RenderHelper.renderLine） */
     private static void drawBoxEdges(PoseStack pose, VertexConsumer buf, Vec3 camera,
                                      double x0, double y0, double z0,
                                      double x1, double y1, double z1,

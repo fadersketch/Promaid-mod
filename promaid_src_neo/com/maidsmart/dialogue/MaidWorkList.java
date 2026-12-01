@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 
 /**
- * 工作清单（v1.5.196，移植 PatchouliAI TodoList 思想到 TLM 工具链）。
+ * 工作清单（早期内部，移植 PatchouliAI TodoList 思想到 女仆框架 工具链）。
  *
  * LLM 跨轮规划：用 work_list 工具写入/更新"当前任务计划"（[{content,status,priority}]），
  * 之后每一轮对话/主动会话都把这清单注入上下文 —— LLM 知道自己"在做什么、下一步做什么"，

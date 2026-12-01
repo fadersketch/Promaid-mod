@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.maid_smart.nameless_all.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "id": "maid_smart:nameless_volume"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.maid_smart.nameless_all.title"
+    }
+  },
+  "parent": "maid_smart:root",
+  "requirements": [
+    [
+      "done"
+    ]
+  ],
+  "rewards": {
+    "experience": 100
+  }
+}

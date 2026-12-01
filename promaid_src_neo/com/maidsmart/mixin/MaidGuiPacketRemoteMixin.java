@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "com.github.tartaricacid.touhoulittlemaid.network.message.OpenMaidGuiPackage")
 public abstract class MaidGuiPacketRemoteMixin {
 
-    /** {@code stillValid(Player, EntityMaid)}：只把"距离 < 5 格"这一条在远程会话里放行 */
+    /** {@code stillValid(Player, 女仆基类)}：只把"距离 < 5 格"这一条在远程会话里放行 */
     @Inject(method = "stillValid(Lnet/minecraft/world/entity/player/Player;"
             + "Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/EntityMaid;)Z",
             at = @At("RETURN"), cancellable = true)
@@ -31,7 +31,7 @@ public abstract class MaidGuiPacketRemoteMixin {
                                                  CallbackInfoReturnable<Boolean> cir) {
         try {
             if (cir.getReturnValueZ() || player == null || maid == null) {
-                return; // TLM 自己说"行" → 一个字不改
+                return; // 女仆框架 自己说"行" → 一个字不改
             }
             if (!maid.isAlive() || maid.isSleeping() || !maid.isOwnedBy(player)) {
                 return; // 死了 / 正在睡 / 不再同营：距离之外的条件照旧把关

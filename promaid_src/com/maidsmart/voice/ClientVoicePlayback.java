@@ -12,7 +12,7 @@ import net.minecraftforge.client.event.sound.PlaySoundEvent;
  * 实现：
  * - 播放：客户端 {@code PromaidVoiceSoundInstance.playFromPacket} 在播放前调用
  *   {@link #beginSuppress(long)} 开启压制窗口（截止时间戳，按音频字节估算时长）。
- * - 压制：监听 PlaySoundEvent；窗口内把 TLM 原生语音包实例 setSound(null)。
+ * - 压制：监听 PlaySoundEvent；窗口内把 女仆框架 原生语音包实例 setSound(null)。
  *   1.20.1 的原生语音包只有 MaidSoundInstance（女仆语音/音效）；1.21.1 另有
  *   MaidSoundInstanceAtPos（定点音效），用类名字符串判定以免 1.20.1 编译不过。
  *   TTS 本体 MaidAISoundInstance 不压（那是要放的声音）。
@@ -52,7 +52,7 @@ public final class ClientVoicePlayback {
     }
 
     /**
-     * 压制 TLM 原生语音包：内置语音播放窗口内，原生女仆语音/音效一律不发声。
+     * 压制 女仆框架 原生语音包：内置语音播放窗口内，原生女仆语音/音效一律不发声。
      */
     public static void onPlaySound(PlaySoundEvent event) {
         if (!com.maidsmart.config.MaidSmartConfig.TTS_JAR_PACK_MUTE_NATIVE.get()) {

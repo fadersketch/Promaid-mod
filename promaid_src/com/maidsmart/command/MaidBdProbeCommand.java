@@ -21,7 +21,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.List;
 
 /**
- * 超越维度兼容的**诊断探针**——只读，先回答"通不通"，再谈"存取"。
+ * 存储外模兼容的**诊断探针**——只读，先回答"通不通"，再谈"存取"。
  * <pre>
  *   /maid_smart bd_probe [女仆]            —— 反射是否正常、她主人有没有网络、主网络里都有什么
  *   /maid_smart bd_query &lt;物品id&gt; [女仆]  —— 主人网络里这个物品有多少（O(1)，模拟取一次）
@@ -288,7 +288,7 @@ public final class MaidBdProbeCommand {
     }
 
     /**
-     * 实测七百七十二【两级门禁一致化】：「立刻执行」类命令（{@code bd_deposit_now} /
+     * 早期内部七百七十二【两级门禁一致化】：「立刻执行」类命令（{@code bd_deposit_now} /
      * {@code bd_restock_now} / {@code bd_flush_now}）也会真实搬动物品，所以必须和自动链路
      * 走同一道闸——全局 {@code misc.bdStorage} 关着时不准动，并**明说为什么**（原先这三条
      * 命令绕过了总开关，与"默认关"的承诺自相矛盾）。

@@ -1,5 +1,7 @@
 package com.maidsmart.combat;
 
+import com.maidsmart.angel.AngelVfx;
+
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.maidsmart.config.MaidSmartConfig;
 import net.minecraft.core.BlockPos;
@@ -43,9 +45,9 @@ import java.util.UUID;
 public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     /** 阶段一：放烟花后维持"背离+向上"朝向的时长——**近战**用（1.5 秒）。
-     *  v1.2.0 实测四百七十二【回退】：近战必须爬够高度才能维持滑翔（贴地就掉），
+     *  早期内部四百七十二【回退】：近战必须爬够高度才能维持滑翔（贴地就掉），
      *  故与本值配套的仰角一起回退到远战调参之前的口径。 */
-    // ---- v1.2.2 实测五百八十一【空袭数值面板】：下面这些 xxxYyy() 访问器取代了原来的
+    // ---- 早期内部五百八十一【空袭数值面板】：下面这些 xxxYyy() 访问器取代了原来的
     //      硬编码常量（经 MaidSmartConfig.AIR_RAID_* 读配置），默认值与原常量一字未改；
     //      每一项的面板位置都是「战斗与自保 → 空袭数值」。需求原文：「关于空袭等
     //      各项数值也要有一个详细的配置面板，在模组详细配置。」 ----
@@ -53,33 +55,39 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return MaidSmartConfig.AIR_RAID_LAUNCH_TICKS_MELEE.get();
     }
     /** 阶段一：放烟花后维持"背离+向上"朝向的时长——**远战**用（1 秒）。
-     *  v1.2.0 实测四百六十九：远战 1.5s → 1s，提前转入朝敌盘旋，少爬高
+     *  早期内部四百六十九：远战 1.5s → 1s，提前转入朝敌盘旋，少爬高
      *  （远战只求悬停高度、不吃俯冲，爬太高反而够不到地面敌人）。 */
     private static int launchTicksRanged() {
         return MaidSmartConfig.AIR_RAID_LAUNCH_TICKS_RANGED.get();
     }
+    /** 【R1231】激流三叉戟起飞的最小间隔（tick）——原版 10 tick 起手，照它走 */
+    private static final int RIPTIDE_LAUNCH_COOLDOWN = 10;
+    /** 【R1234】激流三叉戟**补推**的间隔（tick）：它只扣耐久、不像烟花那样是消耗品，
+     *  所以不跟"俯冲 1.5 秒 / 远战 5 秒"那两档走——推进窗（约 23 tick）接续着开，
+     *  否则只有长矛链路（它自己维持速度）是快的，重锤 / 普通武器空袭一律慢半截。 */
+    private static final int RIPTIDE_REBOOST_TICKS = 12;
     /** 烟花最小间隔（tick）——1.5 秒 */
     private static int fireworkCooldown() {
         return MaidSmartConfig.AIR_RAID_FIREWORK_COOLDOWN.get();
     }
-    /** 实测五百六十三：羽扇最小间隔（tick）——原版 getUseDuration=20，每秒最多挥一次 */
+    /** 早期内部五百六十三：羽扇最小间隔（tick）——原版 getUseDuration=20，每秒最多挥一次 */
     private static int fanCooldown() {
         return MaidSmartConfig.AIR_RAID_FAN_COOLDOWN.get();
     }
     /** 起飞仰角正切——**近战**用：1.88 ≈ 62°（回退到远战调参之前的原值）。
      *  近战链路是"起飞→扑击→收翅猛击→再起飞"的循环，每次重新起飞都要先把
      *  高度拉起来；仰角过低时她一放烟花就往目标方向压头，几 tick 内就贴地，
-     *  滑翔位被 `updateFallFlying` 清掉 → 直接变自由落体摔死（实测四百七十二
+     *  滑翔位被 `updateFallFlying` 清掉 → 直接变自由落体摔死（早期内部四百七十二
      *  的 fall 21~23 全部由此而来）。 */
     private static double launchClimbTanMelee() {
         return MaidSmartConfig.AIR_RAID_LAUNCH_CLIMB_TAN_MELEE.get();
     }
-    /** 起飞仰角正切——**远战**用：1.0 = 45°（实测四百六十九"飞太高够不到地面敌人"）。 */
+    /** 起飞仰角正切——**远战**用：1.0 = 45°（早期内部四百六十九"飞太高够不到地面敌人"）。 */
     private static double launchClimbTanRanged() {
         return MaidSmartConfig.AIR_RAID_LAUNCH_CLIMB_TAN_RANGED.get();
     }
     /** 地面重新起飞的最大距离（格）：太远先跑过去，避免"越炸越远"
-     *  v1.2.0 实测五百二十五：这个门槛只对**水平**距离生效（见 tick 里 distH 的注释）——
+     *  早期内部五百二十五：这个门槛只对**水平**距离生效（见 tick 里 distH 的注释）——
      *  3D 距离会让"比她高 50 格的敌人"永远进不了起飞分支。 */
     private static double launchRange() {
         return MaidSmartConfig.AIR_RAID_LAUNCH_RANGE.get();
@@ -107,7 +115,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static double smashHitRange() {
         return MaidSmartConfig.AIR_RAID_SMASH_HIT_RANGE.get();
     }
-    /** v1.2.0：范围强制命中半径（格）——见 smashHit */
+    /** 早期内部：范围强制命中半径（格）——见 smashHit */
     private static double forcedHitRadius() {
         return MaidSmartConfig.AIR_RAID_FORCED_HIT_RADIUS.get();
     }
@@ -119,7 +127,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static int smashMaxTicks() {
         return MaidSmartConfig.AIR_RAID_SMASH_MAX_TICKS.get();
     }
-    /** 地面近战触及距离（格）——v1.2.2 实测五百八十一改为配置项 */
+    /** 地面近战触及距离（格）——早期内部五百八十一改为配置项 */
     private static double meleeReach() {
         return MaidSmartConfig.AIR_RAID_MELEE_REACH.get();
     }
@@ -135,17 +143,17 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     /** 【R1080】本次点火发生的 gameTime：长矛空袭据此判断"通用链路确实刚起飞"。 */
     private static final Map<UUID, Long> LAUNCH_START = new HashMap<>();
     private static final Map<UUID, Integer> JUMP_LEFT = new HashMap<>();
-    /** 【实测七百〇七】"起飞受阻"（起跳窗走完仍未离地）日志限频：每只女仆 5 秒一条 */
+    /** 【早期内部七百〇七】"起飞受阻"（起跳窗走完仍未离地）日志限频：每只女仆 5 秒一条 */
     private static final Map<UUID, Long> LAUNCH_STUCK_LOG = new HashMap<>();
     private static final long LAUNCH_STUCK_LOG_INTERVAL = 100L;
     private static final Set<UUID> SMASH = new HashSet<>();
     private static final Map<UUID, Integer> SMASH_TICKS = new HashMap<>();
     private static final Set<UUID> WAIT_LAUNCH = new HashSet<>();
-    /** v1.2.0 实测五百二十八：垂直占位相位正在跑（正在爬 / 刚爬够高度但烟花推力还没烧完）。
+    /** 早期内部五百二十八：垂直占位相位正在跑（正在爬 / 刚爬够高度但烟花推力还没烧完）。
      *  进相位的两条判据之一是它 + `LAUNCH_LEFT>0`，见 {@link #tickClimbToAltitude}。 */
     private static final Set<UUID> CLIMB_BOOST = new HashSet<>();
     private static final Map<UUID, Long> FIREWORK_READY = new HashMap<>();
-    /** v1.2.0：攻击冷却到期 gameTime——强制受击的间隔 = 女仆自己的攻击频率，不是无条件触发 */
+    /** 早期内部：攻击冷却到期 gameTime——强制受击的间隔 = 女仆自己的攻击频率，不是无条件触发 */
     private static final Map<UUID, Long> ATTACK_READY = new HashMap<>();
     /** 本轮飞行周期内到过的最高 Y（每轮起飞重置）——重锤下落加成按"最高点→当前"算 */
     private static final Map<UUID, Double> MAX_Y = new HashMap<>();
@@ -160,14 +168,20 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 调用方必须在 finally 里还原真实值。
      */
     private static float forcedFallDistance(EntityMaid maid) {
-        double drop = maxYOf(maid) - maid.m_20186_();
+        // R1728：封顶 8 格——「最高点」是她整段飞行的高度，不封顶就等于每锤按几十格结算
+        double drop = Math.min(8.0, maxYOf(maid) - maid.m_20186_());
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            // R1778：天使对齐原版猛击口径——只按真实落差结算，低于 1.5 格时不再补门槛；
+            // 重锤落差加成与风爆都由 AngelRangeLimits.canSmash / 原版谓词按这个值拦下
+            return (float) Math.max(0.0, drop);
+        }
         return (float) Math.max(smashMinFall() + 0.01, drop);
     }
 
     /**
-     * 实测五百六十七（PR #8 移植）：下一次可以在空袭中发起施法的 gameTime。
+     * 早期内部五百六十七（PR #8 移植）：下一次可以在空袭中发起施法的 gameTime。
      *
-     * 法术模组（Touhou Little Maid: Spell）自己管"吟唱多久、冷却多久、放哪个法术"，
+     * 法术模组（女仆框架法术外模）自己管"吟唱多久、冷却多久、放哪个法术"，
      * 这张表只管**我们这边的发起节奏**——不设间隔的话，飞在目标上方的那几个 tick 里
      * 会每 tick 喊一次 castSpell（它内部虽然有 isCasting 去重，但连续秒放会让"法术"
      * 彻底盖过"武器"，与需求（用武器打的同时顺带放法术）不符）。
@@ -179,7 +193,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static final long SPELL_LOG_INTERVAL = 600L;
     /** 地面近战冷却到期 gameTime */
     private static final Map<UUID, Long> GROUND_READY = new HashMap<>();
-    /** v1.2.2 实测六百〇六：俯冲段冲刺·下次可用 gameTime（与其它燃料冷却同一套"到点才能再来"的口径） */
+    /** 早期内部六百〇六：俯冲段冲刺·下次可用 gameTime（与其它燃料冷却同一套"到点才能再来"的口径） */
     private static final Map<UUID, Long> DIVE_NEXT = new HashMap<>();
     /**
      * 俯冲段"冲刺"日志的限频表（gameTime）。不复用 {@code SPELL_LOG_INTERVAL}（600 tick = 30 秒，
@@ -188,8 +202,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      */
     private static final Map<UUID, Long> DIVE_LAST_LOG = new HashMap<>();
     private static final long DIVE_LOG_INTERVAL = 100L;
+    /** R1507：俯冲诊断——20 拍一条的分叉快照 + 目标切换留痕（风里人多时对照）。 */
+    private static final Map<UUID, Long> DIVE_PROBE_LOG = new HashMap<>();
+    private static final Map<UUID, Integer> DIVE_TARGET_LAST = new HashMap<>();
+    private static final Map<UUID, Long> DIVE_TARGET_LOG = new HashMap<>();
 
-    /** v1.2.0：true = 飞行远战（空中盘旋 + 远程开火），false = 飞行近战（扑击 + 收翅猛击） */
+    /** 早期内部：true = 飞行远战（空中盘旋 + 远程开火），false = 飞行近战（扑击 + 收翅猛击） */
     private final boolean ranged;
 
     public MaidFlightCombatBehavior() {
@@ -220,6 +238,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         RANGED_NEXT_SHOT.remove(maidId);
         RANGED_GUN_CD.remove(maidId);
         GUN_STATE_TICKED.remove(maidId);
+        DIVE_PROBE_LOG.remove(maidId);
+        DIVE_TARGET_LAST.remove(maidId);
+        DIVE_TARGET_LOG.remove(maidId);
         RANGED_FIRE_LAST_LOG.remove(maidId);
         RANGED_PUSH_LEFT.remove(maidId);
         RANGED_PUSH_LAST_LOG.remove(maidId);
@@ -230,21 +251,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         DASH_LAST_LOG.remove(maidId);
         DIVE_NEXT.remove(maidId);
         DIVE_LAST_LOG.remove(maidId);
-        STANDOFF_LAST_LOG.remove(maidId); // 【实测七百〇四】"拉开距离"日志节流
-        LAUNCH_STUCK_LOG.remove(maidId);  // 【实测七百〇七】"起飞受阻"日志节流
-        STANDOFF_TICKS.remove(maidId);    // 【实测七百〇四】"拉开距离"每轮预算
-        STANDOFF_DONE.remove(maidId);     // 【实测七百〇六】"本轮已拉开过"标记
-        FLOOR_LAST_LOG.remove(maidId);    // 【实测七百〇六】"高度地板"日志节流
+        STANDOFF_LAST_LOG.remove(maidId); // 【早期内部七百〇四】"拉开距离"日志节流
+        LAUNCH_STUCK_LOG.remove(maidId);  // 【早期内部七百〇七】"起飞受阻"日志节流
+        STANDOFF_TICKS.remove(maidId);    // 【早期内部七百〇四】"拉开距离"每轮预算
+        STANDOFF_DONE.remove(maidId);     // 【早期内部七百〇六】"本轮已拉开过"标记
+        FLOOR_LAST_LOG.remove(maidId);    // 【早期内部七百〇六】"高度地板"日志节流
         MaidBombing.forget(maidId);
         // R1083：隐形烟花的推力窗/原地空推冷却随她一起丢
         MaidVirtualFirework.forget(maidId);
-        // v1.2.0 实测五百二十一：空袭专用索敌器的锁定/限频也一并清（见 FlightTargeting）
+        // 早期内部五百二十一：空袭专用索敌器的锁定/限频也一并清（见 FlightTargeting）
         FlightTargeting.forget(maidId);
-        // 【实测六百九十三】锁敌后的随机环绕参数（半径比例 / 重掷节拍）随她一起丢
+        // 【早期内部六百九十三】锁敌后的随机环绕参数（半径比例 / 重掷节拍）随她一起丢
         CombatOrbit.forget(maidId);
-        // 【实测七百〇三】接敌机动（这一场抽到的那一种 + 波形相位）随她一起丢
+        // 【早期内部七百〇三】接敌机动（这一场抽到的那一种 + 波形相位）随她一起丢
         CombatManeuver.forget(maidId);
-        // v1.2.0 实测五百一十一：这里【不】清 FlightFireworkPose 的表——它的归还要靠
+        // 早期内部五百一十一：这里【不】清 FlightFireworkPose 的表——它的归还要靠
         // **实体引用**，而 forget 只有 UUID。清表会让"原副手物品"快照被丢掉、盾牌/食物
         // 永久留在烟花状态。归还统一由 core 行为 MaidToolAutoEquipBehavior 每 tick 调用的
         // FlightFireworkPose.tick(maid) 完成（那个行为任何 activity 都跑，是最可靠的回收入口），
@@ -314,18 +335,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         DASH_LAST_LOG.clear();
         DIVE_NEXT.clear();
         DIVE_LAST_LOG.clear();
-        STANDOFF_LAST_LOG.clear(); // 【实测七百〇四】"拉开距离"日志节流
-        STANDOFF_TICKS.clear();    // 【实测七百〇四】"拉开距离"每轮预算
-        STANDOFF_DONE.clear();     // 【实测七百〇六】"本轮已拉开过"标记
-        FLOOR_LAST_LOG.clear();    // 【实测七百〇六】"高度地板"日志节流
+        DIVE_PROBE_LOG.clear();
+        DIVE_TARGET_LAST.clear();
+        DIVE_TARGET_LOG.clear();
+        STANDOFF_LAST_LOG.clear(); // 【早期内部七百〇四】"拉开距离"日志节流
+        STANDOFF_TICKS.clear();    // 【早期内部七百〇四】"拉开距离"每轮预算
+        STANDOFF_DONE.clear();     // 【早期内部七百〇六】"本轮已拉开过"标记
+        FLOOR_LAST_LOG.clear();    // 【早期内部七百〇六】"高度地板"日志节流
         MaidBombing.clearAll();
         MaidVirtualFirework.clearAll();
-        // v1.2.0 实测五百二十一：索敌器状态全清（服务器停止 / 重新加载时）
+        // 早期内部五百二十一：索敌器状态全清（服务器停止 / 重新加载时）
         FlightTargeting.clearAll();
         FlightFireworkPose.clearAll();
-        // 【实测六百九十三】锁敌后的随机环绕表（扫帚那条链路也用同一张，见 CombatOrbit）
+        // 【早期内部六百九十三】锁敌后的随机环绕表（扫帚那条链路也用同一张，见 CombatOrbit）
         CombatOrbit.clearAll();
-        // 【实测七百〇三】接敌机动表（含"这是她第几场遭遇"的序列）
+        // 【早期内部七百〇三】接敌机动表（含"这是她第几场遭遇"的序列）
         CombatManeuver.clearAll();
     }
 
@@ -341,8 +365,8 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (maid == null) {
             return false;
         }
-        // 实测五百四十四：空中的旋转冲击也算"本轮正在打"——它只有十几 tick，一旦主人走远、
-        // 自动传送把她当场拽走，这一记就白转了（与 实测四百八十七 收翅猛击被传送打断同一类）。
+        // 早期内部五百四十四：空中的旋转冲击也算"本轮正在打"——它只有十几 tick，一旦主人走远、
+        // 自动传送把她当场拽走，这一记就白转了（与 早期内部四百八十七 收翅猛击被传送打断同一类）。
         // isDashing 自带过期自愈，所以豁免同样有界。
         return isEngaged(maid.m_20148_())
                 || com.maidsmart.combat.MaidTridentSpinBehavior.isDashing(maid)
@@ -361,10 +385,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 本 tick 的目标。全部交给 {@link FlightTargeting#resolve(EntityMaid)}：它自扫"以自身为圆心、
-     * 半径 50 格的球"、自选、并**每 tick 回写** brain 的 ATTACK_TARGET/LOOK_TARGET，所以 TLM 何时
+     * 本 tick 的目标。全部交给 {@link FlightTargeting#resolve(女仆基类)}：它自扫"以自身为圆心、
+     * 半径 50 格的球"、自选、并**每 tick 回写** brain 的 ATTACK_TARGET/LOOK_TARGET，所以 女仆框架 何时
      * 按何判据擦都不影响空袭。
-     * 旧版读 brain/TLM 会被 {@code maid.searchDimension()} 的排班活动分流坑掉（非 WORK 时垂直只 4 格），
+     * 旧版读 brain/女仆框架 会被 {@code maid.searchDimension()} 的排班活动分流坑掉（非 WORK 时垂直只 4 格），
      * 一爬高目标即掉出 → canStillUse 假 → forget 清状态 → 高空滑翔却无朝向 → 飘出战场。
      * canUse / canStillUse / tick 三处都走本方法，口径唯一，避免"启动目标"与"运行目标"分裂。
      */
@@ -372,10 +396,80 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return FlightTargeting.resolve(maid);
     }
 
+    /** R1463：复活/入场/退场/死亡演出期间不启动空战，避免和演出抢速度与任务。 */
+    private static boolean angelBusy(EntityMaid maid) {
+        return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && (angel.isReviving() || angel.isIntro() || angel.isDying() || angel.isFarewell());
+    }
+
+    /** R1478 诊断：只对第 4 段天使打猛击链路日志，避免全局刷屏。 */
+    private static boolean angelWings(EntityMaid maid) {
+        return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && angel.getPhase() == com.maidsmart.angel.AngelPhase.WINGS;
+    }
+
+    /**
+     * R1507：俯冲诊断——每 20 拍一条「这一拍的分叉快照」+ 目标切换留痕。
+     * 风里人多时「头压不下去」的对照数据：目标是否在换人、是否被拉开/爬升分支截胡。
+     */
+    private void logDiveProbe(EntityMaid maid, LivingEntity target, UUID id,
+                              long gameTime, double dist) {
+        try {
+            boolean switched = false;
+            int tid = target.m_19879_();
+            Integer last = DIVE_TARGET_LAST.get(id);
+            if (last == null || last != tid) {
+                switched = last != null;
+                DIVE_TARGET_LAST.put(id, tid);
+            }
+            if (gameTime - DIVE_PROBE_LOG.getOrDefault(id, Long.MIN_VALUE / 2) < 20L
+                    && !switched) {
+                return;
+            }
+            if (DIVE_PROBE_LOG.size() > 512) {
+                DIVE_PROBE_LOG.clear();
+            }
+            DIVE_PROBE_LOG.put(id, gameTime);
+            double dy = target.m_20186_() - maid.m_20186_();
+            com.maidsmart.tool.PromaidLog.log("空袭俯冲·通用",
+                    com.maidsmart.tool.PromaidLog.nameOf(maid)
+                            + (switched ? " 目标切换→" + tid : "")
+                            + " dist=" + fmt2(dist)
+                            + " dy=" + fmt2(dy)
+                            + " pitch=" + fmt2(maid.f_19860_)
+                            + " glid=" + MaidFlightKit.isGliding(maid)
+                            + " needClimb=" + !onTargetAltitude(maid, target)
+                            + " wait=" + WAIT_LAUNCH.contains(id)
+                            + " done=" + STANDOFF_DONE.contains(id)
+                            + " launch=" + LAUNCH_LEFT.getOrDefault(id, 0)
+                            + " ready=" + (ATTACK_READY.getOrDefault(id, 0L) - gameTime)
+                            + " smash=" + SMASH.contains(id));
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
+        }
+    }
+
+    /** R1507：天使俯冲诊断——通用链路关键状态快照（只读，给实体侧日志拼行用）。 */
+    public static String probeState(EntityMaid maid, long gameTime) {
+        UUID id = maid.m_20148_();
+        return "smash=" + SMASH.contains(id)
+                + " wait=" + WAIT_LAUNCH.contains(id)
+                + " done=" + STANDOFF_DONE.contains(id)
+                + " climb=" + CLIMB_BOOST.contains(id)
+                + " launch=" + LAUNCH_LEFT.getOrDefault(id, 0)
+                + " ready=" + (ATTACK_READY.getOrDefault(id, 0L) - gameTime);
+    }
+
     /* ---------------- 行为骨架 ---------------- */
 
     @Override
     protected boolean m_6114_(ServerLevel level, EntityMaid maid) {
+        if (!com.maidsmart.ProMaidExtension.combatTacticsAllowed(maid)) {
+            return false;
+        }
+        if (angelBusy(maid)) {
+            return false; // R1463：演出/复活期间不开始空战
+        }
         if (SpearAirRaidBehavior.isActive(maid)) {
             return false; // 长矛空袭独立链路正在接管
         }
@@ -397,6 +491,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean m_6737_(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (!com.maidsmart.ProMaidExtension.combatTacticsAllowed(maid)) {
+            return false;
+        }
+        if (angelBusy(maid)) {
+            return false; // R1463：复活/演出开始即退出空战
+        }
         if (maid.m_5803_() || maid.m_20159_()) {
             return false;
         }
@@ -409,7 +509,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void m_6732_(ServerLevel level, EntityMaid maid, long gameTime) {
-        stopGunAim(maid); // 退出模式时收枪（TACZ 的 ADS 状态不会自己复位）
+        stopGunAim(maid); // 退出模式时收枪（枪械外模 的 ADS 状态不会自己复位）
         endFlightSafely(maid, maid.m_20148_());
     }
 
@@ -456,7 +556,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             String missing = MaidFlightKit.missingParts(maid);
             if (missing == null) {
                 // 三件齐备 = 这一轮"缺件"状态结束 → 清冷却，下次再缺立刻能报。
-                // 实测六百〇九：**齐备也要站稳 STABLE_TICKS 才算真齐**——见 STABLE_TICKS 的注释
+                // 早期内部六百〇九：**齐备也要站稳 STABLE_TICKS 才算真齐**——见 STABLE_TICKS 的注释
                 //（旧版见到一拍齐就清冷却，于是"我们自己的副手动作借出去又还回来"这种
                 // 十几 tick 的抖动每轮都能把冷却清零，假提示每 10 秒一条、永远不停）。
                 MISSING_SINCE.remove(maid);
@@ -472,7 +572,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 return; // 其实是齐的（判定竞态）→ 不误报
             }
             COMPLETE_SINCE.remove(maid);
-            // 实测五百七十六：入世界后的前 0.5 秒静默（法术/饰品数据要一拍才就绪，早了会误报）
+            // 早期内部五百七十六：入世界后的前 0.5 秒静默（法术/饰品数据要一拍才就绪，早了会误报）
             Long firstSeen = NOTIFY_FIRST_SEEN.get(maid);
             if (firstSeen == null) {
                 NOTIFY_FIRST_SEEN.put(maid, gameTime);
@@ -481,7 +581,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             if (gameTime - firstSeen < NOTIFY_GRACE_TICKS) {
                 return;
             }
-            // 实测六百〇九：缺件同样要**站稳 STABLE_TICKS** 才播报（见 STABLE_TICKS）
+            // 早期内部六百〇九：缺件同样要**站稳 STABLE_TICKS** 才播报（见 STABLE_TICKS）
             Long mSince = MISSING_SINCE.get(maid);
             if (mSince == null) {
                 MISSING_SINCE.put(maid, gameTime);
@@ -496,7 +596,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 return;
             }
             NOTIFY_READY.put(maid, gameTime + cooldown);
-            // v1.2.0 实测五百五十五【模组鞘翅装备排查】：与播报同一节流（最多 15 秒一行）——
+            // 早期内部五百五十五【模组鞘翅装备排查】：与播报同一节流（最多 15 秒一行）——
             // 缺鞘翅时把"胸甲装的是什么、它自称能不能滑翔"写进运行日志。模组"内置鞘翅的装备"
             // 认不认的问题，看这一行就知道是"我们没认"还是"那个物品没实现滑翔钩子"。
             if (!MaidFlightKit.hasElytra(maid)) {
@@ -504,23 +604,23 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                         com.maidsmart.tool.PromaidLog.nameOf(maid)
                                 + " 缺鞘翅（" + MaidFlightKit.elytraDiagnostic(maid) + "）");
             }
-            // v1.2.2 实测六百〇九【缺燃料也要有一行日志】：与上面那行同一节流（最多 15 秒一行）。
+            // 早期内部六百〇九【缺燃料也要有一行日志】：与上面那行同一节流（最多 15 秒一行）。
             // 旧版缺"可以飞行的道具"时日志里什么都不写，气泡却照发——现场无法复核。
             // 见 {@link MaidFlightKit#fuelDiagnostic}。
             if (missing.contains("可以飞行的道具")) {
                 com.maidsmart.tool.PromaidLog.log("空袭装备",
                         com.maidsmart.tool.PromaidLog.nameOf(maid)
                                 + " 缺可以飞行的道具（" + MaidFlightKit.fuelDiagnostic(maid)
-                                // 【实测七百一十】把"自推鞘翅"那一路也印在同一行：现场"她明明
-                                // 穿着伊卡洛斯/神秘遗物的鞘翅却不飞"时，这一行能直接分开
+                                // 【早期内部七百一十】把"自推鞘翅"那一路也印在同一行：现场"她明明
+                                // 穿着翅膀外模/召唤术外模的鞘翅却不飞"时，这一行能直接分开
                                 // "我们没认它"与"那件东西没让她滑起来"（同节流，最多 15 秒一行）。
                                 + "；" + com.maidsmart.combat.MaidSelfPropelledWings.diag(maid) + "）");
             }
-            // 实测五百七十四：措辞按缺件内容分流——缺"可以飞行的道具"时把几种手段点出来
+            // 早期内部五百七十四：措辞按缺件内容分流——缺"可以飞行的道具"时把几种手段点出来
             // （烟花火箭 / 孔雀羽扇 / 能上天的位移类法术任一即可），免得玩家以为只能用烟花。
-            // v1.2.4 实测六百三十三：再添一件——带激流附魔的三叉戟。
-            // v1.3.0(beta) 实测七百一十：再添第五件——"自推鞘翅"（伊卡洛斯之翼空域系 /
-            // 神秘遗物+ 的壮丽·混沌）：穿着它就不需要烟花（推力由本模组替她施加）。
+            // 早期内部六百三十三：再添一件——带激流附魔的三叉戟。
+            // 早期内部七百一十：再添第五件——"自推鞘翅"（翅膀外模之翼空域系 /
+            // 召唤术外模+ 的壮丽·混沌）：穿着它就不需要烟花（推力由本模组替她施加）。
             String hint = missing.contains("可以飞行的道具")
                     ? "（烟花火箭 / 孔雀羽扇 / 位移类法术 / 激流三叉戟 / 自推鞘翅任一）" : "";
             maid.getChatBubbleManager().addTextChatBubble(
@@ -538,14 +638,14 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      */
     private static void endFlightSafely(EntityMaid maid, UUID id) {
         pauseRound(id);
-        // v1.2.4 实测六百四十（六百四十一 起口径不变）：这一轮既然收了，激流推进剂窗口也一起
+        // 早期内部六百四十（六百四十一 起口径不变）：这一轮既然收了，激流推进剂窗口也一起
         // 摘掉（它只在 m_6725_ 里被驱动，链路走不到这里就没人再推）——留着只是表里的陈旧项。
         // **注意**：这里只丢窗口引用，不作任何减速（"保持动量自然滑翔"那一档的语义，同 BOOST_ROCKET）。
         com.maidsmart.combat.MaidRiptideBoost.clear(maid);
-        // 【实测七百一十】自推鞘翅的推力窗同理：它只在 m_6725_ 里被驱动，链路一停就该摘掉
+        // 【早期内部七百一十】自推鞘翅的推力窗同理：它只在 m_6725_ 里被驱动，链路一停就该摘掉
         //（**已给的速度同样不动**——保持动量自然滑翔那一档的语义，同 BOOST_ROCKET）。
         com.maidsmart.combat.MaidSelfPropelledWings.clear(maid);
-        // 【实测七百〇四：这一轮到此为止，两套随机作废、下一轮重抽】
+        // 【早期内部七百〇四：这一轮到此为止，两套随机作废、下一轮重抽】
         //
         //  只在换任务/下线（{@code forget}）时清，而"丢目标/这一轮收手"走的是本方法（它调的是
         //  pauseRound，**不清这两张表**）。于是 begin 的幂等语义变成"一次抽签用一整天"。
@@ -565,7 +665,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             return;
         }
         UUID id = maid.m_20148_();
-        // 【实测七百一十一】烫伤脱困：空袭途中她真泡进岩浆/着火了 → 立刻传送出去，本 tick 就此
+        if (angelBusy(maid)) {
+            return; // R1464：复活/演出期间空战不驱动，状态由 beginRevive 的 forget 清掉
+        }
+        // 【早期内部七百一十一】烫伤脱困：空袭途中她真泡进岩浆/着火了 → 立刻传送出去，本 tick 就此
         // 打住（刚传送完再走相位会把她从落点上推走）。判据见 MaidHeatEscape。
         if (MaidHeatEscape.tick(maid)) {
             return;
@@ -578,7 +681,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         // 可见"怎么不起飞"。现在轰炸走自己的服务端驱动（放方块 / 挂水晶 / 充能都不需要她停手），本行为
         // 一眼都不看轰炸状态：该起飞起飞、该扑击扑击、该开火开火。
         if (target == null) {
-            // v1.2.0 实测四百七十二【摔死主因】：目标一没就无条件清滑翔位 —— 她多半
+            // 早期内部四百七十二【摔死主因】：目标一没就无条件清滑翔位 —— 她多半
             // 正在高空（烟花推进的必然结果），清位即自由落体，20 血必死。改为
             // 空中保留滑翔自然下降，落地由原版清位（见 endFlightSafely）。
             endFlightSafely(maid, id);
@@ -621,7 +724,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         // 位置：突进让位之后、各相位派发之前（每个空中相位都该继续推；收翅猛击那段由窗口自己的"只在
         // 滑翔时生效"挡掉）。无窗口时这里只是一次 Map 查询。
         MaidRiptideBoost.tick(maid);
-        // 【实测七百一十】自推鞘翅的每 tick 推力：与上一行同一个位置、同一个约定
+        // 【早期内部七百一十】自推鞘翅的每 tick 推力：与上一行同一个位置、同一个约定
         //（各相位派发**之前**、只在她滑翔时生效）。窗口由 {@code tryLaunch} 的第五条腿 /
         // 飞行跟随的补推开，这里只负责"窗开着就推一下"。没有窗口时这只是一次 Map 查询。
         MaidSelfPropelledWings.tick(maid);
@@ -635,12 +738,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             if (maid.m_20096_()) {
                 if (jumpLeft <= 1) {
                     JUMP_LEFT.remove(id);
-                    // 【实测七百〇七】起跳窗走完仍未离地：留痕（每只女仆 5 秒一条）。
+                    // 【早期内部七百〇七】起跳窗走完仍未离地：留痕（每只女仆 5 秒一条）。
                     // 需求原文："女仆一旦执行这个起飞的链路，一定要成功执行，而不是在原地浪费。"
                     // 正常情况这里一次都不该打出来——打出来就说明那一跳被同 tick 的移动源吃掉了。
                     logLaunchStuck(maid, gameTime);
                 } else {
-                    // 离地前每 tick 都补一跳。只写 0.42 不行：同 tick 的 TLM / 战术 / 自保走位会立刻把她按回
+                    // 离地前每 tick 都补一跳。只写 0.42 不行：同 tick 的 女仆框架 / 战术 / 自保走位会立刻把她按回
                     // 地面（MoveToTargetSink 在同一 brain 阶段重写位移），0.42 被摊平 ⇒ 原地蹦好几下却离不了地；
                     // 而被敌人打中那一下不属"女仆方移动意图"，反把她顶离地 → "挨打后才起飞"。修法见
                     // {@link #kickOffGround}：掐掉同 tick 抢移动的意图 + 重给竖直冲量 + 置 hasImpulse。
@@ -673,7 +776,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         boolean holdingBoost = !maid.m_20096_() && CLIMB_BOOST.contains(id)
                 && LAUNCH_LEFT.getOrDefault(id, 0) > 0;
         if (!maid.m_20096_() && (needClimb || holdingBoost)) {
-            // v1.2.0 实测五百七十二【补高】：她确实需要高度时，先用"提供高度"的位移法术顶一口
+            // 早期内部五百七十二【补高】：她确实需要高度时，先用"提供高度"的位移法术顶一口
             // （比烟花更省：不消耗燃料、也不占烟花的冷却），没得用才走原来的烟花爬升
             if (needClimb && tryDashClimb(maid, target, id, gameTime, false)) {
                 return;
@@ -690,10 +793,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         int left = LAUNCH_LEFT.getOrDefault(id, 0);
         if (left > 0) {
             LAUNCH_LEFT.put(id, left - 1);
-            // 【实测六百八十二：远战这一段也开火】旧版这一整段（远战 20 tick = 1 秒）一枪不放——
+            // 【R1226】窗口期她还贴在地上（那一跳被同 tick 的移动源吃掉 / 头顶就是方块）：
+            // 旧版这里只是站着把 20~30 tick 的窗口耗完，玩家看到的就是"摆好飞行姿势、
+            // 点了火、又站回去"，反复好几次才起飞。现在窗口期每拍重给一次起跳冲量，
+            // 配合 MaidVirtualFirework 的兜底抬升（前 8 拍不看滑翔位），她当拍就能离地。
+            if (maid.m_20096_() && left > 1) {
+                kickOffGround(maid);
+                faceLaunchDirection(maid, target);
+                MaidFlightKit.setGliding(maid, true);
+                suppressVanillaMelee(maid);
+                return;
+            }
+            // 【早期内部六百八十二：远战这一段也开火】旧版这一整段（远战 20 tick = 1 秒）一枪不放——
             //  每一轮"落地 → 重新起飞"都要白丢 1 秒输出，正是
             //
-            //  【顺序：开火在前、摆朝向在后】枪械开火（TLM 的 performGunAttack）会自己把她的身体拧向
+            //  【顺序：开火在前、摆朝向在后】枪械开火（女仆框架 的 performGunAttack）会自己把她的身体拧向
             //  目标；下面 faceLaunchDirection 紧随其后把朝向摆回"背离/朝目标 + 抬头"。烟花的推力方向
             //  取的是她**当拍**的视线，每 tick 现算，所以这一口的推力方向一个字都没变
             //  （与 tickRangedAir 里"开火必须早于朝向"是同一条规矩）。近战不调（它本来也不开火）。
@@ -714,40 +828,42 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         double dxh = maid.m_20185_() - target.m_20185_();
         double dzh = maid.m_20189_() - target.m_20189_();
         double distH = Math.sqrt(dxh * dxh + dzh * dzh);
+        // R1774：长矛链路 finish 已明确请求再起飞时，不再被地面 20 格接近门槛拦住
+        boolean relaunch = WAIT_LAUNCH.contains(id);
 
         // ── 地面：贴身就地近战收尾；否则起跳滑翔 → 放烟花（新一轮的起点）──
         if (maid.m_20096_()) {
             if (ranged) {
                 // 飞行远战：落地就重新起飞恢复盘旋（开火由 performRangedAttack 通道负责）；
                 // 真的一点飞行手段都没有（烟花/羽扇/位移法术全缺）才站着，目标会在原地继续被远程打
-                if (distH <= launchRange() && canTakeOff(maid, gameTime)) {
+                if ((relaunch || distH <= launchRange()) && canTakeOff(maid, gameTime)) {
                     if (canJumpToLaunch(maid, gameTime)) {
                         jumpForLaunch(maid, target, id); // 起跳滑翔 + 空中放烟花/挥扇/点火激流
                         return;
                     }
-                    // 实测五百七十二（五百七十四并入总判定）：烟花不可用（用完/冷却）→
+                    // 早期内部五百七十二（五百七十四并入总判定）：烟花不可用（用完/冷却）→
                     // 用"提供高度"的位移法术平地起飞
                     if (tryDashClimb(maid, target, id, gameTime, true)) {
                         return;
                     }
                 }
                 MaidFlightKit.setGliding(maid, false);
-                // ── v1.2.4 实测六百四十三：站在地上也要打 ──
+                // ── 早期内部六百四十三：站在地上也要打 ──
                 // 开火那一句原先**只**写在 tickRangedAir（空中盘旋相位）里，地面这条分支一路
                 // return 到底——于是"落地、等重新起飞"的那几秒她举着枪一枪不放。实测日志实证
-                // （2026-09-23 17:15，监守者）：距敌 2.6 格、主手 tacz:modern_kinetic_gun、
-                // 背包里有 tacz:ammo_box，站桩被打死，全程零开火。
-                // 这里补一次同样的开火：弓弩走 performRangedAttack（本任务的回调），枪械走 TLM
+                // （2026-09-23 17:15，监守者）：距敌 2.6 格、主手 枪械外模:modern_kinetic_gun、
+                // 背包里有 枪械外模:ammo_box，站桩被打死，全程零开火。
+                // 这里补一次同样的开火：弓弩走 performRangedAttack（本任务的回调），枪械走 女仆框架
                 // 枪械通道；节奏由 fireRanged 内部的冷却表管，不会连发。
                 fireRanged(maid, target, id, gameTime);
                 return;
             }
-            if (distH <= launchRange() && canTakeOff(maid, gameTime)) {
+            if ((relaunch || distH <= launchRange()) && canTakeOff(maid, gameTime)) {
                 if (canJumpToLaunch(maid, gameTime)) {
                     jumpForLaunch(maid, target, id);
                     return;
                 }
-                // 实测五百七十二（五百七十四并入总判定）：烟花不可用（用完/冷却）→
+                // 早期内部五百七十二（五百七十四并入总判定）：烟花不可用（用完/冷却）→
                 // 用"提供高度"的位移法术平地起飞，不用再站在地上等
                 if (tryDashClimb(maid, target, id, gameTime, true)) {
                     return;
@@ -765,7 +881,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             tickRangedAir(level, maid, target, id, gameTime);
             return;
         }
-        // 【空袭·法术层】（实测五百六十七，PR #8 移植）近战空袭的施法时机：此刻她已在
+        // 【空袭·法术层】（早期内部五百六十七，PR #8 移植）近战空袭的施法时机：此刻她已在
         // 目标上方、正要压低朝向俯冲——法术模组的"吟唱期间把朝向钉在目标上"与这一段
         // 的意图一致。放在 faceTarget 之前，让本 tick 的朝向仍以空袭的为准（吟唱抢朝向
         // 发生在下一 tick）。爬升相位（tickClimbToAltitude）与猛击段刻意不调用，理由见
@@ -812,19 +928,33 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
 
         suppressVanillaMelee(maid);
+        // R1507：天使俯冲段掐地面驱动——女仆框架 攻击/走位 goal 每拍重新寻路（风里换目标
+        // 尤其勤），导航/女仆移动控制 顺着它写水平位移，会把压低机头后的俯冲摊成
+        // 平飞。kickOffGround 同一套口径（清 WALK_TARGET + 停导航）。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            try {
+                maid.m_6274_().m_21936_(net.minecraft.world.entity.ai.memory.MemoryModuleType.f_26370_);
+                maid.m_21573_().m_26573_();
+            } catch (Throwable ignored) {
+                com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
+            }
+            logDiveProbe(maid, target, id, gameTime, dist);
+        }
         faceTarget(maid, target);
 
-        // v1.2.2 实测六百〇六【俯冲段冲刺加速】：**这一段（朝目标压低机头、一路滑翔扎下去）
+        // 早期内部六百〇六【俯冲段冲刺加速】：**这一段（朝目标压低机头、一路滑翔扎下去）
         // 就是用户说的"向下朝着敌人俯冲"**——它才是周期里最长的一截。放在 faceTarget 之后
         // 调用，因为那一口加速的方向取的是"她此刻的朝向"（刚被钉在目标上）。
         // 旧版这里单独调 tryDashBoost（只认位移法术）；现在收进 tickDiveBoost 统一排序：
         // 法术 → 烟花 → 羽扇（见方法注释）。
         tickDiveBoost(level, maid, target, id, gameTime);
 
-        // 即将接触 → 取消滑翔，转入猛击段
-        if (dist <= smashRange() && !WAIT_LAUNCH.contains(id)) {
+        // 即将接触 → 取消滑翔，转入猛击段。R1478：攻击冷却没好先继续滑翔，
+        // 否则这一轮俯冲必然被 smashHit 的冷却挡掉，落地就直接飞走。
+        if (dist <= smashRange() && !WAIT_LAUNCH.contains(id)
+                && gameTime >= ATTACK_READY.getOrDefault(id, 0L)) {
             MaidFlightKit.setGliding(maid, false);
-            // 实测五百七十：收翅起手那一刻挥臂。旧版唯一的挥臂在命中结算里（1~20 tick
+            // 早期内部五百七十：收翅起手那一刻挥臂。旧版唯一的挥臂在命中结算里（1~20 tick
             // 俯冲的最末尾），高速俯冲中那一瞬几乎看不见——用户观感"近战空袭没有攻击动作"。
             // 起手挥臂让整段俯冲带着攻击动作；命中结算里的那一挥保留。激流三叉戟有自转
             // 动画（随后 tryStartDash 接管），起手挥臂对它跳过。
@@ -833,6 +963,13 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             }
             SMASH.add(id);
             SMASH_TICKS.put(id, 0);
+            if (angelWings(maid)) {
+                com.maidsmart.tool.PromaidLog.log("空袭猛击", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + " 进入 tick=" + gameTime + " dist="
+                        + String.format(java.util.Locale.ROOT, "%.2f", dist)
+                        + " ready=" + (ATTACK_READY.getOrDefault(id, 0L) - gameTime)
+                        + " onGround=" + maid.m_20096_() + " target=" + target.m_19879_());
+            }
             return;
         }
         // 猛击完（或打空收尾）后：再次放烟花，回到阶段一
@@ -853,7 +990,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     /**
      * 起跳链路"一定要成功"：把这一 tick 的竖直运动**独占**给起跳冲量。只 {@code setDeltaMovement(x,0.42,z)}
-     * 不够——同 tick 还在 brain 阶段抢"移动"的有：TLM {@code MaidMoveControl} 的直接速度矢量、本模组战术
+     * 不够——同 tick 还在 brain 阶段抢"移动"的有：女仆框架 {@code 女仆移动控制} 的直接速度矢量、本模组战术
      * {@code meleeTick} 与自保的位移重写、{@code MoveToTargetSink} 把 WALK_TARGET 变寻路。0.42 被摊平 → 原地蹦；
      * 而"挨打"那一下不属女仆方移动意图，反把她顶离地（"被打了反而能起飞"）。
      * 修法（同 {@code MaidMoveSuppressMixin} 清意图口径）：① 清 WALK_TARGET + 停导航；② 重给竖直冲量 0.42；
@@ -876,7 +1013,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 【实测七百〇七】起跳窗耗尽仍未离地：留痕（每只女仆 5 秒一条，搜「起飞受阻」）。 */
+    /** 【早期内部七百〇七】起跳窗耗尽仍未离地：留痕（每只女仆 5 秒一条，搜「起飞受阻」）。 */
     private static void logLaunchStuck(EntityMaid maid, long gameTime) {
         try {
             UUID id = maid.m_20148_();
@@ -896,8 +1033,8 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     private static boolean canLaunch(EntityMaid maid, long gameTime) {
-        // 实测五百六十三：燃料口径 = 烟花 或 孔雀羽扇（扇子优先，见 tryLaunch）
-        // 【实测七百一十】自推鞘翅（伊卡洛斯空域系 / 神秘遗物+）**不吃烟花的冷却**——
+        // 早期内部五百六十三：燃料口径 = 烟花 或 孔雀羽扇（扇子优先，见 tryLaunch）
+        // 【早期内部七百一十】自推鞘翅（翅膀外模空域系 / 召唤术外模+）**不吃烟花的冷却**——
         // 它不消耗物资、也不是"一记"，所以那条闸只该闸住要烧东西的那几条腿（见 tryLaunch）。
         if (MaidSelfPropelledWings.hasWings(maid)) {
             return true;
@@ -912,9 +1049,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 法术）不一致，文案也只点名烟花 / 羽扇。顺序不变：有烟花先走烟花链路，没有才用位移法术。
      */
     private static boolean canTakeOff(EntityMaid maid, long gameTime) {
-        // v1.2.4 实测六百三十三：再添一件——带激流附魔的三叉戟（"强抬一下激流三叉戟"）。
+        // 早期内部六百三十三：再添一件——带激流附魔的三叉戟（"强抬一下激流三叉戟"）。
         // 与 hasClimbSpell 同一口径（不看它的收招硬直/冷却，只看"她有没有这件能起飞的东西"）。
-        // 【实测七百一十】自推鞘翅那一条腿由 canLaunch 直接放行（它不吃烟花冷却），
+        // 【早期内部七百一十】自推鞘翅那一条腿由 canLaunch 直接放行（它不吃烟花冷却），
         // 所以这里不必再写第二遍——同一个口径只留一处。
         return canLaunch(maid, gameTime) || MaidFlightKit.hasClimbSpell(maid)
                 || MaidFlightKit.hasRiptide(maid);
@@ -929,16 +1066,18 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 冷却表（{@code FIREWORK_READY}），不看冷却就跳会"跳起来却点不着任何东西"，原地一蹦一蹦。
      */
     private static boolean canJumpToLaunch(EntityMaid maid, long gameTime) {
-        // 【实测七百一十】自推鞘翅不吃烟花冷却（见 canLaunch），单独放行。
+        // 【早期内部七百一十】自推鞘翅不吃烟花冷却（见 canLaunch），单独放行。
         if (MaidSelfPropelledWings.hasWings(maid)) {
             return true;
         }
-        return !onFireworkCooldown(maid, gameTime)
+        // R1774：刚被判定“原地空推”的 3 秒里不许起跳——否则跳了也点不着，只会原地乱蹦。
+        return !MaidVirtualFirework.isStalled(maid)
+                && !onFireworkCooldown(maid, gameTime)
                 && (MaidFlightKit.hasFlightFuel(maid) || MaidFlightKit.hasRiptide(maid));
     }
 
     private boolean tryLaunch(ServerLevel level, EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
-        // 【实测七百一十】这张冷却表管的是"刚点过一记要烧/要消耗的推进"（扇子/烟花/激流共用它）。
+        // 【早期内部七百一十】这张冷却表管的是"刚点过一记要烧/要消耗的推进"（扇子/烟花/激流共用它）。
         // 自推鞘翅**不消耗任何物资**，不该被它挡住——所以只有"她身上确实还有那几件消耗品"时
         // 才吃这道闸；只带自推鞘翅的她直接往下走（否则"烟花刚烧完的那 30 tick 里她推不动"）。
         if (onFireworkCooldown(maid, gameTime)
@@ -946,7 +1085,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                         || MaidFlightKit.hasRiptide(maid))) {
             return false;
         }
-        // 实测五百六十三【扇子优先】：有暮色森林孔雀羽扇就挥扇起飞——推进公式、
+        // 早期内部五百六十三【扇子优先】：有暮色森林孔雀羽扇就挥扇起飞——推进公式、
         // 扇风盒、扣耐久全部照搬扇子自己（见 TwilightFanKit），使用节奏 = 原版
         // getUseDuration 的 20 tick/次；没扇才走烟花。
         if (TwilightFanKit.hasFan(maid) && TwilightFanKit.boostGlide(level, maid)) {
@@ -956,7 +1095,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             MAX_Y.put(id, maid.m_20186_());
             LAUNCH_LEFT.put(id, this.ranged ? launchTicksRanged() : launchTicksMelee());
             WAIT_LAUNCH.remove(id);
-            markLaunched(id, gameTime);
+            markLaunched(maid, id, gameTime);
             FIREWORK_READY.put(id, gameTime + fanCooldown());
             com.maidsmart.tool.PromaidLog.log("飞行作战",
                     com.maidsmart.tool.PromaidLog.nameOf(maid) + " 挥羽扇起飞");
@@ -968,12 +1107,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         ItemStack fw = MaidFlightKit.takeFirework(maid);
         if (fw.m_41619_()) {
-            // v1.2.4 实测六百三十三【第四条腿：激流三叉戟】——扇子不在、烟花也拿不出来的最后一试。
+            // 早期内部六百三十三【第四条腿：激流三叉戟】——扇子不在、烟花也拿不出来的最后一试。
             // 排在这个位置是刻意的：**不改变任何"有烟花/羽扇"存档的起飞手感与烧料节奏**
             // （顺序仍是 扇子 → 烟花 → 激流），只有真拿不出前两样时才轮到它。
             if (MaidFlightKit.hasRiptide(maid)) {
                 // 朝向必须先摆好：原版玩家是自己抬头瞄着放，而这一记**每 tick 都按她的视线推**
-                // （v1.2.4 实测六百四十一：烟花式递推、力度照玩家在水里那一记再 ×1.3、按水阻力递减——
+                // （早期内部六百四十一：烟花式递推、力度照玩家在水里那一记再 ×1.3、按水阻力递减——
                 // 所以"照搬该相位该有的朝向"是必须的；"之后视线回到目标"也不再是问题，那正是准度）。
                 // 见 MaidRiptideBoost。
                 faceLaunchDirection(maid, target);
@@ -982,14 +1121,16 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                     MAX_Y.put(id, maid.m_20186_());
                     LAUNCH_LEFT.put(id, this.ranged ? launchTicksRanged() : launchTicksMelee());
                     WAIT_LAUNCH.remove(id);
-                    markLaunched(id, gameTime);
-                    FIREWORK_READY.put(id, gameTime + fanCooldown()); // 与羽扇共用同一个间隔
+                    markLaunched(maid, id, gameTime);
+                    // 【R1231】激流这一腿按 10 tick 走：原版"用 10 tick 再松手"就是它的最小节奏，
+                    // 借羽扇那 20 tick 会把推进串成一截一截（用户口径"间隔长"）。
+                    FIREWORK_READY.put(id, gameTime + RIPTIDE_LAUNCH_COOLDOWN);
                     com.maidsmart.tool.PromaidLog.log("飞行作战",
                             com.maidsmart.tool.PromaidLog.nameOf(maid) + " 激流三叉戟起飞");
                     return true;
                 }
             }
-            // v1.3.0(beta) 实测七百一十【第五条腿：自推鞘翅】——扇子不在、烟花拿不出来、
+            // 早期内部七百一十【第五条腿：自推鞘翅】——扇子不在、烟花拿不出来、
             // 也没有激流三叉戟时的最后一试。**它不给一次性冲量**（那几件是"点火一记"），
             // 而是开一扇推力窗：那件鞘翅本身会持续推（公式与数值照抄它自己，见
             // MaidSelfPropelledWings），方向由她这一 tick 的视线决定——所以先摆朝向
@@ -1000,11 +1141,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 MaidFlightKit.setGliding(maid, true); // 与烟花/扇子同通道：滑翔每 tick 吃朝向
                 // 【R1042】不再用那件鞘翅自己的型号公式：统一按普通鞘翅 + 隐形烟花的原版递推
                 //（v←v×0.5+视线×0.85），不消耗烟花，轨迹与普通鞘翅一致。
-                if (MaidVirtualFirework.ignite(maid, 1.0)) {
+                if (MaidVirtualFirework.ignite(maid, 1.0, true)) {
                     MAX_Y.put(id, maid.m_20186_());
                     LAUNCH_LEFT.put(id, this.ranged ? launchTicksRanged() : launchTicksMelee());
                     WAIT_LAUNCH.remove(id);
-                    markLaunched(id, gameTime);
+                    markLaunched(maid, id, gameTime);
                     // 不写 FIREWORK_READY：它不吃那张冷却（见本方法开头），写进去反而会
                     // 连带把同一张表上的扇子/烟花那几条腿也一起冻住（它们共用这一张表）。
                     com.maidsmart.tool.PromaidLog.log("飞行作战",
@@ -1020,13 +1161,13 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         faceLaunchDirection(maid, target);
         MaidFlightKit.setGliding(maid, true);
         launchFirework(level, maid, fw, false);
-        // v1.2.0 实测五百一十一/五百一十四：副手"亮一下"烟花模型（纯表现，用完还原原物）；
+        // 早期内部五百一十一/五百一十四：副手"亮一下"烟花模型（纯表现，用完还原原物）；
         // 展示的就是本次真正消耗掉的那一枚（模型与它完全一致）
         FlightFireworkPose.show(maid, fw);
         MAX_Y.put(id, maid.m_20186_());
         LAUNCH_LEFT.put(id, this.ranged ? launchTicksRanged() : launchTicksMelee());
         WAIT_LAUNCH.remove(id);
-        markLaunched(id, gameTime);
+        markLaunched(maid, id, gameTime);
         FIREWORK_READY.put(id, gameTime + fireworkCooldown());
         com.maidsmart.tool.PromaidLog.log("飞行作战",
                 com.maidsmart.tool.PromaidLog.nameOf(maid) + " 放烟花起飞");
@@ -1034,8 +1175,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /** 任意一条起飞腿真正点着：记录点火时刻，长矛空袭据此判断"起飞后 0.5 秒"。 */
-    private static void markLaunched(UUID id, long gameTime) {
+    private static void markLaunched(EntityMaid maid, UUID id, long gameTime) {
         LAUNCH_START.put(id, gameTime);
+        com.maidsmart.PromaidAdvancements.awardToOwner(maid, "air_raid");
     }
 
     /** 【R1080】距离本次点火过去了多少 tick；没有点火记录时返回 Long.MAX_VALUE。 */
@@ -1086,7 +1228,8 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                                 boolean scaled) {
         try {
             double scale = scaled ? diveBoostFireworkScale() : 1.0;
-            MaidVirtualFirework.ignite(maid, scale);
+            // R1226：起飞那一档（scaled=false）带"兜底抬升"，见 MaidVirtualFirework#ignite 的注释
+            MaidVirtualFirework.ignite(maid, scale, !scaled);
             SoundEvent launch = ForgeRegistries.SOUND_EVENTS.getValue(
                     new ResourceLocation("minecraft", "entity.firework_rocket.launch"));
             if (launch != null) {
@@ -1142,6 +1285,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     /** 取消滑翔 → 自由落体 → 触底前一次近战猛击（暴击）→ 切回滑翔 */
     private void tickSmash(ServerLevel level, EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
+        if (angelBusy(maid)) {
+            SMASH.remove(id);
+            SMASH_TICKS.remove(id);
+            return;
+        }
         int t = SMASH_TICKS.getOrDefault(id, 0) + 1;
         SMASH_TICKS.put(id, t);
         MaidFlightKit.setGliding(maid, false); // 保持收翅
@@ -1155,17 +1303,44 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
         boolean landed = maid.m_20096_();
         boolean nearGround = !landed && isNearGround(level, maid);
-        // v1.2.0 实测四百七十三【命中率】：改用"点到本 tick 位移线段"的距离，
+        // 早期内部四百七十三【命中率】：改用"点到本 tick 位移线段"的距离，
         // 而不是只看当前瞬间距离——她俯冲 1~2 格/tick，瞬时判定会整段穿过去
         // （这就是"命中率堪忧"的主因）。擦身而过的这一 tick 也算够得着。
-        boolean inReach = sweepWithin(maid, target, smashHitRange());
+        double hitRange = smashHitRange()
+                * (maid instanceof com.maidsmart.angel.EntityBulletAngel a
+                ? com.maidsmart.angel.AngelRules.duelMeleeRangeScale(a) : 1.0F);
+        double sweepSqr = sweepDistanceSqr(maid, target);
+        double gapSqr = bodyGapSqr(maid, target);
+        // R1666：切磋保护不再吃 1.5 格的贴身兜底，只认收窄后的真实扫掠距离
+        boolean duelNarrow = maid instanceof com.maidsmart.angel.EntityBulletAngel a2
+                && com.maidsmart.angel.AngelRules.duelMeleeRangeScale(a2) < 1.0F;
+        boolean inReach = sweepSqr <= hitRange * hitRange
+                || (!duelNarrow && gapSqr <= 2.25D);
 
-        // v1.2.0：够近就尽快打（t>=2 即可——收翅那一刻 fallDistance 已被滑翔钳在 ~1.0，
+        if (angelWings(maid) && t == 1) {
+            com.maidsmart.tool.PromaidLog.log("空袭猛击·进入", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                    + " tick=" + gameTime + " dist=" + String.format(java.util.Locale.ROOT, "%.2f",
+                    Math.sqrt(maid.m_20280_(target)))
+                    + " sweep=" + String.format(java.util.Locale.ROOT, "%.2f", Math.sqrt(sweepSqr))
+                    + " gap=" + String.format(java.util.Locale.ROOT, "%.2f", Math.sqrt(gapSqr))
+                    + " ready=" + (ATTACK_READY.getOrDefault(id, 0L) - gameTime)
+                    + " targetHp=" + target.m_21223_());
+        }
+
+        // 早期内部：够近就尽快打（t>=2 即可——收翅那一刻 fallDistance 已被滑翔钳在 ~1.0，
         // 暴击条件 fallDistance>0 已成立；久等只会让她擦身而过）
-        if (inReach && (t >= 2 || nearGround || landed) && smashHit(level, maid, target, gameTime)) {
-            // v1.2.2 实测五百八十七【空袭轰炸】：这一记打中了 → 起手轰炸（材料齐才起手；
+        boolean attacked = inReach && (t >= 2 || nearGround || landed)
+                && smashHit(level, maid, target, gameTime);
+        if (attacked) {
+            if (angelWings(maid)) {
+                com.maidsmart.tool.PromaidLog.log("空袭猛击·命中", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + " tick=" + gameTime + " t=" + t + " distance="
+                        + String.format(java.util.Locale.ROOT, "%.2f", Math.sqrt(maid.m_20280_(target)))
+                        + " targetHp=" + target.m_21223_());
+            }
+            // 早期内部五百八十七【空袭轰炸】：这一记打中了 → 起手轰炸（材料齐才起手；
             // 相位接管下面两 tick：先放方块、再放水晶，之后照旧 endSmash → 起飞）。
-            // v1.2.2 实测五百九十【TNT 在链路最末】：这一记猛击打完 = 攻击链路收尾——
+            // 早期内部五百九十【TNT 在链路最末】：这一记猛击打完 = 攻击链路收尾——
             // 没起手轰炸段（材料不齐）就地投 TNT；起手了则由 MaidBombing.tick 在该段收尾
             // 之后投，顺序是「猛击 → 黑曜石/末地水晶那一段 → TNT」
             if (!MaidBombing.tryStartMelee(level, maid, target)) {
@@ -1180,6 +1355,16 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         // 【命中率】空中且冷却中不在此列（未落地未贴地且 t < MAX）→ 下一 tick 继续压着打，
         // 不再"整个俯冲白打一次"（旧版无论打没打中都 endSmash，是命中率差的一大来源）。
         if (landed || nearGround || t >= smashMaxTicks()) {
+            if (angelWings(maid)) {
+                com.maidsmart.tool.PromaidLog.log("空袭猛击·收尾", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + " tick=" + gameTime + " t=" + t
+                        + " reason=" + (landed ? "LANDED" : nearGround ? "NEAR_GROUND" : "TIMEOUT")
+                        + " sweep=" + String.format(java.util.Locale.ROOT, "%.2f", Math.sqrt(sweepSqr))
+                        + " gap=" + String.format(java.util.Locale.ROOT, "%.2f", Math.sqrt(gapSqr))
+                        + " inReach=" + inReach
+                        + " ready=" + (ATTACK_READY.getOrDefault(id, 0L) - gameTime)
+                        + " targetHp=" + target.m_21223_());
+            }
             maid.f_19789_ = 0.0f;
             endSmash(maid, id, gameTime);
         }
@@ -1189,10 +1374,15 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private void endSmash(EntityMaid maid, UUID id, long gameTime) {
         SMASH.remove(id);
         SMASH_TICKS.remove(id);
+        if (angelBusy(maid)) {
+            // R1464：复活/演出期间不排下一轮起飞，也不再切滑翔
+            STANDOFF_DONE.remove(id);
+            return;
+        }
         WAIT_LAUNCH.add(id);
-        // 【实测七百〇六】一轮俯冲走完 = 下一轮可以重新评估"要不要先拉开距离"（见 STANDOFF_DONE）
+        // 【早期内部七百〇六】一轮俯冲走完 = 下一轮可以重新评估"要不要先拉开距离"（见 STANDOFF_DONE）
         STANDOFF_DONE.remove(id);
-        // 实测五百四十四：这一记被换成了激流旋转冲击时**先别开滑翔**——滑翔的 `travel` 会
+        // 早期内部五百四十四：这一记被换成了激流旋转冲击时**先别开滑翔**——滑翔的 `travel` 会
         // 每 tick 把水平速度往视线方向拽并限速，正好把突进速度磨掉。突进结束后空袭自然回到
         // 本状态机，那时再开滑翔（阶段二那一条），中间只差十几 tick。
         if (!maid.m_20096_() && !MaidTridentSpinBehavior.isDashing(maid)) {
@@ -1201,7 +1391,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         FIREWORK_READY.put(id, Math.max(FIREWORK_READY.getOrDefault(id, 0L), gameTime));
     }
 
-    /* ==================== v1.2.2 实测六百〇六：俯冲段冲刺加速 ==================== */
+    /* ==================== 早期内部六百〇六：俯冲段冲刺加速 ==================== */
 
     /**
      * 近战空袭俯冲段（阶段②：压低机头朝目标滑翔扎下去）的逐 tick 加速——周期里最长、最影响 DPS 的一截。
@@ -1213,6 +1403,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      */
     private void tickDiveBoost(ServerLevel level, EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
         try {
+            if (angelBusy(maid)) {
+                return;
+            }
             if (!cfgDiveBoost()) {
                 return;
             }
@@ -1237,10 +1430,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             if (MaidSpellCastCompat.dashUsable() && tryDashBoost(maid, target, id, gameTime)) {
                 what = "位移法术";
             }
-            // ①·5 激流三叉戟（v1.2.4 实测六百三十四）：第二条腿——**只扣耐久、不是消耗品**，
+            // ①·5 激流三叉戟（早期内部六百三十四）：第二条腿——**只扣耐久、不是消耗品**，
             //      所以排在那枚真的要烧掉的烟花之前。方向取她**此刻的视线**（本方法由
             //      tickDiveBoost 在 faceTarget 之后调用，视线已经被钉在敌人身上 = 朝下扎）。
-            //      v1.2.4 实测六百四十一：这一记现在是**拟真烟花**——每 tick 把整个速度矢量往
+            //      早期内部六百四十一：这一记现在是**拟真烟花**——每 tick 把整个速度矢量往
             //      "视线 × 当前力度"上拉（力度 = 玩家在水里那一记的 3.0×(1+等级)/4 × 1.3，按水阻力
             //      ×0.80/tick 递减）——所以俯冲是"扎得又快、又不会一路飘出去"
             //      （III 级总行程约 17 格，与玩家在水里同一把三叉戟同量级）。见 MaidRiptideBoost。
@@ -1272,7 +1465,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             if (what == null) {
                 return; // 一件燃料都没有：静默跳过（不占间隔）
             }
-            DIVE_NEXT.put(id, gameTime + diveBoostInterval());
+            // 【R1234】激流这一腿按 RIPTIDE_REBOOST_TICKS 走（不是 diveBoostInterval 的 1.5 秒）：
+            // 否则一次俯冲里只有最前面那 20 来 tick 是快的，剩下半程全靠滑翔自己飘。
+            DIVE_NEXT.put(id, gameTime
+                    + ("激流三叉戟".equals(what) ? RIPTIDE_REBOOST_TICKS : diveBoostInterval()));
             if (gameTime - DIVE_LAST_LOG.getOrDefault(id, Long.MIN_VALUE / 2) >= DIVE_LOG_INTERVAL) {
                 DIVE_LAST_LOG.put(id, gameTime);
                 com.maidsmart.tool.PromaidLog.log("空袭·俯冲",
@@ -1302,7 +1498,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static boolean cfgDiveBoostFirework() {
         return MaidSmartConfig.AIR_RAID_DIVE_BOOST_FIREWORK.get();
     }
-    /** 俯冲段那一枚烟花的推力倍数（默认 1.4，v1.2.2 实测六百一十五）：1.0 = 完全照原版 */
+    /** 俯冲段那一枚烟花的推力倍数（默认 1.4，早期内部六百一十五）：1.0 = 完全照原版 */
     static double diveBoostFireworkScale() {
         return MaidSmartConfig.AIR_RAID_DIVE_BOOST_FIREWORK_SCALE.get();
     }
@@ -1317,11 +1513,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static boolean cfgDiveBoostFan() {
         return MaidSmartConfig.AIR_RAID_DIVE_BOOST_FAN.get();
     }
-    /** 俯冲段冲刺·用激流三叉戟（v1.2.4 实测六百三十四，默认开） */
+    /** 俯冲段冲刺·用激流三叉戟（早期内部六百三十四，默认开） */
     private static boolean cfgDiveBoostRiptide() {
         return MaidSmartConfig.AIR_RAID_DIVE_BOOST_RIPTIDE.get();
     }
-    /** 掉高补推·用激流三叉戟（v1.2.4 实测六百三十四，默认开） */
+    /** 掉高补推·用激流三叉戟（早期内部六百三十四，默认开） */
     private static boolean cfgRangedBoostRiptide() {
         return MaidSmartConfig.AIR_RAID_RANGED_BOOST_RIPTIDE.get();
     }
@@ -1332,23 +1528,34 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 荆棘与耐久，收尾 `fallDistance = 0`（不自我摔伤）。
      */
     private static boolean smashHit(ServerLevel level, EntityMaid maid, LivingEntity target, long gameTime) {
-        // v1.2.0：强制受击的间隔 = 女仆自己的攻击频率（不是无条件触发）：冷却没好就不出手
+        if (angelBusy(maid)) {
+            return false;
+        }
+        // 早期内部：强制受击的间隔 = 女仆自己的攻击频率（不是无条件触发）：冷却没好就不出手
         UUID attackId = maid.m_20148_();
         if (gameTime < ATTACK_READY.getOrDefault(attackId, 0L)) {
+            if (angelWings(maid)) {
+                com.maidsmart.tool.PromaidLog.log("空袭猛击·门", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + " reason=COOLDOWN 剩余=" + (ATTACK_READY.getOrDefault(attackId, 0L) - gameTime));
+            }
             return false; // 冷却中：本次没出手，调用方要保持俯冲继续压（别当成打空收尾）
         }
-        // v1.2.0 实测五百二十七【出手要看方块阻隔】：主目标这一记原先无条件结算，
-        // 只有下面的"范围补刀"过了视线——隔着一层方块也能凭空打中（与 TLM 原生近战
+        // 早期内部五百二十七【出手要看方块阻隔】：主目标这一记原先无条件结算，
+        // 只有下面的"范围补刀"过了视线——隔着一层方块也能凭空打中（与 女仆框架 原生近战
         // 「出手前必过 hasLineOfSight」以及本模组其它链路的口径不一致）。
         // 这里放在冷却检查【之后、消费冷却之前】：看不见 = 这次没出手，不吃攻击冷却，
         // 调用方（tickSmash）会继续俯冲压着打，等视线一通就打出去。
         if (!SelfPreservationBehavior.hasSight(maid, target)) {
+            if (angelWings(maid)) {
+                com.maidsmart.tool.PromaidLog.log("空袭猛击·门", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + " reason=NO_SIGHT");
+            }
             return false;
         }
-        // 实测五百三十八 / 五百四十一 / 五百四十四：主手是激流三叉戟时，这一记换成朝目标的
+        // 早期内部五百三十八 / 五百四十一 / 五百四十四：主手是激流三叉戟时，这一记换成朝目标的
         // 旋转冲击（起手成功 = 这次出手了，吃攻击冷却）。起不了手（硬直中 / 超出突进距离）
         // 就照常走下面的俯冲猛击 —— 绝不吞掉这一记，否则她在空袭里会变成不出手的哑巴。
-        // 【实测五百四十四】这里是**唯一允许空中起手**的入口：收翅俯冲本来就是"她主动朝敌人
+        // 【早期内部五百四十四】这里是**唯一允许空中起手**的入口：收翅俯冲本来就是"她主动朝敌人
         // 砸下去"的那一瞬（用户口径："这个功能在空中的实战价值更大"）。airborne 直接取当前是否
         // 离地——她已经落地时这一记自动退回地面规则（连"顶着怪推"的那道刹车也一起退回去）。
         if (MaidTridentSpinBehavior.replacesMelee(maid)
@@ -1358,21 +1565,25 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         ATTACK_READY.put(attackId, gameTime + attackCooldown(maid));
         maid.m_6674_(InteractionHand.MAIN_HAND);
-        // v1.2.0 实测五百：拔刀剑（可选模组）——TLM 的拔刀斩触发被硬编码门控在它自己的
+        // 早期内部五百：拔刀剑（可选模组）——女仆框架 的拔刀斩触发被硬编码门控在它自己的
         // 攻击任务 UID 上，我们的空袭任务永远进不去，所以在这里补上同款调用。
-        // 位置与 TLM 的 MaidMeleeAttack 一致：挥刀之后、原版命中结算之前（反编译实证它
+        // 位置与 女仆框架 的 近战任务 一致：挥刀之后、原版命中结算之前（反编译实证它
         // 也是 m_6674_ 与 m_7327_ 相邻两条）。缺模组/非拔刀剑时是一次 isLoaded 判断即返回。
         SlashBladeCompat.swingSlash(maid);
         // 1) 主目标：正常结算（附魔 + 暴击 ×1.5 + 击退 + 火焰附加 + 荆棘 + 特效）
         hitOne(level, maid, target);
-        // 2) v1.2.0 范围强制命中（"走点后门"提高命中率，用户要求）：她俯冲速度快，按精确
+        // 2) 早期内部 范围强制命中（"走点后门"提高命中率，用户要求）：她俯冲速度快，按精确
         //    判定框经常判不到；这里对身边 forcedHitRadius() 格内的**其他合法敌对目标**
-        //    也结算一次。只认 IAttackTask.canAttack（不会误伤主人/宠物/中立动物），
+        //    也结算一次。只认 攻击任务接口.canAttack（不会误伤主人/宠物/中立动物），
         //    并且【女仆一律跳过】——女仆免疫这一记重锤友伤。
         try {
-            net.minecraft.world.phys.AABB box = maid.m_20191_().m_82400_(forcedHitRadius());
+            // R1666：切磋保护——第 4 段的强制命中盒按收窄系数缩回去
+            double forcedR = forcedHitRadius()
+                    * (maid instanceof com.maidsmart.angel.EntityBulletAngel fa
+                    ? com.maidsmart.angel.AngelRules.duelMeleeRangeScale(fa) : 1.0F);
+            net.minecraft.world.phys.AABB box = maid.m_20191_().m_82400_(forcedR);
             com.github.tartaricacid.touhoulittlemaid.api.task.IMaidTask task = maid.getTask();
-            if (task instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask attackTask) {
+            if (task instanceof com.github.tartaricacid.touhoulittlemaid.api.task.IAttackTask) {
                 for (LivingEntity other : level.m_6443_(LivingEntity.class, box, e -> e != maid && e != target)) {
                     if (other instanceof EntityMaid) {
                         continue; // 女仆免疫重锤友伤
@@ -1380,11 +1591,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                     if (FriendlyFireGuard.isFriendly(maid, other)) {
                         continue;
                     }
-                    if (!attackTask.canAttack(maid, other)) {
-                        continue; // 只打合法敌对目标
+                    if (!com.maidsmart.combat.MaidTargetRules.canAttack(maid, other)) {
+                        continue; // 只打合法敌对目标（天使的挑战者由统一判据放行）
                     }
-                    // v1.2.0 实测五百零五：范围命中也要过视线——旧版按 AABB 直接结算，
-                    // 墙后的怪会被这一记"隔墙重锤"打到（与 TLM 原生近战
+                    // 早期内部五百零五：范围命中也要过视线——旧版按 AABB 直接结算，
+                    // 墙后的怪会被这一记"隔墙重锤"打到（与 女仆框架 原生近战
                     // nearestVisibleLivingEntities.contains 的视线门控不一致）。
                     if (!SelfPreservationBehavior.hasSight(maid, other)) {
                         continue;
@@ -1406,7 +1617,8 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      */
     static boolean spearPathHit(ServerLevel level, EntityMaid maid, LivingEntity victim) {
         try {
-            hitOne(level, maid, victim);
+            // R1742：五段空中长矛的补判走第 1 段口径——对玩家普通一击（R1746：对野怪照旧）
+            hitOne(level, maid, victim, true);
             return true;
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
@@ -1421,11 +1633,47 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 击退量按原版算式：{@code ATTACK_KNOCKBACK 属性 + 击退附魔}，再 {@code ×0.5f}。
      */
     private static void hitOne(ServerLevel level, EntityMaid maid, LivingEntity victim) {
+        hitOne(level, maid, victim, false);
+    }
+
+    /**
+     * R1742：{@code spearSupplement} = 五段空中长矛的路径 / 擦碰补判——按第 1 段长矛口径
+     * 结算：补判只是普通一击（攻击力 + 附魔 + 速度增伤），不带空中暴击，也不做落地补写；
+     * 这一记被无敌帧 / 减伤吃掉就吃掉，不再把预算强制写回——落点手感与第 1 段一致。
+     * R1746：不暴击 / 不补写只对玩家生效——打野怪与女仆照旧：空中暴击 + 清无敌帧补一记都在。
+     */
+    private static void hitOne(ServerLevel level, EntityMaid maid, LivingEntity victim,
+                               boolean spearSupplement) {
+        if (angelBusy(maid)) {
+            return;
+        }
+        // R1666：切磋保护——玩家此刻比她快，这一记躲开（第 4/5 段）
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel dodgeAngel
+                && com.maidsmart.angel.AngelRules.duelSpeedDodged(dodgeAngel, victim)) {
+            com.maidsmart.tool.PromaidLog.log("切磋·闪避",
+                    com.maidsmart.tool.PromaidLog.nameOf(maid) + " 第 "
+                            + dodgeAngel.getPhase().index() + " 段命中被速度躲开");
+            return;
+        }
+        // R1670：举盾正面挡下——这一记整条不算（含后面的强制补伤），免得盾挡了又被补回来
+        if (victim instanceof net.minecraft.world.entity.player.Player shieldPlayer
+                && com.maidsmart.angel.AngelRules.shieldBlocksFor(shieldPlayer, maid)) {
+            com.maidsmart.angel.AngelRules.playDuelShieldBlock(shieldPlayer, maid);
+            return;
+        }
+        // R1742：五段长矛补判走一段口径（见 spearPathHit）
+        // R1744：第 4 段重锤的必中结算一并删掉——防超模，玩家只吃普通一击
+        boolean angelHit = maid instanceof com.maidsmart.angel.EntityBulletAngel;
+        boolean angelSpear = spearSupplement && angelHit;
         ItemStack weapon = maid.m_21205_();
         boolean maceSmash = MaidMaceSmashBehavior.isMace(weapon);
         float realFall = maid.f_19789_;
         float forcedFall = 0.0f;
-        boolean critical = !maceSmash && isCriticalHit(maid);
+        // R1746：不暴击只对玩家生效——补判打野怪照样吃空中暴击
+        boolean critical = !maceSmash
+                && !(angelSpear
+                && victim instanceof net.minecraft.world.entity.player.Player)
+                && isCriticalHit(maid);
         if (maceSmash) {
             // Trials 重锤的猛击判定与加成只读 fallDistance；滑翔会把它钳在 1.0，
             // 所以按本轮最高点临时写入，结算完在 finally 还原真实值。
@@ -1446,15 +1694,63 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 dmg *= 1.5F;
             }
             // 【R1080】路径/落地补判也走长矛自己的"移动越快伤害越高"口径：
-            // 幻翼冲锋的伤害主体由 spearcore 的 onUseTick 结算，这里只补它扫不到的擦碰。
+            // 幻翼冲锋的伤害主体由 长矛外模 的 onUseTick 结算，这里只补它扫不到的擦碰。
             if (!maceSmash && SpearCoreCompat.isSpear(weapon)) {
                 dmg += SpearCoreCompat.speedDamageBonus(maid, victim, weapon);
             }
             net.minecraft.world.damagesource.DamageSource source = maid.m_269291_().m_269333_(maid);
-            boolean hit = victim.m_6469_(source, dmg);
-            if (!hit && victim.f_19802_ > 0) {
-                victim.f_19802_ = 0;
+            if (maceSmash) {
+                MaidMaceSmashBehavior.markCustomBonus(maid);
+            }
+            boolean hit = false;
+            float hpBefore = victim.m_21223_();
+            float absBefore = victim.m_6103_();
+            net.minecraft.world.entity.player.Player hitPlayer =
+                    victim instanceof net.minecraft.world.entity.player.Player p ? p : null;
+            com.maidsmart.angel.EntityBulletAngel duelAngel = maid
+                    instanceof com.maidsmart.angel.EntityBulletAngel a ? a : null;
+            if (hitPlayer != null) {
+                com.maidsmart.angel.AngelRules.clearPendingDuelDamage(hitPlayer);
+                // R1742：长矛补判不做预算——普通一击吃真实结算，不补写
+                // R1744：第 4 段重锤同样不做预算 / 落地补写
+                if (!angelSpear && !(maceSmash && angelHit)) {
+                    com.maidsmart.angel.AngelRules.planDuelDamage(duelAngel, hitPlayer,
+                            source, dmg);
+                }
+            }
+            try {
                 hit = victim.m_6469_(source, dmg);
+                // R1558：玩家吃她的伤害要有无敌帧——只对非玩家保留「清帧重打」的必中口径
+                if (!hit && !(victim instanceof net.minecraft.world.entity.player.Player)
+                        && victim.f_19802_ > 0) {
+                    victim.f_19802_ = 0;
+                    hit = victim.m_6469_(source, dmg);
+                }
+            } finally {
+                if (maceSmash) {
+                    MaidMaceSmashBehavior.unmarkCustomBonus(maid);
+                }
+            }
+            // R1484：空战重锤同样走切磋专用强制结算
+            // R1742：长矛补判不补写——没打中就当没打中（第 1 段口径）
+            // R1744：第 4 段重锤的必中结算删掉——没打中就当没打中，防超模
+            if (hitPlayer != null && !angelSpear && !(maceSmash && angelHit)) {
+                com.maidsmart.angel.AngelRules.settleDuelDamage(
+                        duelAngel, hitPlayer, source, absBefore, hpBefore, hit);
+            }
+            if (victim instanceof net.minecraft.world.entity.player.Player) {
+                float lastHurt = 0.0F;
+                try {
+                    lastHurt = ((com.maidsmart.mixin.LivingEntitySpinAccessor) (Object) victim)
+                            .promaid$getLastHurt();
+                } catch (Throwable ignored) {
+                    com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
+                }
+                com.maidsmart.tool.PromaidLog.log("天使打玩家", com.maidsmart.tool.PromaidLog.nameOf(maid)
+                        + " route=FLIGHT base=" + base + " ench=" + ench + " dmg=" + dmg
+                        + " fall=" + forcedFall + " hp=" + hpBefore + "->" + victim.m_21223_()
+                        + " invuln=" + victim.f_19802_ + " lastHurt=" + lastHurt
+                        + " hit=" + hit);
             }
             if (hit) {
                 double dx = victim.m_20185_() - maid.m_20185_();
@@ -1476,9 +1772,18 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 EnchantmentHelper.m_44823_(victim, maid);
                 if (maceSmash) {
                     spawnSmashParticles(level, victim);
+                    // R1517：风爆附魔——空袭段没有地面重锤链路，这里补 GUST + 径向推
+                    // R1778：天使对齐原版猛击口径——本轮实际落差 > 1.5 格才铺风爆；其它女仆保持原样
+                    int windBurst = MaidMaceSmashBehavior.windBurstLevel(weapon);
+                    boolean smashReached = !(maid instanceof com.maidsmart.angel.EntityBulletAngel)
+                            || com.maidsmart.angel.AngelRangeLimits.canSmash(forcedFall);
+                    if (windBurst > 0 && smashReached) {
+                        MaidMaceSmashBehavior.angelWindBurst(level, maid, victim, windBurst);
+                    }
                     level.m_5594_(null, victim.m_20183_(),
                             MaidMaceSmashBehavior.smashSound(maid, forcedFall),
                             SoundSource.PLAYERS, 1.0f, 1.0f);
+                    com.maidsmart.PromaidAdvancements.awardToOwner(maid, "mace_air_raid");
                 } else if (critical) {
                     spawnCritParticles(level, victim, 12);
                     playCritSound(level, victim);
@@ -1491,15 +1796,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 重锤命中特效：目标脚下喷一圈烟尘（与跃起猛击同款） */
+    /** 重锤命中特效：1.21.1 同款尘埃柱风暴（levelEvent 2013，客户端生成 250+500 粒） */
     private static void spawnSmashParticles(ServerLevel level, LivingEntity victim) {
-        BlockPos pos = victim.m_20183_();
-        level.m_8767_(net.minecraft.core.particles.ParticleTypes.f_123796_,
-                pos.m_123341_() + 0.5, pos.m_123342_() + 0.2, pos.m_123343_() + 0.5,
-                8, 1.5, 0.15, 1.5, 0.0);
-        level.m_8767_(net.minecraft.core.particles.ParticleTypes.f_123813_,
-                pos.m_123341_() + 0.5, pos.m_123342_() + 0.2, pos.m_123343_() + 0.5,
-                4, 1.8, 0.15, 1.8, 0.0);
+        level.m_46796_(2013, victim.m_20097_(), 750);
     }
 
     /** 原版 Player.attack 的暴击条件（与 1.21.1 同款；滑翔中 fallDistance 被钳在 1.0） */
@@ -1524,7 +1823,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             double x = target.m_20185_();
             double y = target.m_20186_() + target.m_20206_() * 0.6;
             double z = target.m_20189_();
-            level.m_8767_(crit, x, y, z, count, 0.3, 0.2, 0.3, 0.2);
+            AngelVfx.send(level, crit, x, y, z, count, 0.3, 0.2, 0.3, 0.2);
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
         }
     }
@@ -1572,7 +1871,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (this.ranged) {
             fireRanged(maid, target, id, gameTime);
         }
-        // 【实测五百二十八】只在"还差高度"时补烟花：够高了就绝不再点火，
+        // 【早期内部五百二十八】只在"还差高度"时补烟花：够高了就绝不再点火，
         // 免得本相位被自己续命、往天上无限爬。
         if (!onTargetAltitude(maid, target) && canLaunch(maid, gameTime)
                 && tryLaunch(level, maid, target, id, gameTime)) {
@@ -1582,7 +1881,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     /**
      * 起飞 / 爬升共用的抬头角度（MC 约定：负 = 抬头）。近战 62° / 远战 45°。
-     * 两种模式必须分开取值（实测四百七十二）：共用远战那套 45° 会让近战爬升腰斩、贴地摔死。
+     * 两种模式必须分开取值（早期内部四百七十二）：共用远战那套 45° 会让近战爬升腰斩、贴地摔死。
      */
     private float climbPitch() {
         double climbTan = this.ranged ? launchClimbTanRanged() : launchClimbTanMelee();
@@ -1634,16 +1933,16 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         double ux = dx / dh;
         double uz = dz / dh;
-        // 【实测七百〇三：空中防叠罗汉——只偏**爬升**方位】多只女仆同时接同一个敌人时，
+        // 【早期内部七百〇三：空中防叠罗汉——只偏**爬升**方位】多只女仆同时接同一个敌人时，
         //  这一段（背离敌人抬头爬升，近战 30 tick = 1.5 秒）原本飞的是**同一条直线**——
         //  那就是在近战空袭这边的形态。给每只女仆一个只跟 UUID 有关的
         //  稳定偏置（±12°）之后，她们的爬升线天然叉开。
         //  【为什么只在这里偏】俯冲那一记的朝向由 faceTarget 给（瞄准方向），偏一点点都会
-        //  掉命中率——这个模组在 实测四百七十三 / 四百八十三 上专门修过两轮，不会为了好看毁掉它。
+        //  掉命中率——这个模组在 早期内部四百七十三 / 四百八十三 上专门修过两轮，不会为了好看毁掉它。
         //  爬升朝向本来就是"背离敌人"这种不需要精度的方向，偏十几度没有任何代价。
         double spreadDeg = 0.0;
         if (!this.ranged && airSeparationEnabled()) {
-            // 只给近战那一档偏：远程的爬升期同时也在开火（实测六百八十二），偏了会影响输出。
+            // 只给近战那一档偏：远程的爬升期同时也在开火（早期内部六百八十二），偏了会影响输出。
             spreadDeg = CombatManeuver.azimuthSpread(maid.m_20148_(), CLIMB_SPREAD_DEG);
         }
         // 与 1.21.1 同款：直接算角度并【立即写入实体】——只靠 lookAt 会被 LookControl 抹掉
@@ -1697,7 +1996,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     /** 「高度地板」日志限频（每只女仆 5 秒至多一条）——低于地板时每 tick 都会命中，不节流会刷屏 */
     private static final Map<UUID, Long> FLOOR_LAST_LOG = new HashMap<>();
 
-    /** 【实测七百〇六】低于「离敌最低高度」→ 写一行「高度地板」（节流 5 秒），供实机核对。 */
+    /** 【早期内部七百〇六】低于「离敌最低高度」→ 写一行「高度地板」（节流 5 秒），供实机核对。 */
     private void logHeightFloor(EntityMaid maid, double above) {
         try {
             long now = System.currentTimeMillis();
@@ -1715,7 +2014,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【实测七百〇四】"先拉开距离"这一段的**每轮预算**（tick，= 2 秒）——见 {@code m_6725_} 近战那一支。
+     * 【早期内部七百〇四】"先拉开距离"这一段的**每轮预算**（tick，= 2 秒）——见 {@code m_6725_} 近战那一支。
      *
      * <p>没有这道上限，她在墙角 / 追同速飞行目标时会一直平飞、永远不俯冲（把"贴脸硬碰"变成"永远不打"）。
      */
@@ -1746,7 +2045,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 【实测七百〇六】"拉开"预算用完（墙角 / 敌人同速追）→ 本轮放弃拉开、直接俯冲，写一行说明。 */
+    /** 【早期内部七百〇六】"拉开"预算用完（墙角 / 敌人同速追）→ 本轮放弃拉开、直接俯冲，写一行说明。 */
     private void logStandoffGiveUp(EntityMaid maid, double dist) {
         try {
             long now = System.currentTimeMillis();
@@ -1763,19 +2062,19 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【实测七百〇三】近战空袭爬升方位的最大偏置（度，±12）。
+     * 【早期内部七百〇三】近战空袭爬升方位的最大偏置（度，±12）。
      *
      * <p>取 12° 的理由：① 它足够把两只女仆在 1.5 秒爬升里的水平距离拉开约
      * {@code 2 × sin(6°) × 爬升水平位移}——十几格的水平位移下就是 1~2 格，肉眼可见、
      * 又不至于让她们"各飞各的"；② 再大就会让"背离敌人"变成"侧着飞"，爬升效率下降
-     * （近战那一档的 62° 仰角是 实测四百七十二 调出来的，水平分量不能随便变大）。
+     * （近战那一档的 62° 仰角是 早期内部四百七十二 调出来的，水平分量不能随便变大）。
      */
     private static final double CLIMB_SPREAD_DEG = 12.0;
 
     /**
      * 立即把身体（含头/身朝向）转到指定角度。
      *
-     * v1.2.0 实测四百八十一：与 1.21.1 的 `applyRotation` 对齐。必须连 `f_19859_/f_19860_`
+     * 早期内部四百八十一：与 1.21.1 的 `applyRotation` 对齐。必须连 `f_19859_/f_19860_`
      * （yRotO/xRotO）一起写——渲染插值用的是 O 值，只写当前值会让模型在"上一帧角度→本帧角度"
      * 之间插值，看起来仍是旧的（水平）朝向。
      */
@@ -1789,7 +2088,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.2.0 实测四百七十三【命中率】：目标是否在本 tick 的**位移线段**范围内。
+     * 早期内部四百七十三【命中率】：目标是否在本 tick 的**位移线段**范围内。
      *
      * 俯冲速度约 1~2 格/tick，只比较"当帧中心距"时，判定框虽大，但她一整段可能
      * 从目标侧上方掠过——每一帧都不在半径内，于是整套俯冲白打。这里把"上一帧
@@ -1797,31 +2096,63 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 命中（与弹射物扫掠判定同思路）。
      */
     private static boolean sweepWithin(EntityMaid maid, LivingEntity target, double range) {
+        return sweepDistanceSqr(maid, target) <= range * range;
+    }
+
+    /** R1478：双方相对运动线段到目标中心的最短距离平方；给判定和诊断共用。 */
+    private static double sweepDistanceSqr(EntityMaid maid, LivingEntity target) {
         try {
-            // v1.2.0 实测四百八十三【同步 1.21.1】：xo/yo/zo 未初始化时（刚生成/刚传送，
-            // 三者全 0）线段会从世界原点拉到当前位置 → 扫掠判定被放大成超大命中范围
-            // （等于放宽猛击命中）。这种情形退回"当前位置"这一退化为点的线段。
-            Vec3 from = (maid.f_19854_ == 0.0 && maid.f_19855_ == 0.0 && maid.f_19856_ == 0.0)
-                    ? maid.m_20182_()
-                    : new Vec3(maid.f_19854_, maid.f_19855_, maid.f_19856_);
-            Vec3 to = maid.m_20182_();
-            Vec3 seg = to.m_82546_(from);
+            // 早期内部四百八十三：xo/yo/zo 未初始化时退回"当前位置"这一点。
+            Vec3 to = new Vec3(maid.m_20185_(), maid.m_20186_() + maid.m_20206_() * 0.5D,
+                    maid.m_20189_());
+            Vec3 from = previousCenter(maid, to);
+            Vec3 targetTo = new Vec3(target.m_20185_(),
+                    target.m_20186_() + target.m_20206_() * 0.5D, target.m_20189_());
+            // R1478：双方都可能在动——把目标上一拍→当前拍也并入，求相对运动线段。
+            Vec3 targetFrom = previousCenter(target, targetTo);
+            Vec3 relFrom = from.m_82546_(targetFrom);
+            Vec3 relTo = to.m_82546_(targetTo);
+            Vec3 seg = relTo.m_82546_(relFrom);
             double lenSqr = seg.m_82553_();
-            Vec3 p = new Vec3(target.m_20185_(), target.m_20186_() + target.m_20206_() * 0.5, target.m_20189_());
-            Vec3 rel = p.m_82546_(from);
-            double tt = lenSqr < 1.0E-6 ? 0.0 : Math.max(0.0, Math.min(1.0, rel.m_82526_(seg) / lenSqr));
-            Vec3 closest = from.m_82549_(seg.m_82490_(tt));
-            return p.m_82531_(closest.f_82479_, closest.f_82480_, closest.f_82481_) <= range * range;
-        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
-            return maid.m_20270_(target) <= range;
+            double tt = lenSqr < 1.0E-6 ? 0.0
+                    : Math.max(0.0, Math.min(1.0, -relFrom.m_82526_(seg) / lenSqr));
+            Vec3 closest = relFrom.m_82549_(seg.m_82490_(tt));
+            return closest.m_82553_();
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
+            return maid.m_20280_(target);
         }
+    }
+
+    /** 上一拍中心；刚生成/传送时旧坐标全 0，退回当前点，避免扫出世界原点的超长线段。 */
+    private static Vec3 previousCenter(LivingEntity entity, Vec3 fallback) {
+        if (entity.f_19854_ == 0.0 && entity.f_19855_ == 0.0 && entity.f_19856_ == 0.0) {
+            return fallback;
+        }
+        return new Vec3(entity.f_19854_, entity.f_19855_ + entity.m_20206_() * 0.5D,
+                entity.f_19856_);
+    }
+
+    /** R1478：真实碰撞箱间距 ≤1.5 格也算接触；用于高速擦身和大型碰撞箱。 */
+    private static boolean bodyContact(LivingEntity maid, LivingEntity target) {
+        return bodyGapSqr(maid, target) <= 2.25D;
+    }
+
+    /** 两个碰撞箱的间距平方；诊断和接触判定共用。 */
+    private static double bodyGapSqr(LivingEntity maid, LivingEntity target) {
+        net.minecraft.world.phys.AABB a = maid.m_20191_();
+        net.minecraft.world.phys.AABB b = target.m_20191_();
+        double dx = Math.max(0.0, Math.max(a.f_82288_ - b.f_82291_, b.f_82288_ - a.f_82291_));
+        double dy = Math.max(0.0, Math.max(a.f_82289_ - b.f_82292_, b.f_82289_ - a.f_82292_));
+        double dz = Math.max(0.0, Math.max(a.f_82290_ - b.f_82293_, b.f_82290_ - a.f_82293_));
+        return dx * dx + dy * dy + dz * dz;
     }
 
     /**
      * 阶段二/猛击段：把身体对准目标。滑翔的操纵杆就是视线方向
      * （原版 travel 的滑翔分支按 getLookAngle 加速），不做人工转弯。
      *
-     * v1.2.0 实测四百八十一：与 1.21.1 对齐——直接算 yaw/pitch 并立即写入，
+     * 早期内部四百八十一：与 1.21.1 对齐——直接算 yaw/pitch 并立即写入，
      * 只依赖 `m_7618_` 会被 `LookControl` 的每 tick xRot 归零抹掉（详见 faceAwayAndUp）。
      */
     private void faceTarget(EntityMaid maid, LivingEntity target) {
@@ -1844,6 +2175,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
     /** 地面近战（模式未激活 / 目标贴身 / 太远先跑近时使用） */
     private void groundMelee(ServerLevel level, EntityMaid maid, LivingEntity target, long gameTime) {
+        // R1774：远程阶段落地只等重新起飞/开火，绝不导航到 3 格贴脸——
+        // 模式瞬间不齐时旧代码会走到玩家面前站着，看起来就是“远程突然贴脸数秒”。
+        if (this.ranged) {
+            MaidFlightKit.setGliding(maid, false);
+            return;
+        }
         try {
             faceTarget(maid, target);
             double dist = maid.m_20270_(target);
@@ -1858,13 +2195,13 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             if (hasUsableRangedWeapon(maid)) {
                 return;
             }
-            // v1.2.0 实测五百零五：地面近战同样要过视线（否则隔墙挥空，与 TLM 原生
+            // 早期内部五百零五：地面近战同样要过视线（否则隔墙挥空，与 女仆框架 原生
             // 近战的视线门控不一致）。看不见就走过去，别对着墙砍。
             if (!SelfPreservationBehavior.hasSight(maid, target)) {
                 maid.m_21573_().m_5624_(target, 1.0);
                 return;
             }
-            // 实测五百三十八 / 五百四十一：持激流三叉戟时，地面近战换成旋转冲击；
+            // 早期内部五百三十八 / 五百四十一：持激流三叉戟时，地面近战换成旋转冲击；
             // 起不了手（硬直中 / 超出突进距离）就照常挥砍，别让她变成哑巴。
             if (MaidTridentSpinBehavior.replacesMelee(maid)
                     && MaidTridentSpinBehavior.tryStartDash(level, maid, target)) {
@@ -1874,7 +2211,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 return;
             }
             maid.m_6674_(InteractionHand.MAIN_HAND);
-            // v1.2.0 实测五百：地面退路同样补拔刀斩（与 smashHit 同一口径——"空袭不适配
+            // 早期内部五百：地面退路同样补拔刀斩（与 smashHit 同一口径——"空袭不适配
             // 拔刀剑"包含她落地后那段贴身近战，只补俯冲那一记会留下"落地就变哑巴"的半截体验）
             SlashBladeCompat.swingSlash(maid);
             maid.m_7327_(target);
@@ -1886,8 +2223,8 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.2.0 实测四百八十一【同步 1.21.1 的飞行优化】：
-     * 压制原版近战——给 Brain 写一条较长的 `ATTACK_COOLING_DOWN`，让 TLM 自带的
+     * 早期内部四百八十一【同步 1.21.1 的飞行优化】：
+     * 压制原版近战——给 Brain 写一条较长的 `ATTACK_COOLING_DOWN`，让 女仆框架 自带的
      * 近战行为在飞行期间不插手（否则她会一边滑翔一边被原版近战逻辑拽过去挥砍，
      * 与"滑翔靠视线当操纵杆"打架）。1.21.1 早有这套，1.20.1 当时没同步。
      */
@@ -1928,7 +2265,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
-    /** 女仆的攻击间隔（tick）：与普通近战同口径 = 20 / 攻击速度（TLM MaidMeleeAttack 同款） */
+    /** 女仆的攻击间隔（tick）：与普通近战同口径 = 20 / 攻击速度（女仆框架 近战任务 同款） */
     private static long attackCooldown(EntityMaid maid) {
         try {
             double speed = maid.m_21133_(Attributes.f_22283_);
@@ -1981,12 +2318,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static int rangedBoostInterval() {
         return MaidSmartConfig.AIR_RAID_RANGED_BOOST_INTERVAL.get();
     }
-    /** 补烟花时"抬头窗口"的 tick 数——v1.2.0 实测四百六十九：20 → 10（提前转圈，
+    /** 补烟花时"抬头窗口"的 tick 数——早期内部四百六十九：20 → 10（提前转圈，
      *  别把整枚烟花的推力都用去爬高，只借前半段升一点就回到盘旋） */
     private static int rangedBoostAimTicks() {
         return MaidSmartConfig.AIR_RAID_RANGED_BOOST_AIM_TICKS.get();
     }
-    /** 抬头窗口的仰角（度）——v1.2.0 实测四百六十九：55° → 45°（配合用户"角度调整到 45 度"） */
+    /** 抬头窗口的仰角（度）——早期内部四百六十九：55° → 45°（配合用户"角度调整到 45 度"） */
     private static float rangedBoostPitch() {
         return MaidSmartConfig.AIR_RAID_RANGED_BOOST_PITCH.get().floatValue();
     }
@@ -2000,7 +2337,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【实测六百八十二】有效开火距离（格；0 = 不限）：超出它就不扣扳机，改为继续盘旋把她拉近。
+     * 【早期内部六百八十二】有效开火距离（格；0 = 不限）：超出它就不扣扳机，改为继续盘旋把她拉近。
      *
      * <p>需求原文："远程空袭状态下……女仆在此状态下飞的太远后打枪的准度特别的低。"
      * 取值口径（为什么默认 24）见配置项 {@code airRaid.rangedFireRange} 的注释；读不到配置时
@@ -2020,7 +2357,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * 无需操作的持续群体击退，太超模；而且弹自己在狭小空间里跑不掉，敌人仍有机会命中。
      */
     private static double rangedPushRadius() {
-        return MaidSmartConfig.AIR_RAID_RANGED_PUSH_RADIUS.get();
+        return MaidSmartConfig.COMBAT_PUSH_AWAY_RADIUS.get();
     }
     /**
      * 弹开的水平速度（格/tick）。取 0.55 的理由：
@@ -2029,11 +2366,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * - 刻意**不用** impulse 式的 1.0+：那会让女仆被"弹飞"，既不像盘旋也不平衡。
      */
     private static double rangedPushSpeed() {
-        return MaidSmartConfig.AIR_RAID_RANGED_PUSH_SPEED.get();
+        return com.maidsmart.config.MaidSmartConfig.COMBAT_PUSH_AWAY_STRENGTH.get();
     }
     /** 弹开时附加的向上分量（格/tick）——顺手把高度抬一点，脱离怪物的近战竖直包线 */
     private static double rangedPushUp() {
-        return MaidSmartConfig.AIR_RAID_RANGED_PUSH_UP.get();
+        return com.maidsmart.config.MaidSmartConfig.COMBAT_PUSH_AWAY_UP.get();
     }
     /**
      * 弹开后的"冷却/持续"时长（tick）。这段时间内**持续施加**远离矢量（不是打一枪就完），
@@ -2075,21 +2412,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return Math.max(4, Math.min(rangedShotCooldown(), cd));
     }
 
-    /** v1.2.0 实测四百六十八：枪械开火冷却（tick）——由 performGunAttack 的返回值驱动 */
+    /** 早期内部四百六十八：枪械开火冷却（tick）——由 performGunAttack 的返回值驱动 */
     private static final Map<UUID, Integer> RANGED_GUN_CD = new HashMap<>();
-    /** v1.3.0 实测六百六十六：枪械状态机本 tick 是否已推进过（见 {@link #tickGunState} 的幂等说明） */
+    /** 早期内部六百六十六：枪械状态机本 tick 是否已推进过（见 {@link #tickGunState} 的幂等说明） */
     private static final Map<UUID, Long> GUN_STATE_TICKED = new HashMap<>();
-    /** v1.2.4 实测六百四十三：远程开火诊断节流（每 2 秒一条，latest.log 搜「远程开火」） */
+    /** 早期内部六百四十三：远程开火诊断节流（每 2 秒一条，latest.log 搜「远程开火」） */
     private static final Map<UUID, Long> RANGED_FIRE_LAST_LOG = new HashMap<>();
     private static final long RANGED_FIRE_LOG_INTERVAL = 40L;
 
     /**
      * 远程开火诊断行（节流：同一只女仆最多 2 秒一行）。
      *
-     * 【为什么必须有】实测六百四十三 之前，"她拿着枪 / 弓在空袭里一枪不放"这件事在日志里
-     * **完全查不到**——只有一条"空战装备不齐，没有弹药"的气泡，而真正的闸门（TLM 的枪型
+     * 【为什么必须有】早期内部六百四十三 之前，"她拿着枪 / 弓在空袭里一枪不放"这件事在日志里
+     * **完全查不到**——只有一条"空战装备不齐，没有弹药"的气泡，而真正的闸门（女仆框架 的枪型
      * 距离档）连一行都不写，现场只能靠猜。现在每一档不出手的原因（超出射程 / 视线被挡 /
-     * 等冷却 / TLM 返回值）都会印出来，与「空袭索敌」「空袭装备」同一风格，直接 grep 复核。
+     * 等冷却 / 女仆框架 返回值）都会印出来，与「空袭索敌」「空袭装备」同一风格，直接 grep 复核。
      */
     private static void logFireThrottled(EntityMaid maid, UUID id, long gameTime, String msg) {
         try {
@@ -2103,14 +2440,14 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
         }
     }
-    /** 退出模式时交给 TLM 收枪用的一次性 task 实例（见 stopGunAim） */
+    /** 退出模式时交给 女仆框架 收枪用的一次性 task 实例（见 stopGunAim） */
     private static final com.github.tartaricacid.touhoulittlemaid.compat.gun.common.ai.GunShootTargetTask
             GUN_STOP_TASK = new com.github.tartaricacid.touhoulittlemaid.compat.gun.common.ai.GunShootTargetTask();
 
     /**
      * 飞行远战的空中阶段：起飞后不再扑击，而是**持续在天上盘旋（类似幻翼）**并用**手持远程武器**在锁敌
-     * 范围内开火——弓弩走 TLM 自己的 {@code performRangedAttack} 通道（本任务实现 IRangedAttackTask），
-     * 枪械（TACZ / 卓越前线）走 TLM 枪械通道（见 {@link #tickGunFire}）。击败敌人后行为自然结束、清滑翔
+     * 范围内开火——弓弩走 女仆框架 自己的 {@code performRangedAttack} 通道（本任务实现 IRangedAttackTask），
+     * 枪械（枪械外模 / 载具外模）走 女仆框架 枪械通道（见 {@link #tickGunFire}）。击败敌人后行为自然结束、清滑翔
      * 落地（与近战一致）。
      * 高度维持两层：① 盘旋时按"与期望高度的偏差"给俯仰（纯滑翔转弯也掉高度，固定 -6° 顶不住）；
      * ② 真掉出高度带才补烟花（抬头 55° 放），5 秒间隔只是下限，不再无条件每 5 秒烧一枚。
@@ -2121,7 +2458,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         // 期望盘旋高度（目标上方 rangedHoldHeight() 格）
         double holdY = target.m_20186_() + rangedHoldHeight();
 
-        // 【实测七百〇六：高度地板】
+        // 【早期内部七百〇六：高度地板】
         //
         //  旧版只有"软回正"（按高度误差给俯仰）+ "掉高补推 5 秒冷却"——三段叠加让高度在带内
         //  持续锯齿、偶尔探到 8 格以下甚至只剩一两格。这里加一条**硬地板** `floorY`：
@@ -2137,7 +2474,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         int boostLeft = RANGED_BOOST_LEFT.getOrDefault(id, 0);
         boolean tooLow = belowFloor || maid.m_20186_() < holdY - rangedBoostDrop();
         if (boostLeft <= 0 && tooLow && gameTime >= RANGED_NEXT_BOOST.getOrDefault(id, 0L)) {
-            // 实测五百七十八【A 方案】第一顺位是**位移法术**：不消耗燃料、也不占烟花冷却，
+            // 早期内部五百七十八【A 方案】第一顺位是**位移法术**：不消耗燃料、也不占烟花冷却，
             // "能像玩家那样持续飞很久"就落在这一条上；它成功时会自己开同一个抬头窗口。
             if (tryDashHold(maid, target, id, gameTime)) {
                 boostLeft = RANGED_BOOST_LEFT.getOrDefault(id, 0);
@@ -2150,13 +2487,14 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 // 玩家水里那一记 ×1.3，按水阻力 ×0.80 递减），故竖直分量也被钉在视线方向上、随力度收敛，
                 // 不再"一口气顶到 100 格外"（III 级行程约 17 格）。排在烟花 / 羽扇**之前**：它只扣三叉戟耐久，
                 // 而烟花是真要烧掉一枚。
-                RANGED_NEXT_BOOST.put(id, gameTime + rangedBoostInterval());
+                // 【R1234】激流这一腿按 RIPTIDE_REBOOST_TICKS 走（不是 rangedBoostInterval 的 5 秒）
+                RANGED_NEXT_BOOST.put(id, gameTime + RIPTIDE_REBOOST_TICKS);
                 RANGED_BOOST_LEFT.put(id, rangedBoostAimTicks());
                 boostLeft = rangedBoostAimTicks();
                 com.maidsmart.tool.PromaidLog.log("远程空袭",
                         com.maidsmart.tool.PromaidLog.nameOf(maid) + " 掉高挥激流三叉戟");
             } else if (canLaunch(maid, gameTime)) {
-                // 实测五百六十三：扇子优先——掉高时挥羽扇维持高度（推进/扣耐久照搬扇子
+                // 早期内部五百六十三：扇子优先——掉高时挥羽扇维持高度（推进/扣耐久照搬扇子
                 // 自己，节奏 20t），没扇才烧烟花
                 if (TwilightFanKit.hasFan(maid) && TwilightFanKit.boostGlide(level, maid)) {
                     FIREWORK_READY.put(id, gameTime + fanCooldown());
@@ -2169,7 +2507,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                     ItemStack fw = MaidFlightKit.takeFirework(maid);
                     if (!fw.m_41619_()) {
                         launchFirework(level, maid, fw, false);
-                        // v1.2.0 实测五百一十一/五百一十四：副手"亮一下"实际消耗的那枚烟花
+                        // 早期内部五百一十一/五百一十四：副手"亮一下"实际消耗的那枚烟花
                         FlightFireworkPose.show(maid, fw);
                         FIREWORK_READY.put(id, gameTime + fireworkCooldown());
                         RANGED_NEXT_BOOST.put(id, gameTime + rangedBoostInterval());
@@ -2184,13 +2522,13 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
         // ② 开火（必须放在"朝向"之前——枪械开火会自己把身体拧向目标，随后要把盘旋朝向
         //    盖回去，否则滑翔会顺着那次瞄准把女仆直接拉向目标，"盘旋"就散了）
-        //    法术同款（实测五百六十七，PR #8 移植）：法术模组的吟唱也会拧朝向，所以同样
+        //    法术同款（早期内部五百六十七，PR #8 移植）：法术模组的吟唱也会拧朝向，所以同样
         //    放在"朝向"之前一起被盖回去。
         tryCastSpell(maid, target, id, gameTime);
         fireRanged(maid, target, id, gameTime);
-        // v1.2.2 实测五百八十七：盘旋期间的附加链路——TNT + 点火料（打火石 / 烈焰弹）齐了才扔，
+        // 早期内部五百八十七：盘旋期间的附加链路——TNT + 点火料（打火石 / 烈焰弹）齐了才扔，
         // 缺料静默跳过。
-        // v1.2.2 实测六百〇三：这一步现在**还负责轰炸起手**（需求原文："将重生锚之类的放置也
+        // 早期内部六百〇三：这一步现在**还负责轰炸起手**（需求原文："将重生锚之类的放置也
         // 加入到远程空袭，同时走后门让它在空中也可以放置"）——先试放重生锚 / 末地水晶 / 床，
         // 材料齐就交给相位（相位收尾自己投 TNT），没起手才就地投 TNT，与近战猛击那条路对称。
         // 放在开火之后、朝向之前（同"开火必须早于朝向"的道理：投掷会给命中方向一点朝向扰动）。
@@ -2212,7 +2550,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         // ④ 朝向：抬头窗口内抬头爬升，其余时间绕目标盘旋 + 高度保持
         if (boostLeft > 0) {
             RANGED_BOOST_LEFT.put(id, boostLeft - 1);
-            // 【实测五百七十八】朝向先摆（冲量沿视线走，必须在本 tick 的施法之前）：
+            // 【早期内部五百七十八】朝向先摆（冲量沿视线走，必须在本 tick 的施法之前）：
             // 这就是烟花掉高窗口那 45°，"提供速度"那一口因此与烟花的推力同向。
             faceUpForward(maid, target, rangedBoostPitch());
             // "提供速度"只在窗口内放（旧版挂在盘旋相位的每一 tick，等于当着敌人的面从圈上切进去）
@@ -2221,7 +2559,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             faceOrbit(maid, target, holdY);
         }
 
-        // ⑤ v1.3.0(beta) 实测六百九十六【飞行危险环境避让】：盘旋/掉高这一段若正朝着
+        // ⑤ 早期内部六百九十六【飞行危险环境避让】：盘旋/掉高这一段若正朝着
         //    岩浆/火/危险方块沉下去，就把竖直分量抬平（脚下或正前方那格是危险方块时）。
         //    放在最后：姿态与速度都摆完之后这一句才有最终话语权；它**只动竖直分量**，
         //    不改朝向、不碰攻击动作（收翅俯冲/俯冲助推那些"朝目标去"的段落各自 return，
@@ -2261,19 +2599,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
 
         int left = RANGED_PUSH_LEFT.getOrDefault(id, 0);
         if (tooClose) {
-            // 贴脸：刷新持续时间（怪物一直在身边就一直保持脱离姿态），并施加远离矢量
-            RANGED_PUSH_LEFT.put(id, rangedPushTicks());
-            left = rangedPushTicks();
-            applyAwayVelocity(maid, nearest);
-            logPushThrottled(maid, nearest);
+            // 【R1195】按冷却施加（默认 2 秒一次）；未到冷却只保持背离朝向，不再每 tick 推
+            if (MaidInterdictionPush.tryPush(maid, nearest, level, true)) {
+                left = rangedPushTicks();
+                logPushThrottled(maid, nearest);
+            }
+            if (left > 0) {
+                RANGED_PUSH_LEFT.put(id, left - 1);
+            }
             return nearest;
         }
         // 已经离开了：剩余时间继续施加"远离"（方向按"离开最近的威胁"算），
         // 否则下一 tick 盘旋就把速度拉回来，等于没弹
         if (left > 0 && nearest != null) {
             RANGED_PUSH_LEFT.put(id, left - 1);
-            applyAwayVelocity(maid, nearest);
-            return nearest;
+            return nearest; // 只保持背离朝向，速度只在触发那一拍给
         }
         RANGED_PUSH_LEFT.remove(id);
         return null;
@@ -2324,7 +2664,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             }
             // 中立记仇：走 isAngry（m_21660_），与 AutoCombatSwitch.neutralAngry 同一口径。
             // 防御封装是必要的——模组实现的 NeutralMob getter 抛异常不能炸 tick
-            // （实测八十七b 的既有教训，此处照抄同一处理）。
+            // （早期内部八十七b 的既有教训，此处照抄同一处理）。
             if (e instanceof net.minecraft.world.entity.NeutralMob nm) {
                 try {
                     if (nm.m_21660_()) {
@@ -2418,14 +2758,26 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (maid.m_20270_(target) > range * range) {
             return false;
         }
+        // R1671：沉默（反向符文圈 / 夺器）期间不施法
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel silencedAngel
+                && silencedAngel.isSilenced()) {
+            return false;
+        }
         // 与开火同款"要看得见才出手"——隔墙施法既浪费冷却，也会让"她在墙这边对着墙
         // 放法术"看起来像 bug（法术模组的弹道自己会撞墙）。
         if (!SelfPreservationBehavior.hasSight(maid, target)) {
             return false;
         }
+        // R1666：没书就是没施法。法术模组书单为空时静默拒收，旧版却当成"已施法"补了一记
+        // 魔法伤害——第 4 段天启羽化本来不带法术书，实机表现为"没施法却掉一大半血"。
+        if (!MaidSpellCastCompat.hasSpellBook(maid)) {
+            return false;
+        }
         if (!MaidSpellCastCompat.castSpell(maid, target)) {
             return false; // 没装法术模组 / 探针失败 → 静默不生效
         }
+        // R1729：不再另造伤害——法术模组自己结算多少就是多少（对玩家的锁定已在
+        // MaidSpellCastCompat.allowPlayerTarget 里放开）。
         SPELL_NEXT_CAST.put(id, gameTime
                 + com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_INTERVAL.get());
         // 限频日志：确认"她在空中确实把法术交出去了"（法术成不成立由法术模组决定——
@@ -2474,7 +2826,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /** 从配置表里取"提供高度"的法术 id 表。
-     *  v1.2.2 实测六百一十三：实现搬进 {@link MaidSpellCastCompat#climbSpellIds()}——
+     *  早期内部六百一十三：实现搬进 {@link MaidSpellCastCompat#climbSpellIds()}——
      *  飞行跟随也要用同一张表（含那份配置读不出来时的兜底），表与取法都只能有一份。
      *  这里只留一个转发，空袭的行为一字不变。 */
     private static String[] climbSpellIds() {
@@ -2482,7 +2834,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /** 从配置表里取"提供速度"的法术 id 表。
-     *  v1.2.2 实测六百一十四：实现搬进 {@link MaidSpellCastCompat#boostSpellIds()}——
+     *  早期内部六百一十四：实现搬进 {@link MaidSpellCastCompat#boostSpellIds()}——
      *  本批新增的"id 认不出来"诊断要同时读两张表（见 {@link MaidSpellCastCompat#checkSpellTables}），
      *  诊断与施法各读一次配置就会分裂。这里只留一个转发，空袭的行为一字不变。 */
     private static String[] boostSpellIds() {
@@ -2490,7 +2842,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 挑法术之前先校验配置表（v1.2.2 实测六百一十四，取自粉丝 Roderick32 的「鞘翅赶路」分支）：
+     * 挑法术之前先校验配置表（早期内部六百一十四，取自粉丝 外模作者 的「鞘翅赶路」分支）：
      * id 写错时本链路只会"静默跳过"，看不出任何原因——本方法把认不出的 id 报一条日志
      * （同一个 id 只报一次，见 {@link MaidSpellCastCompat#warnUnknownSpellIds}）。
      */
@@ -2498,8 +2850,8 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         MaidSpellCastCompat.checkSpellTables();
     }
 
-    /** v1.2.0 实测五百七十二：按她书里**铭刻的等级**施法（读不到就按 1 级）
-     *  v1.2.2 实测六百一十三：口径搬进 {@link MaidSpellCastCompat#spellLevelOrDefault}，飞行跟随共用 */
+    /** 早期内部五百七十二：按她书里**铭刻的等级**施法（读不到就按 1 级）
+     *  早期内部六百一十三：口径搬进 {@link MaidSpellCastCompat#spellLevelOrDefault}，飞行跟随共用 */
     private static int dashSpellLevel(EntityMaid maid, String spellId) {
         return MaidSpellCastCompat.spellLevelOrDefault(maid, spellId);
     }
@@ -2540,7 +2892,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             return false;
         }
         // 起飞/补高**不看法术自身冷却**（见 dashCooldownFor 注释）
-        checkSpellTables(); // 实测六百一十四：id 写错时先报一条（否则只是"第一个法术永不生效"）
+        checkSpellTables(); // 早期内部六百一十四：id 写错时先报一条（否则只是"第一个法术永不生效"）
         String spell = MaidSpellCastCompat.findClimbSpellIgnoringCooldown(maid, climbSpellIds());
         if (spell == null) {
             return false;
@@ -2583,12 +2935,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (!SelfPreservationBehavior.hasSight(maid, target)) {
             return false; // 隔墙冲过去没意义
         }
-        checkSpellTables(); // 实测六百一十四：两张表一起校验（见该方法注释）
+        checkSpellTables(); // 早期内部六百一十四：两张表一起校验（见该方法注释）
         String spell = MaidSpellCastCompat.findAvailableDashSpell(maid, boostSpellIds());
         if (spell == null) {
             return false;
         }
-        // 实测五百七十八：**不再自己摆朝向**——冲量沿视线走，而视线由调用相位负责
+        // 早期内部五百七十八：**不再自己摆朝向**——冲量沿视线走，而视线由调用相位负责
         // （远战窗口 = 45° 朝目标；近战 = faceTarget）。理由见方法注释。
         if (!MaidSpellCastCompat.castSpecific(maid, spell,
                 dashSpellLevel(maid, spell), dashCooldownFor(spell, true))) {
@@ -2639,23 +2991,28 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 远战开火：主手是枪械（TACZ / 卓越前线）→ 走 TLM 自己的枪械通道；否则走本任务实现的
-     * {@code performRangedAttack}（箭矢通道）。射程分口径：枪械用 TLM 的 {@code GunCompat.gunMaxRange}，
+     * 远战开火：主手是枪械（枪械外模 / 载具外模）→ 走 女仆框架 自己的枪械通道；否则走本任务实现的
+     * {@code performRangedAttack}（箭矢通道）。射程分口径：枪械用 女仆框架 的 {@code GunCompat.gunMaxRange}，
      * 弓弩用 {@link #rangedAttackRange()}。
      * 扫帚模式（{@link MaidBroomBehavior}）复用**同一个入口**开火——射程、视线、冷却、枪械换弹 / 瞄准全部
      * 同款。它读写的 RANGED_NEXT_SHOT / RANGED_GUN_CD 都是按女仆 UUID 分键的静态表，而她同一时刻只可能处在
      * 一个任务里，故两个模式共用不互相污染。
      */
     public static void fireRanged(EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
+        // R1714：受潮（雨幕 / 碰水 / 药水箭）——远程武器全线哑火，枪与弓弩都打不响
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel wetAngel && wetAngel.isWet()) {
+            logFireThrottled(maid, id, gameTime, "受潮 → 不打响远程武器");
+            return;
+        }
         ItemStack main = maid.m_21205_();
         boolean gun = GunCompat.isGun(main);
         if (gun) {
-            // v1.3.0 实测六百六十六：枪械状态机**必须在下面所有门之前**推进，而且每 tick 一次
-            // （理由见 tickGunState：旧版放在冷却门之后 = 卓越前线的充能/换弹永远走不完 → 哑火）
+            // 早期内部六百六十六：枪械状态机**必须在下面所有门之前**推进，而且每 tick 一次
+            // （理由见 tickGunState：旧版放在冷却门之后 = 载具外模的充能/换弹永远走不完 → 哑火）
             tickGunState(maid, target, id, gameTime);
         }
         double range = gun ? GunCompat.gunMaxRange() : rangedAttackRange();
-        // 【实测六百八十二】再叠一道"有效开火距离"：枪械模组自己的射程（实测现场 48 格）比弓弩的
+        // 【早期内部六百八十二】再叠一道"有效开火距离"：枪械模组自己的射程（实测现场 48 格）比弓弩的
         // 24 大一倍，旧版于是会在 40 格开外一路点射——子弹是有飞行时间的实体，打一直在动的 boss
         // 基本打不中（）。超出这条就**不扣扳机**，
         // 改为继续盘旋（盘旋的径向修正会把她拉回半径 10 的圈上）再打。0 = 关掉这条门。
@@ -2667,7 +3024,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         double dist = maid.m_20270_(target);
         if (dist > range) {
-            // v1.2.4 实测六百四十三：不出手的每一档都留一行（节流 2 秒）。
+            // 早期内部六百四十三：不出手的每一档都留一行（节流 2 秒）。
             // 以前"她拿着枪为什么不射"在日志里完全查不到，现场只能靠猜。
             logFireThrottled(maid, id, gameTime, "主手=" + itemName(main) + " 距敌 "
                     + fmt2(dist) + " 格 > " + (cappedByFireRange ? "有效开火距离 " : "射程 ")
@@ -2675,10 +3032,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                     + (cappedByFireRange ? "（先拉近再打；调 airRaid.rangedFireRange 可放宽，0 = 不限）" : ""));
             return;
         }
-        // v1.2.0 实测五百二十七【出手要看方块阻隔】：弓弩这一路原先不看视线（箭矢自己
+        // 早期内部五百二十七【出手要看方块阻隔】：弓弩这一路原先不看视线（箭矢自己
         // 撞墙是另一回事——先扣冷却、白放一箭，还可能隔着树叶对着墙射）。
-        // v1.2.4 实测六百四十三：枪械那一路原先另有一道"枪口口径"判据（canSeeGunTarget），
-        // 现按 TLM 自家 GunShootTargetTask 的口径统一成**这一条视线**——理由见 tickGunFire。
+        // 早期内部六百四十三：枪械那一路原先另有一道"枪口口径"判据（canSeeGunTarget），
+        // 现按 女仆框架 自家 GunShootTargetTask 的口径统一成**这一条视线**——理由见 tickGunFire。
         if (!SelfPreservationBehavior.hasSight(maid, target)) {
             logFireThrottled(maid, id, gameTime, "主手=" + itemName(main) + " 距敌 "
                     + fmt2(dist) + " 格 但视线被挡 → 不出手");
@@ -2700,16 +3057,16 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 枪械开火——照搬 TLM {@code GunShootTargetTask.tick} 的开火段：①{@code GunCommonUtil.tick} 负责换弹 / 上膛
+     * 枪械开火——照搬 女仆框架 {@code GunShootTargetTask.tick} 的开火段：①{@code 枪械工具.tick} 负责换弹 / 上膛
      * （现由 {@link #tickGunState} 在 {@link #fireRanged} 所有门之前推进）；②冷却结束时 {@code performGunAttack}
      * 开火、返回值即下一发冷却；③冷却再按 {@code MAID_GUN_ATTACK_SPEED} 缩放。开火失败它自己返回大冷却，不必额外判弹药。
-     * **不再挂 TLM 的 canSeeGunTarget**：它内部的 {@code targetConditionsTest} 只是"把 TargetingConditions.range(N)
-     * 设成枪型档再做一次 test"，那是 TLM 地面枪械挑 / 留目标的"交战距离带"、非开火合法性；空袭绕圈且停在上方，
+     * **不再挂 女仆框架 的 canSeeGunTarget**：它内部的 {@code targetConditionsTest} 只是"把 TargetingConditions.range(N)
+     * 设成枪型档再做一次 test"，那是 女仆框架 地面枪械挑 / 留目标的"交战距离带"、非开火合法性；空袭绕圈且停在上方，
      * 3D 距离天生落带外 → 每 tick false → 一枪不放。现视线由上层 {@link #fireRanged} 统一判（hasSight），这里只看冷却。
      */
     public static void tickGunFire(EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
         ItemStack gun = maid.m_21205_();
-        // GunCommonUtil.tick 不在这里了——它是卓越前线枪械状态机（充能 / 换弹 / 拉栓 / 散热）的唯一推进者，
+        // 枪械工具.tick 不在这里了——它是载具外模枪械状态机（充能 / 换弹 / 拉栓 / 散热）的唯一推进者，
         // 写在这里等于"只有轮到她开火的那一拍才推进"（射程 / 视线 / 冷却三道门都会提前 return）。现由
         // {@link #tickGunState} 在 {@link #fireRanged} 的**所有门之前**推进，每 tick 恰好一次（幂等）。
         // 冷却递减也一并搬到 tickGunState：旧版递减写在"射程门 + 视线门之后"，于是"飞太远 / 视线被挡"的那几拍
@@ -2730,10 +3087,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 cd = (int) (cd / attr.m_22135_());
             }
             // 返回值读法（{@code TacInnerCompat.performGunAttack} 字节码逐支对照）：2 / 10~14 = 这一发真的打出去了
-            // （AUTO / SEMI|BURST）；>=20 = 还在开镜 / 抽枪 / 拉栓 / 换弹；100 = 枪械不可用（IGun 或枪包数据
-            // 缺失）。这一档不节流成 2 秒——频率本就由冷却决定。三个现场量一起印：开镜 = TACZ synIsAiming
-            // （反射读；TLM 那档"距离>活动半径且没开镜→先开镜、返回 aimTime×20+2"看着像小冷却、其实没打出去，
-            // 有这字段才能区分）；TLM档 = 旧版那道"枪型距离带"判据（现只记录、不再当开火门禁）；推进 = 此刻挂着
+            // （AUTO / SEMI|BURST）；>=20 = 还在开镜 / 抽枪 / 拉栓 / 换弹；100 = 枪械不可用（枪械接口 或枪包数据
+            // 缺失）。这一档不节流成 2 秒——频率本就由冷却决定。三个现场量一起印：开镜 = 枪械外模 synIsAiming
+            // （反射读；女仆框架 那档"距离>活动半径且没开镜→先开镜、返回 aimTime×20+2"看着像小冷却、其实没打出去，
+            // 有这字段才能区分）；女仆框架档 = 旧版那道"枪型距离带"判据（现只记录、不再当开火门禁）；推进 = 此刻挂着
             // 哪一路飞行推进剂（回答"为什么三叉戟不行"）。
             com.maidsmart.tool.PromaidLog.log("远程开火", com.maidsmart.tool.PromaidLog.nameOf(maid)
                     + " 主手=" + itemName(gun) + " 距敌 " + fmt2(maid.m_20270_(target)) + " 格"
@@ -2754,11 +3111,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 枪械状态机每 tick 推进一步——"打个几发就哑火"的根因修复。{@code GunCommonUtil.tick} 在 TACZ 支是空操作
-     * （TACZ 自己的 Mixin 每 tick 推进所有 LivingEntity），在卓越前线支则是 {@code GunData.tick(maid,true)}——SBW
+     * 枪械状态机每 tick 推进一步——"打个几发就哑火"的根因修复。{@code 枪械工具.tick} 在 枪械外模 支是空操作
+     * （枪械外模 自己的 Mixin 每 tick 推进所有 LivingEntity），在载具外模支则是 {@code 枪械数据.tick(maid,true)}——SBW
      * 枪械充能 / 换弹 / 拉栓 / 散热的唯一推进者。旧版写在 {@link #tickGunFire} 里、而它在三道门（射程→视线→冷却）
      * 之后，于是"只有轮到她开火的那一拍状态机才走一步"；而 SBW {@code canShoot} 要求充能 / 换弹 / 拉栓归零、那些
-     * 计时器只在 GunData.tick 里递减 → 冷却 40 tick 的重武器装一发要 1600 tick、蓄力枪充能永远走不完。
+     * 计时器只在 枪械数据.tick 里递减 → 冷却 40 tick 的重武器装一发要 1600 tick、蓄力枪充能永远走不完。
      * 口径：每 tick **恰好一次**——**幂等**（同 gameTime 只推一次）；**在所有门之前**；主手不是枪直接返回。
      */
     public static void tickGunState(EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
@@ -2774,16 +3131,16 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             return;
         }
         GUN_STATE_TICKED.put(id, gameTime);
-        // v1.3.3 实测一千〇三【额外容器·弹药桥】：主手这把枪喂不上也换不上、而弹药在她的
-        // 精妙背包/旅行者背包里 → 请 TLM 搬一组进她自己的背包（换弹只扫她自己背包那份能力面，
-        // javap 实证）。放在状态机推进之前：下一句 GunCommonUtil.tick 的换弹判定就能用上它。
+        // 早期内部一千〇三【额外容器·弹药桥】：主手这把枪喂不上也换不上、而弹药在她的
+        // 精妙背包/旅行者背包里 → 请 女仆框架 搬一组进她自己的背包（换弹只扫她自己背包那份能力面，
+        // javap 实证）。放在状态机推进之前：下一句 枪械工具.tick 的换弹判定就能用上它。
         GunCompat.fetchAmmoIfNeeded(maid, main);
         try {
             com.github.tartaricacid.touhoulittlemaid.compat.gun.common.GunCommonUtil
                     .tick(maid, target, main);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
         }
-        // 【实测六百八十二：枪械冷却也在这里走一步】与上面 GunCommonUtil.tick 同一条理由——
+        // 【早期内部六百八十二：枪械冷却也在这里走一步】与上面 枪械工具.tick 同一条理由——
         // 这里在 fireRanged 的**所有门之前**（射程 / 视线 / 冷却），而且是幂等的（同一个 gameTime
         // 只走一次）。旧版递减写在 tickGunFire 里，于是"她飞得太远 / 视线被挡"的那几拍冷却冻住不动，
         // 开火频率比地面枪械模式低——。
@@ -2814,11 +3171,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return String.format(java.util.Locale.ROOT, "%.2f", d);
     }
 
-    /* ==================== 枪械开火诊断（v1.2.4 实测六百四十三；只读，不改任何行为） ==================== */
+    /* ==================== 枪械开火诊断（早期内部六百四十三；只读，不改任何行为） ==================== */
 
-    /** TACZ `IGunOperator` 的惰性反射句柄：[0]=类，[1]=fromLivingEntity(LivingEntity)，
-     *  [2]=getSynIsAiming()。空数组 = TACZ 不在场 / 解析失败（一律返回 false）。
-     *  做法与 {@code GunCompat} 读 TACZ 弹药箱完全一致——TACZ 不在编译期类路径上。 */
+    /** 枪械外模 `枪械接口Operator` 的惰性反射句柄：[0]=类，[1]=fromLivingEntity(LivingEntity)，
+     *  [2]=getSynIsAiming()。空数组 = 枪械外模 不在场 / 解析失败（一律返回 false）。
+     *  做法与 {@code GunCompat} 读 枪械外模 弹药箱完全一致——枪械外模 不在编译期类路径上。 */
     private static volatile Object[] TACZ_OP_API;
     private static final Object TACZ_OP_LOCK = new Object();
 
@@ -2846,7 +3203,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** TACZ 此刻是否"已开镜"（只读，日志用；TACZ 不在场或读失败一律 false） */
+    /** 枪械外模 此刻是否"已开镜"（只读，日志用；枪械外模 不在场或读失败一律 false） */
     private static boolean gunAiming(EntityMaid maid) {
         try {
             Object[] api = taczOpApi();
@@ -2861,7 +3218,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 旧版那道「枪型距离带」判据（TLM `GunCommonUtil.canSee`）——**现在只记录，不再当开火门禁**。
+     * 旧版那道「枪型距离带」判据（女仆框架 `枪械工具.canSee`）——**现在只记录，不再当开火门禁**。
      * 留着它是为了让同一行日志能回答两件事：这一发为什么没出去、以及旧版那道门当时开没开。
      */
     private static boolean gunBandOk(EntityMaid maid, LivingEntity target) {
@@ -2883,9 +3240,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 退出飞行模式时收枪——TLM 在 `GunShootTargetTask.stop` 里就是调 `GunCommonUtil.onStop`：
-     * TACZ 侧复位 ADS 瞄准、卓越前线侧复位手雷冷却。本模式没有那个 task，用一个一次性实例顶上
-     * （只有 offhand 是卓越前线手雷时它才会写回冷却，写在这个一次性实例上无副作用）。
+     * 退出飞行模式时收枪——女仆框架 在 `GunShootTargetTask.stop` 里就是调 `枪械工具.onStop`：
+     * 枪械外模 侧复位 ADS 瞄准、载具外模侧复位手雷冷却。本模式没有那个 task，用一个一次性实例顶上
+     * （只有 offhand 是载具外模手雷时它才会写回冷却，写在这个一次性实例上无副作用）。
      */
     private static void stopGunAim(EntityMaid maid) {
         try {
@@ -2898,7 +3255,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /** 抬头 + 朝目标水平方向（补烟花的爬升窗口）
-     *  v1.2.0 实测四百八十一：立即写角度（理由同 faceAwayAndUp）。 */
+     *  早期内部四百八十一：立即写角度（理由同 faceAwayAndUp）。 */
     private void faceUpForward(EntityMaid maid, LivingEntity target, float pitch) {
         double dx = target.m_20185_() - maid.m_20185_();
         double dz = target.m_20189_() - maid.m_20189_();
@@ -2938,13 +3295,13 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         double ux = dx / r;
         double uz = dz / r;
-        // 【实测六百九十三】这一拍的随机环绕：半径区间顶点 = 「离敌最远距离」（硬上界），
+        // 【早期内部六百九十三】这一拍的随机环绕：半径区间顶点 = 「离敌最远距离」（硬上界），
         // 近端 = 基础盘旋半径的 75%（但绝不越过顶点）；旋向每只女仆恒定、彼此对半。
         UUID oid = maid.m_20148_();
         double base = Math.max(2.0, orbitRadius());
         double orbMax = Math.max(2.0, orbitMaxCfg());
         double orbLo = Math.min(orbMax, Math.max(2.0, base * 0.75));
-        // 【实测七百〇四：拉开距离——盘旋半径的硬下限】
+        // 【早期内部七百〇四：拉开距离——盘旋半径的硬下限】
         //
         //  （airRaid.orbitMax）调小时近端跟着一起塌，她可能绕到 3 格、正好进近战怪的攻击范围。
         //  现在近端取 max(区间近端, airRaid.minStandoff)：随机环绕只发生在这条线之外。
@@ -2956,7 +3313,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         double wantR = Math.max(1.0, CombatOrbit.radius(oid, orbLo, orbMax));
         double dir = CombatOrbit.direction(oid);
-        // 【实测七百〇五】旋向每 8 秒对半概率掉头（与扫帚那条同一处口径，见 CombatOrbit.flipSign）。
+        // 【早期内部七百〇五】旋向每 8 秒对半概率掉头（与扫帚那条同一处口径，见 CombatOrbit.flipSign）。
         //  位置连续（只改角速度符号），不需要插值；掉头那一刻写一行「反向环绕」。
         double dflip = CombatOrbit.flipSign(oid);
         dir *= dflip;
@@ -2966,7 +3323,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                             + (dir > 0 ? "逆时针" : "顺时针") + "（每 "
                             + (CombatOrbit.flipTicks() / 20) + " 秒对半概率决定是否掉头）");
         }
-        // 【实测七百〇三】接敌机动（见 CombatManeuver）：开场抽一次（幂等），之后每 tick 推进波形。
+        // 【早期内部七百〇三】接敌机动（见 CombatManeuver）：开场抽一次（幂等），之后每 tick 推进波形。
         boolean maneuverOn = maneuverEnabled();
         if (maneuverOn) {
             CombatManeuver.begin(oid);
@@ -2974,7 +3331,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         } else {
             CombatManeuver.forget(oid);
         }
-        // 【实测七百〇三】空中防叠罗汉：给半径一份**稳定的**偏置（UUID 派生，同扫帚那条 phaseOf 的思路）。
+        // 【早期内部七百〇三】空中防叠罗汉：给半径一份**稳定的**偏置（UUID 派生，同扫帚那条 phaseOf 的思路）。
         //  它只把她们的圈叉开，最终仍夹进 [orbLo, orbMax]——玩家的「离敌最远距离」一个字节不让。
         double sepR = airSeparationEnabled() ? separationRadius(oid) : 0.0;
         wantR += sepR;
@@ -3010,11 +3367,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         double ox = tx * mAngle - ux * radial;
         double oz = tz * mAngle - uz * radial;
         // 高度保持：低于期望高度就抬头（速度换高度），高了就低头（高度换速度）
-        // 【实测七百〇三】高悠悠的增量**只加**在 holdY 上（0~amp 的慢波），所以"基础比敌人高多少格"永远成立。
+        // 【早期内部七百〇三】高悠悠的增量**只加**在 holdY 上（0~amp 的慢波），所以"基础比敌人高多少格"永远成立。
         double effHold = holdY + (maneuverOn ? CombatManeuver.heightAdd(oid, yoyoAmpCfg()) : 0.0);
         double err = (effHold - maid.m_20186_()) + rangedHoldBias();
         double pitch = -err * rangedHoldGain();
-        // 【实测七百〇六：高度硬地板】低于「离敌最低高度」时**不走增益**，直接把俯仰钉成最大抬头
+        // 【早期内部七百〇六：高度硬地板】低于「离敌最低高度」时**不走增益**，直接把俯仰钉成最大抬头
         //  ——软增益在死区附近给出的角度太小、救不回高度（这正是"飞着飞着只剩一点高度"的由来）。
         //  硬钉最大抬头让她立刻转入爬升；地板之上的行为一个字不改。
         double floorOff = airMinAboveHeightCfg();
@@ -3055,7 +3412,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return (u * 2.0 - 1.0) * airSeparationRadiusCfg();
     }
 
-    /** 【实测七百〇三】空袭防叠罗汉开关：配置 {@code combat.airSeparation}，默认开（兜底跟着默认值） */
+    /** 【早期内部七百〇三】空袭防叠罗汉开关：配置 {@code combat.airSeparation}，默认开（兜底跟着默认值） */
     private static boolean airSeparationEnabled() {
         try {
             return MaidSmartConfig.COMBAT_AIR_SEPARATION.get();
@@ -3064,7 +3421,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 【实测七百〇三】空袭半径偏置强度（格）：配置 {@code combat.airSeparationRadius}，默认 2.0 */
+    /** 【早期内部七百〇三】空袭半径偏置强度（格）：配置 {@code combat.airSeparationRadius}，默认 2.0 */
     private static double airSeparationRadiusCfg() {
         try {
             return MaidSmartConfig.COMBAT_AIR_SEPARATION_RADIUS.get();
@@ -3073,7 +3430,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 【实测七百〇三】接敌机动总开关：配置 {@code combat.maneuver.enable}，默认开 */
+    /** 【早期内部七百〇三】接敌机动总开关：配置 {@code combat.maneuver.enable}，默认开 */
     private static boolean maneuverEnabled() {
         try {
             return MaidSmartConfig.COMBAT_MANEUVER_ENABLE.get();
@@ -3082,7 +3439,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** 【实测七百〇三】高悠悠高度幅度（格）：配置 {@code combat.maneuver.yoyoAmp}，默认 4.0 */
+    /** 【早期内部七百〇三】高悠悠高度幅度（格）：配置 {@code combat.maneuver.yoyoAmp}，默认 4.0 */
     private static double yoyoAmpCfg() {
         try {
             return MaidSmartConfig.COMBAT_MANEUVER_YOYO_AMP.get();
@@ -3106,7 +3463,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【实测七百〇四】空袭的**离敌最小距离**（格）：配置 {@code airRaid.minStandoff}，默认 6.0。
+     * 【早期内部七百〇四】空袭的**离敌最小距离**（格）：配置 {@code airRaid.minStandoff}，默认 6.0。
      *
      * <p>它同时是远程空袭盘旋半径的**硬下限**（见 {@link #faceOrbit}）与近战空袭"先拉开距离
      * 再俯冲"的门槛（见 {@code m_6725_} 近战那一支）。配置没挂上时退回 6.0——与配置里的默认值
@@ -3121,7 +3478,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【实测六百九十三】锁敌之后离敌的**最远距离**（格）：配置 {@code airRaid.orbitMax}，
+     * 【早期内部六百九十三】锁敌之后离敌的**最远距离**（格）：配置 {@code airRaid.orbitMax}，
      * 默认 12（= 基础盘旋半径 10 的 1.2 倍，均值仍落在 10 附近）。它同时是随机环绕区间的顶点
      * 与硬牵引的界（见 {@link #faceOrbit}）。配置没挂上时退回 12——与配置里的默认值对齐
      * （本项目的老规矩：兜底值必须跟着默认值走）。

@@ -15,7 +15,7 @@ import java.util.function.Supplier;
  * 武装拴绳网络层（S2C，单包，骨架同 {@link BombMarkNetworking}）。
  *
  * 【为什么必须走包】挂载关系里"谁是她的二号位枪手"是服务端知识（客户端能看到原版同步的乘客关系，但
- * 分不清这个乘客是拴绳挂的、TLM 的可骑还是别的模组干的）；{@link GunnerTetherManager#SYNCED_PAIRS}
+ * 分不清这个乘客是拴绳挂的、女仆框架 的可骑还是别的模组干的）；{@link GunnerTetherManager#SYNCED_PAIRS}
  * 供 mixin 定位（挂下方）与绳子渲染，只能由服务端说了算。
  * 【包里带 state（相位）】{@code state} 0 = 没挂 / 1 = 牵绳档（没骑她）/ 2 = 悬挂档（吊在她下面）；
  * {@code riderId} 由**链路**给出（{@link GunnerTetherManager#phaseOf}），不再问 {@code getFirstPassenger}

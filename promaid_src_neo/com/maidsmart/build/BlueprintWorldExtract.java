@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 从存档区段文件（.mca）提取建筑（v1.2.4 从 BlueprintLib 拆出）。
+ * 从存档区段文件（.mca）提取建筑（早期内部 从 BlueprintLib 拆出）。
  * 
  * 读取 region 文件 → 解压 → 反序列化区块 NBT → 按地形过滤 → 逐层裁剪，
  * 产出统一的步骤列表。
@@ -69,6 +69,7 @@ public final class BlueprintWorldExtract {
 
     public static List<String> extractFromWorldZip(java.nio.file.Path dir) {
         try {
+            BlueprintEntities.stashWorld(null);
             double[] anchor = worldAnchor(dir);
             if (anchor == null) {
                 BlueprintLib.LOGGER.warn("extractFromWorldZip: 找不到锚点（playerdata/level.dat 玩家位置）");
@@ -77,9 +78,13 @@ public final class BlueprintWorldExtract {
             int arx = (int) Math.floor(anchor[0] / 16.0) >> 5;
             int arz = (int) Math.floor(anchor[2] / 16.0) >> 5;
             java.util.Map<Long, int[]> blocks = new java.util.LinkedHashMap<>();   // key → {x,y,z,stateIdx}
+            java.util.List<BlueprintEntities.Spawn> entities = new java.util.ArrayList<>(); // 【R1217】
             java.util.Map<String, Integer> stateIds = new java.util.HashMap<>();   // 状态串 → id
             java.util.List<String> stateList = new java.util.ArrayList<>();        // id → 状态串
-            // v1.5.252i：递归收集 .mca（region 目录可能在世界根的直接子层，
+            // 【R1201】方块实体（容器内容/告示牌文字等）：旧版整条链路只读 block_states，
+            // 方块实体数据从没被提取过 → "图纸里的箱子建出来是空的"。
+            java.util.Map<Long, String> beData = new java.util.HashMap<>();
+            // 早期内部i：递归收集 .mca（region 目录可能在世界根的直接子层，
             // 也可能因顶层目录嵌套在更深处）
             java.util.List<java.io.File> mcaList = new java.util.ArrayList<>();
             collectMca(dir.toFile(), mcaList);
@@ -88,7 +93,7 @@ public final class BlueprintWorldExtract {
                 return null;
             }
             java.util.regex.Pattern pat = java.util.regex.Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
-            int range = 256; // v1.5.223：锚点 ±256 格聚焦建筑（排除远处地形/零散建筑）
+            int range = 256; // 早期内部：锚点 ±256 格聚焦建筑（排除远处地形/零散建筑）
             for (java.io.File mca : files) {
                 java.util.regex.Matcher m = pat.matcher(mca.getName());
                 if (!m.matches()) {
@@ -99,7 +104,7 @@ public final class BlueprintWorldExtract {
                 if (Math.abs(rx - arx) > 1 || Math.abs(rz - arz) > 1) {
                     continue; // 只解析锚点附近 3×3 region
                 }
-                scanRegionFile(mca, blocks, stateIds, stateList, anchor, range);
+                scanRegionFile(mca, blocks, stateIds, stateList, anchor, range, beData, entities);
             }
             if (blocks.isEmpty()) {
                 BlueprintLib.LOGGER.warn("extractFromWorldZip: 锚点附近没有可提取方块");
@@ -116,6 +121,12 @@ public final class BlueprintWorldExtract {
                 minZ = Math.min(minZ, b[2]);
                 maxZ = Math.max(maxZ, b[2]);
             }
+            // 【R1217】实体按方块包围盒原点归一，随图纸一起落位
+            java.util.List<BlueprintEntities.Spawn> rel = new java.util.ArrayList<>();
+            for (BlueprintEntities.Spawn s : entities) {
+                rel.add(new BlueprintEntities.Spawn(s.id, s.x - minX, s.y - minY, s.z - minZ, s.nbt));
+            }
+            BlueprintEntities.stashWorld(rel);
             // 转 plan 步骤（y 升序，上限截断；归一化到 0 起始）
             List<int[]> sorted = new java.util.ArrayList<>(blocks.values());
             sorted.sort((a, b) -> a[1] != b[1] ? Integer.compare(a[1], b[1])
@@ -133,7 +144,8 @@ public final class BlueprintWorldExtract {
                 int br = state.indexOf('{');
                 String blockId = br < 0 ? state : state.substring(0, br);
                 steps.add((b[0] - minX) + "," + (b[1] - minY) + "," + (b[2] - minZ) + "," + blockId
-                        + (br < 0 ? "" : "|" + state.substring(br)));
+                        + (br < 0 ? "" : "|" + state.substring(br))
+                        + beTail(beData, b[0], b[1], b[2], br < 0));
             }
             if (steps.isEmpty()) {
                 return null;
@@ -197,10 +209,22 @@ public final class BlueprintWorldExtract {
         return null;
     }
 
+    /** 方块实体段：没有状态时插一个空状态段，保证 BE 仍落在第二段（放置端按段解析）。 */
+    private static String beTail(java.util.Map<Long, String> beData, int wx, int wy, int wz,
+                                 boolean noState) {
+        String be = beData.get(packWorldKey(wx, wy, wz));
+        if (be == null || be.isEmpty()) {
+            return "";
+        }
+        return (noState ? "|" : "") + "|" + be;
+    }
+
     private static void scanRegionFile(java.io.File mca, java.util.Map<Long, int[]> blocks,
                                        java.util.Map<String, Integer> stateIds,
                                        java.util.List<String> stateList,
-                                       double[] anchor, int range) {
+                                       double[] anchor, int range,
+                                       java.util.Map<Long, String> beData,
+                                       java.util.List<BlueprintEntities.Spawn> entities) {
         try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(mca, "r")) {
             byte[] header = new byte[4096];
             raf.readFully(header);
@@ -224,7 +248,7 @@ public final class BlueprintWorldExtract {
                 }
                 net.minecraft.nbt.CompoundTag root = net.minecraft.nbt.NbtIo.read(
                         new java.io.DataInputStream(new java.io.ByteArrayInputStream(nbt)));
-                parseChunk(root, blocks, stateIds, stateList, anchor, range);
+                parseChunk(root, blocks, stateIds, stateList, anchor, range, beData, entities);
             }
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintWorldExtract", ignored);
         }
@@ -263,14 +287,78 @@ public final class BlueprintWorldExtract {
         return false;
     }
 
+    /** 【R1201】抓这一区块的方块实体数据：1.18+ 在根上的 block_entities，旧版在 Level.TileEntities。 */
+    private static void collectBlockEntities(net.minecraft.nbt.CompoundTag level,
+                                             java.util.Map<Long, String> out) {
+        try {
+            net.minecraft.nbt.ListTag list;
+            if (level.contains("block_entities", 9)) {
+                list = level.getList("block_entities", 10);
+            } else if (level.contains("TileEntities", 9)) {
+                list = level.getList("TileEntities", 10);
+            } else {
+                return;
+            }
+            for (int i = 0; i < list.size(); i++) {
+                if (!(list.get(i) instanceof net.minecraft.nbt.CompoundTag be)) {
+                    continue;
+                }
+                if (!be.contains("x", 3) || !be.contains("y", 3) || !be.contains("z", 3)) {
+                    continue;
+                }
+                int x = be.getInt("x");
+                int y = be.getInt("y");
+                int z = be.getInt("z");
+                net.minecraft.nbt.CompoundTag copy = be.copy();
+                // 坐标/ID 由放置端按目标格重建；留在 SNBT 里反而会把别处的坐标抄进来
+                copy.remove("x");
+                copy.remove("y");
+                copy.remove("z");
+                copy.remove("id");
+                copy.remove("keepPacked");
+                out.put(packWorldKey(x, y, z), net.minecraft.nbt.NbtUtils.prettyPrint(copy));
+            }
+        } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("BlueprintWorldExtract", ignored);
+        }
+    }
+
+    /** 【R1217】实体区段里的 Entities（1.17+ entities/*.mca；旧版在区块 Level.Entities）。 */
+    private static void collectEntities(net.minecraft.nbt.CompoundTag level,
+                                        java.util.List<BlueprintEntities.Spawn> out,
+                                        double[] anchor, int range) {
+        net.minecraft.nbt.ListTag list = level.getList("Entities", 10);
+        for (int i = 0; i < list.size(); i++) {
+            net.minecraft.nbt.CompoundTag e = list.getCompound(i);
+            if (e == null || !e.contains("id", 8)) {
+                continue;
+            }
+            net.minecraft.nbt.ListTag pos = e.getList("Pos", 6);
+            if (pos.size() != 3) {
+                continue;
+            }
+            double x = pos.getDouble(0);
+            double y = pos.getDouble(1);
+            double z = pos.getDouble(2);
+            if (anchor != null && range > 0
+                    && (Math.abs(x - anchor[0]) > range || Math.abs(z - anchor[2]) > range)) {
+                continue;
+            }
+            out.add(new BlueprintEntities.Spawn(e.getString("id"), x, y, z, e.copy()));
+        }
+    }
+
     private static void parseChunk(net.minecraft.nbt.CompoundTag root, java.util.Map<Long, int[]> blocks,
                                    java.util.Map<String, Integer> stateIds,
                                    java.util.List<String> stateList,
-                                   double[] anchor, int range) {
+                                   double[] anchor, int range,
+                                   java.util.Map<Long, String> beData,
+                                   java.util.List<BlueprintEntities.Spawn> entities) {
         try {
             net.minecraft.nbt.CompoundTag level = root.contains("Level", 10) ? root.getCompound("Level") : root;
             int cx = level.getInt("xPos");
             int cz = level.getInt("zPos");
+            collectBlockEntities(level, beData);
+            collectEntities(level, entities, anchor, range);
             if (!level.contains("Sections", 9)) {
                 return;
             }
@@ -283,7 +371,7 @@ public final class BlueprintWorldExtract {
                 if (sec.contains("Blocks", 7)) {
                     byte[] raw = sec.getByteArray("Blocks");
                     byte[] add = sec.contains("Add", 7) ? sec.getByteArray("Add") : null;
-                    // v1.5.253：元数据 nibble（羊毛颜色/台阶类型/楼梯朝向等）
+                    // 早期内部：元数据 nibble（羊毛颜色/台阶类型/楼梯朝向等）
                     byte[] data = sec.contains("Data", 7) ? sec.getByteArray("Data") : null;
                     for (int i = 0; i < raw.length; i++) {
                         int id = raw[i] & 0xFF;

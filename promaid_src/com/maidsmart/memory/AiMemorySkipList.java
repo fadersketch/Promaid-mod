@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * 跳表时间索引（移植自 Sphantosis cognitive/composite/skiplist_index.py）。
+ * 跳表时间索引（移植自 法术类 cognitive/composite/skiplist_index.py）。
  *
  * 自研跳表——以游戏 tick（事件时间）为 key、段落 hash 为 value：
  * - O(log n) 插入 / 范围查询
@@ -42,7 +42,7 @@ public final class AiMemorySkipList {
     private int nodeCount = 0;
     private final Random random = new Random();
 
-    /** 随机生成节点层数（概率晋升，与 Sphantosis 实现一致） */
+    /** 随机生成节点层数（概率晋升，与 法术类 实现一致） */
     private int randomLevel() {
         int lv = 1;
         while (random.nextDouble() < P && lv < MAX_LEVEL) {
@@ -110,7 +110,7 @@ public final class AiMemorySkipList {
         return result;
     }
 
-    /** 从有序对重建（load 后批量建索引；Sphantosis from_list 的对应实现） */
+    /** 从有序对重建（load 后批量建索引；法术类 from_list 的对应实现） */
     public void rebuild(List<Entry> entries) {
         List<Entry> sorted = new ArrayList<>(entries);
         sorted.sort(Comparator.comparingLong(Entry::tick));

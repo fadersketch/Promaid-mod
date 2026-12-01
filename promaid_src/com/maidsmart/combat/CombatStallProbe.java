@@ -6,7 +6,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
  * 「她该动却没动」滞留探针（诊断用，只读）。
  *
  * <p>链路走位独占（{@link com.maidsmart.task.MaidWorkTags#isChainDrive}）是唯一能整段掐掉跟随
- * start 与 {@code MoveToTargetSink} 的闸门。实测九百九十一之后闸门口径改为「挖矿/伐木标记 或
+ * start 与 {@code MoveToTargetSink} 的闸门。早期内部九百九十一之后闸门口径改为「挖矿/伐木标记 或
  * 她自己接上敌 / 本模组驱动器在开她」；{@code combat.takeOverMovement=false}（接管走位·关）时战斗腿直接不成立
  * （接战判定的间接来源多：ATTACK_TARGET / getTarget / 自保标记 / 最近 5 秒挨打或打人，单看日志
  * 分不出哪条腿在咬）。于是两个取消点各挂一发 {@link #note}：只有闸门确实咬住、且 <b>独占标记
@@ -36,7 +36,7 @@ public final class CombatStallProbe {
 
     /**
      * 两个取消点（跟随 start 取消 / MoveToTargetSink 取消）各调一发。
-     * 判据（实测九百九十一与新闸门口径对齐）：闸门不咬 → 静默（那种情况根本不取消）；
+     * 判据（早期内部九百九十一与新闸门口径对齐）：闸门不咬 → 静默（那种情况根本不取消）；
      * 咬住了才看两种可疑——① <b>独占标记残留</b>（她已不在挖矿/伐木）；② <b>咬住却无人驱动</b>
      * （没有攻击目标、六个驱动器一个都没在开她——「接管走位」关掉后战斗腿直接不成立，
      *  也就到不了这里）。

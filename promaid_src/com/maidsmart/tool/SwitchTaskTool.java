@@ -23,12 +23,12 @@ import java.util.Map;
  * ── 为什么需要它 ──
  * 在此之前 LLM 只能"打怪"（smart_attack 会顺手切攻击任务），别的模式一律够不到：
  * "你去挖矿吧""切空袭""跟着我别干活了"，模型只能回话、动不了手。本工具把**任务表**交到模型
- * 手里：TLM 原生任务（攻击/弓兵/弩兵/三叉戟/弹幕/农场/钓鱼/喂食/繁殖/采蜜/牛奶/剪毛/火把/
+ * 手里：女仆框架 原生任务（攻击/弓兵/弩兵/三叉戟/弹幕/农场/钓鱼/喂食/繁殖/采蜜/牛奶/剪毛/火把/
  * 灭火/清雪/甘蔗/可可/瓜类/花草/游戏/空闲）+ 本模组任务（挖矿/砍树/做饭/酿造/宰杀/建造/索引
  * 建造/近战空袭/远程空袭）全部可切。
  * ── 参数写法（模型友好）──
  * {@code task} 三种写法都认：完整 id（{@code maid_smart:mine}）、裸 id（{@code mine}，
- * 缺省命名空间按 TLM 补）、**别名**（中文或英文关键词：空袭 / 远程空袭 / 挖矿 / 砍树 /
+ * 缺省命名空间按 女仆框架 补）、**别名**（中文或英文关键词：空袭 / 远程空袭 / 挖矿 / 砍树 /
  * 建造 / 攻击 / 弓兵 / 待命 …）。写错时不是静默失败，而是把**可用 id 列表**回给模型让它重试
  * （{@link ITool#invalidParam} 同款口径）。
  * ── 两条安全口径（与 smart_attack 一致）──
@@ -84,7 +84,7 @@ public class SwitchTaskTool implements ITool<SwitchTaskTool.Result> {
         alias("build", "maid_smart:build");
         alias("索引建造", "maid_smart:index_build");
         alias("index_build", "maid_smart:index_build");
-        // ---- TLM 原生：战斗 ----
+        // ---- 女仆框架 原生：战斗 ----
         alias("攻击", "touhou_little_maid:attack");
         alias("近战", "touhou_little_maid:attack");
         alias("attack", "touhou_little_maid:attack");
@@ -101,7 +101,7 @@ public class SwitchTaskTool implements ITool<SwitchTaskTool.Result> {
         alias("danmaku", "touhou_little_maid:danmaku_attack");
         alias("枪械", "touhou_little_maid:gun_attack");
         alias("gun", "touhou_little_maid:gun_attack");
-        // ---- TLM 原生：生产/生活 ----
+        // ---- 女仆框架 原生：生产/生活 ----
         alias("农场", "touhou_little_maid:farm");
         alias("farm", "touhou_little_maid:farm");
         alias("钓鱼", "touhou_little_maid:fishing");
@@ -198,8 +198,8 @@ public class SwitchTaskTool implements ITool<SwitchTaskTool.Result> {
                     + availableIds(maid), toolId);
         }
 
-        // v1.2.2 实测五百九十：第三方玩法模式（傀儡师）已在黑名单里——LLM 自主切换一律
-        // 不许切过去；玩家想让她去这个模式请在 TLM 面板手动切（届时本模组战术全体让位）
+        // 早期内部五百九十：第三方玩法模式（傀儡师）已在黑名单里——LLM 自主切换一律
+        // 不许切过去；玩家想让她去这个模式请在 女仆框架 面板手动切（届时本模组战术全体让位）
         if (com.maidsmart.compat.MaidModeCompat.isBlacklisted(task)) {
             return callback.addToolResult("「" + result.task() + "」是第三方玩法模式（"
                     + com.maidsmart.compat.MaidModeCompat.descriptionOf(task)
@@ -265,7 +265,7 @@ public class SwitchTaskTool implements ITool<SwitchTaskTool.Result> {
     // ==================== 解析 ====================
 
     /**
-     * 三种写法都认：完整 id → 别名 → 任务显示名（TLM 的中文/英文名，模型常见的中文直译也能命中）。
+     * 三种写法都认：完整 id → 别名 → 任务显示名（女仆框架 的中文/英文名，模型常见的中文直译也能命中）。
      * 都认不出返回 null（调用方把可用列表回给模型）。
      */
     static IMaidTask resolve(EntityMaid maid, String raw) {
@@ -313,7 +313,7 @@ public class SwitchTaskTool implements ITool<SwitchTaskTool.Result> {
         return TaskManager.findTask(rl).orElse(null);
     }
 
-    /** 任务显示名（TLM 走 lang 键，取不到就退回 uid） */
+    /** 任务显示名（女仆框架 走 lang 键，取不到就退回 uid） */
     static String taskName(IMaidTask task) {
         try {
             return task.getName().getString();
@@ -328,7 +328,7 @@ public class SwitchTaskTool implements ITool<SwitchTaskTool.Result> {
         int n = 0;
         try {
             for (IMaidTask t : TaskManager.getNotHiddenTaskList(maid)) {
-                // v1.2.2 实测五百九十：黑名单模式（傀儡师）不列给模型——防它自己挑过去
+                // 早期内部五百九十：黑名单模式（傀儡师）不列给模型——防它自己挑过去
                 if (com.maidsmart.compat.MaidModeCompat.isBlacklisted(t)) {
                     continue;
                 }

@@ -323,7 +323,7 @@ public final class MaidSupportPolicy {
                     r = undead ? 3 : 0; // 伤害药水对亡灵是回血
                     break;
                 case "minecraft:regeneration":
-                    // 实测八百一十七·十四：亡灵免疫再生——原版 LivingEntity.canBeAffected 直接拒收
+                    // 早期内部八百一十七·十四：亡灵免疫再生——原版 LivingEntity.canBeAffected 直接拒收
                     // （1.20.1 = MobType.UNDEAD + MobEffects.f_19605_；1.21.1 = 实体类型标签
                     // ignores_poison_and_regen + MobEffects.REGENERATION），所以亡灵档算「禁用」。
                     r = undead ? 0 : 3; break;
@@ -380,7 +380,7 @@ public final class MaidSupportPolicy {
      * <p>两点实证：<br>
      * ① 女仆自己<b>不是亡灵</b>——javap：{@code LivingEntity.getMobType()}
      *    默认返回非亡灵，只有 Zombie 这类覆写为亡灵；
-     *    {@code EntityMaid} 两个都不覆写 → {@code isInvertedHealAndHarm()=false}。
+     *    {@code 女仆基类} 两个都不覆写 → {@code isInvertedHealAndHarm()=false}。
      *    所以她自用一律走<b>通用表</b>，与「亡灵支援表」无关。<br>
      * ② 与「支援女仆」<b>同一份白名单</b>：。 <p>开关 {@code combat.aidSelfUse}（默认开）：关掉 = 恒 {@code true}， 自用退回旧行为（不看两张表，仍按效果自动挑 + 治疗食物名单）。
      */
@@ -532,7 +532,7 @@ public final class MaidSupportPolicy {
     }
 
     /**
-     * 实测八百一十七·十四：这瓶药水对亡灵是不是「无效」（再生系）——面板亡灵档提醒用。
+     * 早期内部八百一十七·十四：这瓶药水对亡灵是不是「无效」（再生系）——面板亡灵档提醒用。
      * 与 {@link #harmfulToUndead} 分开：那是「扣血」，这是「白喝」。原版
      * {@code LivingEntity.canBeAffected} 对亡灵直接拒收 REGENERATION（同拒收中毒），
      * 所以给亡灵灌再生药水是整瓶白费、一滴血不回。

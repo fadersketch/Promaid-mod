@@ -1,7 +1,7 @@
 package com.maidsmart.prompt;
 
 /**
- * Promaid 提示词补充（v1.5.82）：坐姿工作说明。
+ * Promaid 提示词补充（早期内部）：坐姿工作说明。
  *
  * 背景：女仆可以坐着执行任务（建造/挖矿/烹饪等），但 LLM 看到 <context>
  * 的 "sitting: yes" 时按常识以为"干活要站着"——对话里自作主张说

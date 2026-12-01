@@ -17,12 +17,12 @@ import java.util.List;
  *   <li><b>自邻近</b>：任意两个非相邻采样点贴得比 {@code 2×净空半径} 还近 → 报警。
  *       即使不相交，两条挨太近的航线也会让她"贴着隔壁那条飞"。</li>
  *   <li><b>坡度</b>：扫帚的水平上限 0.75、竖直上限 0.30（{@code MaidBroomDrive} 的
- *       {@code MAX_H_SPEED} / {@code MAX_V_SPEED}，与 {@code PlayerBroomControl} 同口径），
+ *       {@code MAX_H_SPEED} / {@code MAX_V_SPEED}，与 {@code 玩家扫帚控制} 同口径），
  *       所以极限爬升角 = atan(0.30/0.75) ≈ 21.8°。相邻标记比这更陡她**跟不上**。</li> <li><b>一圈时长</b> = 总弧长 ÷ 水平速度上限（格/拍）÷ 20 = 秒。给玩家一个直观的数。</li> </ol>
  */
 public final class PatrolGeometry {
 
-    /** 扫帚水平速度上限（格/拍）——**与 {@code MaidBroomDrive.MAX_H_SPEED} 同值**（原版 PlayerBroomControl 包络） */
+    /** 扫帚水平速度上限（格/拍）——**与 {@code MaidBroomDrive.MAX_H_SPEED} 同值**（原版 玩家扫帚控制 包络） */
     public static final double MAX_H = 0.75;
     /** 扫帚竖直速度上限（格/拍）——**与 {@code MaidBroomDrive.MAX_V_SPEED} 同值** */
     public static final double MAX_V = 0.30;

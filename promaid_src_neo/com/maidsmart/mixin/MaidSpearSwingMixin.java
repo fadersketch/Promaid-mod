@@ -14,10 +14,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 长矛冲锋期间不播平A挥臂：spearcore 在 {@code onUseTick} 的命中循环里调
- * {@code swing(hand, true)}，TLM 的平A走一参 {@code swing(hand)}；两个重载分开处理。
+ * 长矛冲锋期间不播平A挥臂：长矛外模 在 {@code onUseTick} 的命中循环里调
+ * {@code swing(hand, true)}，女仆框架 的平A走一参 {@code swing(hand)}；两个重载分开处理。
  *
- * <p>一参全程吞；二参只在 spearcore 的伤害窗口放行——玩家口径是"只有造成伤害的那一下
+ * <p>一参全程吞；二参只在 长矛外模 的伤害窗口放行——玩家口径是"只有造成伤害的那一下
  * 有动作"。两个分支都留一条带调用来源的诊断日志（每 20 tick 最多一条），
  * 用来定位还有没有别的链路在摆臂。
  */
@@ -51,9 +51,20 @@ public abstract class MaidSpearSwingMixin {
     }
 
     private static boolean promaid$suppress(EntityMaid maid) {
+        // R1459：主手不是矛/激流三叉戟就一律放行——长矛链路的状态若因中断没清，不能把
+        // 重锤阶段的挥臂也一起按掉（实机表现就是「拿着重锤定住」）。
+        if (!SpearCoreCompat.isSpear(maid.getMainHandItem())
+                && !com.maidsmart.combat.MaidFlightKit.isRiptide(maid.getMainHandItem())) {
+            return false;
+        }
+        // 【R1294】骑乘坐骑持矛：原版挥臂只会让上半身乱摆，举矛姿态由 use 那一层负责
+        if (maid.isPassenger() && com.maidsmart.combat.MaidSpearTask.isSpearTask(maid)) {
+            return true;
+        }
         return SpearCoreCompat.isChargingForAnimation(maid)
                 || SpearAttackBehavior.suppressesMelee(maid)
-                || SpearAirRaidBehavior.isActive(maid);
+                || SpearAirRaidBehavior.isActive(maid)
+                || com.maidsmart.combat.MaidTridentSpinBehavior.silencesPlainMelee(maid);
     }
 
     /** 每 20 tick 最多一条：记录调用来源与当前状态，定位其余手臂动作。 */

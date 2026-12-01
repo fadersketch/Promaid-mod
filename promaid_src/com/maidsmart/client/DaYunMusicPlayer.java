@@ -37,6 +37,9 @@ public final class DaYunMusicPlayer {
     /** 客户端刻计数，给 {@link DaYunMusicInstance} 记心跳用。 */
     private static int ticks;
 
+    /** R1553：天使专属 BGM 在响时全体让位（她的最高优先级；由 {@code AngelBgm} 每刻同步）。 */
+    private static boolean suppressed;
+
     /** 一条 BGM 的全部信息：跟着谁、放哪首、以及此刻正在响的那个声音实例。 */
     private static final class Track {
         private final Entity wearer;
@@ -55,6 +58,11 @@ public final class DaYunMusicPlayer {
 
     static int ticks() {
         return ticks;
+    }
+
+    /** R1553：同步让位开关——天使专属 BGM 正在可闻地播放时为 true。 */
+    public static void setSuppressed(boolean value) {
+        suppressed = value;
     }
 
     /** 服务端通知：某个佩戴者的 BGM 开始 / 停止了。 */
@@ -162,6 +170,10 @@ public final class DaYunMusicPlayer {
             // 自己的那一条只要还在名单里就永远是赢家——哪怕它的声道此刻正在重建。
             Track own = TRACKS.get(minecraft.f_91074_.m_19879_());
             winner = own != null ? own : newestInRange(minecraft);
+        }
+        // R1553：她的专属 BGM 在响 → 大运全体让位（无 Boss 时她的 BGM 最高优先级）
+        if (suppressed) {
+            winner = null;
         }
         for (Track t : TRACKS.values()) {
             if (t.sound != null) {

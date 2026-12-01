@@ -1,0 +1,80 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "maid_smart:item/spell_icon_1"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "maid_smart:item/spell_icon_1"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 2
+      },
+      "model": "maid_smart:item/spell_icon_2"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 3
+      },
+      "model": "maid_smart:item/spell_icon_3"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 4
+      },
+      "model": "maid_smart:item/spell_icon_4"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 5
+      },
+      "model": "maid_smart:item/spell_icon_5"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 6
+      },
+      "model": "maid_smart:item/spell_icon_6"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 7
+      },
+      "model": "maid_smart:item/spell_icon_7"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 8
+      },
+      "model": "maid_smart:item/spell_icon_8"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 9
+      },
+      "model": "maid_smart:item/spell_icon_9"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 10
+      },
+      "model": "maid_smart:item/spell_icon_10"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 11
+      },
+      "model": "maid_smart:item/spell_icon_11"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 12
+      },
+      "model": "maid_smart:item/spell_icon_12"
+    }
+  ]
+}

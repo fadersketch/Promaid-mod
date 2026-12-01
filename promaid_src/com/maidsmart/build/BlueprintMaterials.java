@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 材料统计与交付（v1.2.4 从 BlueprintLib 拆出）。
+ * 材料统计与交付（早期内部 从 BlueprintLib 拆出）。
  * 
  * 按步骤列表统计需求、算主人/女仆背包缺口、把材料从主人转给女仆、
  * 消耗方块取物品形态。
@@ -162,7 +162,7 @@ public final class BlueprintMaterials {
             }
         }
         if (level != null) {
-            // v1.5.187b：安全扫描——按建造区块 box 外扩的小盒收集绑定女仆
+            // 早期内部b：安全扫描——按建造区块 box 外扩的小盒收集绑定女仆
             //（旧版全图 ±3E7 AABB 遍历 visibleChunks 树曾触发 fastutil 病态 Subset
             //  死循环导致游戏全卡死；绑定女仆必然在区块附近建造，小盒覆盖足够）
             for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid m
@@ -206,7 +206,7 @@ public final class BlueprintMaterials {
             return Integer.MAX_VALUE; // 创造模式：任何材料视为备齐
         }
         Set<String> group = BlueprintLooseMatching.equivalentGroup(blockId);
-        // v1.5.287：itemForBlock（redstone_wire → 红石粉）
+        // 早期内部：itemForBlock（redstone_wire → 红石粉）
         Item exact = itemForBlock(blockId);
         int count = 0;
         net.minecraft.world.entity.player.Inventory inv = player.m_150109_();
@@ -248,7 +248,7 @@ public final class BlueprintMaterials {
             return;
         }
         Set<String> group = BlueprintLooseMatching.equivalentGroup(blockId);
-        // v1.5.287：itemForBlock（redstone_wire → 红石粉）
+        // 早期内部：itemForBlock（redstone_wire → 红石粉）
         Item exact = itemForBlock(blockId);
         net.minecraft.world.entity.player.Inventory inv = player.m_150109_();
         int moved = 0;
@@ -299,7 +299,7 @@ public final class BlueprintMaterials {
 
     public static int countMaterial(EntityMaid maid, String blockId) {
         Set<String> group = BlueprintLooseMatching.equivalentGroup(blockId);
-        // 她自己的 backpack 没有 → 先请 TLM 从额外容器（精妙背包/旅行者背包）
+        // 她自己的 backpack 没有 → 先请 女仆框架 从额外容器（精妙背包/旅行者背包）
         // 搬一组同类材料进来再统计；否则"材料在精妙背包里"会被判成没有。
         Item want = group == null ? itemForBlock(blockId) : null;
         com.maidsmart.tool.MaidExtraContainer.pull(maid, stack -> {
@@ -313,7 +313,7 @@ public final class BlueprintMaterials {
             return want != null && stack.m_41720_() == want;
         }, -1);
         int count = 0;
-        IItemHandler inv = maid.getAvailableBackpackInv();
+        IItemHandler inv = maid.getAvailableInv(true); // R1214 材料链含双手：潜影盒这类 maxStack=1 常被拿在手上
         for (int i = 0; i < inv.getSlots(); i++) {
             ItemStack stack = inv.getStackInSlot(i);
             if (stack.m_41619_()) {
@@ -325,7 +325,7 @@ public final class BlueprintMaterials {
                     count += stack.m_41613_();
                 }
             } else {
-                // v1.5.287：itemForBlock（redstone_wire → 红石粉）
+                // 早期内部：itemForBlock（redstone_wire → 红石粉）
                 if (want != null && stack.m_41720_() == want) {
                     count += stack.m_41613_();
                 }
@@ -334,7 +334,7 @@ public final class BlueprintMaterials {
         return count;
     }
 
-    /** v1.3.3 实测一千【退料】：consumeOne 的返回值——item 是"拿来放的那件物品"（与旧
+    /** 早期内部一千【退料】：consumeOne 的返回值——item 是"拿来放的那件物品"（与旧
      *  consumeBlock 的返回完全同义），taken 是"真从她背包扣下来的那一件实物"（含 NBT）。
      *  旧版只回 Item 引用，实物在函数里就被丢掉：doPlace 返回 false 的每条路
      *  （延后 / 补支撑失败 / 放置后被打掉 …）都把材料吞了（"搭一个扣一个"只写了前半句）。
@@ -362,9 +362,9 @@ public final class BlueprintMaterials {
     }
 
     public static Consumed consumeOne(EntityMaid maid, String blockId) {
-        // v1.5.24：主人处于创造模式 → 材料视为无限，直接返回对应物品（不扣任何背包）
+        // 早期内部：主人处于创造模式 → 材料视为无限，直接返回对应物品（不扣任何背包）
         if (maid.m_269323_() instanceof Player owner && isCreative(owner)) {
-            // v1.5.287：itemForBlock（redstone_wire → 红石粉——否则创造也建不出线）
+            // 早期内部：itemForBlock（redstone_wire → 红石粉——否则创造也建不出线）
             Item exact = itemForBlock(blockId);
             if (exact != null) {
                 return new Consumed(exact, null);
@@ -380,23 +380,23 @@ public final class BlueprintMaterials {
             }
             return new Consumed(null, null);
         }
-        // v1.5.317：水/岩浆特殊材料（机器蓝图保留液体步骤后）——
+        // 早期内部：水/岩浆特殊材料（机器蓝图保留液体步骤后）——
         // 水 = 无限材料：女仆或主人背包有 1 个水桶作【工具】即可放任意多水源
         // （不消耗，与原版水源可再生一致）；岩浆 = 消耗 1 岩浆桶（放置后返还
         // 空桶，见 returnEmptyBucket——岩浆不可再生，需玩家备 N 桶周转）。
         if ("minecraft:water".equals(blockId)) {
             return hasBucketTool(maid, "minecraft:water_bucket")
                     ? new Consumed(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
-                            net.minecraft.resources.ResourceLocation.parse("minecraft:water_bucket")), null)
+                            new net.minecraft.resources.ResourceLocation("minecraft:water_bucket")), null)
                     : new Consumed(null, null);
         }
         if ("minecraft:lava".equals(blockId)) {
             Item lavaBucket = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
-                    net.minecraft.resources.ResourceLocation.parse("minecraft:lava_bucket"));
+                    new net.minecraft.resources.ResourceLocation("minecraft:lava_bucket"));
             // 真取物：先从额外容器搬 1 桶进来，下面的背包/extractExact 才拿得到。
             com.maidsmart.tool.MaidExtraContainer.pull(maid,
                     s -> !s.m_41619_() && s.m_41720_() == lavaBucket, 1);
-            ItemStack taken = extractExact(maid.getAvailableBackpackInv(), lavaBucket, 1);
+            ItemStack taken = extractExact(maid.getAvailableInv(true), lavaBucket, 1);
             if (!taken.m_41619_()) {
                 return new Consumed(lavaBucket, taken); // 已从女仆背包取走 1 岩浆桶
             }
@@ -418,7 +418,7 @@ public final class BlueprintMaterials {
             }
             return false;
         }, 1);
-        IItemHandler inv = maid.getAvailableBackpackInv();
+        IItemHandler inv = maid.getAvailableInv(true); // R1214 材料链含双手：潜影盒这类 maxStack=1 常被拿在手上
         // 1. 精确匹配优先
         if (item != null) {
             ItemStack taken = extractExact(inv, item, 1);
@@ -435,9 +435,9 @@ public final class BlueprintMaterials {
                 }
                 ResourceLocation stackId = ForgeRegistries.ITEMS.getKey(stack.m_41720_());
                 if (stackId != null && group.contains(stackId.toString())) {
-                    // 【实测七百六十二·issue #19 三修】同 extractExact：只认"真扣到了"。
+                    // 【早期内部七百六十二·issue #19 三修】同 extractExact：只认"真扣到了"。
                     // 先留一份 item 引用（extractItem 归零后槽里那件会被换成 EMPTY）。
-                    // v1.3.3 实测一千：再留一份整栈快照——退料要退回"含 NBT 的原样一件"。
+                    // 早期内部一千：再留一份整栈快照——退料要退回"含 NBT 的原样一件"。
                     Item picked = stack.m_41720_();
                     ItemStack before = stack.m_41777_();
                     if (com.maidsmart.tool.MaidBuildBlockFilter.extractOneHonest(inv, i)) {
@@ -447,27 +447,27 @@ public final class BlueprintMaterials {
                 }
             }
         }
-        // 3. v1.5.254：自定义替代（开关开启时）——按目标方块高度分类选表
+        // 3. 早期内部：自定义替代（开关开启时）——按目标方块高度分类选表
         //（半格=台阶类 / 两格=门/双植物/床/甘蔗/竹子 / 其余=一格），表内按序
         // 取第一个背包里有的替代品（替代品必须有对应方块，防消耗物品却放不出方块）
-        // v1.5.261：替代品高度类别必须与目标【严格一致】——旧配置/误添加的
+        // 早期内部：替代品高度类别必须与目标【严格一致】——旧配置/误添加的
         // 错配条目（半格表里的一格方块等）执行时跳过，防止半格位置被一格方块
         // 顶坏建筑（需求："1 格只能用 1 格替换，半格两格同理"）
-        // v1.5.275：两格再分竖/横（门/高植物 ↔ 床），无碰撞方块单独表
+        // 早期内部：两格再分竖/横（门/高植物 ↔ 床），无碰撞方块单独表
         if (com.maidsmart.config.MaidSmartConfig.BUILD_ALT_ENABLED.get()) {
-            Block targetBlock = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(blockId));
+            Block targetBlock = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(blockId));
             List<String> alts = targetBlock == null ? BlueprintBlockTraits.altBlocks()
                     : BlueprintBlockTraits.isSlabHeight(targetBlock) ? BlueprintBlockTraits.altSlabs()
                     : BlueprintBlockTraits.isTallVertical(targetBlock) ? BlueprintBlockTraits.altTalls()
                     : BlueprintBlockTraits.isWideHeight(targetBlock) ? BlueprintBlockTraits.altWides()
                     : BlueprintBlockTraits.isNoClip(targetBlock) ? BlueprintBlockTraits.altNoClips()
                     : BlueprintBlockTraits.altBlocks();
-            // v1.5.279：同族优先——第一轮只扫与目标同材质族的替代品，第二轮才扫
+            // 早期内部：同族优先——第一轮只扫与目标同材质族的替代品，第二轮才扫
             // 其余（多维度划分的落地：高度/碰撞严格匹配之上，材质族作为优先序）
             String fam = BlueprintBlockTraits.materialFamily(targetBlock);
             for (int pass = 0; pass < 2; pass++) {
                 for (String alt : alts) {
-                    Item altItem = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(alt));
+                    Item altItem = ForgeRegistries.ITEMS.getValue(new ResourceLocation(alt));
                     if (altItem == null) {
                         continue;
                     }
@@ -476,8 +476,8 @@ public final class BlueprintMaterials {
                     if (altBlock == null || altBlock == net.minecraft.world.level.block.Blocks.f_50016_) {
                         continue; // 无对应方块（剑/工具等）→ 跳过，不能当替代品
                     }
-                    // v1.5.261：类别严格匹配（半格↔半格、一格↔一格、两格↔两格）
-                    // v1.5.275：两格再分竖/横，无碰撞单独匹配
+                    // 早期内部：类别严格匹配（半格↔半格、一格↔一格、两格↔两格）
+                    // 早期内部：两格再分竖/横，无碰撞单独匹配
                     if (targetBlock != null) {
                         boolean match;
                         if (BlueprintBlockTraits.isSlabHeight(targetBlock) || BlueprintBlockTraits.isSlabHeight(altBlock)) {
@@ -514,11 +514,18 @@ public final class BlueprintMaterials {
             "minecraft:pumpkin_stem", "minecraft:pumpkin_seeds",
             "minecraft:melon_stem", "minecraft:melon_seeds",
             "minecraft:farmland", "minecraft:dirt",
-            // v1.5.317：水/岩浆——方块无物品（物品是桶）。机器蓝图保留水/岩浆步骤后，
+            // 早期内部：水/岩浆——方块无物品（物品是桶）。机器蓝图保留水/岩浆步骤后，
             // 材料链按桶结算：水=无限材料（1 水桶作工具，不消耗）；岩浆=消耗 1 岩浆桶
             // （放置后返还空桶，见 returnEmptyBucket）。
             "minecraft:water", "minecraft:water_bucket",
-            "minecraft:lava", "minecraft:lava_bucket");
+            "minecraft:lava", "minecraft:lava_bucket",
+            // 【R1201】装了液体的炼药锅是独立方块（water/lava/powder_snow_cauldron），
+            // 本身没有物品形式 —— 不映射就会出现"图纸里有、计划里没有"（解析期按"无物品"
+            // 整格跳过），玩家看到的是"带液体的炼药锅永远建不出来"。材料一律按空炼药锅结算，
+            // 放置时仍放图纸里那个带液体状态的方块。
+            "minecraft:water_cauldron", "minecraft:cauldron",
+            "minecraft:lava_cauldron", "minecraft:cauldron",
+            "minecraft:powder_snow_cauldron", "minecraft:cauldron");
 
     public static String itemIdForBlock(String blockId) {
         String ov = BLOCK_ITEM_OVERRIDES.get(blockId);
@@ -536,7 +543,7 @@ public final class BlueprintMaterials {
     }
 
     private static boolean hasItemForm(String itemId) {
-        Item it = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(itemId));
+        Item it = ForgeRegistries.ITEMS.getValue(new ResourceLocation(itemId));
         return it != null && it != net.minecraft.world.item.Items.f_41852_;
     }
 
@@ -562,7 +569,7 @@ public final class BlueprintMaterials {
         if (id == null) {
             return null;
         }
-        Item it = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(id));
+        Item it = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id));
         return it == null || it == net.minecraft.world.item.Items.f_41852_ ? null : it;
     }
 
@@ -571,7 +578,7 @@ public final class BlueprintMaterials {
     }
 
     static ItemStack extractExact(IItemHandler inv, Item item, int count) {
-        // 【实测七百六十二·issue #19 三修】原来只看 extractItem 返回值非空就当作取到了。
+        // 【早期内部七百六十二·issue #19 三修】原来只看 extractItem 返回值非空就当作取到了。
         // 蓝图建造这条链虽然"只吃背包不扫手"（所以第一轮那个"副手展示件"的口子它没有），
         // 但**坏包装层返回副本却不真扣**这一条同样会中：方块照放、蓝图进度照记，而材料
         // 一件没少 —— 净产出同样成立。统一走 MaidBuildBlockFilter.extractHonest（核对
@@ -594,7 +601,7 @@ public final class BlueprintMaterials {
 
     private static boolean hasBucketTool(EntityMaid maid, String bucketItemId) {
         Item bucket = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
-                net.minecraft.resources.ResourceLocation.parse(bucketItemId));
+                new net.minecraft.resources.ResourceLocation(bucketItemId));
         if (bucket == null) {
             return false;
         }
@@ -621,7 +628,7 @@ public final class BlueprintMaterials {
             return;
         }
         Item bucket = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
-                net.minecraft.resources.ResourceLocation.parse("minecraft:bucket"));
+                new net.minecraft.resources.ResourceLocation("minecraft:bucket"));
         if (bucket == null) {
             return;
         }

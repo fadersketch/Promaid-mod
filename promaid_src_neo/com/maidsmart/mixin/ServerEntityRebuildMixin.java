@@ -52,6 +52,12 @@ public abstract class ServerEntityRebuildMixin {
             if (self == null || self.isRemoved()) {
                 return;
             }
+            // 【R1379】天使豁免：她自己的瞬闪 / 阶段换位本来就会造出大跳变，重建等于把她
+            // 从客户端删掉再生成一次，客户端的 Animatable 与控制器状态跟着清空，
+            // 玩家看到的就是「只摆 pose、不走路、起飞也不换动作」的半卡死。
+            if (self instanceof com.maidsmart.angel.EntityBulletAngel) {
+                return;
+            }
             if (!com.maidsmart.config.MaidSmartConfig.MISC_MAID_TELEPORT_REBUILD.get()) {
                 return;
             }
@@ -67,6 +73,15 @@ public abstract class ServerEntityRebuildMixin {
             double delta = Math.sqrt(this.positionCodec.delta(current).lengthSqr());
             boolean marked = MaidTeleportRebuild.consume(self.getId());
             if (!marked && delta <= MaidTeleportRebuild.REBUILD_DISTANCE) {
+                return;
+            }
+            // 【R1264】连续大跳变 = 脚下是物理方块/子关卡在动，不是传送。重建只会每 2 秒
+            // 把她从客户端删掉再生成一次（玩家看到"来回偏移 + 模型延迟"）。
+            if (delta > MaidTeleportRebuild.REBUILD_DISTANCE
+                    && MaidTeleportRebuild.noteJumpAndCheckCarried(maid, this.level.getGameTime())) {
+                if (marked) {
+                    MaidTeleportRebuild.restoreMark(self.getId());
+                }
                 return;
             }
             // 冷却：刚修过就不再修，挡"判定连续成立 → 每 tick 重建一次"的风暴。
@@ -89,6 +104,14 @@ public abstract class ServerEntityRebuildMixin {
                 try {
                     serverEntity.removePairing(player);
                     serverEntity.addPairing(player);
+                    // R1617：裸包重建不触发 PlayerEvent.StartTracking——Curios 等外模的槽位
+                    // 修正包不会重发，客户端菜单会比服务端少格（打开女仆饰品/Curios 页就越界）。
+                    try {
+                        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                                new net.neoforged.neoforge.event.entity.player.PlayerEvent.StartTracking(
+                                        player, self));
+                    } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("ServerEntityRebuildMixin.track", ignored);
+                    }
                     rebuilt++;
                 } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("ServerEntityRebuildMixin", ignored);
                 }

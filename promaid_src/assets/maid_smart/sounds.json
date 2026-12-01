@@ -16,5 +16,13 @@
         "attenuation_distance": 200
       }
     ]
+  },
+  "bgm_bullet_angel": {
+    "sounds": [
+      {
+        "name": "maid_smart:bgm_bullet_angel",
+        "stream": true
+      }
+    ]
   }
 }

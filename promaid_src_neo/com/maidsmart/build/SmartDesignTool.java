@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * smart_design —— AI 画蓝图（子 Agent 设计器）。玩家输入"帮我设计一栋中式庭院"，主 LLM 调用本工具 →
- * 返回一个带【建筑设计师专属提示词】的子 Agent callback（TLM 原生子 Agent 分发）→ 子 LLM 以"建筑师"
+ * 返回一个带【建筑设计师专属提示词】的子 Agent callback（女仆框架 原生子 Agent 分发）→ 子 LLM 以"建筑师"
  * 角色用专门的 JSON 蓝图格式设计 → 回复 JSON → 本工具解析校验 → saveJsonBlueprint 落盘（自动注册进
  * 手册）→ 走【正常建造流程】（{@code BlueprintBuildExecutor.execute}，非强制，材料不足 partial）→
  * 建造结果（能建/缺料/障碍）由子 LLM 在最终回复里向玩家转述。
@@ -92,7 +92,7 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
     @Override
     public CompletableFuture<LLMCallback> onCallAsync(String toolCallId, Result result,
                                                       LLMCallback callback, LLMClient client) {
-        // v1.5.196：零 LLM 快速路径（借鉴 PatchouliAI BuildCommandInterceptor）——
+        // 早期内部：零 LLM 快速路径（借鉴 PatchouliAI BuildCommandInterceptor）——
         // 描述命中内置/外部蓝图关键词 → 直接提示主 LLM 用 smart_build，不走子 Agent。
         // 常见建筑（水井/小木屋/凉亭/喷泉/瞭望塔/已有图纸）完全不消耗子 LLM token，
         // 也不会因子 Agent 生成复杂 JSON 而超时。
@@ -102,14 +102,14 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
                     "这个建筑已有现成蓝图「" + hit + "」。不要设计新蓝图，"
                             + "请直接调用 smart_build 工具（blueprint=" + hit + "）开始建造。", toolCallId));
         }
-        // 子 Agent 分发：返回一个不同的 callback（带专属 messages），TLM 主流程
+        // 子 Agent 分发：返回一个不同的 callback（带专属 messages），女仆框架 主流程
         // 自动 client.chat(side) 发起子调用（官方 sub-agent 机制，见 LLMCallback）。
         LLMCallback side = new DesignCallback(callback.getChatManager(), result);
         return CompletableFuture.completedFuture(side);
     }
 
     /**
-     * v1.5.196：描述 → 已有蓝图 id 匹配（内置 5 个关键词 + 外部蓝图文件名）。
+     * 早期内部：描述 → 已有蓝图 id 匹配（内置 5 个关键词 + 外部蓝图文件名）。
      * 命中返回蓝图 id（maid_smart:xxx / maid_smart_ext:xxx），未命中返回 null。
      */
     private static String matchExistingBlueprint(EntityMaid maid, String description) {
@@ -185,18 +185,18 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
                     + "- Design REALISTIC buildings: walls with corners, a roof, an entrance (door), windows "
                     + "with glass, interior lighting. Support every block (nothing floating). Trees: a trunk "
                     + "of logs plus a leaf canopy; a 20-block-tall tree is fine.\n"
-                    // v1.5.197：设计大小无限制——不引导"简单/缩小"，块数上限仅由配置面板
+                    // 早期内部：设计大小无限制——不引导"简单/缩小"，块数上限仅由配置面板
                     // build.designMaxBlocks 兜底，防单次输出截断。建造材料由玩家确认后准备，
                     // 不因材料限制设计。
-                    // 实测八百三十一：**尺寸也彻底放开**——旧版这里还写着 x/z ≤ ±maxRange、y ≤ maxHeight
+                    // 早期内部八百三十一：**尺寸也彻底放开**——旧版这里还写着 x/z ≤ ±maxRange、y ≤ maxHeight
                     // （默认 12/8），20 格高的树直接被拒；而真正卡死它的是 parseJson 里同一套上限，
                     // 现已移除（parseJson 只留物理兜底，见 BlueprintCatalog.parseJson）。
                     + "- Size is NOT limited by materials, width or height: design as large and detailed as "
                     + "the player asks (the only hard cap is at most " + maxBlocks + " blocks total). "
                     + "y grows upward from 0 with no height ceiling; x/z have no small square limit.\n"
                     + "- 'name' should be a short Chinese name (e.g. 中式庭院).\n"
-                    // v1.5.196：给建筑师提供"本地预置模板"优先选型——AI 现场生成 300-800 块 JSON
-                    // 极容易超过 TLM 16 次工具轮次/响应长度上限而超时。本地模板离线即得、材料简单、
+                    // 早期内部：给建筑师提供"本地预置模板"优先选型——AI 现场生成 300-800 块 JSON
+                    // 极容易超过 女仆框架 16 次工具轮次/响应长度上限而超时。本地模板离线即得、材料简单、
                     // 一次调用即开工，是最可靠的兜底路径；仅当玩家描述明显超出模板能力时才自由发挥。
                     + "- TRY BUILT-IN TEMPLATES FIRST (offline, instant, no timeout): ask the maid's "
                     + "smart_build_list tool to list available blueprint ids (maid_smart:hut / gazebo / "
@@ -236,7 +236,7 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
             }
             List<String> steps = BlueprintLib.parseJson(json);
             if (steps == null || steps.isEmpty()) {
-                // v1.5.196：子 Agent 可能按提示词回复"已有现成图纸"（模板建议，非 JSON）——
+                // 早期内部：子 Agent 可能按提示词回复"已有现成图纸"（模板建议，非 JSON）——
                 // 此时转述给玩家并提示用 smart_build，而不是误报"格式不对"
                 String lower = json.toLowerCase();
                 if (lower.contains("smart_build") || lower.contains("maid_smart:")
@@ -244,7 +244,7 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
                     this.finish(json);
                     return;
                 }
-                // 实测八百三十一：把 parseJson 记下的**真实原因**一并报出来（旧的
+                // 早期内部八百三十一：把 parseJson 记下的**真实原因**一并报出来（旧的
                 // "格式不对" 让玩家和模型都不知道改哪儿）
                 String why = BlueprintLib.lastJsonError();
                 this.finish("设计失败——建筑师返回的蓝图没法保存成蓝图"
@@ -256,7 +256,7 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
             if (name == null || name.isEmpty()) {
                 name = "AI 设计";
             }
-            // v1.5.197：宽松校验——不再用 BlueprintLib.validate（它按 maxBlocks=200 拒绝大蓝图）。
+            // 早期内部：宽松校验——不再用 BlueprintLib.validate（它按 maxBlocks=200 拒绝大蓝图）。
             // 自绘蓝图大小无限制：只校验 designMaxBlocks（默认 500，配置可调 100~20000）
             // 与坐标范围（与建筑师提示词一致），白名单方块由提示词约束、落盘后走 external 路径
             // 建造（scanExternalBlueprints 对大蓝图放行，大小限制仅用于手册目录显示）。
@@ -269,7 +269,7 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
             BlueprintLib.saveJsonBlueprint(name, json);
             BlueprintLib.scanExternalBlueprints();
             String extId = "maid_smart_ext:" + name.replaceAll("[\\\\/:*?\"<>|]", "_");
-            // v1.5.197：自绘蓝图【只入册、不自动动工】——建造是强制拆挡路方块的大动作，
+            // 早期内部：自绘蓝图【只入册、不自动动工】——建造是强制拆挡路方块的大动作，
             // 玩家还没选位置、也没确认，直接开工可能把周围建筑/地形全拆了。
             // 由玩家确认后再走 smart_build（可以指定位置/旋转）。
             this.finish("设计好了！蓝图「" + name + "」已存入手册（id：" + extId + "）。"
@@ -296,7 +296,7 @@ public class SmartDesignTool implements ITool<SmartDesignTool.Result> {
         }
 
         /**
-         * v1.5.197 / 实测八百三十一：自绘蓝图宽松校验——**只查块数上限**（designMaxBlocks，配置可调）
+         * 早期内部 / 早期内部八百三十一：自绘蓝图宽松校验——**只查块数上限**（designMaxBlocks，配置可调）
          * 与"有没有方块"。不做白名单强制（提示词已约束），也不查 ±maxRange / y≤maxHeight
          * ——那三条是 smart_build 现场 JSON 的上限；自绘蓝图尺寸无限制（20 格高的树、±12 外的
          * 庭院都应放行）。物理兜底（坐标绝对值 ≤ 512、黑名单方块）在 {@code parseJson} 里，

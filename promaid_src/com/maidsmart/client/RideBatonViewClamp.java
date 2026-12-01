@@ -10,7 +10,7 @@ import net.minecraftforge.event.TickEvent;
  * （本工程 {@code PromaidClientSetup} 类注释里记着这条教训）。
  * 所以"每客户端 tick 复述一次朝向"只放在本类：只由客户端分支注册，服务端永不加载。
  * <h2>它干什么</h2>
- * 右击载具那一下，SWB 的 {@code VehicleVecUtils.setDriverAngle} 会先把玩家转向车头
+ * 右击载具那一下，载具外模 的 {@code VehicleVecUtils.setDriverAngle} 会先把玩家转向车头
  * （在 {@code player.startRiding} 之前，反编译实证）——我们随后拦下了登乘，却拦不回已经转过的朝向。
  * {@code RideBindManager} 在客户端右击时打一个"视角钉子"（快照 + 4 拍时效），本类每客户端 tick
  * 把还活着的钉子复述回去，把那一拍抹平。玩家自己转视角不受影响（钉子 4 拍后自动失效）。
@@ -30,7 +30,7 @@ public final class RideBatonViewClamp {
         }
         registered = true;
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(RideBatonViewClamp::onClientTick);
-        // 【实测七百四十一·点1】指挥棒左击换座：客户端只负责"认出这一下并上报"。
+        // 【早期内部七百四十一·点1】指挥棒左击换座：客户端只负责"认出这一下并上报"。
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(RideBatonViewClamp::onInteractionKey);
     }
 
@@ -40,7 +40,7 @@ public final class RideBatonViewClamp {
      * 反编译 {@code Minecraft.startAttack()} 实证：左击键在**真正发起攻击之前**会先发这个事件
      * （{@code ClientHooks.onClickInput(keyAttack, MAIN_HAND)}），被取消就**整段跳过**。所以在这里：
      * <ol>
-     *   <li>认出"手里拿着指挥棒 + 自己正坐在一辆卓越前线载具上"→ 发换座请求包并**取消这一下** （否则左击会顺便打一下自己坐的车，把它敲掉血）；</li> <li>其余一切情况**一个字节都不动**（拿别的物品左击、拿指挥棒左击实体/方块—— 后者的"选中/解绑"语义在右击那条链上，左击不该掺和）。</li> </ol> 服务端再核一遍（见 {@code RideBindManager.handleSwapSeatRequest}），客户端这份只是"顺手"。
+     *   <li>认出"手里拿着指挥棒 + 自己正坐在一辆载具外模载具上"→ 发换座请求包并**取消这一下** （否则左击会顺便打一下自己坐的车，把它敲掉血）；</li> <li>其余一切情况**一个字节都不动**（拿别的物品左击、拿指挥棒左击实体/方块—— 后者的"选中/解绑"语义在右击那条链上，左击不该掺和）。</li> </ol> 服务端再核一遍（见 {@code RideBindManager.handleSwapSeatRequest}），客户端这份只是"顺手"。
      */
     private static void onInteractionKey(
             net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {

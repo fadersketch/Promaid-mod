@@ -8,7 +8,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
- * 女仆药剂手册右键女仆交互（v1.1.0 实测二百七十七）——手持手册右键自己的女仆
+ * 女仆药剂手册右键女仆交互（早期内部二百七十七）——手持手册右键自己的女仆
  * → 取消原交互 → 打开该女仆的酿造配置 GUI。骨架同 MaidCakeEatHandler（纯服务端
  * 判定 + setCanceled + 发 S2C 打开包）。
  */
@@ -38,5 +38,6 @@ public class BrewManualInteractHandler {
         event.setCanceled(true);
         player.m_6674_(hand); // 挥手动画
         BrewManualNetworking.openFor(player, maid);
+        com.maidsmart.PromaidAdvancements.award(player, "item_brew_manual");
     }
 }

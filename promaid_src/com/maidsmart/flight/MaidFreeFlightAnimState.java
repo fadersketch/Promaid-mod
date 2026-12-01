@@ -5,7 +5,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.maidsmart.config.MaidSmartConfig;
 
 /**
- * 实测七百〇二【仿创造飞行 · 1.20.1 精简版 · 动画条件】——"现在该不该播模型的 fly 动画"。
+ * 早期内部七百〇二【仿创造飞行 · 1.20.1 精简版 · 动画条件】——"现在该不该播模型的 fly 动画"。
  *
  * 【1.20.1 移植说明（精简版口径）】本类与 1.21.1 树逐字对应：只用**客户端可见的同步数据**
  * 判定（她身上有没有资格物品/效果）。1.21.1 那版的第三路"重力属性 ≈ 0"在 1.20.1 **被砍掉**
@@ -26,7 +26,7 @@ public final class MaidFreeFlightAnimState {
      * 滑翔档：该不该播模型自己的 {@code elytra_fly} 动画？只看两件事：配置打开了「滑翔时用鞘翅动画」
      * + 她正在滑翔（同步过的滑翔位，多人下客户端也认得出）。
      * <p>还必须看**模型有没有这条动画**：配置开、但模型包里一条 {@code elytra_fly} 都没有时，选中这档
-     * 会让 TLM 取不到动画、模型掉回**绑定姿势**（各骨骼零旋转），叠上仍然生效的展翅与俯角前倾就是
+     * 会让 女仆框架 取不到动画、模型掉回**绑定姿势**（各骨骼零旋转），叠上仍然生效的展翅与俯角前倾就是
      * "飞行姿势明显出了问题"。故多问一句 {@link MaidGlideAnimSupport#hasElytraFly}：没有则本档恒 false，
      * 让位给游泳动作（{@code MaidSwimGlideMixin} 那边同样顶游泳位，两条口径一致）。
      */
@@ -38,14 +38,14 @@ public final class MaidFreeFlightAnimState {
             if (!(maid.asEntity() instanceof EntityMaid m) || !m.m_21255_()) {
                 return false;
             }
-            // 实测八百一十二：模型没这条动画 → 本档不生效（否则她掉回绑定姿势）
+            // 早期内部八百一十二：模型没这条动画 → 本档不生效（否则她掉回绑定姿势）
             return MaidGlideAnimSupport.hasElytraFly(m);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFreeFlightAnimState", ignored);
             return false;
         }
     }
 
-    /** TLM 每 tick 问一次：她该播 fly 吗 */
+    /** 女仆框架 每 tick 问一次：她该播 fly 吗 */
     public static boolean shouldPlayFly(IMaid maid) {
         try {
             if (maid == null || !MaidSmartConfig.MISC_FREE_FLIGHT.get()) {

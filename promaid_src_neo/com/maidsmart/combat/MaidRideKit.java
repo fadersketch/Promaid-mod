@@ -53,6 +53,46 @@ public final class MaidRideKit {
         }
     }
 
+    /** 【R1294】骑乘举矛冲锋期间，坐骑再快这么多（"继续向前加速冲锋"） */
+    private static final double RIDE_CHARGE_BOOST = 1.35D;
+    /** 【R1295】每只坐骑上一次喂给寻路的目标点：没挪开 2 格就不重喂 */
+    private static final java.util.Map<java.util.UUID, Vec3> LAST_FEED =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * 【R1296】忘掉"上次喂给这只坐骑的目标点"，逼它下一次 {@code moveTo} 真去铺一次 A*。
+     * <p>用在"连续几拍纹丝不动"的现场：路还在（{@code isDone()} 为 false）但走不通时，
+     * 去抖会一直不再喂，坐骑就永远卡在那条死路上——"稍微高一点就上不去"正是这个。
+     */
+    public static void forgetFeed(Entity mount) {
+        if (mount == null) {
+            return;
+        }
+        LAST_FEED.remove(mount.getUUID());
+    }
+
+    /** 正在骑乘举矛冲锋的女仆 */
+    private static final java.util.Set<java.util.UUID> RIDE_CHARGE =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** 标记/取消"骑乘举矛冲锋"（由长矛链路每拍写，收矛时清） */
+    public static void setRideCharge(EntityMaid maid, boolean on) {
+        if (maid == null) {
+            return;
+        }
+        if (on) {
+            RIDE_CHARGE.add(maid.getUUID());
+        } else {
+            RIDE_CHARGE.remove(maid.getUUID());
+        }
+    }
+
+    public static boolean isRideCharging(EntityMaid maid) {
+        return maid != null && RIDE_CHARGE.contains(maid.getUUID());
+    }
+
+    /** 【R1293】「坐骑与女仆取最大值」之后再乘的固定系数（用户口径 1.25） */
+    private static final double BASE_SPEED_SCALE = 1.25D;
+
     public static double speedScale() {
         try {
             return com.maidsmart.config.MaidSmartConfig.COMBAT_RIDE_SPEED_SCALE.get();
@@ -64,9 +104,9 @@ public final class MaidRideKit {
     /* ==================== 家具类坐骑黑名单 ==================== */
 
     /**
-     * TLM 的椅子 / 坐垫让女仆变成"乘客"，会误落进本链路的乘客判据（当坐骑、抑制闲逛、连坐骑搬）；
+     * 女仆框架 的椅子 / 坐垫让女仆变成"乘客"，会误落进本链路的乘客判据（当坐骑、抑制闲逛、连坐骑搬）；
      * 它们其实是家具，不是坐骑。判据用**实体类型注册名**（两树共用；配置可加别的可坐家具 id，
-     * 默认 {@code touhou_little_maid:chair} / {@code sit}）。实测七百一十七。
+     * 默认 {@code 女仆框架:chair} / {@code sit}）。早期内部七百一十七。
      */
     public static boolean isFurniture(Entity e) {
         try {
@@ -120,7 +160,7 @@ public final class MaidRideKit {
     /**
      * 扫帚让女仆也成为"乘客"，但它有自己一整条飞行链路（MaidBroomKit / MaidBroomDrive）——当坐骑会打架
      * （指挥棒会把她拽下来、{@link #isDriven} 会抑制扫帚行为、传送会连扫帚一起搬），故一刀切掉。
-     * 判据用**类型**而非注册名（与 MaidBroomKit.isBroomItem 同写法，TLM 改 id 不静默失效）。实测七百一十八·点4。
+     * 判据用**类型**而非注册名（与 MaidBroomKit.isBroomItem 同写法，女仆框架 改 id 不静默失效）。早期内部七百一十八·点4。
      */
     public static boolean isBroom(Entity e) {
         try {
@@ -136,7 +176,7 @@ public final class MaidRideKit {
      * 判据 = 她身上带着 {@link #TAG_RIDE_MOUNT}（绑定成功那刻写、解绑/脱落时清，随存档持久化）。
      * 只有"我们用指挥棒绑的"才走我们的骑乘链路；原版/别的模组让她当乘客（船/矿车/椅子/扫帚…）
      * 一律交还原版规则。取她自己身上的痕迹而非查链路表——服务端重启/区块重载后链路表未重建
-     * 的那一拍也能认出她（与 MaidBroomKit.isBroomAirborne 同口径）。实测七百一十八·点4。
+     * 的那一拍也能认出她（与 MaidBroomKit.isBroomAirborne 同口径）。早期内部七百一十八·点4。
      */
     public static boolean isBatonBound(EntityMaid maid) {
         try {
@@ -161,12 +201,12 @@ public final class MaidRideKit {
                 return false;
             }
             if (isFurniture(e)) {
-                return false; // 实测七百一十七：家具（椅子/坐垫）不是坐骑——本链路一律不碰
+                return false; // 早期内部七百一十七：家具（椅子/坐垫）不是坐骑——本链路一律不碰
             }
             if (isBroom(e)) {
-                return false; // 实测七百一十八：扫帚有自己那条飞行链路，不算坐骑
+                return false; // 早期内部七百一十八：扫帚有自己那条飞行链路，不算坐骑
             }
-            // v1.3.0(beta) 实测七百一十九【模组坐骑通解通法】：卓越前线载具 / 冰火传说龙
+            // 早期内部七百一十九【模组坐骑通解通法】：载具外模载具 / 龙类外模龙
             // **不是 Mob、不是 Saddleable**，走不了下面那条通用档——单独认出来（反射，编译期
             // 不依赖两家模组）。它们能不能驾由 MaidMountCompat.denyReason 回答。
             if (MaidMountCompat.kindOf(e) != null) {
@@ -206,7 +246,7 @@ public final class MaidRideKit {
      * {@link Saddleable}，原版只给"已上鞍的 Saddleable"放行因而整类被挡。判据：
      * ① 是 {@link Mob}；② 是 {@code PlayerRideable} 或 {@code IAutoRideable}（反射探测）；
      * ③ <b>不能装鞍</b>（{@code !(e instanceof Saddleable)}）——③必须留，否则没上鞍的原版
-     * 马/骆驼也会落进本档、绕过"先装鞍"那道闸。实测七百七十。
+     * 马/骆驼也会落进本档、绕过"先装鞍"那道闸。早期内部七百七十。
      */
     public static boolean isNoSaddleRideable(Entity e) {
         try {
@@ -224,7 +264,7 @@ public final class MaidRideKit {
             }
             // 诡厄自己的接口：整条链路上它不一定被声明，只声明在类上，所以按类名反射探测其接口表，
             // 编译期不依赖诡厄（没装 / 换版本 → false，一个字节都不碰）。两套包根与
-            // {@code MaidGoetyCompat.ROOTS} 同口径（官方版在前，万法皆通 1.21 分支那套在后）。
+            // {@code Maid召唤术外模Compat.ROOTS} 同口径（官方版在前，权威血量 1.21 分支那套在后）。
             Class<?> c = e.getClass();
             while (c != null) {
                 for (Class<?> itf : c.getInterfaces()) {
@@ -241,14 +281,14 @@ public final class MaidRideKit {
         return false;
     }
 
-    /* ==================== 【实测七百七十·模组仆从坐骑：单独一个区间】 ==================== */
+    /* ==================== 【早期内部七百七十·模组仆从坐骑：单独一个区间】 ==================== */
 
     /**
-     * "模组仆从坐骑"单独一个区间（与卓越前线载具同级）：判据 = {@link #isNoSaddleRideable}。
+     * "模组仆从坐骑"单独一个区间（与载具外模载具同级）：判据 = {@link #isNoSaddleRideable}。
      * 这类仆从自带整套战斗 AI；女仆骑上后本模组只做两件事——{@link #applyRiddenSpeed} 赋速 +
      * {@link #reopenRiddenCombatGoals} 开回它的 goal 控制位，其余一字不写（不喂走位 / 不写目标 /
      * 不拦寻路）。home 模式例外：那时不开控制位 = 坐骑停住。原版兽 / 载具 / 别的模组均不受影响。
-     * 实测七百七十。
+     * 早期内部七百七十。
      */
     public static boolean servantAutoEnabled() {
         try {
@@ -258,7 +298,7 @@ public final class MaidRideKit {
         }
     }
 
-    /** 【实测七百七十】女仆受伤转给坐骑的总开关（配置 {@code combat.ride.servantDamageTransfer}，默认开）。 */
+    /** 【早期内部七百七十】女仆受伤转给坐骑的总开关（配置 {@code combat.ride.servantDamageTransfer}，默认开）。 */
     public static boolean servantTransferEnabled() {
         try {
             return com.maidsmart.config.MaidSmartConfig.COMBAT_RIDE_SERVANT_TRANSFER.get();
@@ -267,14 +307,14 @@ public final class MaidRideKit {
         }
     }
 
-    /* ==================== 【实测七百七十·只给速度】 ==================== */
+    /* ==================== 【早期内部七百七十·只给速度】 ==================== */
 
     /** 我们给坐骑挂的"女仆速度"修改器的 id（1.21.1 用注册名；1.20.1 用同一名称派生的 UUID）。 */
     private static final net.minecraft.resources.ResourceLocation SERVANT_SPEED_ID =
             net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "ride_servant_speed");
 
     /**
-     * 【实测七百七十】把她的移动速度赋给这只模组仆从坐骑——本区间我们唯一做的"行动"。
+     * 【早期内部七百七十】把她的移动速度赋给这只模组仆从坐骑——本区间我们唯一做的"行动"。
      *
      * <p>做法：每拍把坐骑 {@code MOVEMENT_SPEED} 上的"我们的修改器"更新成
      * {@code 她的速度 × speedScale() − 它不带我们修改器时的速度}（ADDITION）——于是它的**有效速度
@@ -291,7 +331,8 @@ public final class MaidRideKit {
             if (inst == null) {
                 return;
             }
-            double hers = maid.getAttributeValue(Attributes.MOVEMENT_SPEED) * speedScale();
+            double hers = maid.getAttributeValue(Attributes.MOVEMENT_SPEED) * BASE_SPEED_SCALE
+                    * speedScale();
             if (!(hers > 0.0)) {
                 return;
             }
@@ -318,7 +359,7 @@ public final class MaidRideKit {
         }
     }
 
-    /* ==================== 【实测七百七十·把它自己的 AI 开回来】 ==================== */
+    /* ==================== 【早期内部七百七十·把它自己的 AI 开回来】 ==================== */
 
     /**
      * 把"被女仆骑着"误关掉的 goal 控制位开回来，让模组仆从坐骑用它自己的 AI。根因：原版
@@ -326,7 +367,7 @@ public final class MaidRideKit {
      * （{@code getControllingPassenger()} 认第一乘客是 Mob，女仆就是 Mob），诡厄又叠加关掉 TARGET
      * ——下界合金巨兽仆从的接近与全部技能因此全废。本方法在 {@code MobRiddenControlFlagsMixin}
      * 调用点注入（兼容诡厄重写）；四判据（总开关 / 是 NoSaddleRideable / 是棍子绑的 / 不在 home）
-     * 全中则开回 MOVE/LOOK/JUMP/TARGET。重开 TARGET 不打背上的女仆（SummonTargetGoal 排除 owner）。实测七百七十。
+     * 全中则开回 MOVE/LOOK/JUMP/TARGET。重开 TARGET 不打背上的女仆（SummonTargetGoal 排除 owner）。早期内部七百七十。
      */
     public static void reopenRiddenCombatGoals(Mob mount) {
         try {
@@ -360,14 +401,14 @@ public final class MaidRideKit {
                 return "这个不能当坐骑～";
             }
             // 家具/扫帚的判据放在最前：它们不是 Mob，若先走下面那句"不是能上鞍的坐骑"
-            // 就永远说不出它们的专属理由（实测七百一十八·点4）。
+            // 就永远说不出它们的专属理由（早期内部七百一十八·点4）。
             if (isFurniture(e)) {
-                return "这是家具，不是坐骑～"; // 实测七百一十七：椅子/坐垫等黑名单家具
+                return "这是家具，不是坐骑～"; // 早期内部七百一十七：椅子/坐垫等黑名单家具
             }
             if (isBroom(e)) {
-                return "扫帚有它自己的飞法，不用棍子管～"; // 实测七百一十八：指挥棒不许选中扫帚
+                return "扫帚有它自己的飞法，不用棍子管～"; // 早期内部七百一十八：指挥棒不许选中扫帚
             }
-            // v1.3.0(beta) 实测七百一十九【模组坐骑】——卓越前线载具 / 冰火传说龙（反射探测）
+            // 早期内部七百一十九【模组坐骑】——载具外模载具 / 龙类外模龙（反射探测）
             if (MaidMountCompat.kindOf(e) != null) {
                 return MaidMountCompat.denyReason(e);
             }
@@ -415,7 +456,8 @@ public final class MaidRideKit {
             if (m <= 0.0) {
                 return 1.0;
             }
-            double target = Math.max(m, d) * speedScale();
+            double target = Math.max(m, d) * BASE_SPEED_SCALE * speedScale()
+                    * (isRideCharging(maid) ? RIDE_CHARGE_BOOST : 1.0D);
             double mod = target / m;
             return Math.max(0.3, Math.min(mod, 4.0));
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidRideKit", ignored);
@@ -423,13 +465,13 @@ public final class MaidRideKit {
         }
     }
 
-    /* ==================== 【实测七百四十九·点1】「有没有模式在指挥她走位」 ==================== */
+    /* ==================== 【早期内部七百四十九·点1】「有没有模式在指挥她走位」 ==================== */
 
     /**
-     * 她此刻是不是"有模式在指挥走位"——判据 = 任务不是 TLM 的空闲任务 {@code touhou_little_maid:idle}
+     * 她此刻是不是"有模式在指挥走位"——判据 = 任务不是 女仆框架 的空闲任务 {@code 女仆框架:idle}
      * （空闲 / 未就绪 → false = 走默认"跟主人走"档）。为什么看任务而不是"导航有没有目标"：她当乘客
-     * 时 TLM 跟随与我们的 core 行为照样在她自己的导航上写走位点，只有看任务才能区分"模式在指挥"
-     * 还是"跟随 / 闲逛在写"。实测七百四十九·点1。
+     * 时 女仆框架 跟随与我们的 core 行为照样在她自己的导航上写走位点，只有看任务才能区分"模式在指挥"
+     * 还是"跟随 / 闲逛在写"。早期内部七百四十九·点1。
      */
     public static boolean hasModeMovement(EntityMaid maid) {
         try {
@@ -446,12 +488,12 @@ public final class MaidRideKit {
         }
     }
 
-    /* ==================== 【实测七百四十九·点3】「别叠罗汉」的公共标准 ==================== */
+    /* ==================== 【早期内部七百四十九·点3】「别叠罗汉」的公共标准 ==================== */
 
     /**
      * 坐骑也要防叠罗汉，与扫帚**同一套标准**：相位错开（按 UUID）+ 邻近互斥（目标点被同伴顶开）。
      * 坐骑无"盘旋"，只需后半截；四个参数与算式都放在本类，扫帚 / 坐骑各自只负责凑齐同伴位置。
-     * 实测七百四十九·点3。
+     * 早期内部七百四十九·点3。
      */
 
     /** 两只"载着女仆的坐骑/扫帚"之间的最小水平间距（格）：近到这个数以内就互相让位。 */
@@ -500,9 +542,9 @@ public final class MaidRideKit {
     }
 
     /**
-     * 同一算式的**可调间距档**——给卓越前线载具（坦克 / 装甲车这类大车）用。2 / 4 格间距是按扫帚
+     * 同一算式的**可调间距档**——给载具外模载具（坦克 / 装甲车这类大车）用。2 / 4 格间距是按扫帚
      * 与人形定的，对 4 格宽坦克等于没让位，故载具按"车体全宽 + 1.5 格缝"调大再走本档；**算式仍只有
-     * 这一处**。实测七百五十八。
+     * 这一处**。早期内部七百五十八。
      * @param sepR 要求的水平间距（格）；&le;0 视为"不修正"
      * @param sepMax 一次让位的位移封顶（格）
      */
@@ -559,7 +601,7 @@ public final class MaidRideKit {
                 return null;
             }
             if (isFurniture(v)) {
-                return null; // 实测七百一十七：家具（椅子/坐垫）不算坐骑——本链路一律不碰
+                return null; // 早期内部七百一十七：家具（椅子/坐垫）不算坐骑——本链路一律不碰
             }
             return v;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidRideKit", ignored);
@@ -576,7 +618,7 @@ public final class MaidRideKit {
      * {@link Saddleable} 已上鞍生物 + 身上带 {@link #TAG_RIDE_MOUNT}（持久化痕迹），故重启 / 区块重载后
      * 链路表未重建也能认出（与 MaidBroomKit.isBroomAirborne 同口径）。为什么传送要单独问她：乘客状态下
      * 原版 {@code teleportTo} 会先 {@code unRide()}，直接传 = 把坐骑扔下，所以要改走"连坐骑一起搬"。
-     * 实测七百一十六·点4 / 七百一十八·点4 收紧。
+     * 早期内部七百一十六·点4 / 七百一十八·点4 收紧。
      */
     public static boolean isRideRider(EntityMaid maid) {
         try {
@@ -590,7 +632,7 @@ public final class MaidRideKit {
             if (v == null) {
                 return false;
             }
-            // v1.3.0(beta) 实测七百一十九：模组坐骑（卓越前线载具 / 冰火传说龙）
+            // 早期内部七百一十九：模组坐骑（载具外模载具 / 龙类外模龙）
             if (MaidMountCompat.kindOf(v) != null) {
                 return MaidMountCompat.denyReason(v) == null;
             }
@@ -612,9 +654,9 @@ public final class MaidRideKit {
     }
 
     /**
-     * 【实测七百一十六·点2】她自己此刻**想去的地方**——读她自己的 {@code PathNavigation}
+     * 【早期内部七百一十六·点2】她自己此刻**想去的地方**——读她自己的 {@code PathNavigation}
      * 的目标点（"她的两条腿本来打算怎么走"）。这就是：
-     * 骑上坐骑后她的走位意图并没有消失（我们的单兵战术 core 230 与 TLM 跟随 core 3 都照常
+     * 骑上坐骑后她的走位意图并没有消失（我们的单兵战术 core 230 与 女仆框架 跟随 core 3 都照常
      * 在她自己的导航上写目的地），只是位移被"她是乘客、位置由载具决定"吃掉而已。把这个目标点
      * 原样转达给坐骑的导航，坐骑就按她原本的走位跑（马这种只会跑的坐骑由此 1:1 复现）。
      */    public static Vec3 ownNavigationTarget(EntityMaid maid) {
@@ -662,17 +704,17 @@ public final class MaidRideKit {
     public static boolean isDriven(Entity mount) {
         try {
             if (isFurniture(mount)) {
-                return false; // 实测七百一十七：家具（椅子/坐垫）不抑制闲逛、不施加任何骑乘改动
+                return false; // 早期内部七百一十七：家具（椅子/坐垫）不抑制闲逛、不施加任何骑乘改动
             }
             if (isBroom(mount)) {
-                return false; // 实测七百一十八：扫帚另有链路，不抑制它的闲逛
+                return false; // 早期内部七百一十八：扫帚另有链路，不抑制它的闲逛
             }
             EntityMaid m = riderOf(mount);
             if (m == null) {
                 return false;
             }
             if (!isBatonBound(m)) {
-                return false; // 实测七百一十八·点4：不是骑乘棒绑的 → 原版规则一个字不动
+                return false; // 早期内部七百一十八·点4：不是骑乘棒绑的 → 原版规则一个字不动
             }
             if (!com.maidsmart.tool.MaidScope.owned(m)) {
                 return false;
@@ -704,20 +746,20 @@ public final class MaidRideKit {
     /**
      * 给载具喂"去这里"，分两个渠道：① 地面寻路（{@code GroundPathNavigation}，马 / 猪 / 骆驼等）把目标点
      * 喂进它自己的寻路，绕障 / 跳跃交给它，1:1 还原她两条腿的走位；② 非地面寻路（飞行 / 两栖 / 别的模组
-     * 坐骑）改**直连操纵**（{@code MoveControl.setWantedPosition}），不重规划路径。两渠道互斥。实测七百一十六·点2。
+     * 坐骑）改**直连操纵**（{@code MoveControl.setWantedPosition}），不重规划路径。两渠道互斥。早期内部七百一十六·点2。
      */
     public static void feedNavigation(Entity mount, Vec3 target, double modifier) {
         feedNavigation(mount, target, modifier, null);
     }
 
     /**
-     * 同上，带 {@code rider}（骑在上面的女仆）。为什么要传她：卓越前线轮椅引擎的转向只读
-     * {@code getFirstPassenger().getYHeadRot()}（反编译实证），需由她定头朝向。实测七百二十三。
+     * 同上，带 {@code rider}（骑在上面的女仆）。为什么要传她：载具外模轮椅引擎的转向只读
+     * {@code getFirstPassenger().getYHeadRot()}（反编译实证），需由她定头朝向。早期内部七百二十三。
      */
     public static void feedNavigation(Entity mount, Vec3 target, double modifier, Entity rider) {
         try {
-            // v1.3.0(beta) 实测七百一十九【模组坐骑通解通法】：先问两家模组驱动
-            // （卓越前线 processInput / 冰火传说 flightManager）——它们不是 Mob、没有
+            // 早期内部七百一十九【模组坐骑通解通法】：先问两家模组驱动
+            // （载具外模 processInput / 龙类外模 flightManager）——它们不是 Mob、没有
             // PathNavigation，下面两个渠道都表达不了，必须由各自的驱动接管。
             if (MaidMountCompat.drive(mount, target, modifier, rider)) {
                 return;
@@ -725,17 +767,26 @@ public final class MaidRideKit {
             if (!(mount instanceof Mob mob)) {
                 return;
             }
-            // 【实测七百七十】旧版的"喂导航授权令牌"（navFeedAuthorize/Release）与它配套的
+            // 【早期内部七百七十】旧版的"喂导航授权令牌"（navFeedAuthorize/Release）与它配套的
             // PathNavigationRiddenGuardMixin 已随本区间的重构一起删除：模组仆从坐骑不再由我们
             // 喂走位，也就没有"我们自己在写导航"需要放行这回事了。
             if (mob.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.GroundPathNavigation) {
                 // 渠道一：只会跑的坐骑 —— 1:1 走位（喂它自己的地面寻路）
-                // 【R1037】寻路失败（目标点在围栏/窄缝/刷怪笼死角，马体进不去）时，
-                // `PathNavigation.moveTo` 会把旧路径清成 null；每 tick 重试 = 每 tick 清一次，
-                // 表现就是"坐骑原地不动"。这里退一步用 MoveControl 直推：不建路径、不依赖
-                // 绕障，至少让她朝目标压过去（贴墙时由碰撞挡住，不会穿墙）。
-                // 只在她**确实有活攻击目标**时启用：平时跟随主人跨沟/跨岩浆时，寻路失败
-                // 就保持原地，不能把坐骑往直线上带。
+                // 【R1037】寻路失败（目标点在围栏/窄缝/死角）时 `moveTo` 会把旧路径清成
+                // null；每 tick 重试 = 每 tick 清一次 = 坐骑原地不动。这时退一步用 MoveControl
+                // 直推（不建路径、不穿墙），且只在她确实有活目标时启用。
+                // 【R1295】去抖：目标点没挪开 2 格、路没走完就不重喂——每 2 拍重铺一次
+                // A*，车头就会左右摆（"不是直来直去"）。
+                java.util.UUID feedId = mob.getUUID();
+                Vec3 lastFeed = LAST_FEED.get(feedId);
+                if (lastFeed != null && lastFeed.distanceToSqr(target) < 4.0D
+                        && !mob.getNavigation().isDone()) {
+                    return;
+                }
+                if (LAST_FEED.size() > 256) {
+                    LAST_FEED.clear();
+                }
+                LAST_FEED.put(feedId, target);
                 if (!mob.getNavigation().moveTo(target.x, target.y, target.z, modifier)) {
                     if (rider instanceof EntityMaid fighting && fighting.getTarget() != null) {
                         mob.getMoveControl().setWantedPosition(target.x, target.y, target.z, modifier);
@@ -808,7 +859,81 @@ public final class MaidRideKit {
         return String.format(Locale.ROOT, "%.2f", v);
     }
 
+    /** UUID → 字符串（持久化用） */
     public static String tag(UUID id) {
         return id == null ? "" : id.toString();
+    }
+
+    /** 【R1309】角度差归一到 (-180, 180]：转身走最短的那一边。 */
+    public static float angleDelta(float from, float to) {
+        float d = (to - from) % 360.0F;
+        if (d >= 180.0F) {
+            d -= 360.0F;
+        } else if (d < -180.0F) {
+            d += 360.0F;
+        }
+        return d;
+    }
+
+    /**
+     * 【R1312】跟随时直接用坐骑自己的跟随口径：{@code navigation.moveTo(实体, 速度)}。
+     * <p>和原版生物跟随是同一句调用：目的地是活的目标实体，路线与转向都由它自己的
+     * {@code PathNavigation} / {@code MoveControl} / {@code LookControl} 决定。
+     * 我们不再另算朝向、也不写 {@code yRot}——多一个写入者才是车头乱摆的来源。
+     */
+    public static void followEntity(net.minecraft.world.entity.Entity mount,
+                                    net.minecraft.world.entity.Entity target, double modifier) {
+        try {
+            if (!(mount instanceof Mob mob) || target == null) {
+                return;
+            }
+            mob.getNavigation().moveTo(target, modifier);
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidRideKit", ignored);
+        }
+    }
+
+    /**
+     * 【R1311】把坐骑的"车头"朝目标拧一点：身体（yRot / yBodyRot）与头（yHeadRot）同向，
+     * 每拍最多 {@code maxStep} 度，走的就是一条平滑的转向曲线。
+     * <p>玩家骑马时原版不会让坐骑自己左顾右盼（{@code hasControllingPassenger()} 为真）；
+     * 女仆当乘客时那个判据恒为 {@code false}，坐骑的随机转头 / 闲逛都会照跑，所以我们得自己接管。
+     * <p>只作用于"普通陆地坐骑"：模组载具 / 龙的朝向由它们自己的驱动决定，一律不碰。
+     */
+    public static void aimMount(net.minecraft.world.entity.Entity mount, Vec3 target, float maxStep) {
+        try {
+            if (!(mount instanceof Mob mob) || target == null) {
+                return;
+            }
+            if (MaidMountCompat.kindOf(mount) != null) {
+                return;
+            }
+            double dx = target.x - mount.getX();
+            double dz = target.z - mount.getZ();
+            if (dx * dx + dz * dz < 1.0E-4D) {
+                return;
+            }
+            float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx))) - 90.0F;
+            float body = turnToward(mob.getYRot(), yaw, maxStep);
+            mob.setYRot(body);
+            mob.setYHeadRot(turnToward(mob.getYHeadRot(), yaw, maxStep));
+            mob.yBodyRot = body;
+            mob.yBodyRotO = body;
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidRideKit", ignored);
+        }
+    }
+
+    /**
+     * 【R1309】朝目标角逐步转，单拍最多 {@code maxStep} 度。
+     * <p>旧版直接 {@code setYRot(目标)} = 一帧拧到位，坐骑和女仆看着就是"抽搐"；
+     * 摊到多拍之后就是一条平滑的转向曲线，也不会一步转过半圈翻面。
+     */
+    public static float turnToward(float from, float target, float maxStep) {
+        float d = angleDelta(from, target);
+        if (d > maxStep) {
+            d = maxStep;
+        } else if (d < -maxStep) {
+            d = -maxStep;
+        }
+        return from + d;
     }
 }

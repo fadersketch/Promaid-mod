@@ -9,12 +9,12 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 神秘遗物（Enigmatic Legacy）进阶药水软联动。
+ * 召唤术外模（Enigmatic Legacy）进阶药水软联动。
  * <p>它的药水不是原版 {@code PotionItem}：进阶药水把药水 id 存在 NBT
- * {@code EnigmaticPotion}（String），效果表由 {@code PotionHelper.getEffects} 按 id 从
- * {@code EnigmaticPotions.ULTIMATE_POTIONS / COMMON_POTIONS} 里取。所以本模组原有的
+ * {@code 神秘药水类}（String），效果表由 {@code 药水工具.getEffects} 按 id 从
+ * {@code 神秘药水类s.ULTIMATE_POTIONS / COMMON_POTIONS} 里取。所以本模组原有的
  * 「instanceof PotionItem + PotionUtils.getPotion」两路口径都认不出它们。
- * <p>全部调用点都先过 {@link #isLoaded()}（{@code ModList} 在场判断），没装神秘遗物时
+ * <p>全部调用点都先过 {@link #isLoaded()}（{@code ModList} 在场判断），没装召唤术外模时
  * 就是恒假判断，对原版药水与不装它的存档零影响；反射只做一次方法/字段探针。
  */
 public final class EnigmaticLegacyCompat {
@@ -70,13 +70,13 @@ public final class EnigmaticLegacyCompat {
         }
     }
 
-    /** 神秘遗物在场且反射探针成功 */
+    /** 召唤术外模在场且反射探针成功 */
     public static boolean isLoaded() {
         ensureInit();
         return initOk;
     }
 
-    /** 该栈是否是进阶药水（带 {@code EnigmaticPotion} 字符串 NBT） */
+    /** 该栈是否是进阶药水（带 {@code 神秘药水类} 字符串 NBT） */
     public static boolean isAdvancedPotion(ItemStack s) {
         ensureInit();
         if (!initOk || s == null || s.m_41619_()) {

@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 女仆放置方块的金色描边同步（S2C，实测一千〇六，1.21.1 NeoForge 版）。
+ * 女仆放置方块的金色描边同步（S2C，早期内部一千〇六，1.21.1 NeoForge 版）。
  * 【口径】描边对象 = {@code PlacedBlockTracker} 全部实例登记的女仆搭方块（搭路 / 垫脚 /
  * 挖矿垫块 / 战斗垫块）——蓝图建造与指标石临时搭建不走追踪表，天然不在描边范围。
  * "哪些方块是她搭的"是纯服务端知识，客户端要画描边只能由服务端告知。
@@ -62,7 +62,7 @@ public final class PlacedMarkNetworking {
     private static final class Pending {
         final Map<BlockPos, Boolean> ops = new java.util.LinkedHashMap<>();
         long lastFlush;
-        /** 实测一千〇六·续三：链路诊断日志节流（每维度 2 秒最多一条） */
+        /** 早期内部一千〇六·续三：链路诊断日志节流（每维度 2 秒最多一条） */
         long lastLog = -100000L;
     }
 
@@ -104,7 +104,7 @@ public final class PlacedMarkNetworking {
     }
 
     /**
-     * @param immediate 实测一千〇七【描边跟手】：真实放置/拆除必须立即发。旧版一律
+     * @param immediate 早期内部一千〇七【描边跟手】：真实放置/拆除必须立即发。旧版一律
      *  按 5 tick 合并，刚放下的那一格要等下一次 flush 才到客户端——连续搭路时
      *  永远慢一拍（反馈："黄色光标有概率会有一个方块左右的延迟"）。方块本身
      *  一两秒才一格，逐格发不存在包量问题；只有对账补帧才需要合并。
@@ -176,7 +176,7 @@ public final class PlacedMarkNetworking {
 
     private static void send(ServerLevel level, MarksPacket pkt) {
         try {
-            // 实测一千〇六·续三：逐玩家发（与 ConfigSyncNetworking.broadcast 同款分发口）——
+            // 早期内部一千〇六·续三：逐玩家发（与 ConfigSyncNetworking.broadcast 同款分发口）——
             // sendToPlayersInDimension 是本工程唯一一处用法、未经实测覆盖，换成实测过的 sendToPlayer；
             // 只发本维度玩家（客户端位置表不带维度，跨维度发会把别维度的框画到本维度）。
             for (ServerPlayer sp : level.players()) {

@@ -13,13 +13,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 内部触发（主动对话/自主决策）不进 TLM 历史。
+ * 内部触发（主动对话/自主决策）不进 女仆框架 历史。
  *
  * <p>注入父类 {@code addUserHistory} 的 HEAD，而不是重定向 {@code normalChat} 里的调用点——
  * callresponse 也 @Redirect 了同一个调用点，两个 Redirect 互斥会让后者注入失败并直接崩游戏。
  * 注意：这个混入必须是顶层类并在 {@code mixins.promaid.json} 里登记；Mixin 不会把外层混入的
  * 嵌套 {@code @Mixin} 类当作独立混入处理。
- * <p>v1.3.3（R1087）：旧版本把内部触发当主人消息写进了历史，存档里留下
+ * <p>早期内部（R1087）：旧版本把内部触发当主人消息写进了历史，存档里留下
  * 「主人刚才问了你一个问题…」这类提示词记录。读档时按已知前缀清掉一次——只删我们自己
  * 造出来的提示词，玩家真说过的话（不看前缀）一律不动。
  */

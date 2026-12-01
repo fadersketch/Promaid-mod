@@ -9,7 +9,7 @@ import net.minecraft.world.level.Level;
 import java.util.List;
 
 /**
- * 骑乘指挥棒（v1.3.0(beta)·原版生物骑乘）——"把坐骑与女仆绑在一起"的那件道具。
+ * 骑乘指挥棒（早期内部·原版生物骑乘）——"把坐骑与女仆绑在一起"的那件道具。
  *
  * <p>需求原文："引入一个新物品，骑乘指挥棒，可以将可骑乘坐骑与女仆绑定起来，被绑定以后会出现
  * 光标。（类似于前段时间的武装拴绳）不管是先绑女仆还是先绑可骑乘坐骑都没问题。绑定之后，女仆
@@ -36,5 +36,8 @@ public class RideBatonItem extends Item {
         tooltip.add(Component.m_237115_("item.maid_smart.ride_baton.desc1"));
         tooltip.add(Component.m_237115_("item.maid_smart.ride_baton.desc2"));
         tooltip.add(Component.m_237115_("item.maid_smart.ride_baton.desc3"));
+        // R1640：与其他道具同款的来历暗线（lore1 引句 / lore2 传闻）
+        tooltip.add(Component.m_237115_("item.maid_smart.ride_baton.lore1"));
+        tooltip.add(Component.m_237115_("item.maid_smart.ride_baton.lore2"));
     }
 }

@@ -61,7 +61,7 @@ public class SmartGiveItemTool implements ITool<SmartGiveItemTool.Result> {
         if (!(owner instanceof ServerPlayer)) {
             return callback.addToolResult("No owner found", toolId);
         }
-        ResourceLocation itemId = ResourceLocation.parse(result.item());
+        ResourceLocation itemId = new ResourceLocation(result.item());
         Item item = ForgeRegistries.ITEMS.getValue(itemId);
         if (item == null) {
             return callback.addToolResult("Unknown item id: " + result.item(), toolId);

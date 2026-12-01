@@ -13,13 +13,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * maid_smart:woodcut —— 伐木任务（v1.1.0）。
+ * maid_smart:woodcut —— 伐木任务（早期内部）。
  * 女仆在附近寻找木材（原木/菌柄/竹/去皮变体），手持斧渐进开采，整棵树连锁砍完。
  * 架构完整克隆挖矿任务（MaidMineTask/MaidMineBehavior）：扫描→接近→视线→穿透→
  * 渐进挖掘→连锁采集，全部行为逻辑见 MaidWoodBehavior 头注释。
  */
 public class MaidWoodTask implements IMaidTask {
-    public static final ResourceLocation UID = ResourceLocation.parse("maid_smart:woodcut");
+    public static final ResourceLocation UID = new ResourceLocation("maid_smart:woodcut");
 
     @Override
     public ResourceLocation getUid() {
@@ -28,7 +28,7 @@ public class MaidWoodTask implements IMaidTask {
 
     @Override
     public ItemStack getIcon() {
-        return new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("minecraft:diamond_axe")));
+        return new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation("minecraft:diamond_axe")));
     }
 
     @Override
@@ -38,7 +38,7 @@ public class MaidWoodTask implements IMaidTask {
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(EntityMaid maid) {
-        // 必须返回可变列表：TLM 的 MaidBrain.registerWorkGoals 会往里追加行为
+        // 必须返回可变列表：女仆框架 的 女仆大脑.registerWorkGoals 会往里追加行为
         return new ArrayList<>(List.of(Pair.of(5, new MaidWoodBehavior())));
     }
 
@@ -53,7 +53,7 @@ public class MaidWoodTask implements IMaidTask {
         return true;
     }
 
-    // 与挖矿同款：关闭 TLM 的"随机散步"——伐木移动完全由本行为经直接导航驱动，
+    // 与挖矿同款：关闭 女仆框架 的"随机散步"——伐木移动完全由本行为经直接导航驱动，
     // 随机散步会反复覆盖设向木材的目标（"走一步停一下"）
     @Override
     public boolean enableLookAndRandomWalk(EntityMaid maid) {

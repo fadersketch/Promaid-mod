@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 根因：SchedulePullbackMixin 只堵住了【切班瞬间】的 restrictTo + 走回工位；
- * SchedulePos.tick 由 EntityMaid.tick 每 40 tick（2 秒）调用一次，home 模式
+ * SchedulePos.tick 由 女仆基类.tick 每 40 tick（2 秒）调用一次，home 模式
  * 下会再次 restrictTo（收紧活动半径）并【出圈就传送/走回】——javap 实证
  * tick 方法体只有这段拉回逻辑，别无职责。女仆在远处挖矿/干农活时照样每
  * 2 秒被拽一次（旧 patch 漏网，反馈："干活不被打断"）。
@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SchedulePosTickMixin {
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void maidsmart$noPeriodicPullbackWhileWorking(EntityMaid maid, CallbackInfo ci) {
-        // 【v1.3.0(beta) 实测六百六十四：扫帚模式一起豁免】
+        // 【早期内部六百六十四：扫帚模式一起豁免】
         //
         //  （canBrainMoving() 为 false：乘客/坐着/睡觉/被拴），但**下扫帚那几拍**（缺件待命、
         //  刚落地）会照常被"出圈就传送回工位"抓走，而她要飞来飞去，被拽回圈心一次就得重新起飞。
@@ -37,13 +37,13 @@ public abstract class SchedulePosTickMixin {
         if (!broom && !working) {
             return; // 不豁免（与既有一字不差）
         }
-        // 【实测七百六十二·issue #28：把"她真的飘到圈外"这一档交还原版】
+        // 【早期内部七百六十二·issue #28：把"她真的飘到圈外"这一档交还原版】
         // 上面那两条豁免的初衷是"别把她从活上拽走"；可她若已经飘到**原版会传送回工位**的距离
         // 之外（原版判据：超过 活动半径+4），她在圈外既有活也够不到、而我们这条链又没有别的机制
         // 把她带回来（HomePatrolHandler 跳过非战斗工作、HomeWorkMovementDriver 只认宰杀）——
         // 就真的卡死在原地了（报告者的"保持 Home 却停在复活点不再离开"）。所以这一档放行，
         // 让原版按 radius+4 的判据把她送回来。
-        // 扫帚模式不吃这一档：她要飞来飞去，被拽回圈心一次就得重新起飞（实测六百六十四）。
+        // 扫帚模式不吃这一档：她要飞来飞去，被拽回圈心一次就得重新起飞（早期内部六百六十四）。
         if (!broom && promaid$beyondVanillaPullback(maid)) {
             return;
         }
@@ -61,7 +61,7 @@ public abstract class SchedulePosTickMixin {
     }
 
     /**
-     * 【实测七百六十二·issue #28】她是不是已经飘到原版 {@code SchedulePos.tick} 会"传送回工位"
+     * 【早期内部七百六十二·issue #28】她是不是已经飘到原版 {@code SchedulePos.tick} 会"传送回工位"
      * 的距离之外？判据逐字照抄原版那一句：{@code distSqr(center, pos) > ((int)半径 + 4)²}。
      *
      * <p>没有活动限制（跟随模式等）时返回 false —— 那种情况下原版 tick 里的 {@code teleport}

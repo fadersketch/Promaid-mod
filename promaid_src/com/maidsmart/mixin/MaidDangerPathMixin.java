@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 径类型评估（SRG {@code m_7209_} = {@code getBlockPathType(BlockGetter, x, y, z, Mob)}，带被寻路生物上
  * 下文）。当被寻路的是女仆、且目标格命中危险表（岩浆/火/灵魂火/岩浆块/仙人掌/甜浆果丛/凋零玫瑰/细雪/石
  * 笋，面板可增删）时，把结果强制改判为 BLOCKED——该节点从寻路图剔除，她会绕开岩浆湖岸、火焰地面，宁可停
- * 下等 TLM 过远传送兜底也不往里走。
+ * 下等 女仆框架 过远传送兜底也不往里走。
  *
  * 三个细节：① **起点格不拦**（已身处险境必须允许"逃出来"的路径，否则原地冻死）；② **三格判定**（站立格 /
  * 脚下方块 / 头顶一格灼烧型，任一命中即拦——逻辑在 DangerBlocks，与险境脱离处理器共享）；③ **仅女仆生效**
@@ -38,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
             return; // 仅女仆生效
         }
         if (!com.maidsmart.tool.MaidScope.owned(mob)) {
-            return; // v1.2.2 实测六百：无主女仆不干预（整合包的野生女仆 AI 一律不动）
+            return; // 早期内部六百：无主女仆不干预（整合包的野生女仆 AI 一律不动）
         }
         try {
             if (!MaidSmartConfig.MISC_DANGER_AVOID.get()) {
@@ -57,7 +57,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
                 cir.setReturnValue(BlockPathTypes.BLOCKED);
             }
         } catch (Exception e) {
-             com.maidsmart.diag.Diag.swallow("MaidDangerPathMixin", e); // v1.1.0 实测一百零二：不再静默吞异常——若 DangerBlocks 或寻路判定抛异常，
+             com.maidsmart.diag.Diag.swallow("MaidDangerPathMixin", e); // 早期内部一百零二：不再静默吞异常——若 DangerBlocks 或寻路判定抛异常，
             // 危险回避系统会静默失效导致女仆走入岩浆。改为记日志便于排查。
             com.mojang.logging.LogUtils.getLogger().warn("maidsmart: danger path mixin error", e);
         }

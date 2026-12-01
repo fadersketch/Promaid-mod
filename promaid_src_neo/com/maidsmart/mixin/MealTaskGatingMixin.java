@@ -10,12 +10,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * v1.5.129：干活不被打断①——工作餐不再打断干活。
+ * 早期内部：干活不被打断①——工作餐不再打断干活。
  *
  * 根因：MaidWorkMealTask@7 优先级高于任务行为，每 ~50 tick 检查一次、好感冷却
  * （3 分钟）一到就进食——进食动画（startUsingItem）约 2~3 秒，干活的节奏被打断。
- * 且 TLM 1.5.3 的饥饿值（DATA_HUNGER）经全 jar 扫描确认是惰性数据（只有
- * EntityMaid 自身 NBT 读写，无消耗、无饿死机制）——工作餐本质是刷好感，不是
+ * 且 女仆框架 1.5.3 的饥饿值（DATA_HUNGER）经全 jar 扫描确认是惰性数据（只有
+ * 女仆基类 自身 NBT 读写，无消耗、无饿死机制）——工作餐本质是刷好感，不是
  * 生存需要。
  *
  * 修复：非战斗任务进行中直接跳过工作餐（空闲/跟随/战斗时照常吃；受伤自疗餐
@@ -26,7 +26,7 @@ public abstract class MealTaskGatingMixin {
     @Inject(method = "checkExtraStartConditions(Lnet/minecraft/server/level/ServerLevel;Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/EntityMaid;)Z", at = @At("HEAD"), cancellable = true)
     private void maidsmart$deferMealWhileWorking(ServerLevel level, EntityMaid maid,
                                                  CallbackInfoReturnable<Boolean> cir) {
-        // 【实测一千〇二十五】长矛冲锋不再拦工作餐：冲锋是并行链路，吃饭优先占用 useItem，
+        // 【早期内部一千〇二十五】长矛冲锋不再拦工作餐：冲锋是并行链路，吃饭优先占用 useItem，
         // 吃完后的下一 tick 由 SpearAttackBehavior 自动续满蓄力（SpearCoreCompat#claimCharge
         // 绝不再 stopUsingItem 抢饭碗）。
         if (com.maidsmart.config.MaidSmartConfig.MISC_WORK_UNINTERRUPTED.get()

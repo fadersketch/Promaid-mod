@@ -4,19 +4,19 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * 「口渴」Thirst Was Taken（dev.ghen.thirst，modid=thirst）软兼容（实测五百七十一）。
+ * 「口渴」口渴模组 Was Taken（dev.ghen.thirst，modid=thirst）软兼容（早期内部五百七十一）。
  * 需求原文："能让女仆喂水吗（软联动口渴mod），这块的代码直接照搬女仆喂主人食物就可以了。
  * 把判定位点改为口渴值即可。……触发效果和玩家自己喝水是一样的（也就是说会返还玻璃瓶这种）"
  * 【两版 API 形态（反编译实证，1.20.1-1.4.0 / 1.21.1-2.1.5）】
  * - 口渴数据：1.20.1 挂在玩家的 Capability（{@code ModCapabilities.PLAYER_THIRST}，
- *   {@code IThirst.getThirst()}，0-20）；1.21.1 改成 AttachmentType
+ *   {@code I口渴模组.get口渴模组()}，0-20）；1.21.1 改成 AttachmentType
  *   （{@code ModAttachment.PLAYER_THIRST}，{@code player.getData(...)}）——本类按树各自实现读取；
- * - 喝水入口：{@code PlayerThirst.drink(ItemStack, Player)}（两版同名静态方法，1.21.1
- *   多一个 playerRestoresThirst 纯度前置，都由它内部处理）——玩家自己"喝完一杯"时
+ * - 喝水入口：{@code Player口渴模组.drink(ItemStack, Player)}（两版同名静态方法，1.21.1
+ *   多一个 playerRestores口渴模组 纯度前置，都由它内部处理）——玩家自己"喝完一杯"时
  *   TWT 的钩子（1.20.1 是 LivingEntityUseItemEvent.Finish，1.21.1 同名事件）就调它；
- * - 哪些物品能回口渴：{@code ThirstHelper.itemRestoresThirst(ItemStack)}——TWT 自己的
+ * - 哪些物品能回口渴：{@code 口渴模组Helper.itemRestores口渴模组(ItemStack)}——TWT 自己的
  *   饮品表（config 可扩）+ 关键词匹配，其他 mod 的装水工具只要在它的表里就认识；
- * - 增量读取：{@code getThirst / getQuenched}（喂水选优用）。 【喂水为什么不直接调 drink】主人"自己喝"必须走物品自己的 {@code finishUsingItem}—— 药水瓶的口渴在 TWT 的 {@code MixinPotionItem}（注入 finishUsingItem 头部）、 TWT 自家 DrinkableItem 在自己的 finishUsingItem、可食用饮品走 FoodData 路径， 容器返还（玻璃瓶/陶碗/空桶）也全在 finishUsingItem 里。本类 {@link #applyHookThirst} 只补最后一类缺口：物品在 TWT 饮品表里、但既非药水瓶 也非 TWT 自家物品也非可食用（其他 mod 的装水容器多属此类）——它们的口渴靠 TWT 的完成钩子，而钩子只在"玩家真实手持右键喝完"时触发，女仆代喂绕过了它， 所以按钩子自己的排除口径（药水瓶/可食用/TWT 自家物品都不补）直接调统一入口。 这样与玩家自己喝完全同效、且绝不重复计数。
+ * - 增量读取：{@code get口渴模组 / getQuenched}（喂水选优用）。 【喂水为什么不直接调 drink】主人"自己喝"必须走物品自己的 {@code finishUsingItem}—— 药水瓶的口渴在 TWT 的 {@code MixinPotionItem}（注入 finishUsingItem 头部）、 TWT 自家 DrinkableItem 在自己的 finishUsingItem、可食用饮品走 FoodData 路径， 容器返还（玻璃瓶/陶碗/空桶）也全在 finishUsingItem 里。本类 {@link #applyHook口渴模组} 只补最后一类缺口：物品在 TWT 饮品表里、但既非药水瓶 也非 TWT 自家物品也非可食用（其他 mod 的装水容器多属此类）——它们的口渴靠 TWT 的完成钩子，而钩子只在"玩家真实手持右键喝完"时触发，女仆代喂绕过了它， 所以按钩子自己的排除口径（药水瓶/可食用/TWT 自家物品都不补）直接调统一入口。 这样与玩家自己喝完全同效、且绝不重复计数。
  */
 public final class ThirstCompat {
     private ThirstCompat() {
@@ -32,12 +32,12 @@ public final class ThirstCompat {
     }
 
     /* ---------------- 惰性反射句柄 ----------------
-     * [0]=ThirstHelper.itemRestoresThirst(ItemStack)
-     * [1]=ThirstHelper.getThirst(ItemStack)
-     * [2]=ThirstHelper.getQuenched(ItemStack)
-     * [3]=PlayerThirst.drink(ItemStack,Player)
-     * [4]=ModAttachment.PLAYER_THIRST（Supplier<AttachmentType<PlayerThirst>>）静态字段
-     * [5]=IThirst.getThirst() 实例方法
+     * [0]=口渴模组Helper.itemRestores口渴模组(ItemStack)
+     * [1]=口渴模组Helper.get口渴模组(ItemStack)
+     * [2]=口渴模组Helper.getQuenched(ItemStack)
+     * [3]=Player口渴模组.drink(ItemStack,Player)
+     * [4]=ModAttachment.PLAYER_THIRST（Supplier<AttachmentType<Player口渴模组>>）静态字段
+     * [5]=I口渴模组.get口渴模组() 实例方法
      * [6]=DrinkableItem 类（排除判定用） 空数组 = 探测失败（该 mod 版本变化 → 保守禁用喂水，行为与未装一致） */
     private static volatile Object[] API;
     private static final Object API_LOCK = new Object();
@@ -56,7 +56,7 @@ public final class ThirstCompat {
                             "dev.ghen.thirst.foundation.common.capability.ModAttachment");
                     Class<?> drinkable = Class.forName(
                             "dev.ghen.thirst.foundation.common.item.DrinkableItem");
-                    // 实测五百七十六【水质分级】：再加两个水质句柄（0 肮脏 … 3 纯净）——
+                    // 早期内部五百七十六【水质分级】：再加两个水质句柄（0 肮脏 … 3 纯净）——
                     // 挂在 WaterPurity 上（静态，两版同名同签名，1.20.1-1.4.0 / 1.21.1-2.1.5 反编译实证）
                     Class<?> purity = Class.forName("dev.ghen.thirst.content.purity.WaterPurity");
                     java.lang.reflect.Field attField = attach.getField("PLAYER_THIRST");
@@ -153,7 +153,7 @@ public final class ThirstCompat {
 
     /**
      * 复刻 TWT"玩家喝完"钩子的排除口径，直接调它的统一入口
-     * {@code PlayerThirst.drink}（内部含 itemRestoresThirst 复查 + 纯度效果）。
+     * {@code Player口渴模组.drink}（内部含 itemRestores口渴模组 复查 + 纯度效果）。
      * 只补 finishUsingItem 覆盖不到的那类饮品（其他 mod 的装水容器）；
      * 药水瓶 / TWT 自家 DrinkableItem / 可食用饮品在 finishUsingItem 里已经加过口渴，
      * 这里再调就会双重计数——排除名单与 TWT 自己的钩子一字不差。
@@ -179,7 +179,7 @@ public final class ThirstCompat {
         }
     }
 
-    /* ================= 实测五百七十六：水质分级（反馈："喂脏水反而耽误玩家"） ================= */
+    /* ================= 早期内部五百七十六：水质分级（反馈："喂脏水反而耽误玩家"） ================= */
 
     /**
      * 这杯饮品的水质等级：**0 肮脏 / 1 有点脏 / 2 可接受的 / 3 纯净**

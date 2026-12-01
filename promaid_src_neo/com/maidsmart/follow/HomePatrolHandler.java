@@ -16,7 +16,7 @@ import net.neoforged.neoforge.common.NeoForge;
 /**
  * Home 模式守卫巡逻（呆立根治）。
  *
- * 背景（javap 反编译 TLM 实证）：home 模式女仆的移动驱动只有三个——① {@code SchedulePos.tick} 每 2 秒的
+ * 背景（javap 反编译 女仆框架 实证）：home 模式女仆的移动驱动只有三个——① {@code SchedulePos.tick} 每 2 秒的
  * 回家走位（仅**出圈**时才给目标，站在 home 中心直接早退）；② IDLE/WORK 活动的随机散步；③ follow 任务
  * 每 tick 启动占位（home 下全分支空转）。三者各有断点（排班路径不设 home 锚点、{@code isNonCombatWork}
  * 漏排跟随导致 {@code SchedulePosTickMixin} 把 tick 整段 cancel、站在 home 中心时早退不给走位）→ 叠加后
@@ -40,22 +40,22 @@ public final class HomePatrolHandler {
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
         if (!com.maidsmart.config.MaidSmartConfig.MISC_HOME_MOVEMENT.get()) {
-            return; // v1.3.2 实测八百五十九：关 = 回原版（home 女仆不再被强写走位）
+            return; // 早期内部八百五十九：关 = 回原版（home 女仆不再被强写走位）
         }
 if (++throttle < 80) {
             return; // 每 4 秒一次
         }
         throttle = 0;
-        // v1.1.0 实测三百三十二：全图 AABB 用有限值（±131072/±4096）——±∞ 经
+        // 早期内部三百三十二：全图 AABB 用有限值（±131072/±4096）——±∞ 经
         // SectionPos.blockToSection 换算溢出收敛到同一个值（floor 溢出回绕 + >>4），
         // section 循环只执行一次且落在世界外 → 扫描恒空（v330 改 Entity.class 时
         // 保留了 ±∞，home 巡逻因此失效——"home 模式又不会动了"）
         for (ServerLevel level : event.getServer().getAllLevels()) {
-            // v1.1.0 实测三百三十：EntityMaid.class 全图扫描改用 Entity.class 全量 +
+            // 早期内部三百三十：女仆基类.class 全图扫描改用 Entity.class 全量 +
             // instanceof 过滤——类查询漏扫（同 FarmTillDriver，真因见 MaidRoster）：
             // 光靠类查询会漏扫 home 女仆单独站的 section
             // 扫不到 → 巡逻驱动失效（"home 女仆呆立"的另一重根因）
-            // v1.2.0（2026-09-18）【Sable 兼容】：全世界 AABB → getAllEntities()（超大 AABB 被 Sable 拒查并且每次刷一份堆栈日志）
+            // 早期内部（2026-09-18）【Sable 兼容】：全世界 AABB → getAllEntities()（超大 AABB 被 Sable 拒查并且每次刷一份堆栈日志）
             for (net.minecraft.world.entity.Entity e : com.maidsmart.tool.MaidRoster.inAsEntities(level)) {
                 if (e instanceof EntityMaid maid) {
                     patrol(maid);
@@ -89,8 +89,8 @@ if (++throttle < 80) {
                     return;
                 }
             }
-            // home 锚点：restrictCenter（TLM restrictTo 每 2 秒刷新）→ schedulePos 最近点 → 当前位置
-            // 实测五百六十二：锚点链去掉"当前位置"兜底（跟随人漂移）；圈心排除零点
+            // home 锚点：restrictCenter（女仆框架 restrictTo 每 2 秒刷新）→ schedulePos 最近点 → 当前位置
+            // 早期内部五百六十二：锚点链去掉"当前位置"兜底（跟随人漂移）；圈心排除零点
             BlockPos center = com.maidsmart.follow.WorkAreaClamp.circleCenter(maid);
             if (center == null) {
                 var sp = maid.getSchedulePos();
@@ -109,7 +109,7 @@ if (++throttle < 80) {
             BlockPos target = new BlockPos(center.getX() + dx,
                     maid.blockPosition().getY(), center.getZ() + dz);
             brain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(target,
-                    (float) (double) com.maidsmart.config.MaidSmartConfig.MISC_STROLL_SPEED.get(), 2)); // 实测八百一十六：漫游速度走「散步速度倍率」（默认 0.4）
+                    (float) (double) com.maidsmart.config.MaidSmartConfig.MISC_STROLL_SPEED.get(), 2)); // 早期内部八百一十六：漫游速度走「散步速度倍率」（默认 0.4）
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("HomePatrolHandler", ignored);
         }
     }

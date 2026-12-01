@@ -28,13 +28,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * 所以"万能解"不存在。
  * <h2>能做到的最通用形态：三段式解析（本类）</h2>
  * <ol>
- *   <li><b>先问模组自己</b>——反射它**已经公开**的取值口。伊卡洛斯之翼就把答案摆在外面： {@code AbstractWings.getType()} → {@code WingsType.getTexture()} / {@code getTextureReversed()}（javap 实证两树都是 public、都返回 {@code ResourceLocation}）。 本类用**鸭子类型**探测：只要这件物品有一个无参 {@code getType()}，且其返回对象有一个 返回 {@code ResourceLocation} 的无参 {@code getTexture()}，就采信它。**不写死任何类名**—— 所以该模组日后再加翅膀物品，我们零改动即可画对。另探测物品自身可能公开的 {@code getElytraTexture(ItemStack[, LivingEntity])}（同样是"作者主动告诉我们"的口径）。</li> <li><b>问不到再查静态表</b>（{@link #TEXTURE}）——只为"贴图藏在私有图层里、没有公开取值口" 的模组保留（神秘遗物+：它的 {@code TEXTURE_MAP} 是 private static，反射它等于抄实现， 太脆）。这张表已降级为**覆盖/兜底**，不再是主要来源。</li> <li><b>仍认不出退回原版</b> {@code textures/entity/elytra.png}——绝不画错，只是外观是原版的。</li> </ol> 效果：已支持模组以后新增翅膀零代码；换一个全新模组仍需加一条解析规则（或它恰好符合第 1 档的 鸭子类型就也不用加）。在没有共享 API 的前提下，这是能达到的最通用的程度。 <h2>已收录（逐条反编译核实）</h2> <b>伊卡洛斯之翼</b>（{@code locusazzurro_icaruswings}）：第 1 档反射即可全覆盖 （{@code textures/entity/<名字>_wings.png}，空域系另有 {@code _reversed}）；下面静态表里那几条 **是冗余的安全网**（万一某版本反射失手仍能画对），不是必须。 <br><b>神秘遗物+</b>（{@code enigmaticlegacyplus}）：{@code textures/models/misc/} 下 {@code majestic_elytra.png} / {@code chaos_elytra.png}（模组自己的 {@code EnigmaticElytraLayer.TEXTURE_MAP} 就是这两条，private static → 只能静态收录）。 <h2>这张表与"自推鞘翅资格表"互相独立</h2> 能不能自己飞由 {@code combat.selfWingsItems} 管；长什么样由本类管——一件普通鞘翅（羽毛系） 也能有自己的外观，只是它不会自推。 <p>【两树同一份】除静态表的命名空间（1.20.1 与 1.21.1 的神秘遗物 id 不同）外逐字相同。
+ *   <li><b>先问模组自己</b>——反射它**已经公开**的取值口。翅膀外模之翼就把答案摆在外面： {@code AbstractWings.getType()} → {@code WingsType.getTexture()} / {@code getTextureReversed()}（javap 实证两树都是 public、都返回 {@code ResourceLocation}）。 本类用**鸭子类型**探测：只要这件物品有一个无参 {@code getType()}，且其返回对象有一个 返回 {@code ResourceLocation} 的无参 {@code getTexture()}，就采信它。**不写死任何类名**—— 所以该模组日后再加翅膀物品，我们零改动即可画对。另探测物品自身可能公开的 {@code getElytraTexture(ItemStack[, LivingEntity])}（同样是"作者主动告诉我们"的口径）。</li> <li><b>问不到再查静态表</b>（{@link #TEXTURE}）——只为"贴图藏在私有图层里、没有公开取值口" 的模组保留（召唤术外模+：它的 {@code TEXTURE_MAP} 是 private static，反射它等于抄实现， 太脆）。这张表已降级为**覆盖/兜底**，不再是主要来源。</li> <li><b>仍认不出退回原版</b> {@code textures/entity/elytra.png}——绝不画错，只是外观是原版的。</li> </ol> 效果：已支持模组以后新增翅膀零代码；换一个全新模组仍需加一条解析规则（或它恰好符合第 1 档的 鸭子类型就也不用加）。在没有共享 API 的前提下，这是能达到的最通用的程度。 <h2>已收录（逐条反编译核实）</h2> <b>翅膀外模之翼</b>（{@code locusazzurro_icaruswings}）：第 1 档反射即可全覆盖 （{@code textures/entity/<名字>_wings.png}，空域系另有 {@code _reversed}）；下面静态表里那几条 **是冗余的安全网**（万一某版本反射失手仍能画对），不是必须。 <br><b>召唤术外模+</b>（{@code enigmaticlegacyplus}）：{@code textures/models/misc/} 下 {@code majestic_elytra.png} / {@code chaos_elytra.png}（模组自己的 {@code EnigmaticElytraLayer.TEXTURE_MAP} 就是这两条，private static → 只能静态收录）。 <h2>这张表与"自推鞘翅资格表"互相独立</h2> 能不能自己飞由 {@code combat.selfWingsItems} 管；长什么样由本类管——一件普通鞘翅（羽毛系） 也能有自己的外观，只是它不会自推。 <p>【两树同一份】除静态表的命名空间（1.20.1 与 1.21.1 的召唤术外模 id 不同）外逐字相同。
  */
 public final class MaidWingSkins {
 
-    /** namespace 前缀：伊卡洛斯的翅膀贴图都在 {@code textures/entity/} 下 */
+    /** namespace 前缀：翅膀外模的翅膀贴图都在 {@code textures/entity/} 下 */
     private static final String IW = "locusazzurro_icaruswings";
-    /** 1.21.1 神秘遗物+（壮丽鞘翅 / 混沌之傲）——贴图在 {@code textures/models/misc/} 下 */
+    /** 1.21.1 召唤术外模+（壮丽鞘翅 / 混沌之傲）——贴图在 {@code textures/models/misc/} 下 */
     private static final String EL = "enigmaticlegacyplus";
 
     /** 认不出型号时的默认（与原版 {@code ElytraLayer.getElytraTexture} 的默认同文件） */
@@ -43,7 +43,7 @@ public final class MaidWingSkins {
 
     /** 【第 2 档】物品 id → 翅膀贴图（只收"没有公开取值口"的模组；见类注释） */
     private static final Map<String, ResourceLocation> TEXTURE = new HashMap<>();
-    /** "有反向贴图"的物品 id（伊卡洛斯空域系 6 件：滑翔时用 {@code _reversed}） */
+    /** "有反向贴图"的物品 id（翅膀外模空域系 6 件：滑翔时用 {@code _reversed}） */
     private static final Set<String> REVERSED = new HashSet<>();
 
     // ── 【第 1 档】反射解析的缓存（避免每帧重扫方法）──
@@ -54,7 +54,7 @@ public final class MaidWingSkins {
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     static {
-        // ── 伊卡洛斯之翼：静态表是第 1 档反射的**冗余安全网**（见类注释）──
+        // ── 翅膀外模之翼：静态表是第 1 档反射的**冗余安全网**（见类注释）──
         // 羽毛系 / 纸翼 / 魔法翼 / 贤者之石翼（普通鞘翅，也各自有外观）
         TEXTURE.put(IW + ":feather_wings", rl(IW, "textures/entity/feather_wings.png"));
         TEXTURE.put(IW + ":colored_feather_wings", rl(IW, "textures/entity/colored_feather_wings.png"));
@@ -69,7 +69,7 @@ public final class MaidWingSkins {
         synapse(IW + ":chaos_wings", "synapse_epsilon");
         synapse(IW + ":hiyori_wings", "synapse_zeta");
         synapse(IW + ":melan_wings", "synapse_theta");
-        // ── 神秘遗物+（1.21.1）：无公开取值口，只能静态收录 ──
+        // ── 召唤术外模+（1.21.1）：无公开取值口，只能静态收录 ──
         TEXTURE.put(EL + ":majestic_elytra", rl(EL, "textures/models/misc/majestic_elytra.png"));
         TEXTURE.put(EL + ":chaos_elytra", rl(EL, "textures/models/misc/chaos_elytra.png"));
     }
@@ -155,7 +155,7 @@ public final class MaidWingSkins {
      */
     private static Accessor resolveAccessor(Item item) {
         Class<?> c = item.getClass();
-        // 档 1a：getType() → getTexture() / getTextureReversed()（伊卡洛斯之翼的形态）
+        // 档 1a：getType() → getTexture() / getTextureReversed()（翅膀外模之翼的形态）
         try {
             Method getType = c.getMethod("getType");
             if (getType.getParameterCount() == 0) {
@@ -212,7 +212,7 @@ public final class MaidWingSkins {
         ResourceLocation texture(ItemStack chest, EntityMaid maid, boolean gliding);
     }
 
-    /** 形态：{@code item.getType().getTexture()/getTextureReversed()}（伊卡洛斯之翼等） */
+    /** 形态：{@code item.getType().getTexture()/getTextureReversed()}（翅膀外模之翼等） */
     private static final class TypeAccessor implements Accessor {
         private final Object type;
         private final Method texture;

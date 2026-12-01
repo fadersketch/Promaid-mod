@@ -9,12 +9,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 【飞行作战"跟随俯角"前倾】——**Gecko 模型**（酒狐家族等）走这条。
- * 【为什么注入这里】Gecko 女仆由 {@code GeckoEntityMaidRenderer} 渲染，它继承
- * {@code GeoReplacedEntityRenderer}；该类的 {@code setupRotations} 先调
+ * 【飞行作战"跟随俯角"前倾】——**Gecko 模型**（既有模型家族等）走这条。
+ * 【为什么注入这里】Gecko 女仆由 {@code Gecko女仆渲染器} 渲染，它继承
+ * {@code 渲染基类}；该类的 {@code setupRotations} 先调
  * {@code LivingEntityRenderer.setupRotations} 摆好朝向，此时矩阵仍在世界式空间（Y 朝上）——原版所有
  * 飞行/俯卧姿态都在这一层施加。在 RETURN 处叠前倾 = 作用在"模型动画之上"，与 swim 动画叠加而非覆盖。
- * 【为什么不走 TLM 扩展点】TLM 的 {@code ICustomAnimation.setupGeckoRotations} 存在，但 TLM 自己的
+ * 【为什么不走 女仆框架 扩展点】女仆框架 的 {@code ICustomAnimation.setupGeckoRotations} 存在，但 女仆框架 自己的
  * {@code SwimAnimation} **只覆写了 {@code setupRotations}（Bedrock 路径）、没覆写
  * {@code setupGeckoRotations}**——Gecko 姿态根本不走扩展点分发（俯卧来自模型自带的 {@code swim} 动画，
  * 谓词 {@code isVisuallySwimming()}）。用扩展点够不到，必须 mixin 这个渲染器方法。

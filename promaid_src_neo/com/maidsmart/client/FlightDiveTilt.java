@@ -10,12 +10,12 @@ import net.minecraft.world.entity.LivingEntity;
  * 飞行作战"跟随俯角"前倾（纯客户端渲染）。
  *
  * 【为什么俯冲像游泳】{@code MaidSwimGlideMixin} 让滑翔时 {@code isVisuallySwimming()} 返回 true，
- * 而 TLM 的 Gecko 动画表里 swim 动画的触发谓词正是它 → 播放自带 swim 动画（身体水平俯卧、中轴
+ * 而 女仆框架 的 Gecko 动画表里 swim 动画的触发谓词正是它 → 播放自带 swim 动画（身体水平俯卧、中轴
  * 直指目标）。本类不改动画，只在整体矩阵上叠一层随俯角变化的额外前倾。
  * 【玩家鞘翅配方】{@code PlayerRenderer.setupRotations}：
  * {@code ramp=clamp(t*t/100,0,1); mulPose(Axis.XP.rotationDegrees(ramp*(-90-getXRot())))}。基础 -90°
  * 由模型动画负责，本类只补 **{@code -getXRot()}**（俯冲角本身，非固定角度）；平飞（≈0）无变化。
- * 【施加位置】{@code GeoReplacedEntityRenderer.setupRotations} 的 RETURN：矩阵仍在"Y 朝上、原点
+ * 【施加位置】{@code 渲染基类.setupRotations} 的 RETURN：矩阵仍在"Y 朝上、原点
  * 在脚下"的世界式空间，原版飞行/俯卧姿态都在此用 {@code Axis.XP} 施加，轴向与枢轴因此与游戏一致。
  * 【触发】{@code MaidFlightKit.isFlightVisual(maid) && !onGround()}（飞行任务 **或** 滑翔），与鞘翅图层
  * 同款；**刻意不认 {@code isFallFlying()}**——收翅猛击会 {@code setGliding(false)}，只认滑翔位最需要
@@ -41,6 +41,10 @@ public final class FlightDiveTilt {
                 return;
             }
             if (!MaidFlightKit.isFlightVisual(maid) || maid.onGround()) {
+                return;
+            }
+            // 【R1212】模型自己在播 fuchong（Root 已转 90°）时不再叠这一层前倾，否则翻过头。
+            if (com.maidsmart.flight.MaidCombatAnimState.diveAnimActive(maid)) {
                 return;
             }
             float pitch = maid.getXRot();

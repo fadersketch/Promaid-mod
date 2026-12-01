@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 每日关心点（v1.1.0，借鉴 maidsoulcore DailyMemoryConsolidator 的 carePoints）。
+ * 每日关心点（早期内部，借鉴 maidsoulcore DailyMemoryConsolidator 的 carePoints）。
  *
  * 纯规则零 LLM：从情绪状态 + 记忆画像（边界/风格/情绪残留）推导"下次该怎么
  * 对主人"的行动建议，附加到每日回顾，随投影注入对话；主动会话（环境观察
@@ -48,7 +48,7 @@ public final class CarePointGenerator {
             }
         }
         if (affect != null) {
-            // 实测九百六十九：两种"委屈"分开（与 AffectManager.render 同口径），并修掉"主人心情偏低"
+            // 早期内部九百六十九：两种"委屈"分开（与 AffectManager.render 同口径），并修掉"主人心情偏低"
             // 这个把女仆情绪写成主人情绪的笔误。
             if (affect.repairDebt > 0.2) {
                 out.add("主人伤过她、这笔债还没还上：先认错、再哄，别装作无事发生");

@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.function.Supplier;
 
 /**
- * v1.2.2 实测五百八十七：轰炸标记网络层（S2C，单包）。
+ * 早期内部五百八十七：轰炸标记网络层（S2C，单包）。
  *
  * 需求原文："女仆放置的这些物品默认会加一层很淡的粉色渲染，当然，这个效果也可以在手册内关闭。"
  *

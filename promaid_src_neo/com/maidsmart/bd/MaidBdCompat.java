@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 超越维度（BeyondDimensions，{@code beyonddimensions}）的**软兼容层**——全程反射，能调就调、
- * 调不到当没有（同 {@code GunCompat} / {@code MaidGoetyCompat}）。
+ * 存储外模（存储外模，{@code beyonddimensions}）的**软兼容层**——全程反射，能调就调、
+ * 调不到当没有（同 {@code GunCompat} / {@code Maid召唤术外模Compat}）。
  *
  * API 事实（两树签名一致）：{@code DimensionsNet.hasAnyNet / getPrimaryNetFromPlayer / getAllNetFromPlayer(Player)}；
  * {@code DimensionsNet#getUnifiedStorage()}；{@code UnifiedStorage#getStorage()} 可枚举内容；
@@ -104,7 +104,7 @@ public final class MaidBdCompat {
      * 总开关：{@code config/promaid-common.toml} 里的 {@code misc.bdStorage}（**默认关**）。
      *
      * <p>【为什么要有它】本功能会**真实搬动物品**（从她背包或掉落物里扣除、插进维度网络），
-     * 且只在装了超越维度时才有意义——一个玩家没主动开过的第三方存储联动不该默认生效。
+     * 且只在装了存储外模时才有意义——一个玩家没主动开过的第三方存储联动不该默认生效。
      * 它和"每只女仆自己的开关"（{@code /maid_smart bd_deposit true}，存 persistentData）构成两级门禁。
      */
     public static boolean enabled() {
@@ -123,7 +123,7 @@ public final class MaidBdCompat {
 
     /**
      * 物品注册名（{@code minecraft:coal} 这种）。
-     * 【G-15】本来借用 Goety 兼容层里那个同名方法，但那样"超越维度"就依赖"Goety"了——
+     * 【G-15】本来借用 召唤术外模 兼容层里那个同名方法，但那样"存储外模"就依赖"召唤术外模"了——
      * 两个功能各自要提 PR，必须互不依赖，所以这里自带一份。
      */
     public static String itemId(ItemStack stack) {

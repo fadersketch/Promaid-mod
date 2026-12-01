@@ -1,0 +1,21 @@
+{
+  "pack_name": "{maid_pack.maid_smart.angel.name}",
+  "model_list": [
+    {
+      "model_id": "maid_smart:bullet_angel_maid",
+      "is_gecko": true,
+      "render_entity_scale": 0.7,
+      "animation": [
+        "maid_smart:animation/bullet_angel_maid.gear.animation.json"
+      ]
+    }
+  ],
+  "version": "1.0.0",
+  "author": [
+    "promaid"
+  ],
+  "description": [
+    "{maid_pack.maid_smart.angel.desc}"
+  ],
+  "icon": "maid_smart:textures/maid_icon.png"
+}

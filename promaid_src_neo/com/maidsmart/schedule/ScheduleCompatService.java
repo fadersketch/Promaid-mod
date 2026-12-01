@@ -7,14 +7,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 排班任务兼容分类（v1.1.0 实测一百七十六，移植 TLM-Sincerely AutoWorkCompatService
+ * 排班任务兼容分类（早期内部一百七十六，移植 女仆框架-法术类 AutoWorkCompatService
  * 的精简版——去掉检测器依赖，只保留"这个任务能不能被自动切换"的分类）。
- * 背景：排班是"时间驱动"的自动切换（日程表段写什么就切什么），不像 TLM-Sincerely
+ * 背景：排班是"时间驱动"的自动切换（日程表段写什么就切什么），不像 女仆框架-法术类
  * 那样按环境检测从预设里挑。兼容分类的作用是防【已知会出问题的任务】被自动切过去
  * （反馈："其他附属的工作模式也需要做兼容"）——附魔任务/需要玩家交互的任务/纯 UI
  * 任务等 setTask 后不会干活甚至卡 AI，逐个注册进 BLOCKED/UNSUPPORTED 表即可。
  * 分类语义（纯时间口径）：
- * - SUPPORTED：已知可自动切换的正常工作任务（本模组 + TLM 原生工作任务）——放行。
+ * - SUPPORTED：已知可自动切换的正常工作任务（本模组 + 女仆框架 原生工作任务）——放行。
  * - FALLBACK：未知任务——放行（明确写进日程表就必须切），仅记录到运行日志。
  * - UNSUPPORTED：已知"切了也不会正常干活"的任务——警告但照常切（时间驱动语义：
  *   玩家指定了就得切，日志提醒可考虑换任务）。
@@ -40,11 +40,11 @@ public final class ScheduleCompatService {
                 "maid_smart:mine", "maid_smart:woodcut", "maid_smart:cook",
                 "maid_smart:brew", "maid_smart:build", "maid_smart:sort",
                 "maid_smart:harvest", "maid_smart:feed", "maid_smart:repair",
-                // v1.1.0 实测三百一十一：宰杀任务（5×5 同种牲畜超阈值才杀）
+                // 早期内部三百一十一：宰杀任务（5×5 同种牲畜超阈值才杀）
                 "maid_smart:slaughter"}) {
             BY_UID.put(uid, Classification.SUPPORTED);
         }
-        // TLM 原生工作任务：SUPPORTED（除 feed_animal——它是 IAttackTask 的 TLM 怪胎，
+        // 女仆框架 原生工作任务：SUPPORTED（除 feed_animal——它是 攻击任务接口 的 女仆框架 怪胎，
         // 切过去容易参与战斗，见 combat 侧排除同源）
         for (String uid : new String[]{
                 "touhou_little_maid:attack", "touhou_little_maid:ranged_attack",

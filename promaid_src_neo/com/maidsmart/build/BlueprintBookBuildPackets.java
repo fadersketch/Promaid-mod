@@ -18,7 +18,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
- * 蓝图卷轴——建造/目录/投影相关的网络包（v1.2.4 从 BlueprintBookNetworking 拆出）。
+ * 蓝图卷轴——建造/目录/投影相关的网络包（早期内部 从 BlueprintBookNetworking 拆出）。
  * 
  * 原先是 BlueprintBookNetworking 的嵌套类（public static class），搬出来成为顶层类；
  * 外部引用已全树改写为 BlueprintBookBuildPackets.X。编码/解码逻辑逐字未动。
@@ -102,31 +102,31 @@ public final class BlueprintBookBuildPackets {
         public static final CustomPacketPayload.Type<OpenBlueprintBookPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "open_blueprint_book"));
         public final List<Entry> entries;
         public final List<String[]> maids; // {uuid, 名字, 状态}
-        /** v1.5.100b：全部女仆（记忆页用）：{uuid, 名字, 记忆开关 "1"/"0"}——不限距离 */
+        /** 早期内部b：全部女仆（记忆页用）：{uuid, 名字, 记忆开关 "1"/"0"}——不限距离 */
         public final List<String[]> allMaids;
         public final boolean paused;
         public final String speed;
-        /** v1.5.62：建造进度文本（面板内显示，真实放置数） */
+        /** 早期内部：建造进度文本（面板内显示，真实放置数） */
         public final String progressText;
-        /** v1.5.65：进度百分比（-1 = 无计划；v1.5.162：客户端据此 + 计划区块标记判断控制按钮显示） */
+        /** 早期内部：进度百分比（-1 = 无计划；早期内部：客户端据此 + 计划区块标记判断控制按钮显示） */
         public final int progress;
-        /** v1.5.162：计划区块标记（中心点 + 尺寸；无计划 regionX = Integer.MIN_VALUE） */
+        /** 早期内部：计划区块标记（中心点 + 尺寸；无计划 regionX = Integer.MIN_VALUE） */
         public final int regionX;
         public final int regionY;
         public final int regionZ;
         public final int regionW;
         public final int regionH;
         public final int regionD;
-        /** v2.0：玩家是否位于当前计划区块内（区块内右击手册 → 客户端直接进计划详情页） */
+        /** 早期内部：玩家是否位于当前计划区块内（区块内右击手册 → 客户端直接进计划详情页） */
         public final boolean inPlanRegion;
-        /** v2.0：当前计划的蓝图 id（无计划 = null；客户端据此定位详情页条目） */
+        /** 早期内部：当前计划的蓝图 id（无计划 = null；客户端据此定位详情页条目） */
         public final String currentPlanId;
-        /** v1.5.178：所有有效建造区块 {显示名, 维度名, 状态, 坐标}（女仆管理页区块列表） */
+        /** 早期内部：所有有效建造区块 {显示名, 维度名, 状态, 坐标}（女仆管理页区块列表） */
         public final List<String[]> regions;
-        /** v1.5.252z：打开手册立即显示——预计完成秒（-1=未知）+ 实时速度（块/秒） */
+        /** 早期内部z：打开手册立即显示——预计完成秒（-1=未知）+ 实时速度（块/秒） */
         public final int etaSec;
         public final String speedBps;
-        /** v1.5.275：初始视图（0=大目录 1=女仆管理——配置面板"跳转女仆管理"） */
+        /** 早期内部：初始视图（0=大目录 1=女仆管理——配置面板"跳转女仆管理"） */
         public final int initialView;
 
         public OpenBlueprintBookPacket(List<Entry> entries, List<String[]> maids, List<String[]> allMaids,
@@ -187,8 +187,8 @@ public final class BlueprintBookBuildPackets {
             buf.writeUtf(String.valueOf(pkt.allMaids == null ? 0 : pkt.allMaids.size()));
             if (pkt.allMaids != null) {
                 for (String[] m : pkt.allMaids) {
-                    // v1.5.178：全字段（记忆开关/段落数/任务/绑定/状态/工头）
-                    // v1.5.182：第 9 字段 = 绑定 planId；v1.0.3：第 10 字段 = LLM 开关
+                    // 早期内部：全字段（记忆开关/段落数/任务/绑定/状态/工头）
+                    // 早期内部：第 9 字段 = 绑定 planId；早期内部：第 10 字段 = LLM 开关
                     for (int i = 0; i < 10; i++) {
                         buf.writeUtf(m.length > i ? m[i] : "");
                     }
@@ -204,26 +204,26 @@ public final class BlueprintBookBuildPackets {
             buf.writeUtf(String.valueOf(pkt.regionW));
             buf.writeUtf(String.valueOf(pkt.regionH));
             buf.writeUtf(String.valueOf(pkt.regionD));
-            // v2.0：玩家是否在计划区块内 + 当前计划蓝图 id（区块内右击 → 详情页）
+            // 早期内部：玩家是否在计划区块内 + 当前计划蓝图 id（区块内右击 → 详情页）
             buf.writeUtf(String.valueOf(pkt.inPlanRegion));
             buf.writeUtf(pkt.currentPlanId == null ? "" : pkt.currentPlanId);
-            // v1.5.178：有效建造区块列表（v1.5.180：11 字段含 planId/尺寸/蓝图 id）
+            // 早期内部：有效建造区块列表（早期内部：11 字段含 planId/尺寸/蓝图 id）
             buf.writeUtf(String.valueOf(pkt.regions == null ? 0 : pkt.regions.size()));
             if (pkt.regions != null) {
                 for (String[] r : pkt.regions) {
-                    // v1.5.290：14 字段（v1.5.279 起 regions 追加创建坐标 r[11..13]，
+                    // 早期内部：14 字段（早期内部 起 regions 追加创建坐标 r[11..13]，
                     // 旧版写死 11 → 坐标字段永远没发出去 → 客户端 r.length>11 恒 false，
                     // 区块"创建于 x,y,z"从未显示——反馈："显示坐标还是没有做好"）
-                    // v1.1.0 实测九十七：15 字段（追加 r[14] 朝向 quarters）
+                    // 早期内部九十七：15 字段（追加 r[14] 朝向 quarters）
                     for (int i = 0; i < 15; i++) {
                         buf.writeUtf(r.length > i ? r[i] : "");
                     }
                 }
             }
-            // v1.5.252z：打开手册立即显示速度/ETA（追加在末尾，解码按序读）
+            // 早期内部z：打开手册立即显示速度/ETA（追加在末尾，解码按序读）
             buf.writeUtf(String.valueOf(pkt.etaSec));
             buf.writeUtf(pkt.speedBps);
-            // v1.5.275：初始视图（0=大目录 1=女仆管理——配置面板跳转用）
+            // 早期内部：初始视图（0=大目录 1=女仆管理——配置面板跳转用）
             buf.writeUtf(String.valueOf(pkt.initialView));
         }
 
@@ -252,8 +252,8 @@ public final class BlueprintBookBuildPackets {
             int allCount = Integer.parseInt(buf.readUtf());
             List<String[]> allMaids = new ArrayList<>();
             for (int i = 0; i < allCount; i++) {
-                // v1.5.178：全字段（记忆开关/段落数/任务/绑定/状态/工头）
-                // v1.5.182：第 9 字段 = 绑定 planId；v1.0.3：第 10 字段 = LLM 开关
+                // 早期内部：全字段（记忆开关/段落数/任务/绑定/状态/工头）
+                // 早期内部：第 9 字段 = 绑定 planId；早期内部：第 10 字段 = LLM 开关
                 allMaids.add(new String[]{buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
                         buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
                         buf.readUtf(), buf.readUtf()});
@@ -268,14 +268,14 @@ public final class BlueprintBookBuildPackets {
             int regionW = Integer.parseInt(buf.readUtf());
             int regionH = Integer.parseInt(buf.readUtf());
             int regionD = Integer.parseInt(buf.readUtf());
-            // v2.0：玩家是否在计划区块内 + 当前计划蓝图 id
+            // 早期内部：玩家是否在计划区块内 + 当前计划蓝图 id
             boolean inPlanRegion = Boolean.parseBoolean(buf.readUtf());
             String currentPlanId = buf.readUtf();
-            // v1.5.178：有效建造区块列表（v1.5.180：11 字段）
+            // 早期内部：有效建造区块列表（早期内部：11 字段）
             int regionCount = Integer.parseInt(buf.readUtf());
             List<String[]> regions = new ArrayList<>();
             for (int i = 0; i < regionCount; i++) {
-                // v1.5.296：14 字段——v1.5.290 只改了 encode（写 14），decode 漏改仍读 11：
+                // 早期内部：14 字段——早期内部 只改了 encode（写 14），decode 漏改仍读 11：
                 // (a) 客户端区块永远只有 11 字段 → r[11..13] 创建坐标缺失 →"坐标显示没做出来"；
                 // (b) 每个区块剩 3 个坐标字符串错位到后续字段，≥2 个区块时 initialView 读到
                 // 蓝图 id（非数字）→ NumberFormatException → 连接损坏 →"连接已丢失"
@@ -286,10 +286,10 @@ public final class BlueprintBookBuildPackets {
                 }
                 regions.add(rr);
             }
-            // v1.5.252z：速度/ETA（与 encode 末尾顺序一致）
+            // 早期内部z：速度/ETA（与 encode 末尾顺序一致）
             int etaSec = Integer.parseInt(buf.readUtf());
             String speedBps = buf.readUtf();
-            // v1.5.275：初始视图（0=大目录 2=女仆管理）
+            // 早期内部：初始视图（0=大目录 2=女仆管理）
             int initialView = Integer.parseInt(buf.readUtf());
             return new OpenBlueprintBookPacket(entries, maids, allMaids, paused, speed, progressText, progress,
                     regionX, regionY, regionZ, regionW, regionH, regionD,
@@ -298,7 +298,7 @@ public final class BlueprintBookBuildPackets {
 
         public static void handle(OpenBlueprintBookPacket pkt, IPayloadContext ctx) {
             ctx.enqueueWork(() -> {
-                // v1.5.164：打开手册同步计划区块标记 → 红色固定框（v1.5.180：多框）
+                // 早期内部：打开手册同步计划区块标记 → 红色固定框（早期内部：多框）
                 com.maidsmart.build.BlueprintAreaPreview.setRegions(pkt.regions);
                 BlueprintBookScreen.open(pkt.entries, pkt.maids, pkt.allMaids, pkt.paused, pkt.speed,
                         pkt.progressText, pkt.progress, pkt.regionX, pkt.regionY, pkt.regionZ,
@@ -318,9 +318,9 @@ public final class BlueprintBookBuildPackets {
         public final List<String[]> maids;
         public final boolean paused;
         public final String speed;
-        /** v1.5.65：进度百分比（-1 = 无计划） */
+        /** 早期内部：进度百分比（-1 = 无计划） */
         public final int progress;
-        /** v1.5.162：进行中计划的区块标记（中心点 + 宽/高/深；无计划时 regionX = Integer.MIN_VALUE）——
+        /** 早期内部：进行中计划的区块标记（中心点 + 宽/高/深；无计划时 regionX = Integer.MIN_VALUE）——
          *  客户端据此判定"玩家是否处于建造区块内"（控制按钮只在区块内显示） */
         public final int regionX;
         public final int regionY;
@@ -328,13 +328,13 @@ public final class BlueprintBookBuildPackets {
         public final int regionW;
         public final int regionH;
         public final int regionD;
-        /** v1.5.178：全部女仆（女仆管理页——含绑定区块显示名/任务/建筑状态） */
+        /** 早期内部：全部女仆（女仆管理页——含绑定区块显示名/任务/建筑状态） */
         public final List<String[]> allMaids;
-        /** v1.5.178：有效建造区块列表 {显示名, 维度名, 状态, 坐标} */
+        /** 早期内部：有效建造区块列表 {显示名, 维度名, 状态, 坐标} */
         public final List<String[]> regions;
-        /** v1.5.180：玩家所在区块 planId（无 = 区块外；客户端当前区块上下文） */
+        /** 早期内部：玩家所在区块 planId（无 = 区块外；客户端当前区块上下文） */
         public final String planId;
-        /** v1.5.252s：进度条旁显示——预计完成秒（-1 = 未知）+ 实时速度（块/秒） */
+        /** 早期内部s：进度条旁显示——预计完成秒（-1 = 未知）+ 实时速度（块/秒） */
         public final int etaSec;
         public final String speedBps;
 
@@ -382,11 +382,11 @@ public final class BlueprintBookBuildPackets {
             buf.writeUtf(String.valueOf(pkt.regionW));
             buf.writeUtf(String.valueOf(pkt.regionH));
             buf.writeUtf(String.valueOf(pkt.regionD));
-            // v1.5.178：全部女仆 + 有效建造区块（女仆管理页）
+            // 早期内部：全部女仆 + 有效建造区块（女仆管理页）
             buf.writeUtf(String.valueOf(pkt.allMaids == null ? 0 : pkt.allMaids.size()));
             if (pkt.allMaids != null) {
                 for (String[] m : pkt.allMaids) {
-                    // v1.5.182：第 9 字段 = 绑定 planId；v1.0.3：第 10 字段 = LLM 开关
+                    // 早期内部：第 9 字段 = 绑定 planId；早期内部：第 10 字段 = LLM 开关
                     for (int i = 0; i < 10; i++) {
                         buf.writeUtf(m.length > i ? m[i] : "");
                     }
@@ -395,16 +395,16 @@ public final class BlueprintBookBuildPackets {
             buf.writeUtf(String.valueOf(pkt.regions == null ? 0 : pkt.regions.size()));
             if (pkt.regions != null) {
                 for (String[] r : pkt.regions) {
-                    // v1.5.290：14 字段（v1.5.279 起 regions 追加创建坐标 r[11..13]，
+                    // 早期内部：14 字段（早期内部 起 regions 追加创建坐标 r[11..13]，
                     // 旧版写死 11 → 坐标字段从未发出去）
-                    // v1.1.0 实测九十七：15 字段（追加 r[14] 朝向 quarters）
+                    // 早期内部九十七：15 字段（追加 r[14] 朝向 quarters）
                     for (int i = 0; i < 15; i++) {
                         buf.writeUtf(r.length > i ? r[i] : "");
                     }
                 }
             }
             buf.writeUtf(pkt.planId == null ? "" : pkt.planId);
-            // v1.5.252s：进度条旁显示（追加在末尾，解码按序读）
+            // 早期内部s：进度条旁显示（追加在末尾，解码按序读）
             buf.writeUtf(String.valueOf(pkt.etaSec));
             buf.writeUtf(pkt.speedBps);
         }
@@ -425,11 +425,11 @@ public final class BlueprintBookBuildPackets {
             int regionW = Integer.parseInt(buf.readUtf());
             int regionH = Integer.parseInt(buf.readUtf());
             int regionD = Integer.parseInt(buf.readUtf());
-            // v1.5.178：全部女仆 + 有效建造区块
+            // 早期内部：全部女仆 + 有效建造区块
             int allCount = Integer.parseInt(buf.readUtf());
             List<String[]> allMaids = new ArrayList<>();
             for (int i = 0; i < allCount; i++) {
-                // v1.5.182：第 9 字段 = 绑定 planId；v1.0.3：第 10 字段 = LLM 开关
+                // 早期内部：第 9 字段 = 绑定 planId；早期内部：第 10 字段 = LLM 开关
                 allMaids.add(new String[]{buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
                         buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
                         buf.readUtf(), buf.readUtf()});
@@ -437,7 +437,7 @@ public final class BlueprintBookBuildPackets {
             int regionCount = Integer.parseInt(buf.readUtf());
             List<String[]> regions = new ArrayList<>();
             for (int i = 0; i < regionCount; i++) {
-                // v1.5.296：14 字段（与 OpenBlueprintBookPacket 同修——v1.5.290 漏改
+                // 早期内部：14 字段（与 OpenBlueprintBookPacket 同修——早期内部 漏改
                 // decode：坐标字段缺失 + 多区块时后续字段错位致解析崩溃）
                 String[] rr = new String[15];
                 for (int j = 0; j < 15; j++) {
@@ -446,7 +446,7 @@ public final class BlueprintBookBuildPackets {
                 regions.add(rr);
             }
             String planId = buf.readUtf();
-            // v1.5.252s：进度条旁显示（与 encode 末尾顺序一致）
+            // 早期内部s：进度条旁显示（与 encode 末尾顺序一致）
             int etaSec = Integer.parseInt(buf.readUtf());
             String speedBps = buf.readUtf();
             return new ProgressUpdatePacket(progressText, maids, paused, speed, progress,
@@ -456,7 +456,7 @@ public final class BlueprintBookBuildPackets {
 
         public static void handle(ProgressUpdatePacket pkt, IPayloadContext ctx) {
             ctx.enqueueWork(() -> {
-                // v1.5.164：计划区块标记 → 红色固定框（v1.5.180：多区块由 regions 列表驱动）
+                // 早期内部：计划区块标记 → 红色固定框（早期内部：多区块由 regions 列表驱动）
                 com.maidsmart.build.BlueprintAreaPreview.setRegions(pkt.regions);
                 net.minecraft.client.gui.screens.Screen cur = net.minecraft.client.Minecraft.getInstance().screen;
                 if (cur instanceof BlueprintBookScreen s) {
@@ -509,7 +509,7 @@ public final class BlueprintBookBuildPackets {
     public static class SelectBlueprintPacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<SelectBlueprintPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "select_blueprint"));
         public final String blueprintId;
-        /** v1.1.0 实测九十七：朝向（0~3 × 90° 顺时针）——金色预览按 P 选定后携带 */
+        /** 早期内部九十七：朝向（0~3 × 90° 顺时针）——金色预览按 P 选定后携带 */
         public final int quarters;
 
         public SelectBlueprintPacket(String blueprintId, int quarters) {
@@ -538,7 +538,7 @@ public final class BlueprintBookBuildPackets {
                 if (player == null || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
                     return;
                 }
-                // v1.5.180：创建区块【不需要女仆在场】——以玩家脚下为原点创建
+                // 早期内部：创建区块【不需要女仆在场】——以玩家脚下为原点创建
                 //（手册点击 = 明确意图：材料不足时直接先建材料够的部分）
                 BlueprintBuildExecutor.Outcome outcome = BlueprintBuildExecutor.execute(
                         level, player.blockPosition(), pkt.blueprintId, true, player,
@@ -548,12 +548,12 @@ public final class BlueprintBookBuildPackets {
                     case BlueprintBuildExecutor.TYPE_OK -> bubble = outcome.message();
                     case BlueprintBuildExecutor.TYPE_SHORTFALL -> bubble = "材料不够……" + outcome.message();
                     case BlueprintBuildExecutor.TYPE_OBSTACLE -> bubble = "这个地方有障碍物……" + outcome.message();
-                    // v1.5.180：重叠拒绝（创建区块唯一硬性要求）
+                    // 早期内部：重叠拒绝（创建区块唯一硬性要求）
                     case BlueprintBuildExecutor.TYPE_OVERLAP -> bubble = "\u00a7c" + outcome.message();
                     case BlueprintBuildExecutor.TYPE_BUSY -> bubble = "重复建造被拒绝：" + outcome.message();
                     default -> bubble = "这个蓝图我打不开……";
                 }
-                // v1.5.164：下达成功/失败都立即推送计划区块标记（红色固定框立刻出现，
+                // 早期内部：下达成功/失败都立即推送计划区块标记（红色固定框立刻出现，
                 // 不等 2 秒轮询——被拒时玩家立刻看到已有区块在哪）
                 BlueprintBookNetworking.sendProgressUpdate(player);
                 player.sendSystemMessage(net.minecraft.network.chat.Component.literal("\u00a7f" + bubble));
@@ -569,20 +569,20 @@ public final class BlueprintBookBuildPackets {
         public static final int JOIN_ALL = 0;
         public static final int TOGGLE_PAUSE = 1;
         public static final int CYCLE_SPEED = 2;
-        // v1.5.162：FORCE_RESUME(3) 强制续建已删除——续建走暂停/继续，重复下达被拒绝
+        // 早期内部：FORCE_RESUME(3) 强制续建已删除——续建走暂停/继续，重复下达被拒绝
         public static final int SHOW_PROGRESS = 4;
         public static final int CANCEL = 5;
         public static final int TOGGLE_MAID = 6;
-        public static final int SET_FOREMAN = 7; // v1.5.69：手动设定工头
-        // v1.5.162：FORCE_BUILD(8) 强制建造已删除——建造默认强制执行（渲染给出范围 = 玩家选择）
-        // v1.5.178：BIND_MAID(8) / UNBIND_MAID(9) 女仆-区块绑定操作（女仆管理页，无位置限制——
+        public static final int SET_FOREMAN = 7; // 早期内部：手动设定工头
+        // 早期内部：FORCE_BUILD(8) 强制建造已删除——建造默认强制执行（渲染给出范围 = 玩家选择）
+        // 早期内部：BIND_MAID(8) / UNBIND_MAID(9) 女仆-区块绑定操作（女仆管理页，无位置限制——
         // 本质是女仆任务切换；其余区块控制类操作必须站在区块内）
         public static final int BIND_MAID = 8;
         public static final int UNBIND_MAID = 9;
 
         public final int action;
         public final String maidUuid; // TOGGLE_MAID 用
-        /** v1.5.180：目标区块 planId（控制/绑定指定区块；无 = 兼容旧调用） */
+        /** 早期内部：目标区块 planId（控制/绑定指定区块；无 = 兼容旧调用） */
         public final String planId;
 
         public BuildControlPacket(int action, String maidUuid) {
@@ -611,11 +611,11 @@ public final class BlueprintBookBuildPackets {
                 if (player == null || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) {
                     return;
                 }
-                // v1.5.180：目标区块解析（控制/绑定指定区块）
-                // v1.5.183：UNBIND 解绑不针对具体区块（planId 允许为空），不要求 target
+                // 早期内部：目标区块解析（控制/绑定指定区块）
+                // 早期内部：UNBIND 解绑不针对具体区块（planId 允许为空），不要求 target
                 BuildPlan.PlanState target = BuildPlan.getPlanById(pkt.planId);
                 if (pkt.action != SHOW_PROGRESS && pkt.action != UNBIND_MAID && target == null) {
-                    // v1.5.252ae：planId 为空（客户端未定位到区块）提示更准确——
+                    // 早期内部ae：planId 为空（客户端未定位到区块）提示更准确——
                     // 旧版一律"区块不存在"（实测：区块明明存在却提示不存在）
                     player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                             (pkt.planId == null || pkt.planId.isEmpty())
@@ -623,7 +623,7 @@ public final class BlueprintBookBuildPackets {
                                     : "\u00a7c区块不存在（可能已被取消/完成）。"));
                     return;
                 }
-                // v1.5.178：区块内控制限制——暂停/继续/取消/速度/全员加入/逐只暂停/设工头
+                // 早期内部：区块内控制限制——暂停/继续/取消/速度/全员加入/逐只暂停/设工头
                 // 必须站在【目标区块】内才有用；绑定/解绑是女仆任务切换（无位置限制），
                 // SHOW_PROGRESS 是只读轮询（不限制）
                 boolean needsRegion = switch (pkt.action) {
@@ -654,7 +654,7 @@ public final class BlueprintBookBuildPackets {
                             "\u00a7a建造速度已切换为 " + MaidBuildBehavior.cycleSpeed()
                                     + "。\u8b66：极速时服务器负载明显升高。"));
                     case SHOW_PROGRESS -> {
-                        // v1.5.63：静默——进度由 ProgressUpdatePacket 在手册面板内
+                        // 早期内部：静默——进度由 ProgressUpdatePacket 在手册面板内
                         // 实时显示（客户端每 2 秒轮询触发，无需退出手册/按键）
                     }
                     case CANCEL -> {
@@ -682,7 +682,7 @@ public final class BlueprintBookBuildPackets {
                                         + maid.getDisplayName().getString() + "的建造。"));
                     }
                     case SET_FOREMAN -> {
-                        // v1.5.69：手动设定工头（建造反馈统一由其发出）
+                        // 早期内部：手动设定工头（建造反馈统一由其发出）
                         EntityMaid fm = findMaidByUuid(player, pkt.maidUuid);
                         if (fm == null) {
                             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
@@ -701,7 +701,7 @@ public final class BlueprintBookBuildPackets {
                                         + " 为「" + target.name + "」工头，建造反馈将统一由它发出。"));
                     }
                     case BIND_MAID -> {
-                        // v1.5.180：手动绑定——女仆切换到建筑任务并绑定到【指定区块】
+                        // 早期内部：手动绑定——女仆切换到建筑任务并绑定到【指定区块】
                         EntityMaid maid = findMaidByUuid(player, pkt.maidUuid);
                         if (maid == null) {
                             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
@@ -727,7 +727,7 @@ public final class BlueprintBookBuildPackets {
                                         + " 到区块「" + target.name + "」——她将开始建造。"));
                     }
                     case UNBIND_MAID -> {
-                        // v1.5.180：手动解绑——女仆切换到空闲任务并解除绑定（不再参与任何区块）
+                        // 早期内部：手动解绑——女仆切换到空闲任务并解除绑定（不再参与任何区块）
                         EntityMaid maid = findMaidByUuid(player, pkt.maidUuid);
                         if (maid == null) {
                             player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
@@ -749,7 +749,7 @@ public final class BlueprintBookBuildPackets {
                     default -> {
                     }
                 }
-                // v1.5.62：面板内即时刷新（速度/暂停/进度/女仆状态，无需退出手册看聊天）
+                // 早期内部：面板内即时刷新（速度/暂停/进度/女仆状态，无需退出手册看聊天）
                 BlueprintBookNetworking.sendProgressUpdate(player);
             });
             
@@ -765,7 +765,7 @@ public final class BlueprintBookBuildPackets {
             } catch (IllegalArgumentException e) {
                 return null;
             }
-            // v1.5.187b：玩家周围 128 格扫描（女仆管理页列出的就是 128 格内；
+            // 早期内部b：玩家周围 128 格扫描（女仆管理页列出的就是 128 格内；
             // 旧版全图 ±3E7 AABB 遍历 visibleChunks 树曾触发死循环卡死游戏）
             net.minecraft.world.phys.AABB box = player.getBoundingBox().inflate(128.0);
             for (EntityMaid m : player.level().getEntitiesOfClass(EntityMaid.class, box)) {
@@ -776,7 +776,7 @@ public final class BlueprintBookBuildPackets {
             return null;
         }
 
-        /** v1.5.178：切换女仆任务（绑定/解绑用；findTask 失败静默——调用方提示语兜底） */
+        /** 早期内部：切换女仆任务（绑定/解绑用；findTask 失败静默——调用方提示语兜底） */
         private static void switchTask(EntityMaid maid, String uidStr) {
             try {
                 com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager
@@ -822,10 +822,10 @@ public final class BlueprintBookBuildPackets {
                 }
                 String id = pkt.blueprintId == null ? "" : pkt.blueprintId;
                 int q = Math.floorMod(pkt.quarters, 4);
-                // v1.1.0 实测八十三b：全程 try/catch + 日志——旧版异常静默（enqueueWork
+                // 早期内部八十三b：全程 try/catch + 日志——旧版异常静默（enqueueWork
                 // 吞掉堆栈），投影断链无从排查
                 try {
-                    // v1.1.0 实测九十七：holder 从发送方所在维度取（旋转 BlockState 必需）
+                    // 早期内部九十七：holder 从发送方所在维度取（旋转 BlockState 必需）
                     var holder = player.level().holderLookup(net.minecraft.core.registries.Registries.BLOCK);
                     List<String> centered = BlueprintProjectionSampler.centeredStepsOf(id, q, holder);
                     if (centered == null || centered.isEmpty()) {
@@ -833,7 +833,7 @@ public final class BlueprintBookBuildPackets {
                         PacketDistributor.sendToPlayer(player, new ProjectionDataPacket(id, q, "0,0,0", ""));
                         return;
                     }
-                    // v1.1.0 实测九十七：旋转版尺寸不进 SIZE_CACHE（该缓存按 id 存未旋转尺寸）
+                    // 早期内部九十七：旋转版尺寸不进 SIZE_CACHE（该缓存按 id 存未旋转尺寸）
                     int[] sz = q == 0 ? BlueprintLib.blueprintSizeCached(id, centered)
                             : BlueprintLib.blueprintSize(centered);
                     String cloud = BlueprintProjectionSampler.sampleCloud(id, q, holder);
@@ -858,7 +858,7 @@ public final class BlueprintBookBuildPackets {
     public static class ProjectionDataPacket implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<ProjectionDataPacket> TYPE = new CustomPacketPayload.Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("maid_smart", "projection_data"));
         public final String blueprintId;
-        /** v1.1.0 实测九十七：朝向（0~3 × 90°）——客户端按 id#quarters 缓存 */
+        /** 早期内部九十七：朝向（0~3 × 90°）——客户端按 id#quarters 缓存 */
         public final int quarters;
         public final String size;
         public final String cloud;
@@ -923,7 +923,7 @@ public final class BlueprintBookBuildPackets {
             buf.writeUtf(String.valueOf(pkt.regions == null ? 0 : pkt.regions.size()));
             if (pkt.regions != null) {
                 for (String[] r : pkt.regions) {
-                    // v1.1.0 实测九十七：15 字段（追加 r[14] 朝向 quarters）
+                    // 早期内部九十七：15 字段（追加 r[14] 朝向 quarters）
                     for (int i = 0; i < 15; i++) {
                         buf.writeUtf(r.length > i ? r[i] : "");
                     }

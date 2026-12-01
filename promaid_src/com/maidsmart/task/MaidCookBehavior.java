@@ -26,22 +26,22 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 烹饪行为（v1.5.252 重写燃料，v1.5.252e 去掉冶炼、回归纯烹饪）：
+ * 烹饪行为（早期内部 重写燃料，早期内部e 去掉冶炼、回归纯烹饪）：
  * 给附近的炉子补燃料/生食，收取烧好的成品。
  * 炉子槽位：0=待烧食材，1=燃料，2=成品。
  * 平衡设计：
  * - 只操作熔炉类方块（烟熏炉/高炉/熔炉通用），每次处理 1 轮（收成品 > 补食材 > 补燃料）
- * - v1.1.0 实测一百五十八：兼容高炉与烟熏炉（开关 misc.cookSmokerBlast）——烟熏炉按
+ * - 早期内部一百五十八：兼容高炉与烟熏炉（开关 misc.cookSmokerBlast）——烟熏炉按
  *   烟熏配方喂生食、高炉按高炉配方喂矿石/粗金属（受「熔炉烧矿物」开关约束，高炉只烧
  *   矿物）、熔炉保持食材→矿物顺序；成品收取/燃料逻辑三种炉子通用
  * - 食材由女仆背包携带（内置白名单：生肉/鱼/土豆等）
- * - v1.1.0 实测一百五十七：背包没有食材时兼容【矿物类可烧制物】——带矿物/原料标签
+ * - 早期内部一百五十七：背包没有食材时兼容【矿物类可烧制物】——带矿物/原料标签
  *   （forge:ores、minecraft:*_ores、forge:raw_materials 等）且当前世界有熔炉配方的
  *   物品（铁矿石/粗铁/金矿石/远古残骸等）照常放进熔炉烧（开关 misc.cookSmeltOres）
- * - v1.5.252 燃料修正：**不限于煤炭——凡是可燃烧物品（原版 isFuel）都可用， 优先选背包中数量最多的那个** - v1.1.0 实测二百四十一：燃料选择再修正——纯燃料优先（燃烧时长评分： 煤炭/木炭/烈焰棒/干海带块/熔岩桶等不可烧制的可燃烧物），背包没有纯燃料 才退而选可烧制燃料（原木/木板/树苗）——不再"用木头烧木头" - v1.1.0 实测三百：按背包物品类型选炉子——先扫物品栏：有食物 → 烟熏炉优先 （其次熔炉）；无食物有矿物（有高炉配方）→ 高炉优先（其次熔炉）；只有仅熔炉 可烧物 → 只选熔炉。绑定后背包没有该炉型可烧物 → 取消绑定重新找。木材类 （原木/木板/树苗/竹等）默认黑名单不烧（开关 misc.cookBurnWood，默认关） - 处理间隔 100 tick（5 秒），不瞬间完成烹饪（炉子自身进度驱动） - v1.5.252：绑定炉子并到达后立刻坐下不动；行为停止/炉子丢失恢复站立 - v1.2.4 实测六百三十七【没炉子可烧时不再"把自己冻住"】：见 {@link #wander} - 【R1101】两个可选扩展（默认关）：misc.cookFurnaceFamily 熔炉等价族 / misc.cookCampfire 营火烹饪
+ * - 早期内部 燃料修正：**不限于煤炭——凡是可燃烧物品（原版 isFuel）都可用， 优先选背包中数量最多的那个** - 早期内部二百四十一：燃料选择再修正——纯燃料优先（燃烧时长评分： 煤炭/木炭/烈焰棒/干海带块/熔岩桶等不可烧制的可燃烧物），背包没有纯燃料 才退而选可烧制燃料（原木/木板/树苗）——不再"用木头烧木头" - 早期内部三百：按背包物品类型选炉子——先扫物品栏：有食物 → 烟熏炉优先 （其次熔炉）；无食物有矿物（有高炉配方）→ 高炉优先（其次熔炉）；只有仅熔炉 可烧物 → 只选熔炉。绑定后背包没有该炉型可烧物 → 取消绑定重新找。木材类 （原木/木板/树苗/竹等）默认黑名单不烧（开关 misc.cookBurnWood，默认关） - 处理间隔 100 tick（5 秒），不瞬间完成烹饪（炉子自身进度驱动） - 早期内部：绑定炉子并到达后立刻坐下不动；行为停止/炉子丢失恢复站立 - 早期内部六百三十七【没炉子可烧时不再"把自己冻住"】：见 {@link #wander} - 【R1101】两个可选扩展（默认关）：misc.cookFurnaceFamily 熔炉等价族 / misc.cookCampfire 营火烹饪
  */
 public class MaidCookBehavior extends Behavior<EntityMaid> {
-    /** v1.1.0 实测一百六十一：诊断日志（latest.log 搜 "cook "）——定位"炉子就在
+    /** 早期内部一百六十一：诊断日志（latest.log 搜 "cook "）——定位"炉子就在
      *  附近却烧不起来"：行为是否在跑 / 绑定哪个炉子 / 门控是否通过 / 喂了什么 */
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
@@ -76,7 +76,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     private static void addItem(Set<Item> set, String id) {
-        Item item = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(id));
+        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id));
         if (item != null) {
             set.add(item);
         }
@@ -86,12 +86,12 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     private int cooldown = 0;
     /** 目标扫描节流：找不到熔炉时每 20 tick 才扫一次 */
     private int scanCooldown = 0;
-    /** 闲逛点节流（v1.2.4 实测六百三十七）：每 40 tick（2 秒）换一个闲逛点 */
+    /** 闲逛点节流（早期内部六百三十七）：每 40 tick（2 秒）换一个闲逛点 */
     private int wanderCooldown = 0;
-    /** v1.2.5 实测六百五十三：绑定炉子后【最后一次有效动作】的世界时刻——看门狗用。
+    /** 早期内部六百五十三：绑定炉子后【最后一次有效动作】的世界时刻——看门狗用。
      *  有效动作 = 收了成品 / 喂进料 / 补了柴 / 取回了烧不动的东西。 */
     private long lastProgressGameTime = 0L;
-    /** v1.1.0 实测一百六十八：炉子占用表（维度|坐标 → 占用女仆 UUID）——多个女仆同时
+    /** 早期内部一百六十八：炉子占用表（维度|坐标 → 占用女仆 UUID）——多个女仆同时
      *  在场时各自绑定不同炉子，避免全挤到第一个炉子上（反馈："两个女仆三个炉子，
      *  只有一个炉子工作"）。占用者死亡/换维/停行为时释放（m_6732_ + 扫描时懒清理）。 */
     private static final java.util.Map<String, java.util.UUID> FURNACE_USERS = new java.util.HashMap<>();
@@ -100,7 +100,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     /** 【R1101】当前绑定的是营火（true）还是炉子——营火走"站旁边摆食材/捡成品"，不站火格 */
     private boolean stationCampfire = false;
     /**
-     * 【R1104·实测一千一百〇六·玩家定调】本轮是否**收回了成品**（炉子收了成品槽 /
+     * 【R1104·早期内部一千一百〇六·玩家定调】本轮是否**收回了成品**（炉子收了成品槽 /
      * 营火捡回了弹出的成品）——用于"收完这一件就别再往旧台补料"的判断；
      * 单纯喂料/补柴/摆食材不算。
      */
@@ -133,7 +133,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     /** 【R1133】看门狗判过"60 秒零进展"的炉子：台键 → 解禁 gameTime。专炉现在排在最前，
      *  万一那台够不着/烧不动，解绑后重扫会立刻挑回同一台 → 60 秒内先别选它。 */
     private static final java.util.Map<String, Long> STATION_STUCK_UNTIL = new java.util.HashMap<>();
-    /** 【R1146】上一 tick 的 TLM 坐姿标记——玩家反复坐/站时把整条链路清空重跑 */
+    /** 【R1146】上一 tick 的 女仆框架 坐姿标记——玩家反复坐/站时把整条链路清空重跑 */
     private Boolean lastSitting = null;
 
     /** 清掉该女仆在静态占用表里的记录（魂符收起/放出时台子不再被"预留"）。 */
@@ -153,7 +153,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     /** 占用当前绑定的炉子（替换旧占用）。
-     *  v1.1.0 实测一百八十六：登记前【所有权校验】——findFurnace 会跳过别人占用的
+     *  早期内部一百八十六：登记前【所有权校验】——findFurnace 会跳过别人占用的
      *  炉子，但 m_6735_ 重启路径（furnacePos 保留 + myFurnaceKey 已释放）直接调这里
      *  put 覆盖写，可把另一只女仆在用的炉子抢过来 → 两女仆挤一个炉、另一炉闲置
      *  （"偶有发生"的竞争性根因）。现在别人在占（占用者存活）→ 放弃本炉并清空
@@ -207,20 +207,20 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     public MaidCookBehavior() {
-        // v1.5.124：无限运行时长（旧版默认 60 tick 上限导致行为每 3 秒重启）
+        // 早期内部：无限运行时长（旧版默认 60 tick 上限导致行为每 3 秒重启）
         super(java.util.Collections.emptyMap(), Integer.MAX_VALUE, Integer.MAX_VALUE);
     }
 
     @Override
     protected boolean m_6114_(ServerLevel level, EntityMaid maid) {
-        // v1.5.24 站桩（参考建筑行为）：只要任务是烹饪就启动——
+        // 早期内部 站桩（参考建筑行为）：只要任务是烹饪就启动——
         // 不再依赖"附近有熔炉"（旧逻辑找不到熔炉时行为不启动 → 漫游乱跑）
         return isCookTask(maid);
     }
 
     private static boolean isCookTask(EntityMaid maid) {
         return maid.getTask() != null
-                && net.minecraft.resources.ResourceLocation.parse("maid_smart:cook")
+                && new net.minecraft.resources.ResourceLocation("maid_smart:cook")
                 .equals(maid.getTask().getUid());
     }
 
@@ -238,7 +238,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         if (this.furnacePos == null) {
             this.furnacePos = this.findStation(level, maid);
         }
-        // v1.1.0 实测一百七十四【启动即登记占用】：旧版只在 doTick 里"找不到炉子后
+        // 早期内部一百七十四【启动即登记占用】：旧版只在 doTick 里"找不到炉子后
         // 补扫到"时才 claim——启动时 findFurnace 直接找到的炉子从不进占用表
         // （phantom claim）。多女仆同时开烧时各自从启动就"虚占"同一炉子，占用表
         // 形同虚设（互不排斥）；释放侧 myFurnaceKey 也是 null，行为停止清不掉任何
@@ -247,7 +247,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             this.claimFurnace(level, maid, this.furnacePos);
         }
         this.cooldown = 0;
-        this.lastProgressGameTime = gameTime; // v1.2.5 实测六百五十三：看门狗计时起点
+        this.lastProgressGameTime = gameTime; // 早期内部六百五十三：看门狗计时起点
         this.standNoProgressTicks = 0; // 【R1139】行为重启 → 重新给站位 10 秒
         this.lastStandDistSq = -1.0;
         this.idleSinceGameTime = 0L; // 【R1140】行为重启 → 空转计时归零
@@ -303,14 +303,14 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         // 路过时不会把成品落在别人家炉子里
         this.sweepNearbyOutputs(level, maid);
         if (this.furnacePos == null) {
-            // v1.2.4 实测六百三十七【不再"没炉子就把自己钉死"】：旧版这里
+            // 早期内部六百三十七【不再"没炉子就把自己钉死"】：旧版这里
             // setStill(true) 站桩等待，而 WORK_STILL 经 MaidMoveSuppressMixin 是
             // **彻底静止**（每 tick 清走位 + 停导航 + 取消 MoveToTargetSink），
             // 于是"烧制任务 + home 模式 + 附近没有可用的炉子"= 永远不动。
             // 玩家日志实证（latest.log 13:54 起）：反复 `cook start: maid=… furnace=null`
             // 之后再没挪过一步；反馈原文「不进入我们自己写的烧制且处于 home 状态
             // 这个模式的时候会直接卡在原地不动」。
-            // 现在改为一心两用：放行移动（不站桩），每 2 秒在附近挑个闲逛点 ——与宰杀"没有牲畜就四处闲逛"（实测三百四十）同一套口径， 边走边扫炉子，找得到就绑定、找不到也不冻人。
+            // 现在改为一心两用：放行移动（不站桩），每 2 秒在附近挑个闲逛点 ——与宰杀"没有牲畜就四处闲逛"（早期内部三百四十）同一套口径， 边走边扫炉子，找得到就绑定、找不到也不冻人。
             MaidWorkTags.setStill(maid, false);
             this.standUp(maid);
             if (this.scanCooldown-- > 0) {
@@ -329,7 +329,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 this.wander(maid);
                 return;
             }
-            // v1.1.0 实测一百六十八：绑定成功 → 登记炉子占用（多女仆分散）
+            // 早期内部一百六十八：绑定成功 → 登记炉子占用（多女仆分散）
             this.claimFurnace(level, maid, this.furnacePos);
             if (this.furnacePos == null) {
                 // 炉子被别的女仆占用：claimFurnace 已清空，本轮重新找
@@ -344,7 +344,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                             this.furnacePos.m_123341_() + 0.5, this.furnacePos.m_123342_() + 0.5,
                             this.furnacePos.m_123343_() + 0.5))));
             this.cooldown = 0; // R1131：刚绑上台就立刻做第一轮（不等最多 5 秒的处理间隔）
-            this.lastProgressGameTime = gameTime; // v1.2.5 实测六百五十三：换炉子重新计时
+            this.lastProgressGameTime = gameTime; // 早期内部六百五十三：换炉子重新计时
             this.standNoProgressTicks = 0; // 【R1139】新台重新计站位超时
             this.lastStandDistSq = -1.0;
             this.idleSinceGameTime = 0L; // 【R1140】新台重新计空转
@@ -359,7 +359,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             this.trace(maid, gameTime, "check:block", "台=" + this.furnacePos + " 方块已不是烧制台");
             this.furnacePos = null;
             this.stationCampfire = false;
-            this.releaseFurnace(); // v1.1.0 实测一百六十八：炉子没了 → 释放占用
+            this.releaseFurnace(); // 早期内部一百六十八：炉子没了 → 释放占用
             this.standUp(maid);
             MaidWorkTags.setStationLock(maid, false); // 炉子被破坏 → 跟随链路恢复
             // 炉子没了：不站桩（下一 tick 走上面的"找炉子"分支，边走边找）
@@ -367,7 +367,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             this.wander(maid);
             return;
         }
-        // 实测一千〇五【home 检索范围】：绑着的炉子落在工作区外（玩家把圈心挪了位置）→
+        // 早期内部一千〇五【home 检索范围】：绑着的炉子落在工作区外（玩家把圈心挪了位置）→
         // 与"炉子没了"同待遇：解绑、边走边找圈内的
         if (!com.maidsmart.follow.WorkAreaClamp.allowsWork(maid, this.furnacePos)) {
             this.trace(maid, gameTime, "check:area", "台=" + this.furnacePos + " 在工作圈外 → 解绑");
@@ -381,7 +381,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             this.wander(maid);
             return;
         }
-        // v1.1.0 实测三百（反馈："如果女仆发现自己包中没有可以对应的物品，那么会将
+        // 早期内部三百（反馈："如果女仆发现自己包中没有可以对应的物品，那么会将
         // 这个炉子的绑定取消掉……重新寻找一个新的"）：绑定后背包没有该炉型可烧物 →
         // 取消绑定重新找（如高炉烧完矿后背包只剩食物 → 换烟熏炉/熔炉）
         if (this.stationCampfire ? !this.campfireStillWorth(level, maid, this.furnacePos)
@@ -394,7 +394,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             this.releaseFurnace();
             this.standUp(maid);
             MaidWorkTags.setStationLock(maid, false);
-            // v1.2.4 实测六百三十七：背包里没有这型炉子能烧的东西 → 解绑重找，
+            // 早期内部六百三十七：背包里没有这型炉子能烧的东西 → 解绑重找，
             // 并且**不站桩**（旧版这里 setStill(true)，配上"每 20 tick 又扫回同一个
             // 不匹配的炉子"就是永久冻结）；边走边找，换个炉型就有得烧了。
             MaidWorkTags.setStill(maid, false);
@@ -445,7 +445,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             MaidWorkTags.setStill(maid, false);
             this.standUp(maid); // 同时解除上一步强制写入的 Pose.SITTING，站起来迈步
             // 【R1139】先确认她的腿是通的：MOVEMENT_SPEED 被第三方事件置 0 时，
-            // 寻路再正确也会被 MaidMoveControl 算成 setSpeed(0)——有路、navDone=false、一步不动。
+            // 寻路再正确也会被 女仆移动控制 算成 setSpeed(0)——有路、navDone=false、一步不动。
             this.ensureMovable(maid, gameTime);
             // 【R1138】直连导航（WALK_TARGET 在这里实测不产生位移）
             boolean moveTo = this.walkTo(maid, stand, 1.0);
@@ -509,17 +509,17 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             this.wander(maid);
             return;
         }
-        // v1.5.17 站桩强化：绑定工作方块后每 tick 清移动目标 + 停止导航，
+        // 早期内部 站桩强化：绑定工作方块后每 tick 清移动目标 + 停止导航，
         // 冷却期间也清——防止漫游/跟随在冷却间隙重新设目标（完全站桩不动）
         MaidWorkTags.setStill(maid, true);
         maid.m_6274_().m_21936_(MemoryModuleType.f_26370_);
         maid.m_21573_().m_26573_(); // 【R1138】到站：停掉直连导航（recomputePath 会重新算路）
         this.faceStation(maid); // 【R1146】烧制时视线与身体正对自己绑定的台
-        // v1.5.252：绑定完成 → 立刻坐下不动（每 tick 保持坐姿防状态机重置）
+        // 早期内部：绑定完成 → 立刻坐下不动（每 tick 保持坐姿防状态机重置）
         if (!maid.isMaidInSittingPose()) {
             maid.m_20124_(net.minecraft.world.entity.Pose.SITTING);
         }
-        // v1.2.5 实测六百五十三【看门狗：最后一道保险】——绑定 + 站桩，却在 60 秒里一次
+        // 早期内部六百五十三【看门狗：最后一道保险】——绑定 + 站桩，却在 60 秒里一次
         // 有效动作都没有（不喂料、不收成品、不补柴、也没把卡住的东西取回）→ 解绑走人，
         // 绝不"坐在炉子前永久不动"。有它兜底，三种炉子（含模组炉）任何"匹配得上却喂不进、
         // 烧不动"的死角都不会再表现成玩家看到的"站在原卡死"。正常烧制时每 2 秒一轮必有
@@ -565,13 +565,13 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 && (be instanceof FurnaceBlockEntity
                         || com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMOKER_BLAST.get()
                         || furnaceFamilyOn())) {
-            // v1.1.0 实测一百五十八：兼容高炉/烟熏炉——开关开启时三种炉子都操作；
+            // 早期内部一百五十八：兼容高炉/烟熏炉——开关开启时三种炉子都操作；
             // 关闭 = 旧行为（只处理熔炉，烟熏炉/高炉前干坐）。
             // 【R1101】熔炉等价族开着时，"实体挂在原版熔炉族"的模组炉也放行
-            // v1.2.5 实测六百五十三：这一轮有有效动作 → 刷新看门狗计时
+            // 早期内部六百五十三：这一轮有有效动作 → 刷新看门狗计时
             acted = this.processFurnace(level, maid, (Container) be, be);
         } else {
-            // v1.1.0 实测一百六十一：诊断——门控未过（BE 类型不对/开关关），不该发生
+            // 早期内部一百六十一：诊断——门控未过（BE 类型不对/开关关），不该发生
             LOGGER.info("cook gate-blocked: maid={} be={} switch={} furnace={} distSq={}",
                     com.maidsmart.tool.PromaidLog.nameOf(maid),
                     be == null ? "null" : be.getClass().getSimpleName(),
@@ -714,7 +714,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean m_6737_(ServerLevel level, EntityMaid maid, long gameTime) {
-        // v1.5.24 站桩强化：只要还在烹饪任务就持续站桩——找不到熔炉时也保持行为运行
+        // 早期内部 站桩强化：只要还在烹饪任务就持续站桩——找不到熔炉时也保持行为运行
         boolean still = isCookTask(maid);
         if (!still) {
             MaidWorkTags.setStill(maid, false);
@@ -726,16 +726,16 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void m_6732_(ServerLevel level, EntityMaid maid, long gameTime) {
-        // v1.5.24：行为真正停止时解除站桩标记（双保险）+ 恢复站立
+        // 早期内部：行为真正停止时解除站桩标记（双保险）+ 恢复站立
         MaidWorkTags.setStill(maid, false);
         MaidWorkTags.setStationLock(maid, false);
         this.standUp(maid);
-        // v1.1.0 实测一百六十八：行为停止 → 释放炉子占用（其他女仆可接手）
+        // 早期内部一百六十八：行为停止 → 释放炉子占用（其他女仆可接手）
         this.harvestStation(level, maid); // 【R1109】解绑前先收回成品
         this.releaseFurnace();
     }
 
-    /** v1.5.252：恢复站立。R1139：按**当前姿势**清，别只看 TLM 的坐姿标志——
+    /** 早期内部：恢复站立。R1139：按**当前姿势**清，别只看 女仆框架 的坐姿标志——
      *  本行为自己只改过 {@code Pose.SITTING}（没碰标志），旧判断永远不成立，
      *  于是她会带着坐姿去走路。 */
     private void standUp(EntityMaid maid) {
@@ -748,7 +748,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【R1139】走路前确认"腿是通的"：MOVEMENT_SPEED ≈ 0 时 MaidMoveControl 会 setSpeed(0)，
+     * 【R1139】走路前确认"腿是通的"：MOVEMENT_SPEED ≈ 0 时 女仆移动控制 会 setSpeed(0)，
      * 表现与寻路失败一模一样（有路、navDone=false、位置不变）。实机取证（存档 NBT）：
      * 该女仆 movement_speed 的 base 就是 0.0，来源是 maid_cute_activity 的梳尾巴/沙子事件
      * 把基础移速临时置 0 后没还原（该模组配置注释与 maid_cute_activity_patch 都写明了）。
@@ -843,14 +843,14 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
      * <ul>
      *   <li>WORK_STILL 由 {@code MaidMoveSuppressMixin} 在 MoveToTargetSink 入口整段取消
      *       ——不仅拦 WALK_TARGET，还会**每 tick 调 stopNavigation**，所以连直连导航
-     *       （m_26519_ moveTo）这种"绕开 MoveToTargetSink"的通道也会被立刻掐掉；</li> <li>本任务 {@code enableLookAndRandomWalk=false}（不给 TLM 随机散步）， {@code HomeWorkMovementDriver} 只认农场/宰杀，{@code HomePatrolHandler} 跳过"非战斗干活中"——三条外部驱动全都不管她。</li> </ul> 三个条件叠加 → 玩家看到的就是"卡在原地不动"（日志实证：反复 {@code cook start: maid=… furnace=null} 之后再没移动过）。 ── 口径 ── 与宰杀（实测三百四十"没有需要宰杀的动物就四处闲逛"）**完全同一套**： 每 40 tick（2 秒）在她周围 8 格内随机取一点设 WALK_TARGET （{@code BlockPosTracker} 固定点，MoveToTargetSink 消费驱动寻路）， 走位期间不站桩；闲逛点同样受工作圈钳制（{@link com.maidsmart.follow.WorkAreaClamp#allows} ——home 模式不逛出限制圈，跟随模式不逛离主人）。扫描照旧每 20 tick 一次 （{@code findFurnace} 是以她当前位置为中心扫的），所以"边走边找炉子"， 一旦扫到就绑定并走过去坐下干活。
+     *       （m_26519_ moveTo）这种"绕开 MoveToTargetSink"的通道也会被立刻掐掉；</li> <li>本任务 {@code enableLookAndRandomWalk=false}（不给 女仆框架 随机散步）， {@code HomeWorkMovementDriver} 只认农场/宰杀，{@code HomePatrolHandler} 跳过"非战斗干活中"——三条外部驱动全都不管她。</li> </ul> 三个条件叠加 → 玩家看到的就是"卡在原地不动"（日志实证：反复 {@code cook start: maid=… furnace=null} 之后再没移动过）。 ── 口径 ── 与宰杀（早期内部三百四十"没有需要宰杀的动物就四处闲逛"）**完全同一套**： 每 40 tick（2 秒）在她周围 8 格内随机取一点设 WALK_TARGET （{@code BlockPosTracker} 固定点，MoveToTargetSink 消费驱动寻路）， 走位期间不站桩；闲逛点同样受工作圈钳制（{@link com.maidsmart.follow.WorkAreaClamp#allows} ——home 模式不逛出限制圈，跟随模式不逛离主人）。扫描照旧每 20 tick 一次 （{@code findFurnace} 是以她当前位置为中心扫的），所以"边走边找炉子"， 一旦扫到就绑定并走过去坐下干活。
      */
     private void wander(EntityMaid maid) {
         if (this.wanderCooldown-- > 0) {
             return;
         }
         this.wanderCooldown = 40; // 2 秒换一个闲逛点
-        // 实测八百一十五【乱窜根治】：取点锚点从"她此刻位置"改为固定锚点
+        // 早期内部八百一十五【乱窜根治】：取点锚点从"她此刻位置"改为固定锚点
         //（home=玩家画的圈心 / 跟随=主人身边）。旧版每 2 秒"在她当前位置周围 8 格"取点
         // = 无回复力的随机游走，每步都可能同方向多走一点 → 几十步就漂出去几十格。
         BlockPos spot = com.maidsmart.follow.WorkAreaClamp.pickWanderSpot(
@@ -870,7 +870,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测一百八十六：轮次日志状态迁移式——同状态只记一次（旧版每处理轮
+    /** 早期内部一百八十六：轮次日志状态迁移式——同状态只记一次（旧版每处理轮
      *  一条，绑定炉子无料可喂时日志被刷爆）。喂料成功/收成品（状态变化）后重记，
      *  完整反映"有料→无料→再喂上"的真实迁移。 */
     private static final java.util.Map<java.util.UUID, String> LAST_ROUND_OUTCOME = new HashMap<>();
@@ -890,7 +890,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     private boolean processFurnace(ServerLevel level, EntityMaid maid, Container furnace, BlockEntity be) {
         IItemHandler maidInv = maid.getAvailableBackpackInv();
         String beName = be == null ? "null" : be.getClass().getSimpleName();
-        // v1.2.5 实测六百五十三：这一轮有没有"有效动作"（给看门狗计时用）
+        // 早期内部六百五十三：这一轮有没有"有效动作"（给看门狗计时用）
         boolean changed = false;
         this.tookOutputThisRound = false; // 【R1104】每轮重置，收回成品才算完成流程
         // 1. 收取成品
@@ -915,7 +915,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 this.tookOutputThisRound = true; // 【R1104】全部收回才算完成流程
             }
         }
-        // 2. 补燃料（槽 1 空）——v1.2.5 实测六百五十三：从"最后一步"挪到"喂料之前"。
+        // 2. 补燃料（槽 1 空）——早期内部六百五十三：从"最后一步"挪到"喂料之前"。
         //    旧顺序（先喂料、后补柴）留了一个死法：她背包里有料、却一根柴都没有 →
         //    料被喂进槽 0、柴补不上、炉子点不着、槽 0 从此非空 → 之后每一轮都跳过喂料
         //    → 她绑着炉子坐下、永久不动（玩家看到的就是"站在原地卡死"）。
@@ -933,7 +933,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         // 3. 补食材（槽 0 空）
         if (furnace.m_8020_(0).m_41619_()) {
             if (furnace.m_8020_(1).m_41619_()) {
-                // v1.2.5 实测六百五十三：没柴可添 = 喂进去也点不着 → 不喂
+                // 早期内部六百五十三：没柴可添 = 喂进去也点不着 → 不喂
                 if (this.logRound(maid, beName, "nofuel",
                         "槽0空但无柴可添（背包里没有能烧的燃料）——不喂，避免料卡在炉子里")) {
                     say(maid, "没有柴火了…主人，能给我一点燃料吗？"); // 【R1110】
@@ -952,24 +952,24 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             }
             ItemStack input = ItemStack.f_41583_;
             if (be instanceof FurnaceBlockEntity) {
-                // v1.2.5 实测六百五十一：改成**查配方**的白名单提取——旧版这里只按
+                // 早期内部六百五十一：改成**查配方**的白名单提取——旧版这里只按
                 // FOODS.contains 取第一件，于是背包里"胡萝卜在生牛排前面"时喂进去的
                 // 就是胡萝卜（炉子永远烧不动它）。
                 input = this.extractCookFood(level, maid, maidInv);
                 if (input.m_41619_()) {
-                    // v1.1.0 实测一百五十七：没有食材时兼容矿物类可烧制物
+                    // 早期内部一百五十七：没有食材时兼容矿物类可烧制物
                     //（带矿物/原料标签且当前世界有熔炉配方：铁矿石/粗铁/金矿石等）
                     input = this.extractOreFromMaid(level, maid, maidInv);
                 }
                 if (input.m_41619_()) {
-                    // v1.1.0 实测一百八十二：仍没有 → 通用可烧制物回退——凡当前世界
+                    // 早期内部一百八十二：仍没有 → 通用可烧制物回退——凡当前世界
                     // 有熔炉配方且非装备类的物品都喂（沙子/圆石/原木/模组食材/无矿物
                     // 标签的模组粗矿等）。旧版白名单+矿物标签不认的东西卡死补料，
                     // 表现为"只投一次燃料就再也不喂"（实测第 2 只女仆）
                     input = this.extractAnySmeltable(level, maid, maidInv);
                 }
             } else {
-                // v1.1.0 实测一百五十八：烟熏炉/高炉——按各自配方类型取可烧制物
+                // 早期内部一百五十八：烟熏炉/高炉——按各自配方类型取可烧制物
                 input = this.extractForFurnaceType(level, maid, maidInv, be);
             }
             if (!input.m_41619_()) {
@@ -978,7 +978,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 this.logRound(maid, beName, "fed", "fedSlot0=" + input);
                 changed = true;
             } else {
-                // v1.1.0 实测一百八十六：迁移式记录（同状态只打一条，防刷屏）
+                // 早期内部一百八十六：迁移式记录（同状态只打一条，防刷屏）
                 // 【R1137】这里不再自行解绑：一轮四步走完统一由 reconsiderStation 回选台，
                 // "这台吃不下 → 换台 / 附近没台 → 解绑"只在一个地方决定，避免两套判据打架。
                 if (this.logRound(maid, beName, "nofeed",
@@ -988,11 +988,11 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
             }
             return changed;
         }
-        // 4. 槽 0 有东西，但这型炉子根本烧不动它 → 取回（v1.2.5 实测六百五十三）
+        // 4. 槽 0 有东西，但这型炉子根本烧不动它 → 取回（早期内部六百五十三）
         //    这正是玩家 1.21.1 实测卡死的那一格：旧版把胡萝卜喂进了熔炉（胡萝卜在原版
         //    没有任何炉子配方），炉子永远不会消耗它 → 槽 0 从此非空 → 每一轮都跳过喂料
         //    → 女仆绑着炉子坐下、永久不动（日志实证：喂进胡萝卜后再没出现过第二轮）。
-        //    实测六百五十一只治了"不再喂胡萝卜"，治不了"已经躺在炉子里的"——所以这里
+        //    早期内部六百五十一只治了"不再喂胡萝卜"，治不了"已经躺在炉子里的"——所以这里
         //    必须能把烧不动的东西拿回来，否则老存档里那口炉子会继续毒死她。
         //    判据用 hasRecipeRaw（**不看**玩家那四张清单）：这里问的是"炉子能不能消化
         //    它"，不是"我准不准放它"——玩家自己放进去正常烧的矿石不能被误取回。
@@ -1010,7 +1010,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return changed;
     }
 
-    /** v1.2.5 实测六百五十三：这型炉子自己能不能消化这件东西——只看配方，既不看玩家的
+    /** 早期内部六百五十三：这型炉子自己能不能消化这件东西——只看配方，既不看玩家的
      *  四张清单，也不看那几个开关（都是"炉子能不能烧"的事实问题，不是"我允不允许"）。 */
     private static boolean canSmeltHere(ServerLevel level, BlockEntity be, ItemStack stack) {
         if (stack == null || stack.m_41619_()) {
@@ -1025,7 +1025,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return hasRecipeRaw(level, stack, net.minecraft.world.item.crafting.RecipeType.f_44108_);
     }
 
-    /** v1.2.5 实测六百五十三：通用可烧制物（圆石/沙子/模组粗矿等）现在还留着喂料通道吗——
+    /** 早期内部六百五十三：通用可烧制物（圆石/沙子/模组粗矿等）现在还留着喂料通道吗——
      *  「熔炉烧矿物」或「烧任何可烧制物」任一开着即可（前者管矿物标签那一档，后者管通用
      *  回退那一档）。两个都关掉时，选炉/匹配探针就不该再把这些东西算成"有活干"：否则她
      *  会绑上炉子，而喂料路径全被开关挡住 → 坐在炉前干等（玩家视角同样是"卡死"）。 */
@@ -1034,11 +1034,11 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 || com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMELT_ANY.get();
     }
 
-    /** v1.2.5 实测六百五十一：从女仆背包取 1 件**真能在这个世界烧**的白名单食材
+    /** 早期内部六百五十一：从女仆背包取 1 件**真能在这个世界烧**的白名单食材
      *  （{@link #isCookFood} = 在白名单里 且 有烟熏或熔炉配方）。
      *  旧版是"白名单里有就取"，见 isCookFood 的注释——胡萝卜就是这么被喂进炉子的。 */
     private ItemStack extractCookFood(ServerLevel level, EntityMaid maid, IItemHandler maidInv) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包里没有 → 先请 TLM 从
+        // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包里没有 → 先请 女仆框架 从
         // 精妙背包/旅行者背包把食材搬一组进来（pull 先扫她自己的背包，有就什么都不做）
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isCookFood(level, s), 1);
         for (int i = 0; i < maidInv.getSlots(); i++) {
@@ -1081,7 +1081,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return ItemStack.f_41583_;
     }
 
-    /** v1.1.0 实测一百五十七：物品是否带矿物/原料标签——标签路径含 ores 或
+    /** 早期内部一百五十七：物品是否带矿物/原料标签——标签路径含 ores 或
      *  raw_materials（forge:ores、forge:ores/*、minecraft:*_ores、forge:raw_materials 等）。
      *  {@code m_135827_ = getNamespace}、{@code m_135815_ = getPath}。旧版取的是
      *  **命名空间**（forge / minecraft / 模组 id），而"ores"/"raw_materials"住在
@@ -1100,7 +1100,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /* ==================== v1.2.5 实测六百五十二：烧制清单（面板可编辑的四张名单） ==================== */
+    /* ==================== 早期内部六百五十二：烧制清单（面板可编辑的四张名单） ==================== */
 
     /**
      * 四张清单（默认全空 = 行为与旧版**一字不变**）：
@@ -1108,7 +1108,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
      * ── 为什么要有 ──
      * 以前"她该烧什么、该拿什么当柴"全写在代码里（食材白名单 + 矿物标签 + 通用回退 + 按燃烧时长
      * 自动评分），玩家想"别拿我的钻石去烧""只许用煤炭当柴"只能改代码。挖矿/伐木/喂食都有
-     * 面板可编辑名单，烧制独缺一套——这四张表把它补齐（面板：生产与工作 → 烹饪与酿造 → 烧制清单）。 ── 语义（一条说清）── **禁止永远优先**；**允许清单非空 = 只在这些里挑**，留空 = 自动（旧行为）。 ── 一条硬约束：允许清单只"缩小"，绝不"放开" ── 判定挂在 {@link #hasRecipeRaw} **之上**（见 {@link #hasRecipe}），所以清单里就算写了一个 原版根本烧不动的物品，也不会让她把炉子占住——那正是实测六百五十一 刚修掉的毛病 （"抱着一个烧不动的炉子卡死不动"）。清单改的是"挑哪些"，不是"能不能烧"。 ── 生效时机 ── 与挖矿矿表/伐木木材表同一套路：面板保存时 {@link #loadCookLists()} 重建， 首次用到时懒加载（配置在静态初始化期读不到）。手改 toml 文件后需重开面板或重启游戏。
+     * 面板可编辑名单，烧制独缺一套——这四张表把它补齐（面板：生产与工作 → 烹饪与酿造 → 烧制清单）。 ── 语义（一条说清）── **禁止永远优先**；**允许清单非空 = 只在这些里挑**，留空 = 自动（旧行为）。 ── 一条硬约束：允许清单只"缩小"，绝不"放开" ── 判定挂在 {@link #hasRecipeRaw} **之上**（见 {@link #hasRecipe}），所以清单里就算写了一个 原版根本烧不动的物品，也不会让她把炉子占住——那正是早期内部六百五十一 刚修掉的毛病 （"抱着一个烧不动的炉子卡死不动"）。清单改的是"挑哪些"，不是"能不能烧"。 ── 生效时机 ── 与挖矿矿表/伐木木材表同一套路：面板保存时 {@link #loadCookLists()} 重建， 首次用到时懒加载（配置在静态初始化期读不到）。手改 toml 文件后需重开面板或重启游戏。
      */
     private static final java.util.Set<Item> SMELT_ALLOW = new java.util.HashSet<>();
     private static final java.util.Set<Item> SMELT_DENY = new java.util.HashSet<>();
@@ -1148,7 +1148,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 if (id == null || id.isBlank()) {
                     continue;
                 }
-                Item it = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(id.trim()));
+                Item it = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id.trim()));
                 if (it != null) {
                     out.add(it);
                 }
@@ -1183,11 +1183,11 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return FUEL_ALLOW.isEmpty() || FUEL_ALLOW.contains(it);
     }
 
-    /** v1.1.0 实测一百五十七：当前世界是否有该物品的指定类型炉子配方（熔炉/高炉/
+    /** 早期内部一百五十七：当前世界是否有该物品的指定类型炉子配方（熔炉/高炉/
      *  烟熏炉，用配方管理器查询，模组自定义配方同样生效）。probe 声明为 Container
      *  类型——getRecipeFor 的泛型 C 按实参静态类型推断，SimpleContainer 推不出
      *  Recipe<Container> 的约束。
-     *  v1.2.5 实测六百五十二：这是**不看烧制清单**的原始判定——只有燃料那条路
+     *  早期内部六百五十二：这是**不看烧制清单**的原始判定——只有燃料那条路
      *  （判断"它本来算不算可烧制燃料"）用它：那里问的是"它自己能不能熔"，
      *  不该被玩家的原料白名单/黑名单改写，否则"把木材列进禁止烧制"会反过来
      *  把它算成"纯燃料"优先烧掉，与玩家意图正好相反。 */
@@ -1203,15 +1203,15 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /* ==================== v1.3.2 实测六百五十六：面板候选网格的判据 ==================== */
+    /* ==================== 早期内部六百五十六：面板候选网格的判据 ==================== */
 
     /**
      * 面板「烧制清单」候选网格用：这件物品在当前世界**真的有炉子配方**吗——熔炉 / 烟熏炉 /
      * 高炉任一。
-     * <p>── 实测六百五十六【"网格里全是烧不动的东西"】── 旧版网格是**全物品**（把注册表里所有 item 铺出来），理由写在旧注释里："真正能不能烧 由女仆那边的配方判定管"。结果玩家打开这一页看到的是几千个物品：绝大多数根本没有炉子 配方（钻石、石头、面包、工具……），而真正能烧的生肉/矿石/沙子要翻页＋搜索才找得到 ——反馈原文「那些不可烧东西都进这张表了，原本可以烧制的食物和物品反而不在里面」。 现在网格只列**真的有配方**的：判据就在这里，与行为侧同源，所以"面板上看得见的" 和"她真的会烧的"不会再是两套东西。 <p>── 两条刻意的"不" ── <ul> <li>**不看**玩家的四张清单（{@link #smeltListed}）：网格正是用来填清单的，再套一层 清单过滤会变成"只有已经在清单里的才显示"，自己把自己锁死；</li> <li>**不看**开关（「烧任何可烧制物」「熔炉烧矿物」）：那是"我允不允许她烧"， 而"这东西能不能烧"是事实问题——面板该展示事实，开关在行为侧把关。</li> </ul> 装备类（工具/盔甲/三叉戟/盾）与附魔/用旧的物品按 {@link #isSafeToFeed} 一并排除： 她永不喂这些（它们有"烧成粒"配方），网格就不该鼓动玩家把它们填进清单。
+     * <p>── 早期内部六百五十六【"网格里全是烧不动的东西"】── 旧版网格是**全物品**（把注册表里所有 item 铺出来），理由写在旧注释里："真正能不能烧 由女仆那边的配方判定管"。结果玩家打开这一页看到的是几千个物品：绝大多数根本没有炉子 配方（钻石、石头、面包、工具……），而真正能烧的生肉/矿石/沙子要翻页＋搜索才找得到 ——反馈原文「那些不可烧东西都进这张表了，原本可以烧制的食物和物品反而不在里面」。 现在网格只列**真的有配方**的：判据就在这里，与行为侧同源，所以"面板上看得见的" 和"她真的会烧的"不会再是两套东西。 <p>── 两条刻意的"不" ── <ul> <li>**不看**玩家的四张清单（{@link #smeltListed}）：网格正是用来填清单的，再套一层 清单过滤会变成"只有已经在清单里的才显示"，自己把自己锁死；</li> <li>**不看**开关（「烧任何可烧制物」「熔炉烧矿物」）：那是"我允不允许她烧"， 而"这东西能不能烧"是事实问题——面板该展示事实，开关在行为侧把关。</li> </ul> 装备类（工具/盔甲/三叉戟/盾）与附魔/用旧的物品按 {@link #isSafeToFeed} 一并排除： 她永不喂这些（它们有"烧成粒"配方），网格就不该鼓动玩家把它们填进清单。
      */
     /**
-     * v1.3.0(beta) 实测六百六十五【面板「只看食物 / 填入原版食物」的唯一数据源】—— 内置食材清单的注册名（只列**当前世界真有炉子配方**的那些，与行为侧 {@code isCookFood} 同一套判据；level 为 null 时不筛）。 <p>为什么要走这里而不是面板自己再写一张表：内置食材清单只有一份（{@link #FOODS}）， 面板若自己抄一遍，迟早出现"面板说能烧、她却不烧"（本模组反复强调的红线）。
+     * 早期内部六百六十五【面板「只看食物 / 填入原版食物」的唯一数据源】—— 内置食材清单的注册名（只列**当前世界真有炉子配方**的那些，与行为侧 {@code isCookFood} 同一套判据；level 为 null 时不筛）。 <p>为什么要走这里而不是面板自己再写一张表：内置食材清单只有一份（{@link #FOODS}）， 面板若自己抄一遍，迟早出现"面板说能烧、她却不烧"（本模组反复强调的红线）。
      */
     public static java.util.List<String> builtinFoodIds(net.minecraft.world.level.Level level) {
         java.util.List<String> out = new java.util.ArrayList<>();
@@ -1289,7 +1289,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.2.5 实测六百五十二：**原料判定总闸** = 烧制清单 + 原始配方。
+    /** 早期内部六百五十二：**原料判定总闸** = 烧制清单 + 原始配方。
      *  所有"她能不能把这个放进炉子"的路径最终都落到这里（食材/矿物/通用回退/烟熏炉/高炉，
      *  以及选炉型与绑定成立性那几处探针），所以清单只作用于**原料侧**；
      *  燃料侧另有 {@link #fuelListed}，两条线互不干扰。 */
@@ -1304,7 +1304,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.2.5 实测六百五十一【"女仆会烧胡萝卜" + "抱着炉子卡死不动"的根因】：
+     * 早期内部六百五十一【"女仆会烧胡萝卜" + "抱着炉子卡死不动"的根因】：
      * 白名单食材必须**真在当前世界有炉子配方**才算"可烹饪"。
      * 硬编码清单当成事实断言。而清单里的
      * {@code carrot / beetroot / brown_mushroom / cactus / dried_kelp} 在原版
@@ -1328,7 +1328,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
      * （食材白名单外的矿物回退 extractOreFromMaid / 通用可烧制物回退
      * extractAnySmeltable / 烟熏炉·高炉 extractByRecipe）统一在入口拦截。
      * m_41793_ = isEnchanted（附魔表非空，javap 实证查 NBT Enchantments 列表），
-     * m_41768_ = isDamaged（当前耐久 &lt; 最大）、m_41776_ = getMaxDamage。 {@code m_41753_() && m_41773_() > 0}，而按官方映射（obf→Mojmap）+ tsrg 链式 实证：{@code m_41753_ = isStackable}（不是 isDamaged）、 {@code m_41773_ = getDamageValue}（不是 getMaxDamage）。 {@code isStackable() && getDamageValue() > 0} 在原版几乎恒为假—— 能堆叠的物品根本不吃耐久，吃耐久的（工具/盔甲）又都是单件不可堆叠， 于是"用旧的耐久物品不熔"这道闸等于不存在：**她会把自己用过的铁剑之类 直接丢进炉子**（实测三百四十九 报的是附魔物品，附魔那半条由 isEnchanted 挡住了，这半条一直漏着）。现在照注释的原意写回来。
+     * m_41768_ = isDamaged（当前耐久 &lt; 最大）、m_41776_ = getMaxDamage。 {@code m_41753_() && m_41773_() > 0}，而按官方映射（obf→Mojmap）+ tsrg 链式 实证：{@code m_41753_ = isStackable}（不是 isDamaged）、 {@code m_41773_ = getDamageValue}（不是 getMaxDamage）。 {@code isStackable() && getDamageValue() > 0} 在原版几乎恒为假—— 能堆叠的物品根本不吃耐久，吃耐久的（工具/盔甲）又都是单件不可堆叠， 于是"用旧的耐久物品不熔"这道闸等于不存在：**她会把自己用过的铁剑之类 直接丢进炉子**（早期内部三百四十九 报的是附魔物品，附魔那半条由 isEnchanted 挡住了，这半条一直漏着）。现在照注释的原意写回来。
      */
     private static boolean isSafeToFeed(ItemStack stack) {
         if (stack == null || stack.m_41619_()) {
@@ -1367,14 +1367,14 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     /** 【R1142】面板用：注册名 → 是否被上面这条硬闸挡住（解析不到物品时按"不挡"处理）。 */
     public static boolean neverFuel(String id) {
         try {
-            Item it = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(id));
+            Item it = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id));
             return it != null && neverFuel(new ItemStack(it));
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidCookBehavior", ignored);
             return false;
         }
     }
 
-    /** v1.1.0 实测一百五十八：烟熏炉/高炉按各自配方类型取料——
+    /** 早期内部一百五十八：烟熏炉/高炉按各自配方类型取料——
      *  烟熏炉 = 有烟熏配方的物品（生食）；高炉 = 有高炉配方的物品（矿石/粗金属，
      *  受「熔炉烧矿物」开关约束——高炉只烧矿物，开关关掉时高炉只收成品/补燃料）。 */
     private ItemStack extractForFurnaceType(ServerLevel level, EntityMaid maid, IItemHandler maidInv, BlockEntity be) {
@@ -1392,11 +1392,11 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return ItemStack.f_41583_;
     }
 
-    /** v1.1.0 实测一百五十八：从女仆背包取 1 个有指定炉子配方的物品。 */
+    /** 早期内部一百五十八：从女仆背包取 1 个有指定炉子配方的物品。 */
     private <T extends net.minecraft.world.item.crafting.AbstractCookingRecipe>
     ItemStack extractByRecipe(ServerLevel level, EntityMaid maid, IItemHandler maidInv,
                               net.minecraft.world.item.crafting.RecipeType<T> type) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：同上（烟熏炉/高炉那条路）
+        // 早期内部六百三十九【先判背包，再判精妙背包】：同上（烟熏炉/高炉那条路）
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.m_41619_() && isSafeToFeed(s) && hasRecipe(level, s, type), 1);
         for (int i = 0; i < maidInv.getSlots(); i++) {
@@ -1412,13 +1412,13 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return extractFromHands(maid, s -> !s.m_41619_() && isSafeToFeed(s) && hasRecipe(level, s, type));
     }
 
-    /** v1.1.0 实测一百五十七：从女仆背包取 1 个矿物类可烧制物（带矿物标签且
+    /** 早期内部一百五十七：从女仆背包取 1 个矿物类可烧制物（带矿物标签且
      *  有熔炉配方）。食材优先顺序由调用侧保证（先 FOODS 后本方法）。 */
     private ItemStack extractOreFromMaid(ServerLevel level, EntityMaid maid, IItemHandler maidInv) {
         if (!com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMELT_ORES.get()) {
             return ItemStack.f_41583_;
         }
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：同上（矿物类可烧制物）
+        // 早期内部六百三十九【先判背包，再判精妙背包】：同上（矿物类可烧制物）
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.m_41619_() && isSafeToFeed(s) && !FOODS.contains(s.m_41720_())
                         && hasOreTag(s.m_41720_()) && isSmeltable(level, s), 1);
@@ -1437,7 +1437,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * v1.1.0 实测一百八十二：通用可烧制物回退——背包里没有白名单食材/矿物标签
+     * 早期内部一百八十二：通用可烧制物回退——背包里没有白名单食材/矿物标签
      * 物品时，喂任何【当前世界有熔炉配方 且 非装备类】的物品（沙子→玻璃、
      * 圆石→石头、原木→木炭、模组食材、无矿物标签的模组粗矿等）。
      * 装备类排除（TieredItem=剑镐斧锹锄 / ArmorItem=盔甲 / TridentItem / ShieldItem）：
@@ -1448,7 +1448,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         if (!com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMELT_ANY.get()) {
             return ItemStack.f_41583_;
         }
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：同上（通用可烧制物回退）
+        // 早期内部六百三十九【先判背包，再判精妙背包】：同上（通用可烧制物回退）
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.m_41619_() && isSafeToFeed(s) && !FOODS.contains(s.m_41720_())
                         && !(s.m_41720_() instanceof net.minecraft.world.item.TieredItem)
@@ -1456,7 +1456,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                         && !(s.m_41720_() instanceof net.minecraft.world.item.TridentItem)
                         && !(s.m_41720_() instanceof net.minecraft.world.item.ShieldItem)
                         && isSmeltable(level, s), 1);
-        // v1.1.0 实测二百九十九（反馈："仍然会出现拿木材烧木头的情况，而不是优先
+        // 早期内部二百九十九（反馈："仍然会出现拿木材烧木头的情况，而不是优先
         // 先烧别的物品"）：可烧制物里【不可燃烧的优先】（圆石/沙子/矿石等——烧它们
         // 不会抢燃料），可烧制燃料（原木/木板/树苗——既是原料又是燃料）最后兜底。
         // 旧版按槽位顺序取，原木槽位在前就喂原木 → 原木进原料槽、原木又进燃料槽
@@ -1540,7 +1540,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.5.252：燃料 = 背包中【数量最多】的可燃烧物品（原版 isFuel 判定，不限于煤炭）。
+    /** 早期内部：燃料 = 背包中【数量最多】的可燃烧物品（原版 isFuel 判定，不限于煤炭）。
      *  最多选——原木/木板/树苗既是燃料又是可烧制原料，伐木女仆背包原木数量碾压
      *  煤炭 → 原木进燃料槽、原木又进原料槽 = "用木头烧木头"。修复：
      *  ① 评分 = 燃烧时长优先（getFuel 映射，煤炭 1600 tick ≫ 原木 300 tick），
@@ -1549,8 +1549,8 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
      *     先选；背包没有纯燃料才退而选可烧制燃料（原木烧原木总比炉子熄火好）。
      *  玩家改回评分制（"还是改回按燃烧时长/数量评分吧"）。木材黑名单只拦"当原料 烧"，当燃料不受影响（原木/木板照常可烧炉子）。 */
     private ItemStack extractBestFuel(ServerLevel level, EntityMaid maid, IItemHandler maidInv) {
-        // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包里没有可烧的东西 →
-        // 先请 TLM 从精妙背包/旅行者背包搬一组燃料进来（pull 先扫她自己的背包）
+        // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包里没有可烧的东西 →
+        // 先请 女仆框架 从精妙背包/旅行者背包搬一组燃料进来（pull 先扫她自己的背包）
         try {
             com.maidsmart.tool.MaidExtraContainer.pull(maid,
                     s -> !s.m_41619_() && isSafeToFeed(s) && fuelListed(s)
@@ -1562,9 +1562,9 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         Map<Item, Integer> counts = new HashMap<>();
         for (int i = 0; i < maidInv.getSlots(); i++) {
             ItemStack stack = maidInv.getStackInSlot(i);
-            // v1.1.0 实测三百四十九：燃料侧同拦——附魔物品（经验修补的装备/附魔书/
+            // 早期内部三百四十九：燃料侧同拦——附魔物品（经验修补的装备/附魔书/
             // 药水箭等）和用旧的耐久物品绝不当柴火烧
-            // v1.2.5 实测六百五十二：再过一层烧制清单（禁用燃料永远优先；指定燃料非空则只认清单）
+            // 早期内部六百五十二：再过一层烧制清单（禁用燃料永远优先；指定燃料非空则只认清单）
             if (stack.m_41619_() || !isSafeToFeed(stack) || !fuelListed(stack)
                     || !net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity
                     .m_58399_(stack)) {
@@ -1582,7 +1582,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         int bestScore = Integer.MIN_VALUE;
         // 第一轮：纯燃料（可燃烧且不可烧制）——煤炭/木炭/烈焰棒/干海带块/熔岩桶
         for (Item it : counts.keySet()) {
-            // v1.2.5 实测六百五十二：这里问的是"它自己能不能熔"，走**不看清单**的原始判定——
+            // 早期内部六百五十二：这里问的是"它自己能不能熔"，走**不看清单**的原始判定——
             // 否则"把木材列入禁止烧制"会把它算成纯燃料反而优先烧掉，与玩家意图相反
             if (hasRecipeRaw(level, new ItemStack(it),
                     net.minecraft.world.item.crafting.RecipeType.f_44108_)) {
@@ -1617,7 +1617,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     private BlockPos findFurnace(ServerLevel level, EntityMaid maid) {
-        // v1.1.0 实测三百的择台口径（食物→烟熏炉、矿物→高炉、仅熔炉可烧物→熔炉）不变，
+        // 早期内部三百的择台口径（食物→烟熏炉、矿物→高炉、仅熔炉可烧物→熔炉）不变，
         // 【R1133】改的是"按哪一件料决定"：旧版先扫背包算出唯一 kind，再拿它否决台子——
         // 背包里先出现肉（kind=FOOD）时，旁边只有高炉也会被否掉（她的铁就在包里，却既不烧
         // 也不吭声）。现在逐台问 furnaceMatchesInv：这台炉子按**它自己的**配方能不能吃下她
@@ -1636,12 +1636,12 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                     if (!isFurnaceFamilyBlock(level, p, bs)) {
                         continue;
                     }
-                    // 实测一千〇五【home 检索范围】：只认工作区（河童罗盘/排班锚点画的圈）
+                    // 早期内部一千〇五【home 检索范围】：只认工作区（河童罗盘/排班锚点画的圈）
                     // 里的炉子——圈外的一概不管；非 home 模式恒放行（口径见 WorkAreaClamp）
                     if (!com.maidsmart.follow.WorkAreaClamp.allowsWork(maid, p)) {
                         continue;
                     }
-                    // v1.1.0 实测一百五十八：开关关闭 = 只操作熔炉（旧行为）。
+                    // 早期内部一百五十八：开关关闭 = 只操作熔炉（旧行为）。
                     // 【R1101】熔炉等价族开着时，模组熔炉（AbstractFurnaceBlock 族 /
                     // 实体挂在原版熔炉族）也放行——不再被这个开关拦在门外
                     if (!com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMOKER_BLAST.get()
@@ -1649,7 +1649,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                             && !(bs.m_60734_() instanceof net.minecraft.world.level.block.FurnaceBlock)) {
                         continue;
                     }
-                    // v1.1.0 实测一百六十八：跳过被【其他女仆】占用的炉子（自己
+                    // 早期内部一百六十八：跳过被【其他女仆】占用的炉子（自己
                     // 占的不跳）——多个女仆分散到不同炉子，不挤同一个；占用者
                     // 已死/已移除 → 懒清理该占用
                     String k = furnaceKey(level, p);
@@ -1724,7 +1724,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
      *  ORE=矿物（高炉优先）/ ANY=仅熔炉可烧物（只选熔炉） */
     private enum FurnaceKind { NONE, FOOD, ORE, ANY }
 
-    /** v1.1.0 实测三百：按背包物品类型决定炉型偏好——先扫物品栏，依次检索可烧制
+    /** 早期内部三百：按背包物品类型决定炉型偏好——先扫物品栏，依次检索可烧制
      *  的物品：遇到食物 → FOOD（烟熏炉优先）；遇到矿物（有高炉配方）→ ORE（高炉
      *  优先）；都没有 → 有仅熔炉可烧物 → ANY（只选熔炉）。燃料不算可烧制物
      *  （燃料是烧炉子的，不是被烧的）。 */
@@ -1750,7 +1750,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                 if (isWood(it)) {
                     continue; // 木材黑名单（默认不烧，开关开启才烧）
                 }
-                // v1.2.5 实测六百五十三：「熔炉烧矿物」关掉时高炉喂料路径也是关的
+                // 早期内部六百五十三：「熔炉烧矿物」关掉时高炉喂料路径也是关的
                 // （extractForFurnaceType 里那道门）——探针就别再算它，免得绑上高炉干坐
                 if (com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMELT_ORES.get()
                         && hasRecipe(level, stack, net.minecraft.world.item.crafting.RecipeType.f_44109_)) {
@@ -1785,7 +1785,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                             && !isWood(s.m_41720_()) && isSmeltable(level, s))) {
                 anySmeltable = true;
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包里判断不出炉型时再看
+            // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包里判断不出炉型时再看
             // 精妙背包/旅行者背包（只读探针）。这一步不能省——否则"背包空、精妙背包里一堆生肉"
             // 的女仆会判成 NONE → 连炉子都不去找 → 站桩（也就永远走不到"取物"那一步）。
             // 口径与上面的循环逐条对齐（食材 → 高炉矿物 → 熔炉通用物）。
@@ -1820,7 +1820,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** v1.1.0 实测三百：木材类判定（原木/木板/树苗/竹等）——BlockItem 且方块是
+    /** 早期内部三百：木材类判定（原木/木板/树苗/竹等）——BlockItem 且方块是
      *  RotatedPillarBlock（原木/竹）/ LeavesBlock（树叶）/ 树苗（SaplingBlock）。
      *  木材默认黑名单不烧（开关 misc.cookBurnWood 开启才放行）。 */
     private static boolean isWood(Item item) {
@@ -1837,7 +1837,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
-    /** v1.1.0 实测三百：已绑定的炉子与背包是否匹配——烟熏炉要求背包有食物、
+    /** 早期内部三百：已绑定的炉子与背包是否匹配——烟熏炉要求背包有食物、
      *  高炉要求背包有矿物（高炉配方可烧物）、熔炉要求背包有任一可烧制物
      *  （食物/矿物/仅熔炉可烧物）。不匹配 → 取消绑定重新找。 */
     private boolean furnaceMatchesInv(ServerLevel level, EntityMaid maid, BlockPos pos) {
@@ -1880,7 +1880,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                     continue;
                 }
                 if (bs.m_60734_() instanceof net.minecraft.world.level.block.BlastFurnaceBlock) {
-                    // v1.2.5 实测六百五十三：「熔炉烧矿物」关掉 = 高炉喂料门也关（与喂料侧同口径）
+                    // 早期内部六百五十三：「熔炉烧矿物」关掉 = 高炉喂料门也关（与喂料侧同口径）
                     if (com.maidsmart.config.MaidSmartConfig.MISC_COOK_SMELT_ORES.get()
                             && isSafeToFeed(stack)
                             && hasRecipe(level, stack, net.minecraft.world.item.crafting.RecipeType.f_44109_)) {
@@ -1893,7 +1893,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
                     return true; // 熔炉：任一可烧制物（烟熏炉不认非食材——R1116）
                 }
             }
-            // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：自己背包里没有这型炉子能烧的
+            // 早期内部六百三十九【先判背包，再判精妙背包】：自己背包里没有这型炉子能烧的
             // 东西 → 再看精妙背包/旅行者背包（只读探针）。不跟着放宽的话，会出现"背包空、
             // 精妙背包里有料"时她反复解绑炉子重新找（bind/unbind 空转），一路站桩。
             // 口径与上面的循环逐条对齐：烟熏炉/熔炉 ← 食材；高炉 ← 高炉配方；熔炉 ← 任一可烧物。
@@ -2321,7 +2321,7 @@ public class MaidCookBehavior extends Behavior<EntityMaid> {
     }
 
     /**
-     * 【R1104·实测一千一百〇五】没绑上台时的"为什么"（同状态只记一次，不刷屏）：
+     * 【R1104·早期内部一千一百〇五】没绑上台时的"为什么"（同状态只记一次，不刷屏）：
      * 开关 / 身上有无营火食材 / 范围内最近的点着营火（距离、是否在工作区、有无空位）。
      */
     private static final java.util.Map<java.util.UUID, String> LAST_SCAN_OUTCOME = new HashMap<>();

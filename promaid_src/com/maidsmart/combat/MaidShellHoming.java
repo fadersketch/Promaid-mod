@@ -14,11 +14,11 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 固定翼火炮末制导：把女仆从固定翼打出去的卓越前线炮弹逐拍掰向她的目标。
+ * 固定翼火炮末制导：把女仆从固定翼打出去的载具外模炮弹逐拍掰向她的目标。
  *
  * <p>普通炮弹是纯抛物线（{@code ProjectileEntity.tick} 只加重力），固定翼高速移动时开火解算
  * 很快过期。{@code tickAttack} 每打一发就 {@link #note 记一笔}；本类每服务端 tick 扫一遍
- * 在飞的卓越前线炮弹，按 {@code owner} 认出她的弹，限速转向目标（只改方向、不改速度）。
+ * 在飞的载具外模炮弹，按 {@code owner} 认出她的弹，限速转向目标（只改方向、不改速度）。
  * 普通弹**不设 3 秒时限**：只要弹还在飞、目标还活着就持续纠向（远距离也追得上）；
  * 制导弹只锁前 {@link #MISSILE_LOCK_TICKS} 拍。
  *
@@ -36,7 +36,7 @@ public final class MaidShellHoming {
         final UUID maid;
         final int maxTicks;
         int ticks;
-        /** 【实测一千〇六十一】最后一次观测到的弹体位置与速度（弹体消失后据此写"落点"）。 */
+        /** 【早期内部一千〇六十一】最后一次观测到的弹体位置与速度（弹体消失后据此写"落点"）。 */
         double lx;
         double ly;
         double lz;
@@ -54,7 +54,7 @@ public final class MaidShellHoming {
         final UUID target;
         /** 这一发从哪个炮口打出来（按最近炮口匹配，见 {@link #claim}）；null = 引擎原路。 */
         final Vec3 muzzle;
-        /** 登记时的世界拍：SWB 的炮弹是延迟生成的，认领时用得到这个差（见 {@link #claim}）。 */
+        /** 登记时的世界拍：载具外模 的炮弹是延迟生成的，认领时用得到这个差（见 {@link #claim}）。 */
         final long bornAt;
         final long expireAt;
 
@@ -77,7 +77,7 @@ public final class MaidShellHoming {
     }
 
     /**
-     * 【实测一千〇六十三】直瞄开火**当场**登记炮口位置：多目标切换时，旧版"一只女仆一个
+     * 【早期内部一千〇六十三】直瞄开火**当场**登记炮口位置：多目标切换时，旧版"一只女仆一个
      * pending 槽"会被下一拍的新目标覆盖，炮弹还没被扫描到就认成了另一只敌人的目标——
      * 实机表现就是"炮弹先拐向另一边、一头扎进地里"。按炮口位置逐发匹配后，每一发永远
      * 归它开火时瞄准的那一只。
@@ -87,7 +87,7 @@ public final class MaidShellHoming {
     }
 
     /**
-     * 待认领记录能活多久（拍）。SWB 的 {@code vehicleShoot} 是延迟执行的：实机日志里
+     * 待认领记录能活多久（拍）。载具外模 的 {@code vehicleShoot} 是延迟执行的：实机日志里
      * 「发射」到炮弹出现在实体表相隔约 10～11 拍。旧值 2～3 拍会让绝大多数记录在弹体
      * 生成前就过期（实测 177 发只认领到 9 发），炮弹因此退化成无制导直飞。
      */
@@ -203,7 +203,7 @@ public final class MaidShellHoming {
                     if (list == null || list.isEmpty()) {
                         continue; // 不是"我们刚开火的那只女仆"打的
                     }
-                    // 【实测一千〇六十三】按炮口位置认领：同一 tick 多门炮可能打不同的敌人，
+                    // 【早期内部一千〇六十三】按炮口位置认领：同一 tick 多门炮可能打不同的敌人，
                     // 旧版"一只女仆一个 pending 槽"会被后一门炮覆盖，炮弹认成别人的目标。
                     Pending p = takePending(list, en.m_20182_(), now);
                     if (p == null) {
@@ -320,7 +320,7 @@ public final class MaidShellHoming {
                 return true;
             }
             Vec3 newDir;
-            // 【实测一千〇六十二】固定翼首发直接掰正：远距离实测炮弹认领时仍比目标方向偏
+            // 【早期内部一千〇六十二】固定翼首发直接掰正：远距离实测炮弹认领时仍比目标方向偏
             // 40～60°（炮管固定在车体上，实际初速不是解算方向）。25°/拍要 2～3 拍才转回来，
             // 180 格外这 2～3 拍已经偏出 50～100 格，落点就进地形了。前两拍允许一次直接
             // 对准（只改方向、不改速度），其余情况仍保持 25°/拍的平滑转向。
@@ -390,7 +390,7 @@ public final class MaidShellHoming {
         return "?";
     }
 
-    /** 【实测一千〇六十一】逐发弹道日志（1 秒/发）——日志搜「模组坐骑·弹道」。 */
+    /** 【早期内部一千〇六十一】逐发弹道日志（1 秒/发）——日志搜「模组坐骑·弹道」。 */
     private static final Map<UUID, Long> SHELL_LOG_AT = new ConcurrentHashMap<>();
 
     private static void logShell(UUID shellId, String msg) {
@@ -416,7 +416,7 @@ public final class MaidShellHoming {
         }
     }
 
-    /** 【实测一千〇六十一】这一发的终点：命中 / 落地 / 被删，都会从实体表消失。 */
+    /** 【早期内部一千〇六十一】这一发的终点：命中 / 落地 / 被删，都会从实体表消失。 */
     private static void logShellEnd(MinecraftServer server, UUID shellId, Track t) {
         try {
             Vec3 last = new Vec3(t.lx, t.ly, t.lz);

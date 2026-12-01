@@ -16,7 +16,7 @@ import net.minecraft.world.entity.player.Player;
 
 /**
  * ── 用的是哪套数据（不另起一套定点系统）──
- * TLM 的 {@code SchedulePos}：工作锚点 + 休闲锚点 + 睡眠锚点 + "home 模式（不跟随）"开关。
+ * 女仆框架 的 {@code SchedulePos}：工作锚点 + 休闲锚点 + 睡眠锚点 + "home 模式（不跟随）"开关。
  * 这也正是**河童的罗盘**写的那一份数据——两者谁后写谁生效。本工具补的是"对话里说人话"这条路：
  * <ul>
  *   <li>{@code action=set}：把工作/休闲锚点设到指定位置并**开启 home 模式**——她随后会守在
@@ -121,7 +121,7 @@ public class WorkAreaTool implements ITool<WorkAreaTool.Result> {
         }
         try {
             // 与排班表开启排班时同一套写法（ScheduleManager：setHomeModeEnable + setConfigured），
-            // 也与 TLM GUI 的 home 按钮同一条路径——不自己拼 SchedulePos 字段
+            // 也与 女仆框架 GUI 的 home 按钮同一条路径——不自己拼 SchedulePos 字段
             sp.setHomeModeEnable(maid, pos);
             sp.setConfigured(true);
             sp.restrictTo(maid);

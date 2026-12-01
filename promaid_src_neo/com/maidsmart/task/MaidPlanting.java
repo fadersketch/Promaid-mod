@@ -29,20 +29,20 @@ public final class MaidPlanting {
     private static final net.minecraft.tags.TagKey<Block> SAPLINGS_TAG =
             net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
                     net.minecraft.resources.ResourceLocation.parse("minecraft:saplings"));
-    /** 实测三百五十一：树叶标签——干列净空检查里树叶放行（原版 TreeFeature.isFree：
+    /** 早期内部三百五十一：树叶标签——干列净空检查里树叶放行（原版 TreeFeature.isFree：
      *  树干可以穿过树叶生长，实心方块才会卡死） */
     private static final net.minecraft.tags.TagKey<Block> LEAVES_TAG =
             net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
                     net.minecraft.resources.ResourceLocation.parse("minecraft:leaves"));
     /**
-     * v1.1.0 实测三百五十一：干列净空高度（种点上方连续 N 格必须能穿过树干）。
+     * 早期内部三百五十一：干列净空高度（种点上方连续 N 格必须能穿过树干）。
      * 依据：橡树干 4~6 格、桦树最高 7 格（原版树高分布）；树冠是"尽力而为"
      * （树叶放不下就剪枝，树照样长），只有【树干列被实心方块挡住】整棵树才
      * 100% 长不出来——所以只查干列，不查树冠。
      */
     private static final int TRUNK_CLEARANCE = 7;
 
-    /** 实测九百五十八【树苗不挨太近】：候选格周围这么多格内已经有树苗就不种
+    /** 早期内部九百五十八【树苗不挨太近】：候选格周围这么多格内已经有树苗就不种
      *（反馈："随手种树的树苗与树苗之间挨得太近了"）——水平 ±2、垂直 ±2 的盒子里
      *  有任意一棵树苗 = 这地方已经有了 → 静默跳过（不种、不播报），照常重新计时。 */
     private static final int SAPLING_GAP = 2;
@@ -52,7 +52,7 @@ public final class MaidPlanting {
     /** 跳过原因日志限频表（女仆实体 ID → 上次记录 tick，60 秒一条防刷屏） */
     private static final java.util.Map<Integer, Long> PLANT_LOG_SINCE = new java.util.HashMap<>();
 
-    /** v1.1.0 实测二百三十五（二次）：诊断升级——每次扫描都落盘（去掉 20 秒节流，
+    /** 早期内部二百三十五（二次）：诊断升级——每次扫描都落盘（去掉 20 秒节流，
      *  调试期每 2 秒/女仆一条可接受）；成功永远记。 */
     private static void logAttempt(ServerLevel level, EntityMaid maid, String result,
                                    int bagSaplings, int handSaplings, int spots) {
@@ -67,8 +67,8 @@ public final class MaidPlanting {
     }
 
     // ================= 任务级驱动（参考 maid_useful_task 的种树语义） =================
-    // v1.1.0 实测二百三十三（玩家提供参考 jar [女仆实用任务]maid_useful_task-1.4.2）：
-    // 参考模组的种树是【任务级】——只要女仆选着伐木任务，TLM 原生放置机就持续工作，
+    // 早期内部二百三十三（玩家提供参考 jar [女仆实用任务]maid_useful_task-1.4.2）：
+    // 参考模组的种树是【任务级】——只要女仆选着伐木任务，女仆框架 原生放置机就持续工作，
     // 与"砍树行为是否有目标/是否运行窗口"无关。我们旧版把检查挂在伐木【行为 tick】
     // 里：行为只在实际砍树窗口运行（日志实证每 20~30 秒启停一次），窗口外检查不跑
     // ——"明明包里有苗却不种"最合理的解释（玩家自检：超平坦地表草方块 + 包里有苗，
@@ -90,7 +90,7 @@ public final class MaidPlanting {
 
     @net.neoforged.bus.api.SubscribeEvent
     public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
-// v1.1.0 实测三百五十三：驱动节拍从 40 tick 加密到 10 tick（0.5 秒）——
+// 早期内部三百五十三：驱动节拍从 40 tick 加密到 10 tick（0.5 秒）——
         // 骨粉催熟按要求 0.5 秒尝试一次（原版 isBonemealSuccess 是 45% 概率
         // 判定，太慢的节拍观感就是"催熟积极性不高"）；种树本身仍每 40 tick 一轮
         if (++serverTickCounter % 10 != 0) {
@@ -116,7 +116,7 @@ public final class MaidPlanting {
                         continue;
                     }
                     try {
-                        // 实测三百五十四：施肥停止 1 秒后还原主手——对所有女仆生效
+                        // 早期内部三百五十四：施肥停止 1 秒后还原主手——对所有女仆生效
                         //（含刚切走伐木任务的：手上还举着骨粉要放回去）
                         tryRestoreHand(maid, maid.getId(), lvl.getGameTime());
                         com.github.tartaricacid.touhoulittlemaid.api.task.IMaidTask task = maid.getTask();
@@ -148,7 +148,7 @@ public final class MaidPlanting {
     /** 实体卸载清理（MaidWoodBehavior.forget 调用） */
     public static void forget(int maidEntityId) {
         PLANT_SINCE.remove(maidEntityId);
-        // 实测三百五十四：换手持骨粉状态一并清（女仆已卸载——手上若还举着骨粉，
+        // 早期内部三百五十四：换手持骨粉状态一并清（女仆已卸载——手上若还举着骨粉，
         // 她重载进来后会由 tryRestoreHand 按 restoreAt 到期还原）
         HAND_HOLD.remove(maidEntityId);
     }
@@ -199,7 +199,7 @@ public final class MaidPlanting {
             } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidPlanting", ignored);
             }
             // 1) 树苗：主手 → 副手 → 背包；都没有才捡身边掉落物
-            // 实测二百三十（反馈："女仆手中拿的是云杉树苗"）：旧版只扫背包
+            // 早期内部二百三十（反馈："女仆手中拿的是云杉树苗"）：旧版只扫背包
             // （getMaidInv），手拿苗永远判"没苗"——手的槽位在独立手部栏
             int handSlot = -1;
             int bagSlot = -1;
@@ -213,8 +213,8 @@ public final class MaidPlanting {
                 sapling = handSlot == 0 ? maid.getMainHandItem() : maid.getOffhandItem();
             } else {
                 try {
-                    // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：双手/背包里没有树苗 →
-                    // 先请 TLM 从精妙背包/旅行者背包搬一棵进来（搬到了下面的扫描自然拿到）
+                    // 早期内部六百三十九【先判背包，再判精妙背包】：双手/背包里没有树苗 →
+                    // 先请 女仆框架 从精妙背包/旅行者背包搬一棵进来（搬到了下面的扫描自然拿到）
                     com.maidsmart.tool.MaidExtraContainer.pull(maid,
                             s -> !s.isEmpty() && isSaplingItem(s), 1);
                     net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
@@ -257,11 +257,11 @@ public final class MaidPlanting {
                 return; // 范围内没有可种土块：冷却后重试
             }
             // 3) 先【扣料】再【落地】——顺序必须是"搭一个扣一个"。
-            // v1.2.0 实测四百八十二：旧版先 setBlock 再 extractItem，且完全没检查
+            // 早期内部四百八十二：旧版先 setBlock 再 extractItem，且完全没检查
             // 扣除结果——扣除失败（槽位被并发改动/物品被拿走）时树苗已经种下去了，
             // 等于凭空多出一棵苗（生存可刷）。改为：扣成功才放；扣不到直接放弃本轮。
             Block saplingBlock = ((net.minecraft.world.item.BlockItem) sapling.getItem()).getBlock();
-            // v1.2.2 实测五百九十七【副手举一下这棵树苗】：快照必须在扣料之前（下面扣完这一格就空了）；
+            // 早期内部五百九十七【副手举一下这棵树苗】：快照必须在扣料之前（下面扣完这一格就空了）；
             // 只对"从背包掏出来的"举——本来拿在手上的（handSlot>=0）再举一次是两只手同一件。
             ItemStack saplingShow = bagSlot >= 0 ? sapling.copy() : ItemStack.EMPTY;
             if (!takeOneSapling(maid, handSlot, bagSlot)) {
@@ -282,7 +282,7 @@ public final class MaidPlanting {
     }
 
     /**
-     * v1.2.0 实测四百八十二：真实扣掉 1 个树苗（手部栏优先，其次背包）。
+     * 早期内部四百八十二：真实扣掉 1 个树苗（手部栏优先，其次背包）。
      *
      * 与其它消耗点同口径——`extractItem(..., false)` 直接操作存储，返回栈必非空才算成功
      * （封装 handler 返回副本时扣不掉的坑，见工程其它消耗点注释）。
@@ -331,9 +331,9 @@ public final class MaidPlanting {
         return false;
     }
 
-    /** v1.1.0 实测二百三十一：findPlantSpot 的统计版——返回 [找到(0/1), x, y, z]；
+    /** 早期内部二百三十一：findPlantSpot 的统计版——返回 [找到(0/1), x, y, z]；
      *  count=0 即"范围内确实没有可种土块"。
-     *  v1.1.0 实测三百五十（反馈："原来是仅检查这周围有没有树苗，现在在此基础
+     *  早期内部三百五十（反馈："原来是仅检查这周围有没有树苗，现在在此基础
      *  上进一步要求3×3范围内没有碰撞体积方块才可以种植，火把什么的不算"）：
      *  候选格在"空气 + 脚下泥土"之外，再要求以该格为中心的 3×3（同层）没有
      *  【带碰撞体积】的方块——树苗有生长空间，不会被墙/箱子闷死；火把、
@@ -351,31 +351,31 @@ public final class MaidPlanting {
                     }
                     net.minecraft.world.level.block.state.BlockState under =
                             level.getBlockState(p.offset(0, -1, 0));
-                    // v1.1.0 修复：旧版写 Blocks.SNOW 并注释为 grass_block——雪层
+                    // 早期内部 修复：旧版写 Blocks.SNOW 并注释为 grass_block——雪层
                     // 无支撑面，树苗种上去长不成；真正草方块是 Blocks.GRASS_BLOCK。
                     if (!(under.is(net.minecraft.tags.BlockTags.DIRT) /* #minecraft:dirt */
                             || under.is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK))) {
                         continue;
                     }
-                    // v1.1.0 修复：脚下必须是【有支撑面】的实体方块——旧版只判"非空气"，
+                    // 早期内部 修复：脚下必须是【有支撑面】的实体方块——旧版只判"非空气"，
                     // 火把/花草（无碰撞）也被当支撑。isFaceSturdy 用方块自身支撑面判定。
                     if (!under.isFaceSturdy(level, p.offset(0, -1, 0), net.minecraft.core.Direction.UP)) {
                         continue;
                     }
-                    // 实测一千〇一十二：这块土是她自己垫的临时方块（挖矿/搭路，10 秒后回收）
+                    // 早期内部一千〇一十二：这块土是她自己垫的临时方块（挖矿/搭路，10 秒后回收）
                     // → 不种。否则树苗会跟着垫块一起消失。
                     if (com.maidsmart.task.PlacedBlockTracker.isAnyPlaced(level, p.offset(0, -1, 0))) {
                         continue;
                     }
                     if (!areaClearOfCollision(level, p)) {
-                        continue; // 实测三百五十：3×3 内有碰撞方块（墙/箱子等）不种
+                        continue; // 早期内部三百五十：3×3 内有碰撞方块（墙/箱子等）不种
                     }
-                    // 实测三百五十一：干列净空 + 光照——种下去长不出来的格子不浪费树苗
+                    // 早期内部三百五十一：干列净空 + 光照——种下去长不出来的格子不浪费树苗
                     if (!hasGrowthSpace(level, p)) {
                         continue; // 上方 7 格内有实心方块（天花板/桥面）——树干顶死长不成
                     }
                     if (saplingNearby(level, p)) {
-                        continue; // 实测九百五十八：这地方已经有树苗了 → 换个地方（哪儿都不合适就本轮不种）
+                        continue; // 早期内部九百五十八：这地方已经有树苗了 → 换个地方（哪儿都不合适就本轮不种）
                     }
                     if (level.getMaxLocalRawBrightness(p.above()) < 9) {
                         continue; // 原版 randomTick 同款条件：光照 <9 永不自然生长（地下/屋内）
@@ -404,7 +404,7 @@ public final class MaidPlanting {
     }
 
     /**
-     * 实测九百五十八：候选格周围（水平 ±{@link #SAPLING_GAP}、垂直 ±2）是否已有树苗
+     * 早期内部九百五十八：候选格周围（水平 ±{@link #SAPLING_GAP}、垂直 ±2）是否已有树苗
      *（她刚种下的 / 玩家种的 / 自然长出来的都算）——有就不在这附近再种一棵。
      */
     private static boolean saplingNearby(ServerLevel level, net.minecraft.core.BlockPos p) {
@@ -425,7 +425,7 @@ public final class MaidPlanting {
     }
 
     /**
-     * v1.1.0 实测三百五十：以 center 为中心的 3×3（同一层）是否有【带碰撞体积】
+     * 早期内部三百五十：以 center 为中心的 3×3（同一层）是否有【带碰撞体积】
      * 的方块——有任一格挡碰撞就 false（树苗被闷住长不成树）。判定用原版碰撞箱：
      * getCollisionShape(...).isEmpty()——火把/花草/地毯等无碰撞方块 isEmpty=true
      * 照常放行（与自保安全落点 standableCell 同款口径）。
@@ -444,7 +444,7 @@ public final class MaidPlanting {
     }
 
     /**
-     * v1.1.0 实测三百五十一：干列净空——种点上方 1~TRUNK_CLEARANCE 格内没有
+     * 早期内部三百五十一：干列净空——种点上方 1~TRUNK_CLEARANCE 格内没有
      * 【挡住树干】的方块。镜像原版 TreeFeature.isFree（javap 实证：树干可放置于
      * 空气 / 可替换方块 / 树叶——树叶能被树干穿过，实心方块才会让整棵树
      * 生长失败）。判定：空气 → 过；树叶标签 → 过；无碰撞（火把/花草等，
@@ -471,7 +471,7 @@ public final class MaidPlanting {
     }
 
     /**
-     * 合格树苗使用背包里的骨粉。实测三百五十三（反馈："催熟的积极性不高；树苗
+     * 合格树苗使用背包里的骨粉。早期内部三百五十三（反馈："催熟的积极性不高；树苗
      * 没有冒出粒子特效；施肥速度应该是每 0.5 秒尝试一次"）调整：
      * ① 节拍独立于种树冷却，由驱动每 10 tick（0.5 秒）调一次；
      * ② 修双扣——growCrop（growCrop）尾部自带 shrink(1)（javap 实证 offset 83，
@@ -482,7 +482,7 @@ public final class MaidPlanting {
         if (!com.maidsmart.config.MaidSmartConfig.MISC_MAID_BONEMEAL_SAPLING.get()) {
             return;
         }
-        // 实测三百六十：伐木优先——正在砍树/找树（伐木工作占用）时不施肥，
+        // 早期内部三百六十：伐木优先——正在砍树/找树（伐木工作占用）时不施肥，
         // 避免斧头和骨粉来回抢主手（鬼畜）；伐木空闲（没树可砍/在找树间隙）才催
         if (com.maidsmart.task.MaidWoodBehavior.isWooding(maid)) {
             return;
@@ -493,8 +493,8 @@ public final class MaidPlanting {
         }
         int id = maid.getId();
         long now = level.getGameTime();
-        // v1.1.0 实测三百五十四：找骨粉 主手 → 副手 → 背包 + 换手持骨粉
-        //（实测三百五十五：抽成 equipBoneMeal 供农场施肥复用）
+        // 早期内部三百五十四：找骨粉 主手 → 副手 → 背包 + 换手持骨粉
+        //（早期内部三百五十五：抽成 equipBoneMeal 供农场施肥复用）
         if (!equipBoneMeal(maid, id, now)) {
             return; // 手上和背包都没有骨粉
         }
@@ -533,11 +533,17 @@ public final class MaidPlanting {
         // 判定）→ performBonemeal（进阶/长成）→ 自 shrink(1)——骨粉消耗它自己管
         ItemStack boneStack = maid.getMainHandItem();
         boolean ok = net.minecraft.world.item.BoneMealItem.growCrop(boneStack, level, best);
+        // R1479：树苗格不再是 SaplingBlock = 这次催熟真的长成了树。
+        boolean grew = !(level.getBlockState(best).getBlock()
+                instanceof net.minecraft.world.level.block.SaplingBlock);
         if (ok) {
             // growCrop 不放 1505（原版粒子在 useOn 路径）——每次施肥都给粒子反馈
             level.levelEvent(1505, best, 15);
             maid.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-            LOGGER.info("bone meal sapling: maid={} pos={}", maid.getUUID(), best);
+            LOGGER.info("bone meal sapling: maid={} pos={} grew={}",
+                    maid.getUUID(), best, grew);
+            // 施肥续上伐木的无目标窗口：长成则立即恢复扫描，未长成则继续催熟。
+            com.maidsmart.task.MaidWorkBehavior.noteBonemeal(maid, now, grew);
         }
     }
 
@@ -578,7 +584,7 @@ public final class MaidPlanting {
             return false;
         }
         try {
-            // 实测八百二十七：她正借副手那把镐拆刷怪笼（副手锁定中）→ 不要在这里换手——
+            // 早期内部八百二十七：她正借副手那把镐拆刷怪笼（副手锁定中）→ 不要在这里换手——
             // 本方法会把原主手物品塞进副手暂存，会顶掉借来的镐。等拆完再施肥（
             // "所有的链路都必须在刷怪笼被破坏掉之后才行"）。没锁副手时本判据恒 false。
             if (com.maidsmart.combat.MaidSpawnerTorchBehavior.isLockedOffhand(maid)) {
@@ -601,8 +607,8 @@ public final class MaidPlanting {
             if (!off.isEmpty() && off.getItem() == boneMeal) {
                 boneStack = off;
             } else {
-                // v1.2.4 实测六百三十九【先判背包，再判精妙背包】：副手/背包里没有骨粉 →
-                // 先请 TLM 从精妙背包/旅行者背包搬一份进来
+                // 早期内部六百三十九【先判背包，再判精妙背包】：副手/背包里没有骨粉 →
+                // 先请 女仆框架 从精妙背包/旅行者背包搬一份进来
                 com.maidsmart.tool.MaidExtraContainer.pull(maid,
                         s -> !s.isEmpty() && s.getItem() == boneMeal, -1);
                 net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
@@ -658,7 +664,7 @@ public final class MaidPlanting {
         }
     }
 
-    /** 实测三百六十一：该女仆是否处于施肥换手暂存中（主手是骨粉、原物品在副手） */
+    /** 早期内部三百六十一：该女仆是否处于施肥换手暂存中（主手是骨粉、原物品在副手） */
     public static boolean isHandHolding(int id) {
         return HAND_HOLD.containsKey(id);
     }
@@ -684,7 +690,7 @@ public final class MaidPlanting {
         restoreNow(maid);
     }
 
-    /** 还原本体（实测三百六十：extract-then-place——骨粉收背包、副手暂存物回主手） */
+    /** 还原本体（早期内部三百六十：extract-then-place——骨粉收背包、副手暂存物回主手） */
     private static void restoreNow(EntityMaid maid) {
         try {
             net.neoforged.neoforge.items.IItemHandlerModifiable hands =
@@ -731,7 +737,7 @@ public final class MaidPlanting {
                 double dx = e.getX() - (base.getX() + 0.5);
                 double dy = e.getY() - (base.getY() + 0.5);
                 double dz = e.getZ() - (base.getZ() + 0.5);
-                // v1.1.0 实测二百三十二：垂直范围改回 ±6（去除 -6..+12 放宽——玩家指定改回）
+                // 早期内部二百三十二：垂直范围改回 ±6（去除 -6..+12 放宽——玩家指定改回）
                 if (Math.abs(dx) > RADIUS || Math.abs(dy) > RADIUS || Math.abs(dz) > RADIUS) {
                     continue;
                 }
@@ -747,7 +753,7 @@ public final class MaidPlanting {
     }
 
     /** 是否为树苗物品：优先物品标签 #minecraft:saplings（参考 maid_useful_task 同款——
-     *  云杉/橡/桦等全部树苗 + 登记标签的模组苗自动兼容；实测二百三十七：该标签还涵盖
+     *  云杉/橡/桦等全部树苗 + 登记标签的模组苗自动兼容；早期内部二百三十七：该标签还涵盖
      *  mangrove_propagule 等【普通 BlockItem 子类】的幼苗——物品标签分支必须验
      *  BlockItem（旧版放行了非 ItemNameBlockItem 的块物品，种植强转当场
      *  ClassCastException→整条种树链 silently 崩溃）；兜底 ItemNameBlockItem+方块标签。

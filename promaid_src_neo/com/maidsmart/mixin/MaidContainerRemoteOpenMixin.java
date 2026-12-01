@@ -10,14 +10,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 「真正的远程开界面」：把 TLM 女仆容器里**那条距离判据**放行（排班表点「女仆配置」不再"开一下闪退"）。
+ * 「真正的远程开界面」：把 女仆框架 女仆容器里**那条距离判据**放行（排班表点「女仆配置」不再"开一下闪退"）。
  *
- * 【根因】TLM {@code AbstractMaidContainer.stillValid}（本树官方名）**每 tick** 被服务端问一遍"界面还能不能
+ * 【根因】女仆框架 {@code 女仆容器基类.stillValid}（本树官方名）**每 tick** 被服务端问一遍"界面还能不能
  * 留着"，末条是 {@code player.canInteractWithEntity(maid, 4.0)}——只有 **4 格**，人一站远下一 tick 就
  * {@code closeContainer()}，客户端看到的就是一闪而过。
- * 【做法】在 {@code stillValid} 的**每个 return 出口**看一眼：TLM 说 false 时，若这次界面是**我们替玩家开
+ * 【做法】在 {@code stillValid} 的**每个 return 出口**看一眼：女仆框架 说 false 时，若这次界面是**我们替玩家开
  * 的**（{@link com.maidsmart.schedule.RemoteMaidGui} 登记过）且**除距离外判据全成立**（活着/没睡着/仍属该玩
- * 家），翻成 true。**不用 @Redirect 改那条调用**——那是按被调方方法名定位，而 TLM 这一版在 1.20.1 那边调的偏
+ * 家），翻成 true。**不用 @Redirect 改那条调用**——那是按被调方方法名定位，而 女仆框架 这一版在 1.20.1 那边调的偏
  * 偏是**官方名** {@code Player.canReach}（同 jar 别处却调 SRG {@code m_19950_}，混用一改 refmap 就错位、错位
  * 即崩）；{@code @At("RETURN")} 只认"方法出口"，与被调方叫什么无关。
  * 【不做什么】玩家自己右键开的界面照旧吃 4 格限制；**死 / 睡 / 换主人照样关**（这三条在距离之前，这里自己再问
@@ -33,21 +33,21 @@ public abstract class MaidContainerRemoteOpenMixin {
     private void maidsmart$allowRemoteOpen(Player player, CallbackInfoReturnable<Boolean> cir) {
         try {
             if (cir.getReturnValueZ()) {
-                return; // TLM 自己说"行" → 一个字不改
+                return; // 女仆框架 自己说"行" → 一个字不改
             }
             EntityMaid maid = ((AbstractMaidContainer) (Object) this).getMaid();
             if (maid == null || player == null) {
-                return; // 她不在（客户端/容器已残）→ 原样返回 false，让 TLM 关掉它
+                return; // 她不在（客户端/容器已残）→ 原样返回 false，让 女仆框架 关掉它
             }
             if (!com.maidsmart.schedule.RemoteMaidGui.isActive(player, maid)) {
-                return; // 玩家自己右键开的界面：距离照旧由 TLM 管
+                return; // 玩家自己右键开的界面：距离照旧由 女仆框架 管
             }
             if (!maid.isAlive() || maid.isSleeping() || !maid.isOwnedBy(player)) {
                 return; // 死了 / 正在睡 / 不再属于他：距离之外的条件照旧把关
             }
             cir.setReturnValue(true);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidContainerRemoteOpenMixin", ignored);
-            // 这一处出任何问题都退回 TLM 的结论（就是"按 4 格算"），绝不把界面留成不该留的样子
+            // 这一处出任何问题都退回 女仆框架 的结论（就是"按 4 格算"），绝不把界面留成不该留的样子
         }
     }
 

@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * v1.2.0（1.20.1）：暴露 Entity 的 protected 共享标志位读写。
+ * 早期内部（1.20.1）：暴露 Entity 的 protected 共享标志位读写。
  *
  * 滑翔的唯一闸门是 `isFallFlying()` = `LivingEntity.m_21255_()` = `getSharedFlag(7)`
  * （反编译实证，全程无 instanceof Player）；写位是 `setSharedFlag` = `m_20115_(int,boolean)`。

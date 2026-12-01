@@ -15,17 +15,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 实测七百四十五·点1【飞行聚晶 · 女仆配置界面里的一行开关】——右键女仆 → 配置界面 →
+ * 早期内部七百四十五·点1【飞行聚晶 · 女仆配置界面里的一行开关】——右键女仆 → 配置界面 →
  * 「飞行聚晶：开/关」。
  *
  * <p>——
  * 七百一十八 那一版只有 OP 命令，普通玩家开不了。这一行就是"主人自己就能开"的入口。
  *
- * <p>【实测八百零五：位置全交给 {@link com.maidsmart.client.MaidConfigRowLayout}】原实现把按钮
- * 按屏幕绝对坐标 {@code (screenWidth-174, 36)} 摆，窗口一窄就压住 TLM 自己的开关
+ * <p>【早期内部八百零五：位置全交给 {@link com.maidsmart.client.MaidConfigRowLayout}】原实现把按钮
+ * 按屏幕绝对坐标 {@code (screenWidth-174, 36)} 摆，窗口一窄就压住 女仆框架 自己的开关
  * （）。现在与「AI 记忆」「创造飞行」一起，
  * 由 {@code MaidConfigRowLayout} 按**面板相对坐标**统一排在面板左侧外边距里——
- * 整列在面板之外，不遮任何 TLM 控件，彼此也不重叠。详见那个类的注释。
+ * 整列在面板之外，不遮任何 女仆框架 控件，彼此也不重叠。详见那个类的注释。
  */
 @Mixin(MaidConfigContainerGui.class)
 public abstract class MaidConfigGoetyMixin {
@@ -88,7 +88,7 @@ public abstract class MaidConfigGoetyMixin {
     }
 
     /** 按钮值文本：客户端缓存优先；未知 = 关（服务端 S2C 到了会纠正）。
-     *  <p>【实测九百二十三 {@code @Unique}】同一个目标 {@link MaidConfigFreeFlightMixin} 也有同名私有助手——
+     *  <p>【早期内部九百二十三 {@code @Unique}】同一个目标 {@link MaidConfigFreeFlightMixin} 也有同名私有助手——
      *  不标 {@code @Unique} 就按同名方法并入目标、本条被 Mixin 判"重复覆写"整条丢弃（启动日志 Method overwrite conflict）。 */
     @Unique
     private static String promaid$value(String uid) {
@@ -97,7 +97,7 @@ public abstract class MaidConfigGoetyMixin {
     }
 
     /** 反射调用 Screen.addRenderableWidget（继承方法，无 refmap 时 @Shadow 定位不到）。
-     *  <p>【实测九百二十三】与值文本同因，标 {@code @Unique} 免得与 {@link MaidConfigFreeFlightMixin} 的同名助手撞名被丢。 */
+     *  <p>【早期内部九百二十三】与值文本同因，标 {@code @Unique} 免得与 {@link MaidConfigFreeFlightMixin} 的同名助手撞名被丢。 */
     @Unique
     private static void promaid$addRenderable(Screen screen,
                                               net.minecraft.client.gui.components.events.GuiEventListener widget) {

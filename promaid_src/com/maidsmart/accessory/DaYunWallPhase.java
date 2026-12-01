@@ -11,7 +11,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * v1.5.394 实测八百零五【穿墙锁敌】：女仆佩戴「大运」后，能不能隔着**可破坏的**墙锁定敌人。
+ * 早期内部八百零五【穿墙锁敌】：女仆佩戴「大运」后，能不能隔着**可破坏的**墙锁定敌人。
  * <p>【需求原文】"玩家可以配置女仆是否可以在佩戴大运饰品后穿墙锁敌（无法破坏的不穿墙锁敌）"。
  * <p>【判据】要穿过一整条视线，路径上**每一个**挡路的方块都必须是
  * {@link DaYunBreaker#canPhaseThrough} 认的"撞得开"——也就是「大运」飞行时真的会清掉的那些：
@@ -137,7 +137,7 @@ public final class DaYunWallPhase {
         return Double.MAX_VALUE;
     }
 
-    /** 她饰品栏里有没有「大运」（TLM 饰品栏；与自保/飞行那些 hasBaubleItem 同一套扫法）。 */
+    /** 她饰品栏里有没有「大运」（女仆框架 饰品栏；与自保/飞行那些 hasBaubleItem 同一套扫法）。 */
     public static boolean wearsDaYun(EntityMaid maid) {
         try {
             com.github.tartaricacid.touhoulittlemaid.inventory.handler.BaubleItemHandler bauble =

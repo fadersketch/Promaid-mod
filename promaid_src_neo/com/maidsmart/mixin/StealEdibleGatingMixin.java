@@ -11,10 +11,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * v1.5.129：干活不被打断②——工作中禁止"偷吃"（跑去拆/吃甜浆果丛等可食用方块）。
+ * 早期内部：干活不被打断②——工作中禁止"偷吃"（跑去拆/吃甜浆果丛等可食用方块）。
  *
  * 偷吃任务（MoveBlockTask 找目标 + UseTask 吃掉）在饿/看到可食方块时会把女仆
- * 从工位拽走。非战斗任务进行中直接禁止（饥饿由 TLM 1.5.3 的惰性机制决定——
+ * 从工位拽走。非战斗任务进行中直接禁止（饥饿由 女仆框架 1.5.3 的惰性机制决定——
  * 不吃不会死）。总开关：misc.workUninterrupted。
  */
 @Mixin({MaidStealEdibleMoveBlockTask.class, MaidStealEdibleUseTask.class})

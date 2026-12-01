@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * v1.5.129：TLM 原生任务通用呆滞修复④——MaidCheckRateTask 限频减半。
+ * 早期内部：女仆框架 原生任务通用呆滞修复④——MaidCheckRateTask 限频减半。
  *
  * 根因：原生任务（挤奶/农场等）的"检查节流"是 maxCheckRate + random(0..maxCheckRate)
  * 即 1~2 倍间隔（挤奶 40→40~80 tick = 2~4 秒才检查下一次）。完成一个单位工作后

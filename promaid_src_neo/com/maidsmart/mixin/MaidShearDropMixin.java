@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * v1.5.189：剪羊毛掉落【直进女仆背包】。
+ * 早期内部：剪羊毛掉落【直进女仆背包】。
  *
- * TLM MaidShearTask.start 剪完毛后掉落物用 spawnAtLocation（spawnAtLocation）落在羊旁边
+ * 女仆框架 MaidShearTask.start 剪完毛后掉落物用 spawnAtLocation（spawnAtLocation）落在羊旁边
  * （可能滚落/被草吞/玩家没注意到），与 farm 收割（dropResourcesToMaidInv 直进背包）
  * 不一致。这里在 start TAIL 后扫描剪毛点附近的 ItemEntity，用女仆 pickupItem 收集
  * 进背包（与 FarmSweepMixin.collectDrops 同款机制，无作弊）。

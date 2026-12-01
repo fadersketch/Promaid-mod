@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * v1.5.130：农场专项——连收连种（一次到田里处理一整片）。
+ * 早期内部：农场专项——连收连种（一次到田里处理一整片）。
  *
  * 根因：MaidFarmPlantTask.start 一次只处理 TARGET_POS 指定的 1 个目标格
  * （收割该格作物→清目标→下一轮再找下一个目标→走过去→再收割），大块农田
@@ -52,27 +52,27 @@ public abstract class FarmSweepMixin {
             return;
         }
         if (!com.maidsmart.config.MaidSmartConfig.MISC_TAKE_OVER_FARM.get()) {
-            return; // 实测九百九十三【接管农场·关】：连收连种 / 批量种植 / 顺手拾取全体停手（回 TLM 原版）
+            return; // 早期内部九百九十三【接管农场·关】：连收连种 / 批量种植 / 顺手拾取全体停手（回 女仆框架 原版）
         }
         boolean enhance = com.maidsmart.config.MaidSmartConfig.MISC_PRODUCE_TASK_ENHANCE.get();
         boolean chain = com.maidsmart.config.MaidSmartConfig.MISC_CHAIN_HARVEST.get();
-        // v1.1.0 实测二百九十八：锄地改顺带逻辑——不再挂在 start TAIL（旧版
+        // 早期内部二百九十八：锄地改顺带逻辑——不再挂在 start TAIL（旧版
         // tillAround 依赖 TARGET_POS，锄完一块泥土变耕地后扫描空转 → start 不再
         // 触发 → 锄地再也不跑）。锄地由 FarmTillDriver 独立驱动（每 1 秒扫描
         // 5×5 范围顺带锄），start 只做收割/种植。
-        // v1.5.236：批量种植独立开关（默认开启）——每次处理农田时，把相连的
+        // 早期内部：批量种植独立开关（默认开启）——每次处理农田时，把相连的
         // 空耕地一次种一片（种子真实消耗），女仆不再一格跑一趟；与连锁收割
         // 同机制（canPlant 检查）、同设置格式（misc.batchPlant / batchPlantLimit）
         this.batchPlantAround(world, maid, base);
         if (!enhance && !chain) {
             return;
         }
-        // v1.5.161：收获物自动收集——原逻辑收割的目标格产物（作物/种子）也直接进背包
+        // 早期内部：收获物自动收集——原逻辑收割的目标格产物（作物/种子）也直接进背包
         if (com.maidsmart.config.MaidSmartConfig.MISC_AUTO_COLLECT.get()) {
             this.collectDrops(maid, world, base.above());
         }
         if (chain) {
-            // v1.5.161：农场连锁收获——BFS 蔓延连锁收割相连农田里的成熟作物
+            // 早期内部：农场连锁收获——BFS 蔓延连锁收割相连农田里的成熟作物
             this.sweepChain(world, maid, base);
             return;
         }
@@ -82,7 +82,7 @@ public abstract class FarmSweepMixin {
                     continue; // 目标格已由原逻辑处理
                 }
                 BlockPos b = base.offset(dx, 0, dz);
-                // v1.5.214：区块加载检查——start 时农田可能位于正在加载的区块
+                // 早期内部：区块加载检查——start 时农田可能位于正在加载的区块
                 // 边缘，Server thread 上 getBlockState 未加载区块会触发区块加载，
                 // 而加载任务要 Server thread 自己处理 → 自锁卡死（线程 dump 实证：
                 // sweepChain → Level.getBlockState → BlockableEventLoop.parkNanos 永久等待）
@@ -122,7 +122,7 @@ public abstract class FarmSweepMixin {
             return;
         }
         com.maidsmart.build.FarmSweepCache.HARVEST_CD.put(maid.getUUID().toString(), now);
-        // v1.5.248：一次拿背包，循环内补种复用
+        // 早期内部：一次拿背包，循环内补种复用
         CombinedInvWrapper inv = maid.getAvailableInv(true);
         java.util.Set<BlockPos> visited = new java.util.HashSet<>();
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
@@ -133,7 +133,7 @@ public abstract class FarmSweepMixin {
         int harvested = 0;
         while (!queue.isEmpty() && harvested < limit) {
             BlockPos b = queue.poll();
-            // v1.5.214：区块加载检查（同 sweepSurrounding）——BFS 蔓延可能跨出
+            // 早期内部：区块加载检查（同 sweepSurrounding）——BFS 蔓延可能跨出
             // 已加载区块，未加载直接跳过不收割也不继续蔓延
             if (!world.isLoaded(b)) {
                 continue;
@@ -161,16 +161,16 @@ public abstract class FarmSweepMixin {
         }
     }
 
-    /** v1.5.161：收获物自动收集——收割点附近的掉落物直接进女仆背包（不落地） */
+    /** 早期内部：收获物自动收集——收割点附近的掉落物直接进女仆背包（不落地） */
     private void collectDrops(EntityMaid maid, ServerLevel world, BlockPos crop) {
         net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(crop).inflate(1.5);
         for (net.minecraft.world.entity.item.ItemEntity e :
                 world.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, box)) {
             if (e.isAlive()) {
                 maid.pickupItem(e, false);
-                // v1.2.4 实测六百三十六：连锁收割一次收一片，掉落物很容易超过她自己的背包
+                // 早期内部六百三十六：连锁收割一次收一片，掉落物很容易超过她自己的背包
                 // 容量——issue #20 报的正是这里："超出来的以掉落物的形式掉在地上"。她的拾取
-                // （含 TLM 自己的额外容器链路）没收完的那一份，再走一次我们的额外容器兜底。
+                // （含 女仆框架 自己的额外容器链路）没收完的那一份，再走一次我们的额外容器兜底。
                 maidsmart$overflowRest(maid, e);
             }
         }
@@ -178,9 +178,9 @@ public abstract class FarmSweepMixin {
 
     /**
      * （精妙背包 / 旅行者背包，见 {@code MaidExtraContainer}）；收下多少就从掉落物里扣多少。
-     * 【为什么还留着 TLM 那一层】{@code maid.pickupItem} 走的是 TLM 的拾取事件，那里
+     * 【为什么还留着 女仆框架 那一层】{@code maid.pickupItem} 走的是 女仆框架 的拾取事件，那里
      * 已经有它自己的额外容器处理（{@code ExtraContainerPickupHandler}）——但那条链路要求
-     * Curios 在场且背包真的戴在她饰品栏里；这里再兜一次，是因为 issue 报的现场就是"
+     * 饰品栏外模 在场且背包真的戴在她饰品栏里；这里再兜一次，是因为 issue 报的现场就是"
      * 收不完的那部分落地"，多这一层只会在"确实有额外容器"时才有动作，其余情况是空操作。
      */
     private static void maidsmart$overflowRest(EntityMaid maid,
@@ -214,11 +214,11 @@ public abstract class FarmSweepMixin {
         long now = world.getGameTime();
         Long last = com.maidsmart.build.FarmSweepCache.PLANT_CD.get(maid.getUUID().toString());
         if (last != null && now - last < 40) {
-            return; // v1.5.248：2 秒冷却，防每次 start 全量 BFS 卡顿
+            return; // 早期内部：2 秒冷却，防每次 start 全量 BFS 卡顿
         }
         com.maidsmart.build.FarmSweepCache.PLANT_CD.put(maid.getUUID().toString(), now);
         int limit = com.maidsmart.config.MaidSmartConfig.MISC_BATCH_PLANT_LIMIT.get();
-        // v1.5.248：一次拿背包，循环内复用（不再每格 plantBack 重扫背包找种子）
+        // 早期内部：一次拿背包，循环内复用（不再每格 plantBack 重扫背包找种子）
         CombinedInvWrapper inv = maid.getAvailableInv(true);
         java.util.Set<BlockPos> visited = new java.util.HashSet<>();
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
@@ -228,7 +228,7 @@ public abstract class FarmSweepMixin {
         int planted = 0;
         while (!queue.isEmpty() && planted < limit) {
             BlockPos b = queue.poll();
-            // v1.5.214：区块加载检查（同 sweepChain）——未加载区块不种也不蔓延
+            // 早期内部：区块加载检查（同 sweepChain）——未加载区块不种也不蔓延
             if (!world.isLoaded(b)) {
                 continue;
             }
@@ -250,7 +250,7 @@ public abstract class FarmSweepMixin {
         }
     }
 
-    /** v1.5.248：用给定背包找种子种植（一次 getAvailableInv 复用，不再每格重扫） */
+    /** 早期内部：用给定背包找种子种植（一次 getAvailableInv 复用，不再每格重扫） */
     private boolean plantWith(CombinedInvWrapper inv, EntityMaid maid, BlockPos basePos, ServerLevel world) {
         try {
             BlockState baseState = world.getBlockState(basePos);
@@ -273,7 +273,7 @@ public abstract class FarmSweepMixin {
     }
 
     /** 收割后顺手补种（与原 start 的找种子/种植逻辑同款，真实消耗种子）。
-     *  v1.5.236：返回是否种成功（批量种植统计用） */
+     *  早期内部：返回是否种成功（批量种植统计用） */
     private boolean plantBack(EntityMaid maid, BlockPos basePos, ServerLevel world) {
         try {
             return this.plantWith(maid.getAvailableInv(true), maid, basePos, world);

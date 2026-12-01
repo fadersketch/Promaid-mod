@@ -6,10 +6,10 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
- * v1.3.9【巡逻航图 · 小工具】物品判定 + 会话清理。
+ * 早期内部【巡逻航图 · 小工具】物品判定 + 会话清理。
  *
  * <p>── 为什么这一版把"右键女仆绑定/解绑"删了 ──
- * v1.3.8 的做法是"拿着航图右键女仆 = 绑定、潜行右键 = 解绑"。玩家实测反馈是**记不住、也发现不了**
+ * 早期内部 的做法是"拿着航图右键女仆 = 绑定、潜行右键 = 解绑"。玩家实测反馈是**记不住、也发现不了**
  * （「绑定完的女仆如何解绑？」），而且服务端那条交互链有两个入口（{@code Player.interactOn} 与
  * {@code Entity.interactAt}），只挂一个会在"准星落在实体表面"时收不到。
  *
@@ -41,6 +41,7 @@ public final class PatrolChartKit {
         try {
             if (event.getEntity() instanceof ServerPlayer sp) {
                 PatrolMarking.clear(sp);
+                PatrolTempTarget.clearForPlayer(sp, "玩家下线");
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PatrolChartKit", ignored);
         }

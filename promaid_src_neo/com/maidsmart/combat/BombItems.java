@@ -43,7 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 轰炸用到的物品识别与取放（v1.2.4 从 MaidBombing 拆出）。
+ * 轰炸用到的物品识别与取放（早期内部 从 MaidBombing 拆出）。
  * 
  * TNT/床/重生锚/末地水晶/打火石/火焰弹的 id 常量、缓存与判定，
  * 以及从女仆背包取一件、还一件、用掉打火工具。
@@ -139,7 +139,7 @@ public final class BombItems {
             return true; // 原版那一件：注册表查询万一失手也照认
         }
         if (tntBlockOf(stack) != null) {
-            return true; // v1.2.2 实测六百〇五：方块继承 TntBlock 的（模组 TNT 多半名字里没有 tnt）
+            return true; // 早期内部六百〇五：方块继承 TntBlock 的（模组 TNT 多半名字里没有 tnt）
         }
         // 名字带 tnt：原版 TNT 矿车（minecraft:tnt_minecart）与各模组 TNT 都从这一条进来——
         // 矿车那一类在投掷链里放的是「它自己那一辆矿车」，判据见 {@link #isTntMinecart}
@@ -214,14 +214,14 @@ public final class BombItems {
         if (maid == null) {
             return ItemStack.EMPTY;
         }
-        // 真取物：先请 TLM 从额外容器（精妙背包/旅行者背包）搬一件进来，下面的
+        // 真取物：先请 女仆框架 从额外容器（精妙背包/旅行者背包）搬一件进来，下面的
         // 手/背包扫描才拿得到。dryRun 是纯判定，不搬（判定侧用 MaidExtraContainer.any）。
         if (!dryRun) {
             com.maidsmart.tool.MaidExtraContainer.pull(maid, match, 1);
         }
         try {
             IItemHandler hands = (IItemHandler) maid.getHandsInvWrapper();
-            // v1.2.4【issue #19 同族·战斗放置】动作表现借走副手那 10 tick 里，副手上是**展示件**
+            // 早期内部【issue #19 同族·战斗放置】动作表现借走副手那 10 tick 里，副手上是**展示件**
             // （复制品，见 BombPose.show）——把它当材料等于"免费放一块"。而这条链的底座是
             // **逐格回收真物品**的（BombPlacement.removePlaced → returnBlockItem，按方块 id 合成
             // 一件还她），一进一出就是净产出，与搭路刷物品同一形状。
@@ -238,7 +238,7 @@ public final class BombItems {
                 if (dryRun) {
                     return s;
                 }
-                // 【实测七百六十二·issue #19 三修：战斗放置也要"诚实取材"】
+                // 【早期内部七百六十二·issue #19 三修：战斗放置也要"诚实取材"】
                 // 第二轮的核对口径只接在 MaidBuildBlockFilter 一个收口上，这条链漏了：
                 // 裸 extractItem 在某些包装层下"返回副本却不真扣"，而回收侧
                 // BombPlacement.returnBlockItem 是按方块 id 造一件**真物品**还她 → 净 +1，
@@ -364,7 +364,7 @@ public final class BombItems {
         }
     }
 
-    // ===== 实测九百四十五【压缩盒差异化】：盒子里存了弹药 → 一次投/放多个 =====
+    // ===== 早期内部九百四十五【压缩盒差异化】：盒子里存了弹药 → 一次投/放多个 =====
 
     /** 压缩盒「弹药加成」的一次投 / 放上限（开发者口径：一次性扔 / 放 5 个，凑出"压缩爆炸"）。 */
     static final int BOX_BURST = 5;

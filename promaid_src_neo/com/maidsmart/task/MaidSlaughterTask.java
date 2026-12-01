@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * maid_smart:slaughter —— 宰杀任务（v1.1.0 实测三百一十一）：女仆检测自己周围
+ * maid_smart:slaughter —— 宰杀任务（早期内部三百一十一）：女仆检测自己周围
  * 5×5 范围内的牲畜（AgeableMob——牛/猪/羊/鸡/兔等），按【实体类型】分组计数，
  * 某组数量超过面板阈值（misc.slaughterCount，默认 5）时，每 3 秒随机 kill 一只
  * 该组牲畜（播放挥臂动画）。
@@ -37,14 +37,14 @@ public class MaidSlaughterTask implements IMaidTask {
 
     @Override
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(EntityMaid maid) {
-        // v1.1.0 实测三百一十七（排查）：行为注册日志——setTask 触发 refreshBrain
+        // 早期内部三百一十七（排查）：行为注册日志——setTask 触发 refreshBrain
         // 时调用；无此日志 = 任务从未被设置/大脑未刷新
         try {
             com.maidsmart.tool.PromaidLog.log("宰杀",
                     com.maidsmart.tool.PromaidLog.nameOf(maid) + " 宰杀行为已注册（createBrainTasks）");
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSlaughterTask", ignored);
         }
-        // 必须返回可变列表：TLM 的 MaidBrain.registerWorkGoals 会往里追加行为
+        // 必须返回可变列表：女仆框架 的 女仆大脑.registerWorkGoals 会往里追加行为
         return new ArrayList<>(List.of(Pair.of(5, new MaidSlaughterBehavior())));
     }
 

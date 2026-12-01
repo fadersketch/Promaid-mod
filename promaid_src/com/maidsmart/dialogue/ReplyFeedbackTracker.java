@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 聊天观察 + 回复反馈学习（对齐 maidsoulcore ReplyEffectTracker 精简版）。
  *
- * 每 5 秒扫一次女仆聊天历史（TLM 公共 API，只读，与 AiMemoryExtractor 同源），按 gameTime watermark
+ * 每 5 秒扫一次女仆聊天历史（女仆框架 公共 API，只读，与 AiMemoryExtractor 同源），按 gameTime watermark
  * 只处理新消息，提供三块能力：
  * 1. 真实沉默计时：ownerChatTick —— 主人最后一次聊天的 gameTime（7 阶段状态机需要它；不能用"女仆自己
  *    上次发言"，否则主人没说话也算沉默、主人刚说完反而不算）。
@@ -79,7 +79,7 @@ public class ReplyFeedbackTracker {
             "谢谢", "感谢", "懂了", "明白了", "可以", "有用", "不错", "好耶", "太好了",
             "说得对", "有道理", "真贴心", "哈哈", "很棒"
     };
-    /** 夸奖模式串（实测九百六十九：主人夸她 → 愉悦 / 支配升；手册承诺了"夸她会变开心"，此前没接） */
+    /** 夸奖模式串（早期内部九百六十九：主人夸她 → 愉悦 / 支配升；手册承诺了"夸她会变开心"，此前没接） */
     private static final String[] PRAISE_PATTERNS = {
             "真棒", "好棒", "太棒", "很棒", "厉害", "好孩子", "做得好", "干得好", "辛苦了", "聪明",
             "可爱", "体贴", "喜欢你", "爱你", "你最", "进步", "乖"
@@ -256,7 +256,7 @@ public class ReplyFeedbackTracker {
             }
         }
         if (containsAny(text, PRAISE_PATTERNS)) {
-            // 实测九百六十九：主人夸她 → 愉悦 / 支配升（手册口径"夸她会变开心"，旧实现没接）
+            // 早期内部九百六十九：主人夸她 → 愉悦 / 支配升（手册口径"夸她会变开心"，旧实现没接）
             if (affectOn) {
                 AffectManager.onOwnerPraise(maid);
             }
@@ -310,7 +310,7 @@ public class ReplyFeedbackTracker {
                 return; // 记忆开关关闭：不写记忆（反馈仍可在内存里生效）
             }
             ServerLevel level = (ServerLevel) maid.m_9236_();
-            // v1.1.0：统一走灵魂路由（与记忆读写一致）
+            // 早期内部：统一走灵魂路由（与记忆读写一致）
             AiMemoryStore store = com.maidsmart.soul.SoulBindingService.storeFor(maid, level);
             String topic = LAST_TOPIC.get(id);
             String content = "主人刚才明确表示不想听/觉得我说得不对（"
@@ -334,7 +334,7 @@ public class ReplyFeedbackTracker {
                 return; // 记忆开关关闭：不强化记忆
             }
             ServerLevel level = (ServerLevel) maid.m_9236_();
-            // v1.1.0：统一走灵魂路由（同 writeErrorMark）
+            // 早期内部：统一走灵魂路由（同 writeErrorMark）
             AiMemoryStore store = com.maidsmart.soul.SoulBindingService.storeFor(maid, level);
             store.reinforceByTopic(last);
             com.maidsmart.memory.AiMemoryContext.invalidate(id);

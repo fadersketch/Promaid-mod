@@ -5,7 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * 女仆药剂手册配置（v1.1.0 实测二百七十七）——每女仆持久化在 persistentData
+ * 女仆药剂手册配置（早期内部二百七十七）——每女仆持久化在 persistentData
  * NBT 键 maid_smart_brew_config 下，由「女仆药剂手册」物品右键女仆打开的 GUI 编辑，
  * MaidBrewBehavior 按此配置执行酿造。
  *
