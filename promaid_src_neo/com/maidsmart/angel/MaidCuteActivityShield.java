@@ -25,7 +25,6 @@ import java.util.UUID;
  *   <li>状态表：反射清掉该 UUID / 实体 ID 在可爱互动各处理器里的状态（巴掌、长按拖拽、逃命等）。</li>
  *   <li>属性：把最大生命 / 护甲 / 韧性基值钉回坛天使的值，当前生命不超过 100。</li>
  * </ul>
- *
  * <p>反射只读类名与 Map 泛型键；模组未安装时直接跳过，不加载任何外模类到调用路径。
  */
 public final class MaidCuteActivityShield {

@@ -21,14 +21,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * NBT + 两个属性修改器），R1808 的屏蔽看不到，于是它们仍能往天使身上写、并由这些数值
  * 反过来改她的最大生命/攻击力。这里按「外部写入一律不认」处理，每 tick 做三件事：
  * <ol>
- *   <li>持久化数据：删掉所有带命名空间的 {@code modid:key} 条目（保留本模组与
- *       女仆框架的命名空间）；本模组自己的键不带冒号，不受影响。</li>
- *   <li>属性修改器：删掉来源命名空间不是 {@code minecraft/forge/touhoulittlemaid/maid_smart}
- *       的「信任/饥饿/好感/恐惧」类修改器；不碰装备与药水产生的常规修改器。</li>
+ *   <li>持久化数据：删掉所有带命名空间的 {@code modid:key} 条目（保留本模组与女仆框架的命名空间）。</li>
+ *   <li>属性修改器：删掉来源命名空间不是白名单的「信任/饥饿/好感/恐惧」类修改器；不碰装备与药水的常规修改器。</li>
  *   <li>爱憎分明：反射调用它自己的 {@code resetToDefault}，把饥饿值固定回 50、清空
  *       {@code MaidEmotions} 并移除它刚挂上的两个修改器。</li>
  * </ol>
- *
  * <p>反射只在第一次见到该模组时解析并缓存；模组未安装时整段跳过，不进每 tick 的类查找。
  */
 public final class ExternalStatShield {

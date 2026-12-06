@@ -18,10 +18,8 @@ import java.util.UUID;
 
 /**
  * R1813：殉道坛「封闭空腔」标定工具——代替专用 3D 编辑器的最小入口。
- *
  * <p>背景：建筑里有几个封闭结构，内部是真空腔，天使有时会陷进去出不来。把那些腔体填成玻璃后，
  * 她不会再掉进去；玻璃同时写进原生索引，清场不会把它当玩家方块铲掉。
- *
  * <pre>
  *   /maid_smart altar pos1 [x y z]   记下第一个角（不带坐标就用玩家脚下的方块）
  *   /maid_smart altar pos2 [x y z]   记下对角
@@ -29,7 +27,6 @@ import java.util.UUID;
  *   /maid_smart altar clear          撤销全部框选，玻璃还原成空气
  *   /maid_smart altar status         看当前框选与已录入的区域数
  * </pre>
- *
  * <p>坐标用世界坐标，自动裁剪到坛体范围内；记录写在存档根目录
  * {@code promaid_altar_sealed.txt}，重启后在原生索引建好时自动重放。
  * 服务端命令，需要权限等级 2。
