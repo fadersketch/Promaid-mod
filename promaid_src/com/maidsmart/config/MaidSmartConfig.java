@@ -1418,6 +1418,15 @@ public static final ForgeConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
     public static final ForgeConfigSpec.BooleanValue MISC_ANGEL_DUEL_DEATH_STAR_WITCH;
     /** R1709：天使不拆方块（默认关）——飞行走廊的破障整段停用 */
     public static final ForgeConfigSpec.BooleanValue MISC_ANGEL_NO_BLOCK_BREAK;
+    /** R1849：殉道坛生成开关（默认关）——关闭时不加载/不生成坛维度，殉道之羽只给提示。 */
+    public static final ForgeConfigSpec.BooleanValue MISC_ANGEL_ALTAR;
+    /** R1791/R1844：殉道坛天使生成点与玩家传送点的三轴偏移（相对坛心地面 / 生成点），默认值即旧版落点。 */
+    public static final ForgeConfigSpec.DoubleValue MISC_ALTAR_SPAWN_X;
+    public static final ForgeConfigSpec.DoubleValue MISC_ALTAR_SPAWN_Y;
+    public static final ForgeConfigSpec.DoubleValue MISC_ALTAR_SPAWN_Z;
+    public static final ForgeConfigSpec.DoubleValue MISC_ALTAR_TELEPORT_X;
+    public static final ForgeConfigSpec.DoubleValue MISC_ALTAR_TELEPORT_Y;
+    public static final ForgeConfigSpec.DoubleValue MISC_ALTAR_TELEPORT_Z;
     /** R1712：装了 Sodium / Iris 这类模组时，核心 RenderType 的叠加层是否照常显示（默认开） */
     public static final ForgeConfigSpec.BooleanValue MISC_OVERLAY_UNDER_SHADERS;
     /** 【R1194】滑翔时套游泳姿态（默认开）；关 = 完全按 女仆框架 原版的空中姿态 */
@@ -3871,6 +3880,27 @@ public static final ForgeConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
                 .translation("config.promaid.misc.angelDuelDeathStarWitch").define("angelDuelDeathStarWitch", false);
         MISC_ANGEL_NO_BLOCK_BREAK = BUILDER.comment("天使不拆方块（默认关）。\n\n打开后：她不再为了穿过地形去清掉挡在身前的方块（飞行走廊的破障整段停用），世界里不会被她掏出缺口，也不会有战后还原的补块。\n\n默认关 = 保持原样（她照旧拆掉挡路的方块，战斗结束 / 她离场时统一还原）。她自己的结界屏障、炸弹底座这类自有方块不受这条影响。\n\n注意：关掉破障后，她在山体 / 掩体里可能被挡在外面绕路，属于预期行为。\n\n调节入口：手册 → ⚙ 模组详细配置 → 交互与杂项「天使不拆方块」。")
                 .translation("config.promaid.misc.angelNoBlockBreak").define("angelNoBlockBreak", false);
+        MISC_ANGEL_ALTAR = BUILDER.comment("殉道坛默认生成（仅创建世界时预设，默认关）。\n\n新建世界时以这里的值作为 promaidAltar 规则的初始值；世界首次判定后会把 on/off 写进存档的 promaid_altar.choice，之后改这里或游戏规则都不再影响该存档。\n\n专用服务器没有创建界面，按这里的值决定；已有坛 marker 的旧存档继续维护原结构，不受这里影响。")
+                .translation("config.promaid.misc.angelAltar")
+                .define("angelAltar", false);
+        MISC_ALTAR_SPAWN_X = BUILDER.comment("殉道坛天使生成点 X 偏移（相对坛心地面；旧版 4.735）")
+                .translation("config.promaid.misc.altarSpawnX")
+                .defineInRange("altarSpawnX", 4.735D, -1024.0D, 1024.0D);
+        MISC_ALTAR_SPAWN_Y = BUILDER.comment("殉道坛天使生成点 Y 偏移（相对坛心地面；旧版 0）")
+                .translation("config.promaid.misc.altarSpawnY")
+                .defineInRange("altarSpawnY", 0.0D, -256.0D, 256.0D);
+        MISC_ALTAR_SPAWN_Z = BUILDER.comment("殉道坛天使生成点 Z 偏移（相对坛心地面；旧版 0）")
+                .translation("config.promaid.misc.altarSpawnZ")
+                .defineInRange("altarSpawnZ", 0.0D, -1024.0D, 1024.0D);
+        MISC_ALTAR_TELEPORT_X = BUILDER.comment("殉道坛玩家传送点 X 偏移（相对天使生成点；旧版 0.313）")
+                .translation("config.promaid.misc.altarTeleportX")
+                .defineInRange("altarTeleportX", 0.313D, -1024.0D, 1024.0D);
+        MISC_ALTAR_TELEPORT_Y = BUILDER.comment("殉道坛玩家传送点 Y 偏移（相对天使生成点；旧版 2）")
+                .translation("config.promaid.misc.altarTeleportY")
+                .defineInRange("altarTeleportY", 2.0D, -256.0D, 256.0D);
+        MISC_ALTAR_TELEPORT_Z = BUILDER.comment("殉道坛玩家传送点 Z 偏移（相对天使生成点；旧版 -118）")
+                .translation("config.promaid.misc.altarTeleportZ")
+                .defineInRange("altarTeleportZ", -118.0D, -1024.0D, 1024.0D);
         MISC_OVERLAY_UNDER_SHADERS = BUILDER.comment("光影 / 性能模组下仍显示叠加层（默认开）。\n\n装了 Sodium / Embeddium / Rubidium / Iris / Oculus 时，天使轨迹、浮游炮红线、放置方块描边、飞行轨迹这些走核心 RenderType（LINES / DEBUG_QUADS / leash）的世界空间叠加层照常显示——它们只是线框和薄片，光影片段管线本身有对应程序。\n\n仍然一律停画的只有实心填充层：炸弹落点地面高亮、建造 / 索引石预览的填充块。\n\n如果某个光影包下画面异常，把这条关掉即可回到「装了这类模组就全部停画」的做法。\n\n调节入口：手册 → ⚙ 模组详细配置 → 交互与杂项「光影下仍显示叠加层」。")
                 .translation("config.promaid.misc.overlayUnderShaderPack")
                 .define("overlayUnderShaderPack", true);
@@ -3964,6 +3994,7 @@ public static final ForgeConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
     public static int angelParticlePercent() {
         return CLIENT_SPEC.isLoaded() ? ANGEL_PARTICLE_PERCENT.get() : 100;
     }
+
 
     /** R1528：写入并保存粒子百分比（面板用，钳制到 5~100）。 */
     public static void setAngelParticlePercent(int v) {

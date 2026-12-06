@@ -108,7 +108,7 @@ public final class AngelBossHud {
                 "textures/gui/boss_bar/angel_base_" + phase + ".png");
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOW)
     public static void onRenderLayer(RenderGuiLayerEvent.Post event) {
         // R1773：HOTBAR 之后还有经验条/等级/聊天/actionbar/字幕等层，会把底部状态文字盖住；
         // 改到原版最后一个常规层 SAVING_INDICATOR 之后绘制，避免被后续层覆盖。

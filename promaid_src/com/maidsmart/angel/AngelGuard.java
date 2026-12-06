@@ -76,7 +76,8 @@ public final class AngelGuard {
         }
     }
 
-    private static Object healthAccessor() {
+    /** 血量同步数据访问器（R1785：重锤对女仆的注入写血复用同一份已核对字段）。 */
+    static Object healthAccessor() {
         Object resolved = healthAccessor;
         if (resolved != null || healthFailed) {
             return resolved;

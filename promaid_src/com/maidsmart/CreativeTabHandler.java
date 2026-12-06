@@ -49,6 +49,8 @@ public class CreativeTabHandler {
             event.accept(ProMaidMod.DA_YUN);
             // R1313：枪弹天使刷怪蛋（Boss 入口，只进工具页）
             event.accept(ProMaidMod.BULLET_ANGEL_SPAWN_EGG);
+            // R1842：殉道之羽（彩蛋入口，创造页便于实机测试；生存只走祭坛合成）
+            event.accept(ProMaidMod.MARTYR_FEATHER);
             // R1738：她的四门技能卷轴（装了铁魔法才进栏）
             if (net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks")) {
                 try {

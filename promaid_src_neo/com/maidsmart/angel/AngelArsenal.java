@@ -573,6 +573,9 @@ public final class AngelArsenal {
 
     private static boolean meleeHit(EntityBulletAngel angel, ServerLevel server,
                                     LivingEntity target, boolean maceSmash, float forcedFall) {
+        if (angel.duelAttackPaused()) {
+            return false; // R1788：格挡奖励停手窗口
+        }
         ItemStack weapon = angel.getMainHandItem();
         DamageSource source = angel.damageSources().mobAttack(angel);
         float damage = (float) angel.getAttributeValue(Attributes.ATTACK_DAMAGE);
@@ -1599,6 +1602,10 @@ public final class AngelArsenal {
             }
             // R1674：被圣火压落 / 风灵压制的定身期间同样打不响
             if (angel.isStunned()) {
+                return;
+            }
+            // R1798：格挡奖励停手窗口——浮游炮也停火，但枪仍跟着她移动
+            if (angel.duelAttackPaused()) {
                 return;
             }
             // R1632：弓弩替代组按各自的拉弓/装填间隔射箭，不过载（过载只属于枪械）

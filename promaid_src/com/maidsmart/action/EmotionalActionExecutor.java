@@ -104,6 +104,8 @@ public final class EmotionalActionExecutor {
         if (foodLevel >= com.maidsmart.config.MaidSmartConfig.AID_FOOD_THRESHOLD.get()) {
             return false;
         }
+        // R1824：精妙背包/旅行者背包里的食物也先搬进背包；手部由下面的主手/副手扫描单独处理
+        com.maidsmart.tool.MaidExtraContainer.pull(maid, EmotionalActionExecutor::isFeedableFood, -1);
         IItemHandler maidInv = maid.getAvailableBackpackInv();
         int bestSlot = -1;
         double bestSat = -1.0;

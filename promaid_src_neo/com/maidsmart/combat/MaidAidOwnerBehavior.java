@@ -528,7 +528,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         || "minecraft:milk_bucket".equals(String.valueOf(
                                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()))), -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             net.minecraft.world.item.Item milk = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
                     net.minecraft.resources.ResourceLocation.parse("minecraft:milk_bucket"));
             if (milk != null) {
@@ -601,7 +602,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             boolean enchanted = false;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -651,7 +653,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             boolean enchanted = false;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -692,9 +695,11 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
      *  目标泛化成 LivingEntity，与姐妹链 feedDrinkablePotionTo 同口径）。 */
     private String feedDrinkablePotionToAlly(EntityMaid maid, net.minecraft.world.entity.LivingEntity ally,
                                              java.util.Set<String> potionNames, String label, boolean useCd) {
-        com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.PotionItem, -1);
+        com.maidsmart.tool.MaidExtraContainer.pull(maid,
+                s -> s.getItem() instanceof net.minecraft.world.item.PotionItem, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             for (int i = 0; i < inv.getSlots(); i++) {
                 ItemStack stack = inv.getStackInSlot(i);
                 if (stack.isEmpty() || !(stack.getItem() instanceof net.minecraft.world.item.PotionItem)) {
@@ -922,7 +927,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         || "minecraft:milk_bucket".equals(String.valueOf(
                                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()))), -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             net.minecraft.world.item.Item milk = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
                     net.minecraft.resources.ResourceLocation.parse("minecraft:milk_bucket"));
             if (milk != null) {
@@ -1029,7 +1035,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             boolean enchanted = false;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -1077,7 +1084,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             boolean enchanted = false;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -1234,7 +1242,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         // 早期内部六百三十九【先判背包，再判精妙背包】：饮用型药水
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.PotionItem, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             for (int i = 0; i < inv.getSlots(); i++) {
                 ItemStack stack = inv.getStackInSlot(i);
                 if (stack.isEmpty() || !(stack.getItem() instanceof net.minecraft.world.item.PotionItem)) {
@@ -1307,7 +1316,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.SplashPotionItem
                         || s.getItem() instanceof net.minecraft.world.item.LingeringPotionItem, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             int bestScore = -1;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -1467,7 +1477,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.SplashPotionItem
                         || s.getItem() instanceof net.minecraft.world.item.LingeringPotionItem, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             int bestScore = -1;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -1627,7 +1638,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         // 早期内部六百三十九【先判背包，再判精妙背包】：饮用型药水
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() instanceof net.minecraft.world.item.PotionItem, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             for (int i = 0; i < inv.getSlots(); i++) {
                 ItemStack stack = inv.getStackInSlot(i);
                 if (stack.isEmpty() || !(stack.getItem() instanceof net.minecraft.world.item.PotionItem)) {
@@ -1700,7 +1712,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             if (item == null) {
                 return false;
             }
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             for (int i = 0; i < inv.getSlots(); i++) {
                 ItemStack stack = inv.getStackInSlot(i);
                 if (stack.isEmpty() || stack.getItem() != item) {
@@ -1987,7 +2000,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> s.getItem() == net.minecraft.world.item.Items.GOLDEN_APPLE
                         || s.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE, -1);
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.handsAndBackpack(maid);
             int bestSlot = -1;
             boolean enchanted = false;
             for (int i = 0; i < inv.getSlots(); i++) {
@@ -2388,6 +2402,8 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
         if (whitelist == null || whitelist.isEmpty()) {
             return false; // 白名单留空 = 明确不喂水
         }
+        // R1824：额外容器里的白名单饮品也先搬进背包；手部由下面的主手/副手扫描单独处理
+        com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> drinkScore(s, whitelist) > 0.0, -1);
         try {
             net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
             // 手持（主手 → 副手）与背包同扫，取评分最高的一杯（同喂食链的选优结构）

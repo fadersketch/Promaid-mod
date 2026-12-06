@@ -109,6 +109,7 @@ public final class PromaidClientSetup {
         if (event.phase == net.minecraftforge.event.TickEvent.Phase.END) {
             com.maidsmart.voice.ClientVoicePlayback.onClientTick();
             com.maidsmart.client.PromaidVoiceSoundInstance.tickPending();
+            com.maidsmart.client.AngelModelShield.tick();
         }
     }
 
@@ -143,6 +144,7 @@ public final class PromaidClientSetup {
         // R1166：绕行轨道的调试可视化（线 + 节点框，只有主人看得到）
         com.maidsmart.flight.FlightTrackClient.ensureRegistered();
     }
+
 
     /** R1166：绕行轨道（S2C）→ 客户端缓存 + 渲染 */
     public static void updateFlightTrack(
@@ -325,6 +327,8 @@ public final class PromaidClientSetup {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelGeoAssets.class);
         // R1422：攻击/飞行的几何尾迹（细线，不用粒子）
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelTrailClient.class);
+        // R1844：殉道之羽升空的羽翼/尾迹/龙翼音效（纯客户端演出）
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.MartyrAscensionClient.class);
         // R1424：永爱之刃的客户端登记自愈 + BGM 曲名条（arc）
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelUnwindHealClient.class);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelArcHud.class);

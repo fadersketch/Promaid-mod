@@ -79,6 +79,8 @@ public final class MaidSpearTask implements IAttackTask {
         if (target == null || !target.isAlive()) {
             return true;
         }
+        // R1798：格挡奖励停手窗口不再收掉长矛任务——她还要继续追着玩家走；
+        // 真正不造成伤害由 MaidSpearUseBehavior 的停手分支保证。
         try {
             // 【R1286】链路启动后把收手半径放大到 64 格：小体型敌人一击飞就出去
             // 二三十格，按 searchRadius 收手等于"打一下丢一次目标"。

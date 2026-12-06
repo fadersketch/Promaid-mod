@@ -135,6 +135,8 @@ public class ProMaidExtension implements ILittleMaid {
         // R1637：服务端启动就探一次附属枪包——浮游炮的专属枪与台词都挂在这份结果上，
         // 越早留痕越容易定位"装了包却没反应"。
         com.maidsmart.angel.AngelRules.probeAddonGuns();
+        // R1842：确认殉道坛独立维度已由数据包注册；缺包时启动日志明确留痕。
+        com.maidsmart.angel.AngelAltar.ensureDimension(event.getServer());
         // 早期内部：配置默认值迁移兜底——NeoForge 侧仅靠 ModConfigEvent 实测未生效，
         // 服务端启动时再跑一次（迁移幂等：只在"值==旧默认"时才改）。
         // 早期内部五百五十七：顺序调到 applyConfigDefaults **之前**——否则本会话
@@ -285,6 +287,10 @@ public class ProMaidExtension implements ILittleMaid {
         if (server == null) {
             return;
         }
+        // R1842：殉道之羽升空/等待/入坛与掉出虚空回收，每 tick 只遍历在线玩家。
+        for (net.minecraft.server.level.ServerPlayer player : server.m_6846_().m_11314_()) {
+            com.maidsmart.angel.AngelAltarPortal.tick(player);
+        }
         // 早期内部: 自适应建造速度 - 每 tick 测 TPS (20 tick 一次), 建筑行为据此自动调速
         com.maidsmart.build.MaidBuildBehavior.tickTpsMonitor();
         // 早期内部: 活跃建造女仆数统计（40 tick ≈ 2 秒一次）——多女仆翻倍加速的基础
@@ -411,6 +417,8 @@ public class ProMaidExtension implements ILittleMaid {
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public void onPlayerLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            // R1842：登出清升空状态，避免下次登录带着 levitation 落地；返回点保留。
+            com.maidsmart.angel.AngelAltarPortal.onLogout(player);
             com.maidsmart.config.ConfigSyncNetworking.broadcast(player.m_9236_().m_7654_());
         }
     }
@@ -451,6 +459,8 @@ public class ProMaidExtension implements ILittleMaid {
         registerAngelCommand(event.getDispatcher());
         // R1640：/maid_smart book chapter <1-12> [玩家] · book all [玩家]
         registerBookCommand(event.getDispatcher());
+        // R1813：/maid_smart altar pos1|pos2|fill|clear|status —— 把封闭空腔填成玻璃
+        com.maidsmart.command.MaidAltarSealCommand.register(event.getDispatcher());
     }
 
     /**
@@ -545,7 +555,26 @@ public class ProMaidExtension implements ILittleMaid {
                         .then(net.minecraft.commands.Commands.m_82127_("summon")
                                 .executes(ctx -> summonAngel(ctx.getSource())))
                         .then(net.minecraft.commands.Commands.m_82127_("leave")
-                                .executes(ctx -> dismissAngel(ctx.getSource())))));
+                                .executes(ctx -> dismissAngel(ctx.getSource())))
+                        .then(net.minecraft.commands.Commands.m_82127_("restore")
+                                .executes(ctx -> restoreAngel(ctx.getSource())))));
+    }
+
+    /** R1829：/maid_smart angel restore —— 殉道坛天使意外死亡/丢失后的保险恢复。 */
+    private static int restoreAngel(net.minecraft.commands.CommandSourceStack source) {
+        net.minecraft.server.level.ServerLevel level = source.m_81372_();
+        net.minecraft.server.level.ServerLevel overworld = level == null ? null
+                : level.m_7654_().m_129783_();
+        if (overworld == null
+                || !com.maidsmart.angel.AngelAltar.enabledFor(overworld)
+                || !com.maidsmart.angel.AngelAltar.restoreAngel(overworld)) {
+            source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
+                    "chat.maid_smart.angel.cmdRestoreNoAltar"));
+            return 0;
+        }
+        source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
+                "chat.maid_smart.angel.cmdRestored"));
+        return 1;
     }
 
     private static com.maidsmart.angel.EntityBulletAngel findAngel(
@@ -567,6 +596,12 @@ public class ProMaidExtension implements ILittleMaid {
                     "chat.maid_smart.angel.cmdNoAngel"));
             return 0;
         }
+        // R1840：殉道坛天使存在时，只允许 restore；tp/summon/leave 一律不生效
+        if (angel.isAltarAnchored()) {
+            source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
+                    "chat.maid_smart.angel.altarOnlyRestore"));
+            return 0;
+        }
         if (angel.m_9236_() instanceof net.minecraft.server.level.ServerLevel level) {
             player.m_264318_(level, angel.m_20185_(), angel.m_20186_(), angel.m_20189_(),
                     java.util.Collections.emptySet(), angel.m_146908_(), angel.m_146909_());
@@ -583,8 +618,18 @@ public class ProMaidExtension implements ILittleMaid {
         }
         com.maidsmart.angel.EntityBulletAngel angel = findAngel(player);
         if (angel == null) {
+            // R1840：坛存在但没有天使时，也不允许 summon 重新生成，只提示走 restore
+            boolean altarWorld = player.m_9236_()
+                    instanceof net.minecraft.server.level.ServerLevel sl
+                    && com.maidsmart.angel.AngelAltar.enabledFor(sl);
             source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
-                    "chat.maid_smart.angel.cmdNoAngel"));
+                    altarWorld ? "chat.maid_smart.angel.altarOnlyRestore"
+                            : "chat.maid_smart.angel.cmdNoAngel"));
+            return 0;
+        }
+        if (angel.isAltarAnchored()) {
+            source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
+                    "chat.maid_smart.angel.altarOnlyRestore"));
             return 0;
         }
         if (angel.isDying() || angel.isFarewell() || angel.isLeaving() || angel.isReviving()) {
@@ -606,6 +651,12 @@ public class ProMaidExtension implements ILittleMaid {
         if (angel == null) {
             source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
                     "chat.maid_smart.angel.cmdNoAngel"));
+            return 0;
+        }
+        // 殉道坛天使不会离开世界：/leave 不生效，只允许 restore
+        if (angel.isAltarAnchored()) {
+            source.m_243053_(net.minecraft.network.chat.Component.m_237115_(
+                    "chat.maid_smart.angel.altarOnlyRestore"));
             return 0;
         }
         // R1592：战斗中也能清掉——先收手（回 0 态、收领域），再走送别

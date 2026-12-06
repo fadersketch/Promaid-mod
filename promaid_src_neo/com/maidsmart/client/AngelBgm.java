@@ -43,6 +43,8 @@ public final class AngelBgm {
     private static int fadeTicks;
     /** 本段开播以来的播放刻（歌词 arc 的时间轴；音源循环时跟着回卷） */
     private static long playTicks;
+    /** R1824：上一次客户端 tick 的单调时钟（纳秒）——手册等界面暂停 tick 时用来补齐 BGM 时间轴。 */
+    private static long lastTickNanos;
     /** R1578：战斗状态短暂缺失（走远回来重进追踪 / 客户端实体重建）的宽限拍数——
      *  满 3 秒才真的收曲，否则会被当成一场新战斗，音乐从头播。 */
     private static final int STOP_GRACE_TICKS = 60;
@@ -53,6 +55,8 @@ public final class AngelBgm {
     /** R1555：守卫在场门——她 128 格内有天使就开守卫（每 20 拍扫一次，与 BGM 播放解耦）。 */
     private static boolean angelNear;
     private static int angelNearTimer;
+    /** R1802：hatmod 的帽子 / Teto 正在附近放歌——让位静音，时间轴继续。 */
+    private static boolean ducked;
 
     private AngelBgm() {
     }
@@ -64,7 +68,21 @@ public final class AngelBgm {
             reset(mc);
             return;
         }
+        // R1831：玩家死亡时立即收曲并把 MUSIC 声道还回去。单人死亡界面会暂停客户端 tick
+        // （mc.isPaused() 分支提前 return），不先判死亡的话音乐会在死亡界面一直播下去。
+        if (!mc.player.isAlive()) {
+            reset(mc);
+            return;
+        }
+        long nowNanos = System.nanoTime();
+        long deltaNanos = lastTickNanos == 0L ? 0L : nowNanos - lastTickNanos;
+        lastTickNanos = nowNanos;
         if (mc.isPaused()) {
+            // R1824：手册/菜单暂停的是客户端 tick，声音仍在播——把暂停期间漏掉的拍数补上，
+            // 关闭界面后 arc 不会停在开书那一刻。
+            if (state == State.PLAYING && sound != null) {
+                playTicks = advancePlayTicks(deltaNanos);
+            }
             return; // 暂停：不推进淡出，也不判定是否退场
         }
         if (lastLevel != mc.level) {
@@ -80,6 +98,7 @@ public final class AngelBgm {
         boolean known = angel != null && !angel.isRemoved();
         boolean want = known && angel.getPhase().index() >= 4 && !angel.isDying();
         boolean reviving = known && angel.isReviving();
+        ducked = known && AngelMusicCompat.anyNearbyMusic(angel);
         int left = angel == null ? 0
                 : AngelStateNetworking.reviveTicksOf(angel.getId(), 0);
         switch (state) {
@@ -131,10 +150,7 @@ public final class AngelBgm {
                 } else {
                     wantLostTicks = 0;
                 }
-                playTicks++;
-                if (playTicks >= AngelArcLyrics.LOOP_TICKS) {
-                    playTicks -= AngelArcLyrics.LOOP_TICKS;
-                }
+                playTicks = advancePlayTicks(deltaNanos);
                 // 玩家中途改音乐音量会把 MUSIC 拉回来，每刻再压一次
                 mc.getSoundManager().updateSourceVolume(SoundSource.MUSIC, 0.0F);
                 if (mc.getMusicManager().isPlayingMusic(mc.getSituationalMusic())) {
@@ -164,14 +180,28 @@ public final class AngelBgm {
         }
     }
 
+    /**
+     * R1824：推进 BGM 时间轴。正常一刻一拍；两次 tick 间隔超过 100 ms（手册暂停 /
+     * 客户端卡顿）时按真实时间补齐，保证 arc 与仍在播放的声音对齐。
+     */
+    private static long advancePlayTicks(long deltaNanos) {
+        long add = 1L;
+        if (deltaNanos > 100_000_000L) {
+            add = Math.max(1L, Math.round(deltaNanos / 50_000_000.0D));
+        }
+        long next = playTicks + add;
+        return AngelArcLyrics.LOOP_TICKS > 0 ? next % AngelArcLyrics.LOOP_TICKS : next;
+    }
+
     /** R1511：距离系数 × 开播淡入。追踪不到 = 0；32 格内满，128 格外 0。 */
     private static float nextFade(boolean known, Minecraft mc) {
         if (fadeTicks < FADE_IN_TICKS) {
             fadeTicks++;
         }
         float fadeIn = fadeTicks / (float) FADE_IN_TICKS;
-        if (!known) {
-            return 0.0F;
+        if (ducked || !known) {
+            // R1802：让位/离开视野时只压到近乎无声，不把音轨从引擎里撤掉。
+            return AngelMusicCompat.SILENT_VOLUME;
         }
         double dist = Math.sqrt(angel.distanceToSqr(
                 mc.player.getX(), mc.player.getY(), mc.player.getZ()));
@@ -189,7 +219,7 @@ public final class AngelBgm {
             byDist = (float) Math.max(0.0D,
                     MIN_IN_DOMAIN * (1.0D - (dist - domain) / OUT_FADE));
         }
-        return Math.min(fadeIn, byDist);
+        return Math.max(AngelMusicCompat.SILENT_VOLUME, Math.min(fadeIn, byDist));
     }
 
     /** R1589：客户端缓存里的领域半径；还没收到包时按第 4 段起的老口径 128。 */
@@ -397,7 +427,8 @@ public final class AngelBgm {
 
     /** 专属 BGM 正在播放吗（屏幕上方的歌词 arc 读这里）。R1515：听不见时字幕也要收。 */
     public static boolean isPlaying() {
-        return state == State.PLAYING && sound != null && sound.currentFade() > 0.02F;
+        return state == State.PLAYING && !ducked
+                && sound != null && sound.currentFade() > 0.02F;
     }
 
     /** 本段开播以来的播放刻（歌词 arc 的时间轴）。 */
@@ -420,8 +451,10 @@ public final class AngelBgm {
         state = State.IDLE;
         preLeft = 0;
         playTicks = 0;
+        lastTickNanos = 0L;
         wantLostTicks = 0;
         fadeTicks = 0;
+        ducked = false;
         angel = null;
         angelNear = false;
     }

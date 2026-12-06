@@ -9,7 +9,7 @@
     "description": {
       "translate": "advancements.maid_smart.nameless_all.description"
     },
-    "frame": "goal",
+    "frame": "challenge",
     "hidden": false,
     "icon": {
       "id": "maid_smart:nameless_volume"

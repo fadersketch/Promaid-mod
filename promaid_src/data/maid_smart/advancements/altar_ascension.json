@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancements.maid_smart.altar_ascension.description"
+    },
+    "frame": "goal",
+    "hidden": true,
+    "icon": {
+      "item": "maid_smart:martyr_feather"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.maid_smart.altar_ascension.title"
+    }
+  },
+  "parent": "maid_smart:root",
+  "requirements": [
+    [
+      "done"
+    ]
+  ],
+  "rewards": {
+    "experience": 50
+  },
+  "sends_telemetry_event": true
+}

@@ -104,6 +104,21 @@ public final class MaidSpellCastCompat {
         if (maid == null || target == null || !available()) {
             return false;
         }
+        // R1793：被玩家法术打中后的 10 秒沉默——所有施法入口统一在这里挡掉
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel && angel.isSilenced()) {
+            return false;
+        }
+        // R1798：格挡奖励停手窗口不发起施法（停手只停攻击，移动/索敌照常）
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                && pauseAngel.duelAttackPaused()) {
+            return false;
+        }
+        // R1786：白名单内的魔女不是天使的施法目标——不把她的位置交给法术模组，
+        // 避免锁定/自中心 AOE 以她为轴心。玩家女仆不受这条限制。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel
+                && com.maidsmart.angel.AngelRules.isWitchImmune(target)) {
+            return false;
+        }
         try {
             Object manager = mGetOrCreateManager.invoke(null, maid);
             if (manager == null) {
@@ -647,6 +662,9 @@ public final class MaidSpellCastCompat {
         if (maid == null || spellId == null || !dashAvailable()) {
             return false;
         }
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel && angel.isSilenced()) {
+            return false;
+        }
         try {
             Object data = mMaidDataGetOrCreate.invoke(null, maid);
             if (data == null) {
@@ -760,6 +778,77 @@ public final class MaidSpellCastCompat {
         }
     }
 
+    /**
+     * R1793：玩家法术命中后，清掉她在场上已经放出去的法术实体。
+     * 只处理法术模组自己的实体、且主人/施法者是她；其他玩家或女仆的法术不碰。
+     */
+    public static int clearAngelSpells(EntityMaid maid) {
+        if (!(maid instanceof com.maidsmart.angel.EntityBulletAngel angel)
+                || !(angel.level() instanceof net.minecraft.server.level.ServerLevel server)) {
+            return 0;
+        }
+        int removed = 0;
+        for (net.minecraft.world.entity.Entity entity : server.getEntitiesOfClass(
+                net.minecraft.world.entity.Entity.class,
+                angel.getBoundingBox().inflate(64.0D))) {
+            if (entity == null || entity == angel || entity.isRemoved()) {
+                continue;
+            }
+            String name = entity.getClass().getName();
+            if (!name.startsWith("io.redspace.ironsspellbooks.")
+                    && !name.startsWith("com.github.yimeng261.maidspell.")) {
+                continue;
+            }
+            if (!ownedBy(entity, angel)) {
+                continue;
+            }
+            entity.discard();
+            removed++;
+        }
+        return removed;
+    }
+
+    /** 法术实体的主人判定：Projectile.getOwner / getCaster / 常见字段（含 casterUuid）。 */
+    private static boolean ownedBy(net.minecraft.world.entity.Entity entity,
+                                   net.minecraft.world.entity.Entity owner) {
+        if (entity instanceof net.minecraft.world.entity.projectile.Projectile projectile
+                && projectile.getOwner() == owner) {
+            return true;
+        }
+        for (String name : new String[]{"getOwner", "getCaster", "getSummoner"}) {
+            try {
+                Method method = entity.getClass().getMethod(name);
+                if (method.getParameterCount() == 0 && method.invoke(entity) == owner) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                // 没有这个方法 / 方法不可访问：继续试字段
+                com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.ownedByMethod", ignored);
+            }
+        }
+        for (Class<?> type = entity.getClass(); type != null && type != Object.class;
+             type = type.getSuperclass()) {
+            for (String name : new String[]{"owner", "caster", "summoner", "cachedCaster",
+                    "casterUuid", "ownerUuid"}) {
+                try {
+                    java.lang.reflect.Field field = type.getDeclaredField(name);
+                    field.setAccessible(true);
+                    Object value = field.get(entity);
+                    if (value == owner
+                            || (value instanceof java.util.UUID id && id.equals(owner.getUUID()))) {
+                        return true;
+                    }
+                } catch (NoSuchFieldException missing) {
+                    // 下一个字段 / 父类
+                } catch (Throwable ignored) {
+                    // 字段不可访问：跳过这个字段
+                    com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.ownedByField", ignored);
+                }
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- R1738：她的技能——玩家的法术卷轴
 
     /**
@@ -788,6 +877,11 @@ public final class MaidSpellCastCompat {
     /** R1738：四张「她的技能」卷轴（1 级）。调用方必须先用 ModList 判定 ISS 在场。 */
     public static java.util.List<net.minecraft.world.item.ItemStack> issScrolls() {
         return IssSpellKit.scrolls();
+    }
+
+    /** R1846：卷轴说明行——照铁魔法 ui.* 的「标签：数值」口径，由各法术按当前等级填值。 */
+    private static net.minecraft.network.chat.MutableComponent info(String key, Object... args) {
+        return net.minecraft.network.chat.Component.translatable(key, args);
     }
 
     /** R1738：铁魔法的注册与卷轴——所有 ISS 类型都收在这里，按需加载。 */
@@ -878,6 +972,31 @@ public final class MaidSpellCastCompat {
             return SPELL_ID;
         }
 
+        /** R1846：卷轴说明——10 点/发、8 发一轮、随等级增大的范围/牵引/持续时间。 */
+        @Override
+        public java.util.List<net.minecraft.network.chat.MutableComponent> getUniqueInfo(
+                int spellLevel, net.minecraft.world.entity.LivingEntity caster) {
+            int level = Math.max(1, Math.min(5, spellLevel));
+            int phase = 4 + level;
+            double shellRadius = 1.2D + phase * 0.85D;
+            double range = Math.min(55.0D, 26.0D + phase * 3.6D);
+            int volleyTicks = Math.max(24, 84 - phase * 6);
+            int lifeTicks = 240 + (level - 1) * 60;
+            return java.util.List.of(
+                    info("spell.maid_smart.tornado.info.damage", 10),
+                    info("spell.maid_smart.tornado.info.area",
+                            io.redspace.ironsspellbooks.api.util.Utils.stringTruncation(shellRadius, 1),
+                            io.redspace.ironsspellbooks.api.util.Utils.stringTruncation(range, 1)),
+                    info("spell.maid_smart.tornado.info.duration",
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(lifeTicks, 1),
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(volleyTicks, 1)),
+                    info("spell.maid_smart.common.spell_power", 100),
+                    info("spell.maid_smart.common.attack_damage", 0),
+                    info("spell.maid_smart.common.mana_cost", getManaCost(level)),
+                    info("spell.maid_smart.tornado.info.control"),
+                    info("spell.maid_smart.tornado.info.suppress"));
+        }
+
         @Override
         public void onCast(net.minecraft.world.level.Level level, int spellLevel,
                            net.minecraft.world.entity.LivingEntity caster,
@@ -887,7 +1006,7 @@ public final class MaidSpellCastCompat {
                 if (!level.isClientSide && level instanceof net.minecraft.server.level.ServerLevel server
                         && caster != null) {
                     addSkillField(new TornadoField(server, caster,
-                            IssSpellKit.center(level, caster), 4 + spellLevel));
+                            IssSpellKit.center(level, caster), 4 + spellLevel, spellLevel));
                 }
             } catch (Throwable t) {
                 com.maidsmart.diag.Diag.swallow("龙卷风", t);
@@ -931,6 +1050,24 @@ public final class MaidSpellCastCompat {
         @Override
         public net.minecraft.resources.ResourceLocation getSpellResource() {
             return SPELL_ID;
+        }
+
+        /** R1846：卷轴说明——每颗初始 2 点、同目标翻倍，波数随等级增加。 */
+        @Override
+        public java.util.List<net.minecraft.network.chat.MutableComponent> getUniqueInfo(
+                int spellLevel, net.minecraft.world.entity.LivingEntity caster) {
+            int level = Math.max(1, Math.min(5, spellLevel));
+            int lifeTicks = level * 20 + 60;
+            return java.util.List.of(
+                    info("spell.maid_smart.sky_fire.info.damage", 2),
+                    info("spell.maid_smart.sky_fire.info.area",
+                            io.redspace.ironsspellbooks.api.util.Utils.stringTruncation(6.5D, 1)),
+                    info("spell.maid_smart.sky_fire.info.waves", level,
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(lifeTicks, 1)),
+                    info("spell.maid_smart.common.spell_power", 100),
+                    info("spell.maid_smart.common.attack_damage", 0),
+                    info("spell.maid_smart.common.mana_cost", getManaCost(level)),
+                    info("spell.maid_smart.sky_fire.info.burn"));
         }
 
         @Override
@@ -989,6 +1126,26 @@ public final class MaidSpellCastCompat {
             return SPELL_ID;
         }
 
+        /** R1846：卷轴说明——14 点魔法 + 非玩家额外 14 点生命，落雷次数随等级增加。 */
+        @Override
+        public java.util.List<net.minecraft.network.chat.MutableComponent> getUniqueInfo(
+                int spellLevel, net.minecraft.world.entity.LivingEntity caster) {
+            int level = Math.max(1, Math.min(5, spellLevel));
+            int strikes = level * 2;
+            int lifeTicks = 10 * strikes + 2;
+            return java.util.List.of(
+                    info("spell.maid_smart.sky_lightning.info.damage", 14, 14),
+                    info("spell.maid_smart.sky_lightning.info.strikes", strikes,
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(lifeTicks, 1)),
+                    info("spell.maid_smart.common.spell_power", 100),
+                    info("spell.maid_smart.common.attack_damage", 0),
+                    info("spell.maid_smart.common.mana_cost", getManaCost(level)),
+                    info("spell.maid_smart.sky_lightning.info.area",
+                            io.redspace.ironsspellbooks.api.util.Utils.stringTruncation(4.5D, 1), 28),
+                    info("spell.maid_smart.sky_lightning.info.control",
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(30, 1)));
+        }
+
         @Override
         public void onCast(net.minecraft.world.level.Level level, int spellLevel,
                            net.minecraft.world.entity.LivingEntity caster,
@@ -1043,6 +1200,22 @@ public final class MaidSpellCastCompat {
         @Override
         public net.minecraft.resources.ResourceLocation getSpellResource() {
             return SPELL_ID;
+        }
+
+        /** R1846：卷轴说明——数量/伤害/定身随等级提高；L1 3~5 只、6 点、1.2 秒，L5 7~9 只、10 点、2 秒。 */
+        @Override
+        public java.util.List<net.minecraft.network.chat.MutableComponent> getUniqueInfo(
+                int spellLevel, net.minecraft.world.entity.LivingEntity caster) {
+            int level = Math.max(1, Math.min(5, spellLevel));
+            return java.util.List.of(
+                    info("spell.maid_smart.wind_spirit.info.count", 2 + level, 4 + level),
+                    info("spell.maid_smart.wind_spirit.info.damage", 5 + level,
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(20 + level * 4, 1)),
+                    info("spell.maid_smart.wind_spirit.info.range", 32,
+                            io.redspace.ironsspellbooks.api.util.Utils.timeFromTicks(400, 1)),
+                    info("spell.maid_smart.common.spell_power", 100),
+                    info("spell.maid_smart.common.attack_damage", 0),
+                    info("spell.maid_smart.common.mana_cost", getManaCost(level)));
         }
 
         @Override
@@ -1164,10 +1337,11 @@ public final class MaidSpellCastCompat {
         target.hurt(caster.damageSources().indirectMagic(caster, caster), amount);
     }
 
-    /** R1740：她的非切磋风灵——3~5 只立刻苏醒、追 32 格内最近的敌人，撞上 6 点并定身 4 秒。 */
+    /** R1846：玩家的风灵——数量/伤害/定身随等级提高（L1 3~5 只、6 点、4 秒 → L5 7~9 只、10 点、5.5 秒）。 */
     static void summonSpellSpirits(net.minecraft.server.level.ServerLevel server,
                                    net.minecraft.world.entity.LivingEntity caster, int power) {
-        int count = 3 + server.random.nextInt(3);
+        int level = Math.max(1, Math.min(5, power));
+        int count = 2 + level + server.random.nextInt(3);
         for (int i = 0; i < count; i++) {
             double a = server.random.nextDouble() * Math.PI * 2.0D;
             double r = 12.0D + server.random.nextDouble() * 8.0D;
@@ -1180,7 +1354,7 @@ public final class MaidSpellCastCompat {
             spirit.setSpiritState(2);
             server.addFreshEntity(spirit);
             com.maidsmart.angel.AngelRules.markPlayerCastSpirit(spirit);
-            addSkillField(new SpiritField(server, caster, spirit, power));
+            addSkillField(new SpiritField(server, caster, spirit, level));
         }
     }
 
@@ -1314,8 +1488,9 @@ public final class MaidSpellCastCompat {
 
         TornadoField(net.minecraft.server.level.ServerLevel level,
                      net.minecraft.world.entity.LivingEntity caster,
-                     net.minecraft.world.phys.Vec3 center, int phase) {
-            super(level, caster, phase, 240);
+                     net.minecraft.world.phys.Vec3 center, int phase, int spellLevel) {
+            // R1816：持续时间随法术等级走（1 级 12 秒，每级 +3 秒，5 级 24 秒）。
+            super(level, caster, phase, TornadoTuning.tornadoLifeTicks(spellLevel));
             this.x = center.x;
             this.y = center.y;
             this.z = center.z;
@@ -1332,6 +1507,15 @@ public final class MaidSpellCastCompat {
             this.suction(server);
             if (this.phase >= 6) {
                 this.lift(server);
+            }
+            // R1815：龙卷风本体接触也挂 5 秒禁疗；天使进风清自身负面
+            if (server.getGameTime() % 10L == 0L) {
+                this.hexFunnel(server);
+                this.cleanseTornadoAngels(server);
+                // R1816：施法者站在自己的风里同样清空负面效果（与天使进风对称）。
+                if (this.empowered) {
+                    TornadoSuppression.clearHarmful(this.caster);
+                }
             }
             // R1742：主漏斗拦停弹射物（她的 R1486 口径）
             this.tickProjectiles(server, this.x, this.y, this.z,
@@ -1622,6 +1806,8 @@ public final class MaidSpellCastCompat {
                 // R1757：固定 10 点——叠层机制整体删除（指数叠层挪去狐之梦焰），
                 // 伤害类型每发随机抽一种原版类型（指令 / 虚空除外）
                 if (e.hurt(randomShellDamage(server, this.caster), 10.0F)) {
+                    // R1815：炮弹命中即清正面 + 5 秒禁疗（玩家也吃）
+                    TornadoSuppression.apply(e);
                     if (e.isAlive()) {
                         // R1742：段位专属弹效照她搬——打中才附效，打不中不附
                         this.applyShellEffect(e);
@@ -1803,6 +1989,8 @@ public final class MaidSpellCastCompat {
                 caught++;
                 e.setRemainingFireTicks(60);
                 e.hurt(this.caster.damageSources().indirectMagic(this.caster, this.caster), 1.0F);
+                // R1815：小龙卷每拍伤害刷新禁疗
+                TornadoSuppression.apply(e);
                 if (e instanceof net.minecraft.world.entity.Mob mob) {
                     mob.getNavigation().stop();
                 }
@@ -1819,6 +2007,51 @@ public final class MaidSpellCastCompat {
                 e.hurtMarked = true;
             }
             return caught;
+        }
+
+        /** R1815：大漏斗接触结算——只处理漏斗内的敌对单位，施法者/友军不碰。 */
+        private void hexFunnel(net.minecraft.server.level.ServerLevel server) {
+            double radius = com.maidsmart.angel.AngelVfx.tornadoFunnelRadius(this.phase) + 0.5D;
+            double height = com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase) + 1.0D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    this.x - radius, this.y - 1.0D, this.z - radius,
+                    this.x + radius, this.y + height, this.z + radius);
+            for (net.minecraft.world.entity.LivingEntity e : server.getEntitiesOfClass(
+                    net.minecraft.world.entity.LivingEntity.class, box)) {
+                if (!e.isAlive() || e == this.caster || skillFriendly(this.caster, e)) {
+                    continue;
+                }
+                double dx = e.getX() - this.x;
+                double dz = e.getZ() - this.z;
+                if (dx * dx + dz * dz > radius * radius) {
+                    continue;
+                }
+                if (e.getY() < this.y - 1.0D || e.getY() > this.y + height) {
+                    continue;
+                }
+                TornadoSuppression.apply(e);
+            }
+        }
+
+        /** R1815：天使进入玩家龙卷漏斗——清空她自身的负面效果（护佑面）。 */
+        private void cleanseTornadoAngels(net.minecraft.server.level.ServerLevel server) {
+            double radius = com.maidsmart.angel.AngelVfx.tornadoFunnelRadius(this.phase) + 1.5D;
+            double height = com.maidsmart.angel.AngelVfx.tornadoHeight(this.phase) + 2.0D;
+            net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+                    this.x - radius, this.y - 1.0D, this.z - radius,
+                    this.x + radius, this.y + height, this.z + radius);
+            for (com.maidsmart.angel.EntityBulletAngel angel : server.getEntitiesOfClass(
+                    com.maidsmart.angel.EntityBulletAngel.class, box)) {
+                double dx = angel.getX() - this.x;
+                double dz = angel.getZ() - this.z;
+                if (dx * dx + dz * dz > radius * radius) {
+                    continue;
+                }
+                if (angel.getY() < this.y - 1.0D || angel.getY() > this.y + height) {
+                    continue;
+                }
+                TornadoSuppression.clearHarmful(angel);
+            }
         }
 
         @Override
@@ -2061,7 +2294,7 @@ public final class MaidSpellCastCompat {
         }
     }
 
-    /** R1740：她非切磋召的风灵——追 32 格内最近的敌人，撞上 6 点并定身 4 秒。 */
+    /** R1740/R1846：她非切磋召的风灵——追 32 格内最近的敌人，伤害与定身随卷轴等级提高。 */
     private static final class SpiritField extends SkillField {
         private final com.maidsmart.angel.AngelRegistry.WindSpirit body;
 
@@ -2097,14 +2330,22 @@ public final class MaidSpellCastCompat {
                 this.body.setYBodyRot(yaw);
                 return;
             }
-            skillHurt(this.caster, foe, 6.0F);
+            // R1846：伤害 6→10；单只定身 1.2→2 秒（20+4×等级），多只命中可叠加
+            skillHurt(this.caster, foe, 5.0F + this.power);
+            int pinTicks = 20 + this.power * 4;
             if (foe instanceof com.maidsmart.angel.EntityBulletAngel angel) {
                 // R1749：她身上 R1465 每拍清 NoAI——原始 setNoAi(true) 撑不过一拍；
-                // 走她自己的定身链（orbStunTicks 闸），定身 4 秒才真的落得住
-                angel.beginDuelStun(80);
+                // 走她自己的定身链（orbStunTicks 闸），并且按 R1846 改成叠加而不是取最大值
+                angel.stackDuelStun(pinTicks);
             } else if (foe instanceof net.minecraft.world.entity.Mob mob) {
-                SPELL_PINS.put(mob.getUUID(), new PinnedMob(mob, mob.isNoAi(),
-                        server.getGameTime() + 80L));
+                // R1846：多只风灵连续命中在剩余时间上叠加；原始 NoAI 取第一次定身前保存的值，
+                // 避免第二次把「已定身」当成原始状态、解控后永久宕机
+                PinnedMob prev = SPELL_PINS.get(mob.getUUID());
+                boolean originalNoAi = prev != null ? prev.noAi : mob.isNoAi();
+                long now = server.getGameTime();
+                long base = prev != null && prev.until > now ? prev.until : now;
+                SPELL_PINS.put(mob.getUUID(), new PinnedMob(mob, originalNoAi,
+                        base + pinTicks));
                 mob.setNoAi(true);
                 mob.setDeltaMovement(0.0D, 0.0D, 0.0D);
             }

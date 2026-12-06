@@ -111,7 +111,7 @@ public final class AngelBossHud {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOW)
     public static void onRender(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.m_91087_();
         if (mc.f_91073_ == null || mc.f_91074_ == null || mc.f_91062_ == null) {

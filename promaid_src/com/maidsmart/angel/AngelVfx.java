@@ -782,7 +782,11 @@ public final class AngelVfx {
 
     /** R1423：第 2 段落雷 / 第 5 段陨石在整段内持续；R1445 起龙卷风改由实体侧独立 tick。 */
     public static void phaseHazardTick(ServerLevel level, EntityBulletAngel angel) {
+        if (angel.duelAttackPaused()) {
+            return; // R1788：格挡奖励停手窗口内连落雷/陨石一起停
+        }
         try {
+            // R1789：6~8 段临时姿态只换攻击方式，落雷/陨石仍按当前段位持续
             int phase = angel.getPhase().index();
             // R1423：雷暴与陨石解锁后一直持续到脱战（phase 只决定是否已经解锁）。
             // R1429：锁敌落雷从每 16 拍降到每 80 拍（4 秒一发）。
@@ -1075,8 +1079,23 @@ public final class AngelVfx {
             boolean friendly = AngelRules.isProtected(mob);
             // R1423/R1632：10 点魔法伤害 + 10 点直接写血 + 5 秒灼烧，AOE 只打 Monster。
             // R1433：伤害来源改记在天使头上（mobAttack），死亡信息/仇恨/掉落都算她的。
-            mob.m_6469_(angel.m_269291_().m_269333_(angel), damage);
-            if (!friendly && mob.m_6084_()) {
+            net.minecraft.world.damagesource.DamageSource source =
+                    angel.m_269291_().m_269333_(angel);
+            float hpBefore = mob.m_21223_();
+            mob.m_6469_(source, damage);
+            // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——落雷/陨石/龙卷 AOE 对女仆
+            // 走注入；魔法段按护甲折算，直接写血的 10 点按真伤补。
+            boolean maidBlocked = mob instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                    && mob.m_6084_() && mob.m_21223_() >= hpBefore - 0.01F;
+            if (maidBlocked) {
+                float floor = AngelRules.maidDamageFloor(angel, mob);
+                AngelRules.forceMaidDamage(mob, source, hpBefore, damage, floor,
+                        false, "龙卷·女仆");
+                if (!friendly && mob.m_6084_()) {
+                    AngelRules.forceMaidDamage(mob, source, mob.m_21223_(), 10.0F, floor,
+                            true, "龙卷·女仆");
+                }
+            } else if (!friendly && mob.m_6084_()) {
                 mob.m_21153_(Math.max(0.0F, mob.m_21223_() - 10.0F));
             }
             if (!friendly && mob.m_6084_()) {
@@ -1788,7 +1807,9 @@ public final class AngelVfx {
             return;
         }
         Holder<DamageType> type = types.get(level.f_46441_.m_188503_(types.size()));
-        target.m_6469_(new DamageSource(type, angel, angel), 1.0F);
+        if (target.m_6469_(new DamageSource(type, angel, angel), 1.0F)) {
+            com.maidsmart.combat.TornadoSuppression.apply(target);
+        }
     }
 
     private static void tickTornadoShells(ServerLevel level, EntityBulletAngel angel) {
@@ -1870,7 +1891,20 @@ public final class AngelVfx {
             // R1757：固定 10 点——连击递增删除（叠层挪去狐之梦焰口径）；切磋保持 10 点
             // 魔法伤（R1666），非切磋保持发射时抽定的随机原版伤害类型
             float damage = 10.0F;
-            if (e.m_6469_(source, damage) && !AngelRules.isProtected(e)) {
+            float hpBefore = e.m_21223_();
+            boolean hit = e.m_6469_(source, damage);
+            // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——龙卷炮弹对女仆走注入
+            if (e instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                    && e.m_6084_() && !e.m_5833_()
+                    && e.m_21223_() >= hpBefore - 0.01F) {
+                hit |= AngelRules.forceMaidDamage(e, source, hpBefore, damage,
+                        AngelRules.maidDamageFloor(s.angel, e), false, "炮弹·女仆");
+            }
+            if (hit) {
+                // R1815：炮弹命中即清正面 + 5 秒禁疗（含被切磋留手的玩家目标）
+                com.maidsmart.combat.TornadoSuppression.apply(e);
+            }
+            if (hit && !AngelRules.isProtected(e)) {
                 applyShellEffect(e, s.phase);
             }
         }

@@ -6,6 +6,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -46,6 +47,14 @@ public final class AngelRules {
 
     /** 最后一段（第 7 段） */
     public static final int LAST_PHASE = 9;
+    /** 被动：伤害来源超过这个距离（格）就拒绝结算，逼玩家进入坛内近身作战。 */
+    private static final double ANGEL_DAMAGE_RANGE = 30.0D;
+    /**
+     * R1803：满伤内圈——照灾变 {@code LLibrary_Boss_Monster} 的公式
+     * （{@code maxLimit = RangeLimit * 1.5}），上限 30 格时内圈为 20 格；
+     * 20~30 格线性衰减，30 格外直接拒绝。
+     */
+    private static final double ANGEL_DAMAGE_FULL_RANGE = ANGEL_DAMAGE_RANGE / 1.5D;
     /** R1510：浮游炮只在「百器共鸣」阶段出场（第 8 段起，含终段万法归一）。 */
     public static final int HALO_PHASE = 8;
     /** R1503：浮游炮可选的默认 枪械外模 枪，客户端图标与服务端子弹共用这一份。 */
@@ -520,6 +529,20 @@ public final class AngelRules {
     public static void onLivingDamage(LivingIncomingDamageEvent event) {
         LivingEntity target = event.getEntity();
         DamageSource source = event.getSource();
+        // R1821：切磋里无敌单位打她——整条伤害归零并取消，复位链也不接手
+        if (target instanceof EntityBulletAngel duelTarget
+                && invincibleDuelSource(duelTarget, source)) {
+            event.setAmount(0.0F);
+            event.setCanceled(true);
+            return;
+        }
+        // R1801：远距伤害直接拒绝，后续的补回/留血链路都不接手
+        if (target instanceof EntityBulletAngel farAngel
+                && angelDamageTooFar(farAngel, source)) {
+            event.setCanceled(true);
+            event.setAmount(0.0F);
+            return;
+        }
         // R1693：非切磋场次，她没有资格伤害玩家阵营——玩家与其女仆/宠物/召唤物
         // 即使被她放的爆炸/火焰/弹幕扫到，伤害也一律归零。
         EntityBulletAngel nonDuelSource = attributedAngel(source);
@@ -759,6 +782,38 @@ public final class AngelRules {
         }
     }
 
+    /**
+     * R1800：切磋中在天使 100×100×100 保护范围内摔死——只留 1 血，改走「挑战者倒下」收场，
+     * 不真的摔死。保护范围外、非切磋场次照旧。
+     */
+    @SubscribeEvent
+    public static void onChallengerFall(
+            net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof Player player) || player.isSpectator()) {
+            return;
+        }
+        if (!event.getSource().is(net.minecraft.world.damagesource.DamageTypes.FALL)) {
+            return;
+        }
+        // 切磋的 1 血闸门会先把致命伤害压到「当前血量 - 1」；这里按“压到 1 血”也算致命来判。
+        if (event.getNewDamage() < player.getHealth() - 1.0F) {
+            return;
+        }
+        try {
+            for (EntityBulletAngel angel : player.level().getEntitiesOfClass(
+                    EntityBulletAngel.class, player.getBoundingBox().inflate(80.0D))) {
+                if (!angel.duelFallGuard(player)) {
+                    continue;
+                }
+                event.setNewDamage(Math.max(0.0F, player.getHealth() - 1.0F));
+                angel.onChallengerFall(player);
+                return;
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
+        }
+    }
+
     /** R1438 / R1483：长矛/重锤这类线性叠加武器（直接给玩家百分比减伤）。 */
     private static boolean isLinearWeapon(EntityBulletAngel angel, DamageSource source) {
         String path = damagePath(source);
@@ -911,23 +966,125 @@ public final class AngelRules {
         return Math.max(0.0F, 1.0F - (0.30F + 0.10F * over));
     }
 
-    /** R1697：看到她索敌范围内的女仆饰品超过 7 件，说一次吐槽（每场一次）。 */
-    private static void maybeMockTrinketHoard(EntityBulletAngel angel, ServerLevel server) {
-        if (TRINKET_MOCKED.contains(angel.getUUID())) {
-            return;
+    /**
+     * R1821 / R1822：切磋里的无敌单位——原版无敌标志、TLM「替身地藏」词条，或本场已经
+     * 识别过的无敌单位。只用于玩家主动挑战的切磋；非切磋场次仍走原有逻辑。
+     * R1823：创造/旁观玩家可以照常打伤她；他们的原版无敌标志不算切磋无敌。
+     */
+    public static boolean isDuelInvincible(LivingEntity entity) {
+        if (entity == null) {
+            return false;
         }
-        for (com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid
-                : server.getEntitiesOfClass(
-                        com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid.class,
-                        angel.getBoundingBox().inflate(32.0D))) {
-            if (!maid.isAlive() || !EntityBulletAngel.isPlayerSide(maid)) {
+        try {
+            if (DUEL_INVINCIBLE.contains(entity.getUUID())) {
+                return true;
+            }
+            // R1823：创造/旁观的 abilities.invulnerable 不是「切磋无敌」——伤害照算
+            if (isCreativeSpectator(entity)) {
+                return false;
+            }
+            if (entity.isInvulnerable()) {
+                return true;
+            }
+            if (entity instanceof EntityMaid maid) {
+                // R1845：无法破坏的绀珠之药——ExtraLifeBauble 每次致死只 hurtAndBreak(1)，
+                // Unbreakable 让这次扣耐久直接空转，于是她可以无限复活。
+                return maid.getIsInvulnerable() || hasUnbreakableElixir(maid);
+            }
+            return false;
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.isDuelInvincible", t);
+            return false;
+        }
+    }
+
+    /**
+     * R1845：饰品栏里的「无法破坏」绀珠之药。只有装在饰品栏才会被 女仆框架 的
+     * ExtraLifeBauble 结算；放在背包里不生效，不按无敌算。
+     * 绀珠之药本身不可堆叠，Unbreakable 只能来自外部编辑/组件，正好对应「永远打不碎」。
+     */
+    private static boolean hasUnbreakableElixir(EntityMaid maid) {
+        try {
+            var bauble = maid.getMaidBauble();
+            for (int i = 0; i < bauble.getSlots(); i++) {
+                ItemStack stack = bauble.getStackInSlot(i);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                if (!ULTRAMARINE_ELIXIR.equals(
+                        BuiltInRegistries.ITEM.getKey(stack.getItem()))) {
+                    continue;
+                }
+                if (stack.has(DataComponents.UNBREAKABLE)) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.hasUnbreakableElixir", t);
+        }
+        return false;
+    }
+
+    /** R1823：创造/旁观玩家——不按无敌免伤，但仍触发那一次无敌单位语音。 */
+    private static boolean isCreativeSpectator(Entity entity) {
+        return entity instanceof Player player
+                && (player.isCreative() || player.isSpectator());
+    }
+
+    /** R1822：来源实体本身、或它发射的弹体主人是切磋无敌单位。 */
+    private static boolean invincibleSourceEntity(Entity entity, EntityBulletAngel angel) {
+        if (entity == null || entity == angel) {
+            return false;
+        }
+        if (entity instanceof LivingEntity living && isDuelInvincible(living)) {
+            return true;
+        }
+        if (entity instanceof net.minecraft.world.entity.projectile.Projectile projectile) {
+            Entity owner = projectile.getOwner();
+            return owner instanceof LivingEntity living
+                    && living != angel && isDuelInvincible(living);
+        }
+        return false;
+    }
+
+    /** R1821 / R1822：这一下是否来自切磋里的无敌单位——不能打伤她，也不许被复位链补回。 */
+    public static boolean invincibleDuelSource(EntityBulletAngel angel, DamageSource source) {
+        if (angel == null || !angel.isPlayerDuel() || source == null) {
+            return false;
+        }
+        // 直接实体与造成者都要查：弹体可能是独立的活体召唤物，真正的无敌主人挂在 owner 上
+        return invincibleSourceEntity(source.getDirectEntity(), angel)
+                || invincibleSourceEntity(source.getEntity(), angel);
+    }
+
+    /** R1697 / R1821：饰品超 7 件、出现无敌单位时各吐槽一次（每场最多一次）。 */
+    private static void maybeMockDuelHoard(EntityBulletAngel angel, ServerLevel server) {
+        boolean trinketOpen = !TRINKET_MOCKED.contains(angel.getUUID());
+        boolean invincibleOpen = !INVINCIBLE_MOCKED.contains(angel.getUUID());
+        // R1823：语音说过之后仍要继续扫——后出现的真无敌单位还要进本场锁
+        for (LivingEntity unit : server.getEntitiesOfClass(LivingEntity.class,
+                angel.getBoundingBox().inflate(32.0D))) {
+            if (unit == angel || !unit.isAlive() || !EntityBulletAngel.isPlayerSide(unit)) {
                 continue;
             }
-            if (maidTrinketCount(maid) > 7) {
+            boolean trulyInvincible = isDuelInvincible(unit);
+            if (trulyInvincible) {
+                // R1822：一旦确认，本场都按无敌单位处理——词条短暂消失也不接它的伤害
+                DUEL_INVINCIBLE.add(unit.getUUID());
+            }
+            // R1823：创造/旁观玩家不免疫伤害，但和真无敌单位一样触发那一次语音
+            if (invincibleOpen && (trulyInvincible || isCreativeSpectator(unit))) {
+                INVINCIBLE_MOCKED.add(angel.getUUID());
+                angel.sayDuelInvincible();
+                com.maidsmart.tool.PromaidLog.log("切磋机制",
+                        "检测到无敌单位 → 特殊语音一次 target=" + unit.getUUID());
+                invincibleOpen = false;
+            }
+            if (trinketOpen && unit instanceof EntityMaid maid && maidTrinketCount(maid) > 7) {
                 TRINKET_MOCKED.add(angel.getUUID());
                 angel.sayTrinketMock();
                 com.maidsmart.tool.PromaidLog.log("切磋机制", "女仆饰品超过 7 件 → 吐槽一次");
-                return;
+                trinketOpen = false;
             }
         }
     }
@@ -1261,6 +1418,11 @@ public final class AngelRules {
      */
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onMaidHurt(com.github.tartaricacid.touhoulittlemaid.api.event.MaidHurtEvent event) {
+        if (event.getMaid() instanceof EntityBulletAngel angel
+                && angelDamageTooFar(angel, event.getSource())) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getMaid() instanceof EntityBulletAngel angel && event.isCanceled()) {
             event.setCanceled(false);
             if (event.getAmount() > 0.0F) {
@@ -1277,6 +1439,57 @@ public final class AngelRules {
                     BULLET_DAMAGE.put(event.getMaid().getUUID(), event.getAmount());
                 }
                 event.setCanceled(false);
+            }
+        }
+    }
+
+    /**
+     * R1801/R1803：伤害来源距离倍率——直接实体优先，弹射物回退到发射者。
+     * <p>照灾变 {@code LLibrary_Boss_Monster#hurt}：20 格内满伤；20~30 格按
+     * {@code (30 - d) / (30 - 20)} 线性衰减；30 格及以上为 0（拒绝）。
+     * 没有来源实体（环境伤害）时返回 1，不参与距离判定。
+     */
+    private static float angelDistanceScale(EntityBulletAngel angel, DamageSource source) {
+        if (source == null) {
+            return 1.0F;
+        }
+        Entity attacker = source.getEntity();
+        if (attacker == null || attacker == angel) {
+            attacker = source.getDirectEntity();
+        }
+        if (attacker == null || attacker == angel) {
+            return 1.0F;
+        }
+        double distSqr = attacker.distanceToSqr(angel);
+        if (distSqr >= ANGEL_DAMAGE_RANGE * ANGEL_DAMAGE_RANGE) {
+            return 0.0F;
+        }
+        if (distSqr <= ANGEL_DAMAGE_FULL_RANGE * ANGEL_DAMAGE_FULL_RANGE) {
+            return 1.0F;
+        }
+        double dist = Math.sqrt(distSqr);
+        return (float) ((ANGEL_DAMAGE_RANGE - dist)
+                / (ANGEL_DAMAGE_RANGE - ANGEL_DAMAGE_FULL_RANGE));
+    }
+
+    /** R1801：伤害来源是否离她太远（倍率为 0）。 */
+    private static boolean angelDamageTooFar(EntityBulletAngel angel, DamageSource source) {
+        return angelDistanceScale(angel, source) <= 0.0F;
+    }
+
+    /** R1801：远距伤害直接拒绝——参考灾变的 boss 被动，狙击/远程炮台打不进来。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onAngelFarDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof EntityBulletAngel angel) {
+            // R1821：切磋里无敌单位打她——攻击入口就取消
+            if (invincibleDuelSource(angel, event.getSource())) {
+                event.setCanceled(true);
+                event.setAmount(0.0F);
+                return;
+            }
+            if (angelDamageTooFar(angel, event.getSource())) {
+                event.setCanceled(true);
+                event.setAmount(0.0F);
             }
         }
     }
@@ -1368,6 +1581,10 @@ public final class AngelRules {
         if (duel) {
             // R1669：记下这一拍是正面挡下的——settleDuelDamage 不许再按缺口把伤害补写回来
             DUEL_NULLIFIED.put(player.getUUID(), player.level().getGameTime());
+            // R1788：1~3 段格挡奖励计数（满 10 次由实体侧停手 5 秒）
+            if (attacker instanceof EntityBulletAngel shieldAngel) {
+                shieldAngel.registerDuelShieldBlock();
+            }
         }
         if (!use.isEmpty() && (duel || amount >= 3.0F)) {
             var slot = use == player.getMainHandItem()
@@ -1691,6 +1908,11 @@ public final class AngelRules {
                         (int) Math.floor(angel.getZ()));
             }
             case "bye" -> {
+                // 殉道坛天使不会离开世界：聊天送别不生效
+                if (angel.isAltarAnchored()) {
+                    angel.sayCooledArgs(player, "chat.maid_smart.angel.altarStay", "chat_altar_stay", 0L);
+                    return;
+                }
                 if (combat) {
                     angel.sayCooled(player, "chat.maid_smart.angel.chatBusy", 2, "chat_busy", 0L);
                     return;
@@ -1874,11 +2096,17 @@ public final class AngelRules {
             boolean playerExplosion = isExplosionDamage(damagePath(event.getSource()))
                     && attributedAngel(event.getSource()) == null
                     && (playerDealt || angel.isPlayerDuel());
-            // R1766：禁忌咒言——她被玩家的法术打中 → 法术暂时失效（10 秒不施法）
-            if (playerDealt && angel.getPhase().index() == 7
-                    && duelProtectionFor(angel) && isMagicSource(event.getSource())) {
+            // R1766 / R1793：禁忌咒言——她被玩家的法术打中 → 立刻打断施法、清掉场上法术，
+            // 接下来 10 秒不能施法。不再限制第 7 段/切磋，任何段位与 0 态都生效。
+            if (playerDealt && isMagicSource(event.getSource())) {
                 boolean fresh = !angel.isSilenced();
                 angel.markSilenced();
+                com.maidsmart.combat.MaidSpellCastCompat.stopCasting(angel);
+                int cleared = com.maidsmart.combat.MaidSpellCastCompat.clearAngelSpells(angel);
+                if (cleared > 0) {
+                    com.maidsmart.tool.PromaidLog.log("切磋机制",
+                            "法术命中：清除场上法术实体 " + cleared + " 个");
+                }
                 if (fresh && event.getSource().getEntity() instanceof Player caster) {
                     caster.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                             "hint.maid_smart.angel.spell_break"), true);
@@ -1971,9 +2199,27 @@ public final class AngelRules {
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof EntityBulletAngel angel) {
+            // R1821：切磋里无敌单位打她——Hurt 入口就归零，不进入后续补伤/留血
+            if (invincibleDuelSource(angel, event.getSource())) {
+                BULLET_DAMAGE.remove(angel.getUUID());
+                event.setAmount(0.0F);
+                event.setCanceled(true);
+                return;
+            }
+            // R1803：距离衰减只在 LOWEST 落一次（避免与 MaidHurtEvent 重复相乘）；
+            // 远距仍直接拒绝，20~30 格按灾变曲线缩放。
+            float scale = angelDistanceScale(angel, event.getSource());
+            if (scale <= 0.0F) {
+                event.setCanceled(true);
+                event.setAmount(0.0F);
+                return;
+            }
             Float amount = BULLET_DAMAGE.remove(angel.getUUID());
             if (amount != null && amount > 0.0F && event.getAmount() <= 0.0F) {
                 event.setAmount(amount);
+            }
+            if (scale < 1.0F && event.getAmount() > 0.0F) {
+                event.setAmount(event.getAmount() * scale);
             }
             return;
         }
@@ -2147,6 +2393,42 @@ public final class AngelRules {
     public static boolean isWitchImmune(net.minecraft.world.entity.Entity entity) {
         return entity != null && AngelTargeting.isStarWitch(entity)
                 && !AngelTargeting.duelPatchLoaded();
+    }
+
+    /**
+     * R1786：她自己的弹体（法术 / 箭矢 / 三叉戟 / 浮游炮）撞到魔女时直接跳过她，
+     * 不结算命中、不爆炸、不消失。ISS 的施法弹与 NeoForge 的箭矢都在命中前查这个事件，
+     * 取消即「忽略这个实体、继续飞」，所以这里只取消、不改弹体位置。
+     */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onAngelProjectilePassWitch(
+            net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) {
+        try {
+            if (!(event.getRayTraceResult()
+                    instanceof net.minecraft.world.phys.EntityHitResult hit)
+                    || !isWitchImmune(hit.getEntity())) {
+                return;
+            }
+            if (angelProjectile(event.getProjectile())) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
+        }
+    }
+
+    /** R1786：弹体是否归天使（本人 / 浮游炮枪架）。 */
+    private static boolean angelProjectile(
+            net.minecraft.world.entity.projectile.Projectile projectile) {
+        if (projectile == null) {
+            return false;
+        }
+        Entity owner = projectile.getOwner();
+        if (owner instanceof EntityBulletAngel) {
+            return true;
+        }
+        return owner != null
+                && owner.getPersistentData().getBoolean("PromaidAngelFunnelShooter");
     }
 
     /** R1470：玩家举盾正面挡住天使的长矛/三叉戟；R1656：重锤也能挡；R1658：必须面朝来袭方向。 */
@@ -2502,11 +2784,125 @@ public final class AngelRules {
      * R1376：解锁看门狗——每 20 拍复核一次「天使还活着、还在战斗段」。
      * 天使死了 / 被卸载 / 回 0 态 / 退场，锁立刻解除，不留永远醒不过来的单位。
      */
+    /** R1790：殉道坛范围内不自然刷怪。 */
+    @SubscribeEvent
+    public static void onAltarCheckSpawn(
+            net.neoforged.neoforge.event.entity.living.MobSpawnEvent.SpawnPlacementCheck event) {
+        if (event.getLevel() instanceof ServerLevel level && AngelAltar.inside(level, event.getPos())) {
+            event.setResult(net.neoforged.neoforge.event.entity.living.MobSpawnEvent
+                    .SpawnPlacementCheck.Result.FAIL);
+        }
+    }
+
+    /** R1790：殉道坛开启后，非殉道坛来源的天使不允许加入世界（含 /summon 与刷怪蛋兜底）。 */
+    @SubscribeEvent
+    public static void onAngelJoinLevel(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() || !(event.getLevel() instanceof ServerLevel level)
+                || !AngelAltar.enabledFor(level)) {
+            return; // 区块加载的既有天使保持原样，老存档不受影响
+        }
+        if (event.getEntity() instanceof EntityBulletAngel angel && !angel.isAltarAnchored()) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** R1794：殉道坛原生方块不可破坏——玩家/模组直接破坏。 */
+    @SubscribeEvent
+    public static void onAltarBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && AngelAltar.enabledFor(level)) {
+            if (AngelAltar.isNative(level, event.getPos())) {
+                event.setCanceled(true);
+            } else {
+                AngelAltar.unmarkForeign(event.getPos());
+            }
+        }
+    }
+
+    /** R1801/R1804：坛内不允许替换原生方块；新放的外来方块先标记，开战/收场统一清掉。 */
+    @SubscribeEvent
+    public static void onAltarPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && AngelAltar.enabledFor(level)
+                && AngelAltar.inside(level, event.getPos())) {
+            // R1804：目标格当前是原生非空气方块 → 直接拒绝，不再「先替换后补回」
+            if (AngelAltar.isNative(level, event.getPos())
+                    && !level.getBlockState(event.getPos()).isAir()) {
+                event.setCanceled(true);
+                return;
+            }
+            AngelAltar.markForeign(event.getPos());
+        }
+    }
+
+    /** R1804：坛内任意位置都不接受液体——水/岩浆连边界都进不来，原生花草不会被冲掉。 */
+    @SubscribeEvent
+    public static void onAltarFluidPlace(net.neoforged.neoforge.event.level.BlockEvent.FluidPlaceBlockEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && AngelAltar.enabledFor(level)
+                && AngelAltar.inside(level, event.getPos())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** R1794：殉道坛原生方块不受爆炸破坏。 */
+    @SubscribeEvent
+    public static void onAltarExplode(net.neoforged.neoforge.event.level.ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !AngelAltar.enabledFor(level)) {
+            return;
+        }
+        event.getAffectedBlocks().removeIf(pos -> AngelAltar.isNative(level, pos));
+    }
+
+    /** R1794：生物（末影人/凋灵等）也不能拆原生坛体。 */
+    @SubscribeEvent
+    public static void onAltarMobBreak(
+            net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent event) {
+        if (event.getEntity().level() instanceof ServerLevel level && AngelAltar.enabledFor(level)
+                && AngelAltar.isNative(level, event.getPos())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** R1804：活塞不能推动/破坏原生坛体——本体、推动面或推动路径命中原生方块就取消。 */
+    @SubscribeEvent
+    public static void onAltarPiston(net.neoforged.neoforge.event.level.PistonEvent.Pre event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !AngelAltar.enabledFor(level)) {
+            return;
+        }
+        net.minecraft.core.BlockPos base = event.getPos();
+        net.minecraft.core.Direction dir = event.getDirection();
+        if (AngelAltar.isNative(level, base) || AngelAltar.isNative(level, event.getFaceOffsetPos())) {
+            event.setCanceled(true);
+            return;
+        }
+        for (int i = 1; i <= 13; i++) {
+            if (AngelAltar.isNative(level, base.relative(dir, i))) {
+                event.setCanceled(true);
+                return;
+            }
+        }
+    }
+
+    /** R1801/R1804：坛内任意位置都不能用桶（水/岩浆/细雪），从源头堵住液体。 */
+    @SubscribeEvent
+    public static void onAltarBucket(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getLevel() instanceof ServerLevel level && AngelAltar.enabledFor(level)
+                && event.getItemStack().getItem()
+                instanceof net.minecraft.world.item.BucketItem
+                && AngelAltar.inside(level, event.getPos())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLevelTickPre(LevelTickEvent.Pre event) {
+        // R1842：坛内已无持续刷怪压力——清场改到每次开战一次（challenge / beginHostileBattle）。
+    }
+
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel() instanceof ServerLevel domeLevel) {
             EntityBulletAngel.tickHorrorPins(domeLevel);
             EntityBulletAngel.drainDomeCleanup(domeLevel);
+            AngelAltar.onLevelTick(domeLevel);
         }
         if (RETIRED.isEmpty()) {
             return;
@@ -2681,6 +3077,10 @@ public final class AngelRules {
         if (id == null || OUR_NAMESPACES.contains(id.getNamespace())) {
             return false;
         }
+        // R1807：巴掌右键只取消交互（长按拖动也不接），台词留给真正拍下去的伤害
+        if (EntityBulletAngel.isSlapItem(id)) {
+            return true;
+        }
         angel.denyControl(player, id);
         return true;
     }
@@ -2744,6 +3144,12 @@ public final class AngelRules {
     public static void onAngelHurtUncancel(
             net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof EntityBulletAngel angel) {
+            // R1821：无敌单位造成的伤害不接受任何「取消复位」链路的补回
+            if (invincibleDuelSource(angel, event.getSource())) {
+                event.setCanceled(true);
+                event.setAmount(0.0F);
+                return;
+            }
             if (event.isCanceled()) {
                 event.setCanceled(false);
             }
@@ -2866,6 +3272,15 @@ public final class AngelRules {
     /** R1697：本场已经说过「饰品太多」的吐槽（每场一次）。 */
     private static final java.util.Set<java.util.UUID> TRINKET_MOCKED =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** R1821：本场已经说过「无敌单位」的台词（每场一次）。 */
+    private static final java.util.Set<java.util.UUID> INVINCIBLE_MOCKED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** R1822：本场已确认的无敌单位；整场锁死，避免无敌词条短暂消失时又吃伤害。 */
+    private static final java.util.Set<java.util.UUID> DUEL_INVINCIBLE =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** R1845：女仆框架 的绀珠之药（ExtraLifeBauble）；配合 Unbreakable = 无限复活。 */
+    private static final ResourceLocation ULTRAMARINE_ELIXIR =
+            ResourceLocation.fromNamespaceAndPath("touhou_little_maid", "ultramarine_orb_elixir");
     private static final java.util.Map<java.util.UUID, Long> ORB_CONTACT_AT = new java.util.HashMap<>();
 
     /** R1670：第 5 段安全区域——她打三次才会被戳破，TNT 扔上去直接反弹。 */
@@ -3151,10 +3566,10 @@ public final class AngelRules {
             tickWildOrbs(angel);
             return;
         }
-        // R1697：索敌范围内有女仆饰品超过 7 件 → 每场说一次吐槽
+        // R1697 / R1821：索敌范围内女仆饰品超 7 件、或有无敌单位 → 每场各说一次
         if (angel.level() instanceof ServerLevel mockServer
                 && mockServer.getGameTime() % 40L == 0L) {
-            maybeMockTrinketHoard(angel, mockServer);
+            maybeMockDuelHoard(angel, mockServer);
         }
         if (angel.isReviving() || angel.getPhase().index() < 4) {
             clearDuelMechanics(angel);
@@ -3185,6 +3600,17 @@ public final class AngelRules {
 
     public static void clearDuelMechanics(EntityBulletAngel angel) {
         clearDuelMechanics(angel, false);
+    }
+
+    /** R1821：切磋开始/结束时清空「已吐槽」标记——换段、复活、清机制都不再重置。 */
+    public static void resetDuelMocks(EntityBulletAngel angel) {
+        if (angel == null) {
+            return;
+        }
+        TRINKET_MOCKED.remove(angel.getUUID());
+        INVINCIBLE_MOCKED.remove(angel.getUUID());
+        // 一世界一只天使；收场时连同本场锁定的无敌单位一起释放
+        DUEL_INVINCIBLE.clear();
     }
 
     /**
@@ -3226,7 +3652,6 @@ public final class AngelRules {
         releaseDuelSide(angel);
         ORB_READY_AT.remove(angel.getUUID());
         ORB_ROUND_AT.remove(angel.getUUID());
-        TRINKET_MOCKED.remove(angel.getUUID());
         angel.clearStealOrbs(angel.level() instanceof net.minecraft.server.level.ServerLevel stealServer
                 ? stealServer : null);
         ZONE_READY_AT.remove(angel.getUUID());
@@ -3788,7 +4213,6 @@ public final class AngelRules {
                 drawZoneRing(server, zone, now);
             }
             bounceZoneTnt(angel, zone, server);
-            defuseZoneCrystal(angel, zone, server, now);
         }
         // R1684：安全区内重生锚/水晶的爆炸冲量大幅衰减（上冲尤其）
         dampZoneLaunch(server, zones, now);
@@ -3851,9 +4275,12 @@ public final class AngelRules {
             if (dx * dx + dz * dz > ZONE_RADIUS * ZONE_RADIUS || dy < -2.5D || dy > 4.0D) {
                 continue;
             }
-            // R1767：时间保护圈只看「站进来过且没到期」；次数盾看剩余耐久
+            // R1767 / R1823：时间保护圈站进来就起 10 秒计时；次数盾看剩余耐久
             if (zone.timed) {
-                if (zone.absorbUntil > 0L && now < zone.absorbUntil) {
+                if (zone.absorbUntil == 0L) {
+                    zone.absorbUntil = now + ZONE_LIFE;
+                }
+                if (now < zone.absorbUntil) {
                     return true;
                 }
                 continue;
@@ -3916,14 +4343,15 @@ public final class AngelRules {
         return list;
     }
 
-    /** R1710：已激活（还在 10 秒保护期）的区域用金黄色尘粒子，和待机区一眼分开。 */
+    /** R1710/R1828：已激活（还在 10 秒保护期）的区域用青色尘粒子——不再用金黄，避免和龙卷风混淆。 */
     private static final net.minecraft.core.particles.ParticleOptions ZONE_DUST_ACTIVE =
             new net.minecraft.core.particles.DustParticleOptions(
-                    new org.joml.Vector3f(1.0F, 0.84F, 0.16F), 1.0F);
+                    new org.joml.Vector3f(0.15F, 0.90F, 1.0F), 1.45F);
 
     /**
-     * R1713：次数安全圈（第 5/6 段的耐久圈）随受击次数变淡：粒子从绿星换成尘粒子，
-     * 颜色一档档往黄色走（0 次最绿、6 次已经接近激活态的金黄），配合 drawZoneRing 的疏密。
+     * R1713/R1828：次数安全圈（第 5/6 段的耐久圈）随受击次数变淡：粒子从绿星换成尘粒子，
+     * 颜色一档档往青色走（0 次最绿、6 次接近激活态的青），配合 drawZoneRing 的疏密。
+     * 终点从金黄改成青色：龙卷风本身是黄色，保护区不能再跟它撞色。
      */
     private static final net.minecraft.core.particles.ParticleOptions[] ZONE_DUST_HITS =
             zoneDustByHits();
@@ -3933,11 +4361,11 @@ public final class AngelRules {
                 new net.minecraft.core.particles.ParticleOptions[ZONE_HITS + 1];
         for (int i = 0; i <= ZONE_HITS; i++) {
             float t = i / (float) ZONE_HITS;
-            float r = 0.35F + 0.65F * t;
-            float g = 1.0F - 0.16F * t;
-            float b = 0.35F - 0.19F * t;
+            float r = 0.45F - 0.30F * t;
+            float g = 1.0F - 0.10F * t;
+            float b = 0.45F + 0.55F * t;
             out[i] = new net.minecraft.core.particles.DustParticleOptions(
-                    new org.joml.Vector3f(r, g, b), 1.0F);
+                    new org.joml.Vector3f(r, g, b), 1.35F);
         }
         return out;
     }
@@ -3952,42 +4380,45 @@ public final class AngelRules {
 
     private static void drawZoneRing(ServerLevel server, SafeZone zone, long now) {
         net.minecraft.core.particles.ParticleOptions particle = zoneParticle(zone, now);
-        // R1695：圈变大后光点数量一起加，轮廓仍然是一条整圆
-        // R1713：次数圈挨一下少三个光点（24 → 6），看起来就是「快被打穿了」
-        int points = zone.timed ? 24 : Math.max(6, 24 - zone.hits * 3);
+        // R1810：保护圈加密提亮——轮廓点数 24 → 36（受击每下少 4 点，最低 12），
+        // 每点叠 2 颗粒子；尘粒尺寸同时加大，夜间/远处也能看清整圆圈。
+        int points = zone.timed ? 36 : Math.max(12, 36 - zone.hits * 4);
         for (int i = 0; i < points; i++) {
             double a = (i / (double) points) * Math.PI * 2.0D + (now % 40L) * 0.04D;
             server.sendParticles(particle,
                     zone.x + Math.cos(a) * ZONE_RADIUS, zone.y + 0.15D,
-                    zone.z + Math.sin(a) * ZONE_RADIUS, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                    zone.z + Math.sin(a) * ZONE_RADIUS, 2, 0.02D, 0.01D, 0.02D, 0.0D);
         }
         server.sendParticles(particle,
-                zone.x, zone.y + 1.2D, zone.z, 2, 0.15D, 0.8D, 0.15D, 0.005D);
+                zone.x, zone.y + 1.2D, zone.z, 4, 0.25D, 0.9D, 0.25D, 0.01D);
     }
 
-    /** R1681：末影水晶落进安全区 → 直接哑火拆掉，不再炸玩家。 */
-    private static void defuseZoneCrystal(EntityBulletAngel angel, SafeZone zone,
-                                          ServerLevel server, long now) {
-        if (now % 10L != 0L) {
-            return;
+    /** R1823：这处安全区里是否有活着的玩家（旁观者不算）——有玩家才弹 TNT。 */
+    private static boolean zoneHasPlayer(ServerLevel server, SafeZone zone) {
+        double radius2 = ZONE_RADIUS * ZONE_RADIUS;
+        for (Player p : server.getEntitiesOfClass(Player.class, new net.minecraft.world.phys.AABB(
+                zone.x - ZONE_RADIUS, zone.y - 2.5D, zone.z - ZONE_RADIUS,
+                zone.x + ZONE_RADIUS, zone.y + 4.0D, zone.z + ZONE_RADIUS))) {
+            if (!p.isAlive() || p.isSpectator()) {
+                continue;
+            }
+            double dx = p.getX() - zone.x;
+            double dz = p.getZ() - zone.z;
+            double dy = p.getY() - zone.y;
+            if (dx * dx + dz * dz <= radius2 && dy >= -2.5D && dy <= 4.0D) {
+                return true;
+            }
         }
-        net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
-                zone.x - ZONE_RADIUS, zone.y - 2.0D, zone.z - ZONE_RADIUS,
-                zone.x + ZONE_RADIUS, zone.y + 4.0D, zone.z + ZONE_RADIUS);
-        for (net.minecraft.world.entity.boss.enderdragon.EndCrystal crystal
-                : server.getEntitiesOfClass(
-                        net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, box)) {
-            crystal.discard();
-            server.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER,
-                    crystal.getX(), crystal.getY() + 0.5D, crystal.getZ(),
-                    20, 0.5D, 0.6D, 0.5D, 0.03D);
-            com.maidsmart.tool.PromaidLog.log("切磋机制", "安全区拆掉了一颗末影水晶");
-        }
+        return false;
     }
 
     /** R1670：她扔向区域的 TNT 直接反弹（反向速度 + 重新点火），不吃区域耐久。 */
     private static void bounceZoneTnt(EntityBulletAngel angel, SafeZone zone,
                                       ServerLevel server) {
+        // R1823：圈里没有玩家 → 不弹；保护圈只在保护人时拦她扔进来的 TNT
+        if (!zoneHasPlayer(server, zone)) {
+            return;
+        }
         net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
                 zone.x - ZONE_RADIUS, zone.y - 1.0D, zone.z - ZONE_RADIUS,
                 zone.x + ZONE_RADIUS, zone.y + 3.0D, zone.z + ZONE_RADIUS);
@@ -4569,9 +5000,13 @@ public final class AngelRules {
                         || dy < -2.5D || dy > 4.0D) {
                     continue;
                 }
-                // R1767：时间保护圈要「站进来过且没到期」；次数盾看剩余耐久
+                // R1767 / R1823：时间保护圈「站进来就开始 10 秒计时」——爆炸豁免与击退
+                // 衰减走同一个入口，不能等到第一次挨打才启动。
                 if (zone.timed) {
-                    if (zone.absorbUntil > 0L && now < zone.absorbUntil) {
+                    if (zone.absorbUntil == 0L) {
+                        zone.absorbUntil = now + ZONE_LIFE;
+                    }
+                    if (now < zone.absorbUntil) {
                         return true;
                     }
                     continue;
@@ -4611,6 +5046,23 @@ public final class AngelRules {
     private static final java.util.Map<java.util.UUID, UnityFinale> DUEL_FINALE =
             new java.util.HashMap<>();
 
+    /**
+     * R1811：终段倒计时只认挑战者本人，不再按 64 格距离找。
+     * <p>旧逻辑每拍用 {@code nearestDuelPlayer(..., 64)} 找最近玩家；终段她可以飞到 75 格高，
+     * 玩家在地面时三维距离轻易超过 64，查找返回 null → 每拍 {@code endsAt += 20}，
+     * HUD 上就是「倒计时突然不动」。现在先按 UUID 找挑战者（同维度、活着、非旁观），
+     * 只有挑战者真的不在场时才保留原来的「顺延一拍」兜底。
+     */
+    private static Player duelChallenger(net.minecraft.server.level.ServerLevel server,
+                                         EntityBulletAngel angel) {
+        for (Player p : server.players()) {
+            if (p.isAlive() && !p.isSpectator() && angel.isChallenger(p)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
     private static void tickUnityFinale(EntityBulletAngel angel) {
         if (angel == null || !duelProtectionFor(angel) || angel.isDying()
                 || angel.getPhase().index() != 9
@@ -4623,8 +5075,11 @@ public final class AngelRules {
             finale = new UnityFinale();
             finale.endsAt = now + UNITY_FINALE_TICKS;
             DUEL_FINALE.put(angel.getUUID(), finale);
-            Player p = nearestDuelPlayer(server, angel, angel.getX(),
-                    angel.getY(), angel.getZ(), 64.0D);
+            Player p = duelChallenger(server, angel);
+            if (p == null) {
+                p = nearestDuelPlayer(server, angel, angel.getX(),
+                        angel.getY(), angel.getZ(), 64.0D);
+            }
             if (p != null) {
                 p.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                         "hint.maid_smart.angel.unity_start"), true);
@@ -4632,8 +5087,11 @@ public final class AngelRules {
             com.maidsmart.tool.PromaidLog.log("切磋机制", "万法归一：单一倒计时 "
                     + (UNITY_FINALE_TICKS / 20) + " 秒，不扣血；走完播切磋败北");
         }
-        Player p = nearestDuelPlayer(server, angel, angel.getX(),
-                angel.getY(), angel.getZ(), 64.0D);
+        Player p = duelChallenger(server, angel);
+        if (p == null) {
+            p = nearestDuelPlayer(server, angel, angel.getX(),
+                    angel.getY(), angel.getZ(), 64.0D);
+        }
         if (p == null) {
             // 场上没人：整体顺延一拍，不空走倒计时
             finale.endsAt += 20L;

@@ -80,6 +80,15 @@ public final class MaidSpearTask implements IAttackTask {
         if (target == null || !target.m_6084_()) {
             return true;
         }
+        // R1798：格挡奖励停手窗口不再收掉长矛任务——她还要继续追着玩家走；
+        // 真正不造成伤害由 MaidSpearUseBehavior 的停手分支保证。
+        // R1785：天使的索敌半径由 AngelTargeting 统一裁决（0 态 64 / 战斗段 64~128）。
+        // 女仆框架 的 restrict radius 往往小得多，旧判据会在她仍应作战时清掉脑内目标；
+        // 而原版 StopAttackingIfTargetInvalid 只擦脑记忆、不清 Mob.getTarget，
+        // 行为层读到空目标就原地站着。天使跳过这段距离判据，只保留换矛/目标死亡。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            return false;
+        }
         try {
             // 【R1286】链路启动后把收手半径放大到 64 格：小体型敌人一击飞就出去
             // 二三十格，按 searchRadius 收手等于"打一下丢一次目标"。

@@ -110,6 +110,7 @@ public final class PromaidClientSetup {
         com.maidsmart.flight.FlightTrackClient.ensureRegistered();
     }
 
+
     /** R1166：绕行轨道（S2C）→ 客户端缓存 + 渲染 */
     public static void updateFlightTrack(
             com.maidsmart.patrol.PatrolNetworking.FlightTrackPacket pkt) {
@@ -280,5 +281,6 @@ public final class PromaidClientSetup {
     private static void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         com.maidsmart.voice.ClientVoicePlayback.onClientTick();
         com.maidsmart.client.PromaidVoiceSoundInstance.tickPending();
+        com.maidsmart.client.AngelModelShield.tick();
     }
 }

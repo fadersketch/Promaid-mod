@@ -739,6 +739,11 @@ public class MaidCombatTacticsBehavior extends Behavior<EntityMaid> {
      * （主手）与荆棘反击（目标护甲）。
      */
     private boolean swingCritHit(ServerLevel level, EntityMaid maid, LivingEntity target) {
+        // R1798：格挡奖励停手窗口只停攻击——跳劈暴击也不结算
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                && pauseAngel.duelAttackPaused()) {
+            return false;
+        }
         if (FriendlyFireGuard.isFriendly(maid, target)) {
             return false; // 主人/友方不做跳劈暴击
         }
@@ -749,7 +754,19 @@ public class MaidCombatTacticsBehavior extends Behavior<EntityMaid> {
         float ench = net.minecraft.world.item.enchantment.EnchantmentHelper.m_44833_(
                 weapon, target.m_6336_());
         float dmg = base * 1.5F + ench; // 玩家暴击：攻击力 × 1.5 + 附魔加成
-        boolean hit = target.m_6469_(maid.m_269291_().m_269333_(maid), dmg);
+        net.minecraft.world.damagesource.DamageSource source =
+                maid.m_269291_().m_269333_(maid);
+        float hpBefore = target.m_21223_();
+        boolean hit = target.m_6469_(source, dmg);
+        // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——天使的跳劈对女仆走注入
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && target instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                && target.m_6084_() && !target.m_5833_() && angel.m_6779_(target)
+                && target.m_21223_() >= hpBefore - 0.01F) {
+            hit |= com.maidsmart.angel.AngelRules.forceMaidDamage(target, source, hpBefore,
+                    dmg, com.maidsmart.angel.AngelRules.maidDamageFloor(angel, target),
+                    false, "跳劈·女仆");
+        }
         if (!hit) {
             return false;
         }
@@ -942,6 +959,11 @@ public class MaidCombatTacticsBehavior extends Behavior<EntityMaid> {
      */
     private void meleeCounterAttack(EntityMaid maid, LivingEntity target) {
         try {
+            // R1798：格挡奖励停手窗口只停攻击——追击反击的横扫也不结算
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                    && pauseAngel.duelAttackPaused()) {
+                return;
+            }
             ServerLevel level = (ServerLevel) maid.m_9236_();
             // 早期内部五百零五【隔墙扫到墙后怪】：本反击按"目标周围 2 格 AABB"横扫，
             // 旧版只查 FriendlyFireGuard，**没有视线判定**——隔着一堵墙时目标贴墙站着，
@@ -975,7 +997,20 @@ public class MaidCombatTacticsBehavior extends Behavior<EntityMaid> {
                 if (!SelfPreservationBehavior.hasSight(maid, victim)) {
                     continue;
                 }
-                victim.m_6469_(maid.m_269291_().m_269333_(maid), damage);
+                net.minecraft.world.damagesource.DamageSource sweepSource =
+                        maid.m_269291_().m_269333_(maid);
+                float hpBefore = victim.m_21223_();
+                victim.m_6469_(sweepSource, damage);
+                // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——天使横扫对女仆走注入
+                if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                        && victim instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                        && victim.m_6084_() && !victim.m_5833_() && angel.m_6779_(victim)
+                        && victim.m_21223_() >= hpBefore - 0.01F) {
+                    com.maidsmart.angel.AngelRules.forceMaidDamage(victim, sweepSource,
+                            hpBefore, damage,
+                            com.maidsmart.angel.AngelRules.maidDamageFloor(angel, victim),
+                            false, "横扫·女仆");
+                }
                 // 原版击退（m_147240_ = knockback，方向 = 女仆→受害者，强度 0.5 = 玩家普攻级）
                 double dx = victim.m_20185_() - maid.m_20185_();
                 double dz = victim.m_20189_() - maid.m_20189_();

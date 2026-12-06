@@ -514,7 +514,20 @@ public class MaidWoodBehavior extends MaidWorkBehavior {
     }
 
     @Override
+    protected void onTeleportTargetCleared(EntityMaid maid) {
+        this.stuckTarget = null;
+        this.blockedWoods.clear();
+        this.dtDropTicks = 0;
+        this.dtDropPos = null;
+        WOODING.remove(maid.m_20148_());
+    }
+
+    @Override
     protected void m_6725_(ServerLevel level, EntityMaid maid, long gameTime) {
+        // R1827：被传送后先清掉原树目标与 brain 走位，下一拍按新位置重扫。
+        if (this.resetTargetIfTeleported(maid)) {
+            return;
+        }
         // R1563：DT 倒树的木头落地才有——5 秒回收窗内每拍就地拾取一次
         if (this.dtDropTicks > 0) {
             this.dtDropTicks--;

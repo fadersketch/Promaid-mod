@@ -502,7 +502,10 @@ public class MasterDeathTeleportHandler {
         }
         try {
             for (String k : new String[]{"FallDistance", "Motion", "Fire",
-                    "DeathTime", "HurtTime", "HurtByTimestamp"}) {
+                    "DeathTime", "HurtTime", "HurtByTimestamp",
+                    // R1825：空袭/滑翔中死亡时，快照会带 FallFlying、NoGravity 与姿势；
+                    // 直接 load 会让她复活后仍保持滑翔/悬空，永远落不下来。
+                    "FallFlying", "NoGravity", "Pose"}) {
                 nbt.m_128473_(k);
             }
             nbt.m_128350_("FallDistance", 0.0f);
@@ -538,6 +541,26 @@ public class MasterDeathTeleportHandler {
                     net.minecraft.world.effect.MobEffects.f_19606_, 40, 4));
             maid.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
                     net.minecraft.world.effect.MobEffects.f_19607_, 40, 0));
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MasterDeathTeleportHandler", ignored);
+        }
+    }
+
+    /**
+     * R1825：空袭/滑翔姿势复位——**只对刚按死亡快照造出来的新女仆调用**。
+     * 死亡快照会带 FallFlying/NoGravity/Pose（见 {@link #sanitizeDeathState}），load 后
+     * 实体标志位与姿势可能仍按旧状态重建；这里再压回站立，并清空她的空袭静态状态
+     * （滑翔标志 + 空袭行为表），否则她复活后原地悬空、永远落不下来。
+     * 与 {@link #cleanseAfterRevive} 分开：后者也会被「其实还活着」的 blocker 调用，
+     * 不能把一只正在空袭的活女仆强行按到地上。
+     */
+    public static void resetFlightPoseAfterRevive(net.minecraft.world.entity.LivingEntity maid) {
+        try {
+            maid.m_20242_(false);            // NoGravity = false
+            maid.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+            if (maid instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid mm) {
+                com.maidsmart.combat.MaidFlightKit.setGliding(mm, false);
+                com.maidsmart.combat.MaidFlightCombatBehavior.forget(mm.m_20148_());
+            }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MasterDeathTeleportHandler", ignored);
         }
     }

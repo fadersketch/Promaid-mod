@@ -25,8 +25,6 @@ public final class AngelSurrenderNetworking {
 
     /** 服务端找天使的半径（格） */
     private static final double SEARCH_RANGE = 32.0D;
-    /** R1423：J 键送别只认脚边的 0 态天使（与潜行 + 刷怪蛋同档的手边距离） */
-    private static final double FAREWELL_RANGE = 6.0D;
 
     private AngelSurrenderNetworking() {
     }
@@ -36,9 +34,6 @@ public final class AngelSurrenderNetworking {
         PayloadRegistrar r = event.registrar("1");
         r.playToServer(TryPacket.TYPE, StreamCodec.ofMember(TryPacket::encode, TryPacket::decode),
                 TryPacket::handle);
-        // R1564：消去天使键的专用包（与投降同一 registrar）
-        r.playToServer(FarewellPacket.TYPE, StreamCodec.ofMember(FarewellPacket::encode, FarewellPacket::decode),
-                FarewellPacket::handle);
     }
 
     /** 客户端：发「我要投降」 */
@@ -46,55 +41,6 @@ public final class AngelSurrenderNetworking {
         PacketDistributor.sendToServer(new TryPacket());
     }
 
-    /** 客户端：发「送她离开」（R1564 消去天使键） */
-    public static void sendFarewell() {
-        PacketDistributor.sendToServer(new FarewellPacket());
-    }
-
-    /** C2S：请求送别（空包；服务端找脚边 0 态天使，找不到给一句 action bar 提示） */
-    public record FarewellPacket() implements CustomPacketPayload {
-
-        public static final CustomPacketPayload.Type<FarewellPacket> TYPE =
-                new CustomPacketPayload.Type<>(
-                        ResourceLocation.fromNamespaceAndPath("maid_smart", "angel_farewell"));
-
-        public static void encode(FarewellPacket pkt, FriendlyByteBuf buf) {
-        }
-
-        public static FarewellPacket decode(FriendlyByteBuf buf) {
-            return new FarewellPacket();
-        }
-
-        public static void handle(FarewellPacket pkt,
-                                  net.neoforged.neoforge.network.handling.IPayloadContext ctx) {
-            ctx.enqueueWork(() -> {
-                if (ctx.flow() != PacketFlow.SERVERBOUND) {
-                    return;
-                }
-                ServerPlayer player = (ServerPlayer) ctx.player();
-                if (player == null || !(player.level() instanceof ServerLevel level)) {
-                    return;
-                }
-                for (EntityBulletAngel angel : level.getEntitiesOfClass(EntityBulletAngel.class,
-                        player.getBoundingBox().inflate(FAREWELL_RANGE))) {
-                    if (!angel.getPhase().combat() && !angel.isDying() && !angel.isFarewell()
-                            && !angel.isReviving() && !angel.isLeaving() && angel.isAlive()) {
-                        angel.beginFarewell(player);
-                        return;
-                    }
-                }
-                // R1564：专门键位按了却没有可送别的她——action bar 一句轻提示（不进聊天栏）
-                player.displayClientMessage(
-                        net.minecraft.network.chat.Component.translatable(
-                                "chat.maid_smart.angel.farewellNone"), true);
-            });
-        }
-
-        @Override
-        public CustomPacketPayload.Type<FarewellPacket> type() {
-            return TYPE;
-        }
-    }
     /** C2S：请求投降（空包；真正的校验全在服务端） */
     public record TryPacket() implements CustomPacketPayload {
 
@@ -117,15 +63,6 @@ public final class AngelSurrenderNetworking {
                 ServerPlayer player = (ServerPlayer) ctx.player();
                 if (player == null || !(player.level() instanceof ServerLevel level)) {
                     return;
-                }
-                // R1423：0 态天使就在脚边时，J 键 = 送她离开（鞠躬 + 台词 + 粒子散场，不算死亡）
-                for (EntityBulletAngel angel : level.getEntitiesOfClass(EntityBulletAngel.class,
-                        player.getBoundingBox().inflate(FAREWELL_RANGE))) {
-                    if (!angel.getPhase().combat() && !angel.isDying() && !angel.isFarewell()
-                            && !angel.isReviving() && !angel.isLeaving() && angel.isAlive()) {
-                        angel.beginFarewell(player);
-                        return;
-                    }
                 }
                 for (EntityBulletAngel angel : level.getEntitiesOfClass(EntityBulletAngel.class,
                         player.getBoundingBox().inflate(SEARCH_RANGE))) {
@@ -150,12 +87,6 @@ public final class AngelSurrenderNetworking {
                     angel.unwindRestore();
                     if (!angel.isAlive() || angel.isDying() || angel.isLeaving()) {
                         continue;
-                    }
-                    // 送别路径：0 态天使在脚边（与上面 6 格同口径；该窗口里扫不到她）
-                    if (!angel.getPhase().combat() && !angel.isFarewell() && !angel.isReviving()
-                            && angel.distanceToSqr(player) <= FAREWELL_RANGE * FAREWELL_RANGE) {
-                        angel.beginFarewell(player);
-                        return;
                     }
                     // 投降路径：挑战者本人 + 战斗进行中（与 canSurrender 同口径）
                     if (angel.canSurrender(player)

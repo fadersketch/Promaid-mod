@@ -743,6 +743,11 @@ public class MaidCombatTacticsBehavior extends Behavior<EntityMaid> {
      * （主手）与荆棘反击（目标护甲）。
      */
     private boolean swingCritHit(ServerLevel level, EntityMaid maid, LivingEntity target) {
+        // R1798：格挡奖励停手窗口只停攻击——跳劈暴击也不结算
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                && pauseAngel.duelAttackPaused()) {
+            return false;
+        }
         if (FriendlyFireGuard.isFriendly(maid, target)) {
             return false; // 主人/友方不做跳劈暴击
         }
@@ -957,6 +962,11 @@ public class MaidCombatTacticsBehavior extends Behavior<EntityMaid> {
      */
     private void meleeCounterAttack(EntityMaid maid, LivingEntity target) {
         try {
+            // R1798：格挡奖励停手窗口只停攻击——追击反击的横扫也不结算
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                    && pauseAngel.duelAttackPaused()) {
+                return;
+            }
             ServerLevel level = (ServerLevel) maid.level();
             // 早期内部五百零五【隔墙扫到墙后怪】：本反击按"目标周围 2 格 AABB"横扫，
             // 旧版只查 FriendlyFireGuard，**没有视线判定**——隔着一堵墙时目标贴墙站着，

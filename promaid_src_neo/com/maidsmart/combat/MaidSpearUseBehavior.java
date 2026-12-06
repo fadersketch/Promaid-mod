@@ -209,6 +209,21 @@ public final class MaidSpearUseBehavior extends Behavior<EntityMaid> {
         double distSq = maid.distanceToSqr(target);
         ENGAGED.add(maid.getUUID());
         markEngaged(maid, maid.level().getGameTime());
+        // R1798：格挡奖励停手窗口——只走位不接战。停掉蓄力/伤害窗口，远了继续追，
+        // 近了后撤拉开；不再像旧版那样把整条长矛任务收掉、人钉在原地。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                && pauseAngel.duelAttackPaused()) {
+            SpearCoreCompat.stopCharge(maid);
+            this.phase = 0;
+            this.chargeTicks = 0;
+            this.windowForced = false;
+            if (distSq > ENGAGE_SQR) {
+                this.chase(maid, target);
+            } else {
+                this.tickRetreat(level, maid, target, distSq);
+            }
+            return;
+        }
         // 【R1292】只有"骑乘指挥棒绑上去"这一档走这里：她是乘客时位移被鞍位每拍覆写，
         // 自己那套阶段机推不动她。这一段整段交给长矛核心自己的 SpearUseGoal——
         // 高版本僵尸持矛（骑马也照样打）用的就是它，全程只用 navigation，正好接得上

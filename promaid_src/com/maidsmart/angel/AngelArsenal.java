@@ -567,6 +567,9 @@ public final class AngelArsenal {
 
     private static boolean meleeHit(EntityBulletAngel angel, ServerLevel server,
                                     LivingEntity target, boolean maceSmash, float forcedFall) {
+        if (angel.duelAttackPaused()) {
+            return false; // R1788：格挡奖励停手窗口
+        }
         ItemStack weapon = angel.m_21205_();
         float damage = (float) angel.m_21133_(Attributes.f_22281_);
         damage += net.minecraft.world.item.enchantment.EnchantmentHelper.m_44833_(
@@ -583,12 +586,22 @@ public final class AngelArsenal {
             damage += SpearCoreCompat.speedDamageBonus(angel, target, weapon);
         }
         var source = angel.m_269291_().m_269333_(angel);
+        float hpBefore = target.m_21223_();
         boolean hit = target.m_6469_(source, damage);
         // R1558：玩家吃她的伤害要有无敌帧——只对非玩家保留「清帧重打」的必中口径
         if (!hit && !(target instanceof Player) && target.f_19802_ > 0) {
             // 平A 刚打中时目标还在无敌帧里：清掉再结算一次，保证「链路出手就一定打到」
             target.f_19802_ = 0;
             hit = target.m_6469_(source, damage);
+        }
+        // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——她的近战链（含重锤平A）对女仆走注入
+        if (target instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                && target.m_6084_() && !target.m_5833_() && angel.m_6779_(target)
+                && target.m_21223_() >= hpBefore - 0.01F) {
+            hit |= com.maidsmart.angel.AngelRules.forceMaidDamage(target, source,
+                    hpBefore, damage,
+                    com.maidsmart.angel.AngelRules.maidDamageFloor(angel, target),
+                    false, "近战·女仆");
         }
         if (!hit) {
             return false;
@@ -1595,6 +1608,10 @@ public final class AngelArsenal {
             if (angel.isStunned()) {
                 return;
             }
+            // R1798：格挡奖励停手窗口——浮游炮也停火，但枪仍跟着她移动
+            if (angel.duelAttackPaused()) {
+                return;
+            }
             // R1632：弓弩替代组按各自的拉弓/装填间隔射箭，不过载（过载只属于枪械）
             if (state.bowMode) {
                 tickBows(angel, server, target, state, now);
@@ -2240,6 +2257,16 @@ public final class AngelArsenal {
             float before = target.m_21223_();
             boolean normalLanded = target.m_6469_(normalSrc, half);
             boolean trueLanded = target.m_6469_(trueSrc, half);
+            // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——过载破甲弹两半都走注入
+            if (target instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                    && target.m_6084_() && !target.m_5833_() && angel.m_6779_(target)
+                    && target.m_21223_() >= before - 0.01F) {
+                float floor = com.maidsmart.angel.AngelRules.maidDamageFloor(angel, target);
+                com.maidsmart.angel.AngelRules.forceMaidDamage(target, normalSrc, before,
+                        half, floor, false, "过载·女仆");
+                com.maidsmart.angel.AngelRules.forceMaidDamage(target, trueSrc,
+                        target.m_21223_(), half, floor, true, "过载·女仆");
+            }
             String path = (normalLanded ? "normal" : "") + (trueLanded ? "+true" : "");
             logOverdriveBreak(server, angel, target, amount, before,
                     path.isEmpty() ? "none" : path);

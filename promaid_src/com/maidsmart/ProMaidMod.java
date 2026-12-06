@@ -72,6 +72,11 @@ public class ProMaidMod {
                     com.maidsmart.angel.AngelRegistry.BULLET_ANGEL, 0xFFFFFF, 0xFFFFFF,
                     new Item.Properties()));
 
+    /** R1842：殉道之羽——女仆框架祭坛合成，主世界长夜露天升空进入殉道坛维度；
+     *  不可堆叠、使用不消耗，坛内再次使用返回来处。 */
+    public static final RegistryObject<Item> MARTYR_FEATHER = ITEMS.register("martyr_feather",
+            () -> new com.maidsmart.angel.MartyrFeatherItem(new Item.Properties().m_41503_(1)));
+
     /** R1430：复活绕体内圈的法术图标——隐藏物品，只靠 CustomModelData 切 12 张法术贴图。 */
     public static final RegistryObject<Item> SPELL_ICON = ITEMS.register("spell_icon",
             () -> new Item(new Item.Properties()));
@@ -158,6 +163,9 @@ public class ProMaidMod {
         com.maidsmart.angel.AngelRules.hookTaczGunGuard();
         // 早期内部六百〇二：粉火"一定会灭"的兜底层（登记表到期抹除 + 区块加载清理）
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.combat.PinkFireSweep.class);
+        // R1815：龙卷之护佑命中后的 5 秒禁疗 / 正面效果拦截
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(
+                com.maidsmart.combat.TornadoSuppression.class);
         // 早期内部五百九十七：粉色火焰方块（maid_smart:pink_fire）——爆炸火焰改粉色的载体
         com.maidsmart.combat.PinkFireBlock.register(FMLJavaModLoadingContext.get().getModEventBus());
         // 早期内部六百一十六：压缩盒网络层（自制界面：大堆数量走自己的 int）
@@ -647,6 +655,8 @@ public class ProMaidMod {
                 return;
             }
             COMMON_CONFIG = event.getConfig();
+            // R1849：注册旧版世界规则 promaidAltar（默认值取 misc.angelAltar）。
+            com.maidsmart.angel.AngelAltar.registerGameRule();
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("ProMaidMod", ignored);
         } finally {
             inConfigEvent = false;

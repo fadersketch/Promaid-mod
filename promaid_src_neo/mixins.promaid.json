@@ -5,6 +5,7 @@
   "plugin": "com.maidsmart.PromaidMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AltarProtectionMixin",
     "FollowPreserveMixin",
     "MaidFollowOwnerTickMixin",
     "MaidTeleportPreserveMixin",
@@ -55,6 +56,7 @@
     "MaidInternalHistoryMixin",
     "MaidPlayerDamageMixin",
     "GunHurtMaidTaczMixin",
+    "AngelGunGlassMixin",
     "LoveLoatheCageBlockMixin",
     "LoveLoatheCageEntityMixin",
     "GunHurtMaidSwarfareMixin",
@@ -103,6 +105,7 @@
     "MaidGoetyMoveSuppressMixin",
     "MaidBedWakeBlockMixin",
     "PromaidMessageGateMixin",
+    "CuteActivityChatShieldMixin",
     "MaidConservativeTargetMixin",
     "AngelSetHealthGuardMixin",
     "AngelSynchedDataGuardMixin",

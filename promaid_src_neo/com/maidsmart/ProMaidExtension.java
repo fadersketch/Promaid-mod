@@ -137,6 +137,8 @@ public class ProMaidExtension implements ILittleMaid {
         // R1637：服务端启动就探一次附属枪包——浮游炮的专属枪与台词都挂在这份结果上，
         // 越早留痕越容易定位"装了包却没反应"。
         com.maidsmart.angel.AngelRules.probeAddonGuns();
+        // R1842：确认殉道坛独立维度已由数据包注册；缺包时启动日志明确留痕。
+        com.maidsmart.angel.AngelAltar.ensureDimension(event.getServer());
         // 加载全部结束再复核蛋糕 FOOD：被其他模组后写/覆盖则本次运行自动关闭蛋糕功能。
         com.maidsmart.task.MaidCakeEatHandler.verifyAfterLoad();
         // 早期内部：配置默认值迁移兜底——NeoForge 侧仅靠 ModConfigEvent 实测未生效，
@@ -279,6 +281,10 @@ net.minecraft.server.MinecraftServer server = event.getServer();
         if (server == null) {
             return;
         }
+        // R1842：殉道之羽升空/等待/入坛与掉出虚空回收，每 tick 只遍历在线玩家。
+        for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+            com.maidsmart.angel.AngelAltarPortal.tick(player);
+        }
         // 早期内部: 自适应建造速度 - 每 tick 测 TPS (20 tick 一次), 建筑行为据此自动调速
         com.maidsmart.build.MaidBuildBehavior.tickTpsMonitor();
         // 早期内部: 活跃建造女仆数统计（40 tick ≈ 2 秒一次）——多女仆翻倍加速的基础
@@ -405,6 +411,8 @@ net.minecraft.server.MinecraftServer server = event.getServer();
     @net.neoforged.bus.api.SubscribeEvent
     public void onPlayerLoggedOut(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            // R1842：登出清升空状态，避免下次登录带着 levitation 落地；返回点保留。
+            com.maidsmart.angel.AngelAltarPortal.onLogout(player);
             com.maidsmart.config.ConfigSyncNetworking.broadcast(player.level().getServer());
         }
     }
@@ -447,6 +455,8 @@ net.minecraft.server.MinecraftServer server = event.getServer();
         registerAngelCommand(event.getDispatcher());
         // R1640：/maid_smart book chapter <1-12> [玩家] · book all [玩家]
         registerBookCommand(event.getDispatcher());
+        // R1813：/maid_smart altar pos1|pos2|fill|clear|status —— 把封闭空腔填成玻璃
+        com.maidsmart.command.MaidAltarSealCommand.register(event.getDispatcher());
     }
 
     /**
@@ -542,7 +552,26 @@ net.minecraft.server.MinecraftServer server = event.getServer();
                         .then(net.minecraft.commands.Commands.literal("summon")
                                 .executes(ctx -> summonAngel(ctx.getSource())))
                         .then(net.minecraft.commands.Commands.literal("leave")
-                                .executes(ctx -> dismissAngel(ctx.getSource())))));
+                                .executes(ctx -> dismissAngel(ctx.getSource())))
+                        .then(net.minecraft.commands.Commands.literal("restore")
+                                .executes(ctx -> restoreAngel(ctx.getSource())))));
+    }
+
+    /** R1829：/maid_smart angel restore —— 殉道坛天使意外死亡/丢失后的保险恢复。 */
+    private static int restoreAngel(net.minecraft.commands.CommandSourceStack source) {
+        net.minecraft.server.level.ServerLevel level = source.getLevel();
+        net.minecraft.server.level.ServerLevel overworld = level == null ? null
+                : level.getServer().overworld();
+        if (overworld == null
+                || !com.maidsmart.angel.AngelAltar.enabledFor(overworld)
+                || !com.maidsmart.angel.AngelAltar.restoreAngel(overworld)) {
+            source.sendFailure(net.minecraft.network.chat.Component.translatable(
+                    "chat.maid_smart.angel.cmdRestoreNoAltar"));
+            return 0;
+        }
+        source.sendSuccess(() -> net.minecraft.network.chat.Component.translatable(
+                "chat.maid_smart.angel.cmdRestored"), false);
+        return 1;
     }
 
     private static com.maidsmart.angel.EntityBulletAngel findAngel(
@@ -564,6 +593,12 @@ net.minecraft.server.MinecraftServer server = event.getServer();
                     "chat.maid_smart.angel.cmdNoAngel"));
             return 0;
         }
+        // R1840：殉道坛天使存在时，只允许 restore；tp/summon/leave 一律不生效
+        if (angel.isAltarAnchored()) {
+            source.sendFailure(net.minecraft.network.chat.Component.translatable(
+                    "chat.maid_smart.angel.altarOnlyRestore"));
+            return 0;
+        }
         if (angel.level() instanceof net.minecraft.server.level.ServerLevel level) {
             player.teleportTo(level, angel.getX(), angel.getY(), angel.getZ(),
                     angel.getYRot(), angel.getXRot());
@@ -580,8 +615,18 @@ net.minecraft.server.MinecraftServer server = event.getServer();
         }
         com.maidsmart.angel.EntityBulletAngel angel = findAngel(player);
         if (angel == null) {
+            // R1840：坛存在但没有天使时，也不允许 summon 重新生成，只提示走 restore
+            boolean altarWorld = player.level()
+                    instanceof net.minecraft.server.level.ServerLevel sl
+                    && com.maidsmart.angel.AngelAltar.enabledFor(sl);
             source.sendFailure(net.minecraft.network.chat.Component.translatable(
-                    "chat.maid_smart.angel.cmdNoAngel"));
+                    altarWorld ? "chat.maid_smart.angel.altarOnlyRestore"
+                            : "chat.maid_smart.angel.cmdNoAngel"));
+            return 0;
+        }
+        if (angel.isAltarAnchored()) {
+            source.sendFailure(net.minecraft.network.chat.Component.translatable(
+                    "chat.maid_smart.angel.altarOnlyRestore"));
             return 0;
         }
         if (angel.isDying() || angel.isFarewell() || angel.isLeaving() || angel.isReviving()) {
@@ -603,6 +648,12 @@ net.minecraft.server.MinecraftServer server = event.getServer();
         if (angel == null) {
             source.sendFailure(net.minecraft.network.chat.Component.translatable(
                     "chat.maid_smart.angel.cmdNoAngel"));
+            return 0;
+        }
+        // 殉道坛天使不会离开世界：/leave 不生效，只允许 restore
+        if (angel.isAltarAnchored()) {
+            source.sendFailure(net.minecraft.network.chat.Component.translatable(
+                    "chat.maid_smart.angel.altarOnlyRestore"));
             return 0;
         }
         // R1592：战斗中也能清掉——先收手（回 0 态、收领域），再走送别

@@ -331,6 +331,62 @@ public abstract class MaidWorkBehavior extends Behavior<EntityMaid> {
 
     protected BlockPos targetPos = null;
 
+    /** R1827：上一 tick 的位置——一跳超过 4 格就当作被传送，清掉当前采集目标。 */
+    private net.minecraft.world.phys.Vec3 teleportProbePos = null;
+
+    /** R1828：本模组传送链显式登记的「下一拍清目标」——短距离传送（<4 格）也一定清。 */
+    private static final java.util.Set<java.util.UUID> TELEPORT_CLEAR =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * R1827：传送后清空采集目标。挖矿/伐木的目标不在 brain 的 WALK_TARGET 里，
+     * 而是行为实例的 {@link #targetPos}；只清 brain 会留下“身体已经到主人身边、
+     * 脑子还在往原矿/原树走”的残影。这里把两者一起清掉，并停导航、交回走位权，
+     * 下一拍行为会按新位置重新扫描（等价于任务初始化）。
+     */
+    public static void clearAfterTeleport(EntityMaid maid) {
+        if (maid == null) {
+            return;
+        }
+        try {
+            maid.m_21573_().m_26573_();
+            maid.m_6274_().m_21936_(MemoryModuleType.f_26370_); // WALK_TARGET
+            maid.m_6274_().m_21936_(MemoryModuleType.f_26371_); // LOOK_TARGET
+            maid.m_6274_().m_21936_(MemoryModuleType.f_26377_); // PATH
+            MaidWorkTags.setChainDrive(maid, false);
+            TELEPORT_CLEAR.add(maid.m_20148_());
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidWorkBehavior", ignored);
+        }
+    }
+
+    /** R1827：本模组传送落点后由传送链直接调，清 brain 里的走位目标。 */
+    protected void onTeleportTargetCleared(EntityMaid maid) {
+    }
+
+    /** R1827：位置跳变探针——覆盖女仆框架/其他模组/指令等不经过本模组传送链的瞬移。 */
+    protected boolean resetTargetIfTeleported(EntityMaid maid) {
+        net.minecraft.world.phys.Vec3 now = maid.m_20182_();
+        boolean forced = TELEPORT_CLEAR.remove(maid.m_20148_());
+        boolean jumped = this.teleportProbePos != null
+                && !maid.m_20159_()
+                && this.teleportProbePos.m_82557_(now) > 16.0D;
+        this.teleportProbePos = now;
+        if (!forced && !jumped) {
+            return false;
+        }
+        this.targetPos = null;
+        this.chainQueue.clear();
+        this.chainBlock = null;
+        this.destroyProgress = 0.0f;
+        this.lastWalkTarget = null;
+        this.lastWalkPos = null;
+        this.pillarCooldown = 0;
+        this.scanCooldown = 0;
+        this.onTeleportTargetCleared(maid);
+        clearAfterTeleport(maid);
+        return true;
+    }
+
     /** 当前目标累计破坏进度（0~1，对齐 maid_useful_task 渐进挖掘） */
     protected float destroyProgress = 0.0f;
 

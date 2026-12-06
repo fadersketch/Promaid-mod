@@ -204,6 +204,45 @@ public final class AngelLoadout {
     }
 
     /**
+     * R1789：切磋 6~8 段临时姿态——只换主手、副手、鞘翅与攻击任务，
+     * 不动背包、饰品、补给盒；龙卷风/法术/浮游炮等由实体侧继续运行。
+     */
+    public static void applyStyleSwap(EntityBulletAngel angel, ServerLevel level, int phase) {
+        if (angel == null || level == null || phase < 1 || phase > 3) {
+            return;
+        }
+        ItemStack main = weapon(level, phase, angel.m_20148_());
+        angel.m_21008_(InteractionHand.MAIN_HAND, main);
+        angel.m_21008_(InteractionHand.OFF_HAND,
+                isGun(main) ? ItemStack.f_41583_ : shield());
+        setTask(angel, phase);
+        verifyArmed(angel, level, phase, main);
+        setElytra(angel, false); // 姿态要下地；饰品与背包保留
+    }
+
+    /** R1789：姿态结束——恢复当前 6~8 段主手/副手/鞘翅/任务，同样不动背包与饰品。 */
+    public static void restoreStyleSwap(EntityBulletAngel angel, ServerLevel level) {
+        if (angel == null || level == null) {
+            return;
+        }
+        int phase = angel.getPhase().index();
+        if (phase < 1 || phase > AngelRules.LAST_PHASE) {
+            return;
+        }
+        ItemStack main = weapon(level, phase, angel.m_20148_());
+        if (phase == 7 && AngelRules.duelProtectionFor(angel)) {
+            main = duelBow();
+        }
+        angel.m_21008_(InteractionHand.MAIN_HAND, main);
+        angel.m_21008_(InteractionHand.OFF_HAND,
+                isGun(main) || (phase == 7 && AngelRules.duelProtectionFor(angel))
+                        ? ItemStack.f_41583_ : shield());
+        setElytra(angel, phase >= 4);
+        setTask(angel, phase);
+        verifyArmed(angel, level, phase, main);
+    }
+
+    /**
      * R1422：下一段要带的装备样本（复活绕体用，只读，不改任何栏位）。
      * 从第 1 段一路累计到当前段：之前展示过的继续展示，同一件只出现一次，不设上限。
      * 第 9 段把万法饰品也纳入绕体；旧版上限锁在 8，导致 21 件饰品既不显示也不亮光标。
@@ -729,7 +768,7 @@ public final class AngelLoadout {
             return;
         }
         REASSERT_AT.put(angel.m_20148_(), assertNow);
-        int phase = angel.getPhase().index();
+        int phase = angel.combatStylePhase();
         if (phase < 1 || phase > AngelRules.LAST_PHASE) {
             return;
         }

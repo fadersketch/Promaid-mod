@@ -113,10 +113,7 @@ public final class BombPlacement {
             for (Direction d : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
                 ring.add(spot.relative(d, 2));
             }
-            // R1778：并排放下的其余重生锚也必须落在她手长内
-            if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
-                ring.removeIf(p -> !withinMaidReach(maid, p));
-            }
+            // R1823：7 格手长只限制黑曜石底座；并排放下的重生锚不再吃这个距离限制
             sortByDistToMaid(ring, maid);
             int placedExtra = 0;
             for (int i = 1; i < anchorBurst; i++) {
@@ -170,13 +167,8 @@ public final class BombPlacement {
                 MaidBombing.log("末地水晶底座已不在了或失去下方支撑 → 放弃并回收");
                 return false;
             }
-            // R1781：底座放下到生成水晶之间有 10 tick，天使可能已经飞离；水晶实体必须仍在
-            // 7 格手长内。返回 false 让 MaidBombing.tick 走 rollback，把底座原物还她。
-            if (maid instanceof com.maidsmart.angel.EntityBulletAngel
-                    && !withinMaidReach(maid, base, 1.0D)) {
-                MaidBombing.log("末地水晶底座已超出她 7 格手长 → 放弃并回收底座");
-                return false;
-            }
+            // R1823：黑曜石底座一旦放成功，水晶实体不再复核 7 格手长——她飞离也照常生成；
+            // 7 格只在放置黑曜石底座时生效（placeOnSupport）。底座丢失/无支撑仍放弃。
             ItemStack crystal = BombItems.takeOne(maid, BombItems.ID_END_CRYSTAL);
             if (crystal.isEmpty()) {
                 MaidBombing.log("末地水晶取不到 → 放弃轰炸");
@@ -371,20 +363,16 @@ public final class BombPlacement {
                                           MaidBombing.Kind kind) {
         BlockPos maidFeet = maid.blockPosition();
         BlockPos maidHead = maidFeet.above();
-        // R1781：天使的三种放置类炸弹（末地水晶 / 重生锚 / 床）都只放在她自己的手长
-        // （MaidReach.BASE = 7 格）内；水晶按实体生成点（底座 +1.0）复核，锚/床按方块中心
-        // （+0.5）。TNT 是投掷物，不走这里。
-        boolean reachLimited = (kind == MaidBombing.Kind.ANCHOR
-                || kind == MaidBombing.Kind.CRYSTAL
-                || kind == MaidBombing.Kind.BED)
+        // R1823：7 格手长只限制她放黑曜石底座（末地水晶的 CRYSTAL 段）；重生锚 / 床
+        // 不再吃这个距离限制。水晶实体生成在 stepPayload，已不再复核 7 格。
+        boolean reachLimited = kind == MaidBombing.Kind.CRYSTAL
                 && maid instanceof com.maidsmart.angel.EntityBulletAngel;
-        double reachY = kind == MaidBombing.Kind.CRYSTAL ? 1.0D : 0.5D;
         List<BlockPos> near = new ArrayList<>(4);
         for (Direction d : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
             near.add(tp.relative(d));
         }
         if (reachLimited) {
-            near.removeIf(p -> !withinMaidReach(maid, p, reachY));
+            near.removeIf(p -> !withinMaidReach(maid, p));
         }
         sortByDistToMaid(near, maid);
         List<BlockPos> below = new ArrayList<>(AIR_SCAN_DROP);
@@ -392,7 +380,7 @@ public final class BombPlacement {
             below.add(maidFeet.relative(Direction.DOWN, dy));
         }
         if (reachLimited) {
-            below.removeIf(p -> !withinMaidReach(maid, p, reachY));
+            below.removeIf(p -> !withinMaidReach(maid, p));
         }
         BlockPos spot = tryPlaceAll(level, maid, stack, near, maidFeet, maidHead);
         if (spot != null) {
@@ -401,16 +389,11 @@ public final class BombPlacement {
         return tryPlaceAll(level, maid, stack, below, maidFeet, maidHead);
     }
 
-    /** R1778：落点是否在女仆手长内；重生锚/床按方块中心，水晶按实体生成点（见下）。 */
+    /** R1778 / R1823：黑曜石底座落点是否在女仆 7 格手长内（按方块中心复核）。 */
     private static boolean withinMaidReach(EntityMaid maid, BlockPos p) {
-        return withinMaidReach(maid, p, 0.5D);
-    }
-
-    /** R1781：按实际放置/生成点复核——锚/床在方块中心（+0.5），末地水晶实体在底座 +1.0。 */
-    private static boolean withinMaidReach(EntityMaid maid, BlockPos p, double yOffset) {
         return com.maidsmart.angel.AngelRangeLimits.withinReach(
                 p.getX() + 0.5D - maid.getX(),
-                p.getY() + yOffset - maid.getY(),
+                p.getY() + 0.5D - maid.getY(),
                 p.getZ() + 0.5D - maid.getZ());
     }
 

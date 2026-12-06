@@ -42,9 +42,28 @@ public final class AngelHatmod {
     /** 星之魔女 Boss 的类名标记（MagicalWinefoxBossEntity） */
     public static final String STAR_WITCH_MARK = "MagicalWinefoxBossEntity";
 
-    /** 星之魔女：按类名识别，不依赖外部类加载。 */
+    /**
+     * 星之魔女：按类名 / 注册名识别，不依赖外部类加载。
+     * <p>R1841：万法皆通的星之魔女在两个加载器、以及 Boss/女仆两种形态下类名并不完全一致，
+     * 只认 {@code MagicalWinefoxBossEntity} 会漏。这里补上注册名里的 {@code stellar_witch}
+     * （Boss 的实体 id 就是 {@code touhou_little_maid_spell:stellar_witch}）。她免疫 discard，
+     * 但反复注销仍会让她的 Boss 状态机异常，所以殉道坛的注销清单必须先认出她。
+     */
     public static boolean isStarWitch(Entity entity) {
-        return entity != null && entity.getClass().getName().contains(STAR_WITCH_MARK);
+        if (entity == null) {
+            return false;
+        }
+        if (entity.getClass().getName().contains(STAR_WITCH_MARK)) {
+            return true;
+        }
+        try {
+            net.minecraft.resources.ResourceLocation id =
+                    net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(entity.m_6095_());
+            return id != null && id.m_135815_().contains("stellar_witch");
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelHatmod.isStarWitch", ignored);
+            return false;
+        }
     }
 
     /** 唐嘉琪（含 TangJiaqiWhite）。 */

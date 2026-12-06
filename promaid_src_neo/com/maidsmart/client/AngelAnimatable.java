@@ -44,50 +44,33 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     /** R1373：一拍位移超过这个格数只可能是传送（她最快 3.5 格/拍），据此做九层复位 */
     private static final double TELEPORT_JUMP = 8.0D;
 
-    /** R1374：动画自己的时间轴（见 {@link #getCurrentTick}） */
-    private long clockTick = -1L;
-    /** R1495：上一帧读到的关卡时间——跨维度时间回退时用来把动画轴续上 */
-    private long lastLevelTime = -1L;
+    /** R1851：动画时间轴用单调墙钟，避免坛维度时间包来回拨 gameTime 导致加速/卡顿。 */
+    private long clockStartNanos = -1L;
 
     /**
-     * R1374：动画时钟改用**关卡**的 gameTime，不再用实体自己的 tickCount。
-     * <p>女仆框架 的 {@code AnimatableEntity} 用 {@code entity.tickCount} 当时间轴：实体一旦不再跟着
-     * 客户端 tick 走（长距离传送把她的分区块成员关系搬歪之后就会这样），时间轴原地不动，
-     * 而 `RateLimiter` 一旦收到「时间没前进」就会一直返回 false——`tickAnimation` 再也不跑，
-     * 姿势永久定格。同一个客户端关卡里时间每拍推进，与实体是否被 tick 无关；换维度时另行处理。
+     * R1374：动画时钟不能用实体自己的 tickCount——实体一旦不跟客户端 tick 走，
+     * {@code RateLimiter} 会一直认为「时间没前进」，姿势永久定格。
+     * <p>R1851：也不能用关卡 gameTime——坛维度为了压住主世界的时间包逐拍广播黄昏，
+     * 客户端收到的 gameTime 会来回小幅回拨，动画轴跟着抖。改用只增不减的墙钟，
+     * 与任何时间包、维度切换都无关，速率恒定为每 50ms 一拍。
      */
     @Override
     public double getCurrentTick(AnimationEvent<?> event) {
-        long now = this.entity.level().getGameTime();
-        if (this.lastLevelTime < 0L) {
-            this.clockTick = now;
-            this.lastLevelTime = now;
-        } else if (now != this.lastLevelTime) {
-            // R1495：换维度后客户端时间从 0 起；动画轴只续拍、不回退，
-            // 否则 RateLimiter 会一直认为「时间没前进」，模型整体定格。
-            this.clockTick += now > this.lastLevelTime ? now - this.lastLevelTime : 1L;
-            this.lastLevelTime = now;
-        }
-        return (double) this.clockTick + event.getPartialTick();
+        return this.clockNanos() / 50_000_000.0D;
     }
 
-    /** 动画自己的一拍计数器：所有去抖 / 探针窗口都读它，不依赖实体 tickCount。
-     *  R1774：不能直接返回关卡 gameTime——换维度会从 0 回退，三个看门狗会被永久冻在
-     *  “还没到下一次检查”的状态。这里用只增不减的本地轴，时间回退时只 +1。 */
-    private int monoTick = -1;
-    private long lastMonoLevel = -1L;
-
+    /** R1851：动画自己的拍计数器也走同一只墙钟——逐拍时间包会让客户端 gameTime
+     *  小幅回拨，旧的「回拨就 +1」会把看门狗窗口跑快一倍。 */
     private int now() {
-        long level = this.entity.level().getGameTime();
-        if (this.monoTick < 0) {
-            this.monoTick = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, level));
-            this.lastMonoLevel = level;
-        } else if (level != this.lastMonoLevel) {
-            long delta = level > this.lastMonoLevel ? level - this.lastMonoLevel : 1L;
-            this.monoTick += (int) Math.min(1000L, delta);
-            this.lastMonoLevel = level;
+        return (int) Math.min(Integer.MAX_VALUE, this.clockNanos() / 50_000_000L);
+    }
+
+    private long clockNanos() {
+        long now = System.nanoTime();
+        if (this.clockStartNanos < 0L) {
+            this.clockStartNanos = now;
         }
-        return this.monoTick;
+        return now - this.clockStartNanos;
     }
 
     /** R1706：给渲染器读——{@code TestHalo} 骨在这段复活里按这个 alpha 画（1 = 常驻满不透明） */
@@ -102,6 +85,8 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     private double measuredSpeed;
     /** R1405：飞行任务还在、滑翔位却已经掉了的僵持起点（tick）；超过 2 秒就当没在飞 */
     private int staleGlideAt = -1;
+    /** R1803：空中长时间原地不动（撞墙贴住/卡在方块边）的起点；超过 2 秒收回飞行姿势 */
+    private int flightStallAt = -1;
     /** R1406：两对副翼各自开始长出来的拍（-1 = 还没解锁）；4 段主翼、5 段上副翼、7 段下副翼 */
     private int pairBAt = -1;
     private int pairCAt = -1;
@@ -170,6 +155,10 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     /** R1666：客户端实体拍数与关卡拍数——实体不再 tick 时手动推进行走动画 */
     private int lastSeenEntityTick = -1;
     private int lastStallTick = -1;
+    /** R1798：平移却无走路动作的看门狗（位置变了、walkAnimation 仍是静止）。 */
+    private double moveWatchX, moveWatchZ;
+    private int moveWatchAt = -1;
+    private int moveNoAnimChecks;
 
     /**
      * R1666：传送后客户端实体可能不再跟着 tick（分区块成员关系搬歪），
@@ -229,6 +218,51 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         // 免得起飞/换段时被上一段残留的 clip 顶住（表现就是只摆 pose 不走）。
         this.flourishClip = "";
         this.outcomePose = "";
+    }
+
+    /**
+     * R1798：平移无走路动作看门狗。
+     * <p>实机「姿势/动作卡死、只会平移」时，实体的位置在变但 walkAnimation 仍是静止；
+     * 服务端的周期性复位若没把客户端控制器救回来，这里每 20 拍对一次账：连续两次
+     * 「地面、非演出、位移够大、walkAnimation 速度≈0」就强制重建九层动画。
+     */
+    private void tickMoveNoAnimWatchdog() {
+        int nowTick = this.now();
+        if (this.moveWatchAt < 0) {
+            this.moveWatchAt = nowTick;
+            this.moveWatchX = this.entity.getX();
+            this.moveWatchZ = this.entity.getZ();
+            return;
+        }
+        if (nowTick - this.moveWatchAt < 20) {
+            return;
+        }
+        this.moveWatchAt = nowTick;
+        double dx = this.entity.getX() - this.moveWatchX;
+        double dz = this.entity.getZ() - this.moveWatchZ;
+        this.moveWatchX = this.entity.getX();
+        this.moveWatchZ = this.entity.getZ();
+        double movedSqr = dx * dx + dz * dz;
+        boolean groundNormal = !this.entity.isReviving() && !this.entity.isDying()
+                && !this.entity.isIntro() && !this.entity.isFarewell()
+                && !com.maidsmart.combat.MaidFlightKit.isGliding(this.entity)
+                && !this.entity.isNoGravity()
+                && this.entity.getPose() == net.minecraft.world.entity.Pose.STANDING;
+        // 0.8~8 格/秒：排除原地抖动与传送/指令位移
+        if (!groundNormal || movedSqr < 0.64D || movedSqr > 64.0D) {
+            this.moveNoAnimChecks = 0;
+            return;
+        }
+        if (this.entity.walkAnimation.speed() < 0.05F) {
+            if (++this.moveNoAnimChecks >= 2) {
+                this.moveNoAnimChecks = 0;
+                this.resetAllLayers();
+                com.maidsmart.tool.PromaidLog.log("动画看门狗",
+                        "平移无走路动作 → 九层复位");
+            }
+        } else {
+            this.moveNoAnimChecks = 0;
+        }
     }
 
     /** R1369：动画探针间隔（拍）与判死次数 */
@@ -814,6 +848,33 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     }
 
     /**
+     * R1803：飞行姿势防卡死——空中连续 2 秒几乎没有水平位移（撞墙贴住、卡在方块边、
+     * 客户端收到速度归零）就不再播 {@code fuchong} / swim，先收回 idle。
+     * <p>判据只看客户端已有的「每拍真实位移」{@link #measuredSpeed}，不依赖碰撞标志
+     * （远端实体在客户端不做 {@code move()}，{@code horizontalCollision} 不可靠）。
+     * 重新有位移或落地后计数清零，飞行姿势自然恢复；悬停超过 2 秒也会收一次，
+     * 这是有意的取舍：宁可少趴一会儿，也不让撞墙后的展翼姿势永久定格。
+     */
+    private boolean flightStalled() {
+        EntityBulletAngel angel = this.entity;
+        if (angel.getPhase().index() < 4 || angel.onGround()
+                || angel.isPassenger() || angel.isInWater()) {
+            this.flightStallAt = -1;
+            return false;
+        }
+        if (this.measuredSpeed > 0.03D) {
+            this.flightStallAt = -1;
+            return false;
+        }
+        int tick = this.now();
+        if (this.flightStallAt < 0) {
+            this.flightStallAt = tick;
+            return false;
+        }
+        return tick - this.flightStallAt > 40;
+    }
+
+    /**
      * 装饰随装备显隐：头盔 → 光环（{@code TestHalo}），胸甲/鞘翅 → 翅膀（{@code wings}）。
      * 四条动画只对这两根骨头写 scale（0 = 收起来），不碰主控制器的任何骨头。
      * <p>R1357：第 4 段起**不再看胸甲槽**——段位本身就把翅膀/光环打开了。
@@ -1322,6 +1383,11 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             // R1773：真正的俯冲帧优先于整段空袭的 chongci
             return "fuchong";
         }
+        // R1803：撞墙/卡墙后在空中原地不动超过 2 秒——飞行姿势先收回 idle，避免定格；
+        // 重新有位移或落地后，下面的飞行分支会自然接回来。
+        if (this.flightStalled() && this.getAnimation("idle") != null) {
+            return "idle";
+        }
         if (this.airRaidFlightPose()) {
             // R1774：第 5 段空中全程鞘翅俯冲姿势（平飞也用 fuchong）
             return "fuchong";
@@ -1339,6 +1405,8 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     private PlayState predicate(AnimationEvent<AngelAnimatable> event) {
         // R1663：传送后的动作重建（指令 / 刷怪蛋召回）先做，再进常规看门狗
         this.tickTeleportRebuild();
+        // R1798：位移在变但走路动画不动 → 强制重建
+        this.tickMoveNoAnimWatchdog();
         // R1380：先跑每段姿势看门狗（换段复位 / 装饰层卡住强制复位），再算这一拍的姿势
         this.tickPoseWatchdog();
         // R1492：副手使用 / 挥击的残留旗标每 10 拍清一次
@@ -1418,13 +1486,26 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         }
         // R1494：受击姿势只在站定时播，且一次连续受伤最多 20 拍；移动/飞行先走
         // jump/walk/run，否则被连打时会一直 attacked，腿不动、整个人平移。
+        // R1792：0 态被锚点钉在地面，但客户端没收到落地判定时 onGround 一直是 false，
+        // 主层就会选 swim_stand（看起来永远悬空）。持久标签不同步到客户端，
+        // 所以按「0 态且不在复活」判待机落地：0 态没有飞行任务，不该退化成 swim 姿势。
+        boolean idleGrounded = this.entity.getPhase().index() <= 0
+                && !this.entity.isReviving();
+        // R1795：1~3 段地面战若客户端 onGround 失真，会永久播 jump/swim_stand。
+        // 非飞行/滑翔且竖直速度接近 0 时按落地处理；4 段起真正飞行仍走原判定。
+        boolean combatGrounded = this.entity.getPhase().combat()
+                && this.entity.getPhase().index() <= 3
+                && !this.entity.isReviving()
+                && !com.maidsmart.combat.MaidFlightKit.isFlightVisual(this.entity)
+                && Math.abs(this.entity.getDeltaMovement().y) < 0.08D;
+        boolean grounded = this.entity.onGround() || idleGrounded || combatGrounded;
         boolean attackedAllowed = hurt && this.attackedTicks < ATTACKED_MAX_TICKS
-                && speed <= 0.012D && this.entity.onGround() && !this.entity.isInWater();
+                && speed <= 0.012D && grounded && !this.entity.isInWater();
         // R1777：天使覆盖层（fuchong / chongci / 展翼 swim）优先，未命中交给 TLM 基座表。
         String name = this.angelOverlayPose(speed);
         if (name == null) {
             name = TlmMaidPose.select(attackedAllowed, this.entity.isInWater(),
-                    this.entity.onGround(), this.entity.isMaidInSittingPose(),
+                    grounded, this.entity.isMaidInSittingPose(),
                     speed, this.mainPose);
         }
         if (TlmMaidPose.ATTACKED.equals(name)) {

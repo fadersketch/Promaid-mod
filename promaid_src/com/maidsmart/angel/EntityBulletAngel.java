@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -188,11 +189,216 @@ public class EntityBulletAngel extends EntityMaid {
      * 战斗段外谁都不打（0 态中立）。必须整个接管——女仆框架 的 {@code 攻击任务接口.canAttack}
      * 明确拒绝一切 Player，而切磋就是打玩家。
      */
+    /** R1788：1~3 段格挡奖励——玩家正面挡下 10 次后她停手 5 秒（100 拍）。 */
+    public void registerDuelShieldBlock() {
+        if (!AngelRules.duelProtectionFor(this)) {
+            this.duelShieldBlocks = 0;
+            return;
+        }
+        int phase = this.getPhase().index();
+        if (phase < 1 || phase > 3) {
+            this.duelShieldBlocks = 0;
+            return;
+        }
+        if (this.duelAttackPaused()) {
+            return;
+        }
+        // R1798：只认玩家单独挑战——周围还有别的活体就不累计，中途加入也立刻清零
+        if (!this.duelSoloChallenge()) {
+            this.duelShieldBlocks = 0;
+            return;
+        }
+        if (++this.duelShieldBlocks < 10) {
+            return;
+        }
+        this.duelShieldBlocks = 0;
+        this.duelPauseUntil = this.f_19797_ + 100;
+        // R1798：停手当拍中断正在吟唱的法术；不再清目标，索敌与走位继续
+        com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
+        com.maidsmart.tool.PromaidLog.log("切磋·格挡",
+                com.maidsmart.tool.PromaidLog.nameOf(this)
+                        + " 连续格挡 10 次 → 停手 5 秒（保持索敌/移动）");
+    }
+
+    /**
+     * R1798：1~3 段格挡奖励的「单独挑战」判据。
+     * <p>32 格内除自己与挑战者外还有任何活着的生物（另一名玩家、女仆、宠物、召唤物、
+     * 敌对生物）都不算；旁观者不计。中途有生物加入，下一次格挡或 10 拍巡检就会把计数清零。
+     */
+    private boolean duelSoloChallenge() {
+        if (!this.isPlayerDuel() || this.challenger == null) {
+            return false;
+        }
+        if (!(this.m_9236_() instanceof ServerLevel server)) {
+            return false;
+        }
+        net.minecraft.world.phys.AABB box = this.m_20191_().m_82400_(32.0D);
+        for (LivingEntity other : server.m_45976_(LivingEntity.class, box)) {
+            if (other == this || other.m_213877_() || !other.m_6084_()) {
+                continue;
+            }
+            if (this.challenger.equals(other.m_20148_())) {
+                continue;
+            }
+            if (other instanceof Player spectator && spectator.m_5833_()) {
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * R1798：格挡奖励停手与第 2 段三叉戟攻击 CD 期间，只停攻击，不停移动与索敌。
+     * <p>女仆攻击任务在「打不出伤害」时可能停在原地；这里按 10 拍补一次寻路与注视，
+     * 目标在近战距离内则不动，避免贴脸推人。
+     */
+    private void tickDuelKeepMoving(ServerLevel server) {
+        if (!this.isPlayerDuel() || this.m_5448_() == null || !this.m_20096_()) {
+            return;
+        }
+        int phase = this.getPhase().index();
+        if (phase < 1 || phase > 3) {
+            return;
+        }
+        boolean paused = this.duelAttackPaused();
+        boolean cooldown = phase == 2
+                && com.maidsmart.combat.MaidTridentSpinBehavior.duelCooldownActive(this);
+        if (!paused && !cooldown) {
+            return;
+        }
+        LivingEntity target = this.m_5448_();
+        this.m_21563_().m_24960_(target, 30.0F, 30.0F);
+        if (this.m_20280_(target) <= 9.0D) {
+            return;
+        }
+        if (this.f_19797_ % 10 == 0) {
+            this.m_21573_().m_26519_(target.m_20185_(), target.m_20186_(),
+                    target.m_20189_(), 1.0D);
+        }
+    }
+
+    /** R1788：格挡奖励的停手窗口。只由 1~3 段设置，所以 6~8 段不会误伤。 */
+    public boolean duelAttackPaused() {
+        return this.f_19797_ < this.duelPauseUntil;
+    }
+
+    /** R1788：6~8 段临时姿态；返回 2~3 时按该段的装备/任务/攻击输出。 */
+    public int combatStylePhase() {
+        return this.duelStylePhase >= 1 ? this.duelStylePhase : this.getPhase().index();
+    }
+
+    public boolean isDuelStyleActive() {
+        return this.duelStylePhase >= 1;
+    }
+
+    /**
+     * R1788：切磋 6~8 段每 20 秒（400 拍）在「正常段位」与「随机 1~3 段姿态」之间切换。
+     * 姿态期间沿用 2~3 段的装备/任务/地面输出；龙卷风、浮游炮、鞘翅惩罚和爆炸物全部停摆。
+     */
+    private void tickDuelStyle(ServerLevel server) {
+        int phase = this.getPhase().index();
+        if (phase < 1 || phase > 3) {
+            this.duelShieldBlocks = 0;
+        }
+        boolean window = AngelRules.duelProtectionFor(this)
+                && phase >= 6 && phase <= 8
+                && !this.dying && !this.farewell && !this.leaving
+                && !this.isReviving() && !this.isIntro();
+        if (!window) {
+            if (this.duelStylePhase >= 1) {
+                this.endDuelStyle(server);
+            }
+            this.duelStyleTicks = 0;
+            return;
+        }
+        if (this.duelStylePhase >= 1) {
+            if (++this.duelStyleTicks >= 400) {
+                this.endDuelStyle(server);
+            }
+        } else if (++this.duelStyleTicks >= 400) {
+            this.beginDuelStyle(server);
+        }
+        // R1792：没有下地姿态的 6~8 段，永远不许贴到玩家 5 格内
+        if (this.duelStylePhase < 1) {
+            this.keepDuelDistance();
+        }
+    }
+
+    /**
+     * R1792：6~8 段正常飞行姿态与玩家保持至少 5 格。
+     * 贴得太近就往反方向弹开，水平推开、保留她自己的高度与升降。
+     */
+    private void keepDuelDistance() {
+        Player player = this.challengerPlayer();
+        if (player == null || !player.m_6084_()) {
+            return;
+        }
+        double dx = this.m_20185_() - player.m_20185_();
+        double dy = this.m_20186_() - player.m_20186_();
+        double dz = this.m_20189_() - player.m_20189_();
+        double distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq >= 25.0D) {
+            return;
+        }
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        double nx;
+        double nz;
+        if (dist < 1.0E-4D) {
+            // 正上方/正下方：沿她的反朝向推开，避免除零
+            double yaw = Math.toRadians(this.m_146908_());
+            nx = -Math.sin(yaw);
+            nz = Math.cos(yaw);
+        } else {
+            nx = dx / dist;
+            nz = dz / dist;
+        }
+        // R1793：反向推开的同时给一点上抬，避免她贴着玩家头顶或地面横着滑走
+        this.m_6034_(this.m_20185_() + nx * 0.45D, this.m_20186_() + 0.25D,
+                this.m_20189_() + nz * 0.45D);
+        Vec3 motion = this.m_20184_();
+        this.m_20334_(nx * 0.55D, Math.max(motion.f_82480_, 0.35D), nz * 0.55D);
+        this.f_19812_ = true;
+    }
+
+    private void beginDuelStyle(ServerLevel server) {
+        // R1793：落地姿态统一用三叉戟（第 2 段武器），不再在 2/3 段之间随机
+        this.duelStylePhase = 2;
+        this.duelStyleTicks = 0;
+        com.maidsmart.combat.MaidBombing.forget(this.m_20148_());
+        com.maidsmart.combat.MaidFlightKit.setGliding(this, false);
+        // R1789：只换主手武器与攻击任务；龙卷风、饰品、狐火、落雷等全部保留
+        AngelLoadout.applyStyleSwap(this, server, this.duelStylePhase);
+        AngelTargeting.clear(this);
+        com.maidsmart.tool.PromaidLog.log("切磋·姿态",
+                com.maidsmart.tool.PromaidLog.nameOf(this) + " 6~8 段临时切到第 "
+                        + this.duelStylePhase + " 段攻击方式 20 秒（下地，停用爆炸物）");
+    }
+
+    private void endDuelStyle(ServerLevel server) {
+        int was = this.duelStylePhase;
+        this.duelStylePhase = -1;
+        this.duelStyleTicks = 0;
+        if (!this.dying && !this.farewell && !this.leaving && this.getPhase().combat()) {
+            int now = this.getPhase().index();
+            // R1789：恢复 6~8 段武器/任务/鞘翅，同样不动背包与饰品
+            AngelLoadout.restoreStyleSwap(this, server);
+            if (now >= 4 && !this.tornadoFxSet) {
+                this.spawnTornado();
+            }
+        }
+        com.maidsmart.tool.PromaidLog.log("切磋·姿态",
+                com.maidsmart.tool.PromaidLog.nameOf(this) + " 第 " + was
+                        + " 段攻击方式结束，恢复第 " + this.getPhase().index() + " 段");
+    }
+
     @Override
     public boolean m_6779_(LivingEntity target) {
         if (target == null || target == this || !target.m_6084_()) {
             return false;
         }
+        // R1798：格挡奖励停手窗口不再关掉接战判定——女仆攻击任务要继续索敌/走位；
+        // 真正的出手由 doHurtTarget、枪械/法术/轰炸各自停火。
         // R1619：星之魔女（无决斗补丁）不进入任何索敌——投掷 TNT / 重生锚 / 龙卷链路都由目标驱动
         if (AngelRules.isWitchImmune(target)) {
             return false;
@@ -258,6 +464,23 @@ public class EntityBulletAngel extends EntityMaid {
             return; // R1692：永不索敌表压过一切——外模任务也不能把目标写进来
         }
         super.m_6710_(target);
+    }
+
+    /**
+     * R1785：战斗段的活动半径按领域算（1~3 段 64，第 4 段起 128），不再沿用女仆框架
+     * 的 restrict radius（战斗任务默认只放大到 `combat.workRange` = 15）。
+     * <p>原版攻击任务的 `farAway` 直接读这个值收手：目标被击退十几格就会清掉脑内
+     * `ATTACK_TARGET`，而 `Mob.getTarget` 仍在——行为层读到空目标就原地站着。
+     * 0 态保持女仆框架原值，不改变待机活动范围。
+     */
+    @Override
+    public float m_21535_() {
+        // 只在真有一个 Mob 目标时按领域算：诊断/常态测量会先清目标，
+        // 那时仍交回女仆框架（含 combat.workRange 扩圈）的原值。
+        if (this.getPhase().combat() && this.m_5448_() != null) {
+            return (float) arenaRadius(this.getPhase().index());
+        }
+        return super.m_21535_();
     }
 
     /**
@@ -337,6 +560,7 @@ public class EntityBulletAngel extends EntityMaid {
 
     public void setPhase(AngelPhase phase) {
         this.phaseIndex = phase.index();
+        this.standFromIdleSit(); // R1793：进战斗段先起身，坛前坐姿不能带进切磋/战斗
         this.lastPhaseChangeTick = this.f_19797_;
         if (!this.m_9236_().f_46443_) {
             // R1667：换段重建切磋机制点（第 6 段过载阀；其它段清空）
@@ -375,6 +599,18 @@ public class EntityBulletAngel extends EntityMaid {
             this.m_6034_(this.m_20185_(), gy, this.m_20189_());
         }
         this.m_20124_(net.minecraft.world.entity.Pose.SITTING);
+    }
+
+    /** R1846：风灵连续命中——在剩余定身时间上叠加，再走一遍压落/坐姿。 */
+    public void stackDuelStun(int ticks) {
+        int total = Math.max(0, this.orbStunTicks) + Math.max(0, ticks);
+        this.orbStunTicks = 0;
+        this.beginDuelStun(total);
+    }
+
+    /** R1847：切磋拨钟是否正在进行——坛维度的默认黄昏保持逻辑据此让路。 */
+    public boolean isDuelTimeActive() {
+        return this.duelTimeActive;
     }
 
     /** R1671 / R1684：受潮（药水箭 / 碰水 / 雨幕）——30 秒内不开枪、不扔 TNT、不摆水晶/重生锚。 */
@@ -417,10 +653,12 @@ public class EntityBulletAngel extends EntityMaid {
             return;
         }
         this.eyeReliefAt = this.f_19797_ + 100L;
+        this.eyeReliefUntil = this.f_19797_ + 100;
         // R1775：拉回补偿只给抗性与解除禁疗，不再补伤害吸收（黄心会与 R1677 的清吸收互相打架）
         var resistance = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS
                 .getValue(new ResourceLocation("minecraft", "resistance"));
         if (resistance != null) {
+            // R1837：出界拉回补偿——总共 5 秒抗性 V（100 拍，amplifier 4 = V）
             this.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
                     resistance, 100, 4, false, true));
         }
@@ -447,6 +685,89 @@ public class EntityBulletAngel extends EntityMaid {
     /** R1674：她此刻是否处于定身（风灵压制 / 三火齐明）——定身时不开枪、不扔 TNT。 */
     public boolean isStunned() {
         return this.orbStunTicks > 0;
+    }
+
+    /** R1791：殉道坛生成路径不走 finalizeSpawn，这里补持久化/排班/落地姿势。 */
+    public void prepareAltarSpawn() {
+        this.m_21530_();
+        this.m_20242_(false);
+        this.m_20331_(false);
+        this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        this.ensureAllDaySchedule();
+    }
+
+    /** R1829：保险指令——把这只天使收手、回满血并钉回坛心。 */
+    public void restoreAtAltar(double x, double y, double z) {
+        this.resetToIdle();
+        this.m_6034_(x, y, z);
+        this.m_20256_(net.minecraft.world.phys.Vec3.f_82478_);
+        this.m_20242_(false);
+        this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        this.m_21153_(this.m_21233_());
+        this.prepareAltarSpawn();
+        net.minecraft.nbt.CompoundTag tag = this.getPersistentData();
+        tag.m_128379_("PromaidAltarAngel", true);
+        tag.m_128347_("PromaidAltarX", x);
+        tag.m_128347_("PromaidAltarY", y);
+        tag.m_128347_("PromaidAltarZ", z);
+    }
+
+    /** R1790：殉道坛中心生成的那只天使——0 态固定在中心。R1842：只认坛维度里的那只。 */
+    public boolean isAltarAnchored() {
+        net.minecraft.nbt.CompoundTag tag = this.getPersistentData();
+        if (!tag.m_128471_("PromaidAltarAngel")) {
+            return false;
+        }
+        if (this.m_9236_() instanceof ServerLevel server && AngelAltar.isAltarDimension(server)) {
+            return true;
+        }
+        // 旧主世界坛天使：降为普通天使，并把残留标记压掉，避免它被当成新坛的锚定天使。
+        if (!this.m_9236_().f_46443_) {
+            tag.m_128379_("PromaidAltarAngel", false);
+        }
+        return false;
+    }
+
+    /** R1790：0 态每拍钉回结构中心；R1791 起不再用无重力，避免一直播悬空待机。 */
+    private void tickAltarAnchor() {
+        net.minecraft.nbt.CompoundTag tag = this.getPersistentData();
+        double ax = tag.m_128459_("PromaidAltarX");
+        double ay = tag.m_128459_("PromaidAltarY");
+        double az = tag.m_128459_("PromaidAltarZ");
+        double[] anchor = AngelAltar.anchor();
+        if (anchor != null) {
+            ax = anchor[0];
+            ay = anchor[1];
+            az = anchor[2];
+        }
+        this.m_20242_(false);
+        double dy = this.m_20186_() - ay;
+        double dx = this.m_20185_() - ax;
+        double dz = this.m_20189_() - az;
+        // R1797：只在明显偏离时整点送回；小幅离地交给物理落地。
+        // 每拍钉死 Y 并清零速度会让 onGround 永远为 false，看上去就是卡在半空不动。
+        if (dy > 0.5D) {
+            this.m_6034_(ax, ay, az);
+        } else if (dx * dx + dz * dz > 0.25D) {
+            this.m_6034_(ax, this.m_20186_(), az);
+        }
+        // 每拍保留一个向下分量：原地站立时也要靠这一步碰撞把 onGround 置真，
+        // 否则速度被清零后落地判定一直为假，客户端看上去就是悬在半空。
+        this.m_20334_(0.0D, Math.min(this.m_20184_().f_82480_, -0.08D), 0.0D);
+        this.m_21573_().m_26573_();
+        this.m_6710_(null);
+        this.m_20331_(false);
+        com.maidsmart.combat.MaidFlightKit.setGliding(this, false);
+        if (this.m_20089_() == net.minecraft.world.entity.Pose.SWIMMING
+                || this.m_20089_() == net.minecraft.world.entity.Pose.FALL_FLYING
+                || this.m_20089_() == net.minecraft.world.entity.Pose.DYING) {
+            this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        }
+    }
+
+    /** R1791：殉道坛天使的切磋场次——允许先走正常败北演出，结束后由锚点送回。 */
+    private boolean isAltarDuelFlow() {
+        return this.isAltarAnchored() && this.challenger != null && this.battleOrigin == 0;
     }
 
     /** R1671：立刻解除风灵定身（夺器用）。R1780：解控后 3 秒禁自愈。 */
@@ -1373,6 +1694,11 @@ private void setReviving(boolean reviving) {
         this.sayForce("chat.maid_smart.angel.trinketMock");
     }
 
+    /** R1821：切磋里检测到无敌单位时的特殊台词（每场一次，由规则层触发）。 */
+    void sayDuelInvincible() {
+        this.sayForce("chat.maid_smart.angel.duelInvincible");
+    }
+
     /** R1610：附属枪包专属台词——百器共鸣第一次浮游炮成阵时说（每场一次）。 */
     void sayAddonGunLine() {
         // R1642：当场说——重建那一拍同拍还有别的台词，排队会被随机挑一条 / 2 秒总闸吃掉。
@@ -1542,11 +1868,111 @@ private void setReviving(boolean reviving) {
         }
     }
 
+    /**
+     * R1791 / R1793：对齐星之魔女的坛前问候——
+     * 25 格内首次见面的玩家触发独立初见池；100 格内有玩家时每 60 秒补一句日常闲聊。
+     */
+    private void tickAltarGreeting(ServerLevel server) {
+        if (!this.isAltarAnchored() || this.getPhase().combat() || this.isReviving()
+                || this.isIntro() || this.dying || this.farewell || this.leaving) {
+            return;
+        }
+        boolean anyNear = false;
+        for (Player player : server.m_6907_()) {
+            if (player == null || !player.m_6084_() || player.m_5833_()) {
+                continue;
+            }
+            double distSq = this.m_20280_(player);
+            if (distSq <= 10000.0D) {
+                anyNear = true;
+            }
+            if (distSq <= 625.0D) {
+                if (this.tryAltarFirstMeet(player)) {
+                    this.altarNearPlayers.add(player.m_20148_());
+                    // R1813：初见也算一次「招呼」，同样吃一个游戏日的再次见面冷却，
+                    // 避免刚听完 Win/Flee 台词、走出 30 格再回来就立刻接一句 MeetAgain。
+                    this.altarAgainAt.put(player.m_20148_(), server.m_46468_());
+                    this.altarAmbientTicks = 1200;
+                    return;
+                }
+                // 再次见面：离开 30 格后再回来，且距上次招呼满一个游戏日
+                if (this.altarNearPlayers.add(player.m_20148_())) {
+                    long now = server.m_46468_();
+                    Long last = this.altarAgainAt.get(player.m_20148_());
+                    if (last == null || now - last >= 24000L) {
+                        this.altarAgainAt.put(player.m_20148_(), now);
+                        this.sayPoolForce("chat.maid_smart.angel.altarMeetAgain", 4);
+                        this.altarAmbientTicks = 1200;
+                    }
+                }
+            } else if (distSq > 900.0D) {
+                this.altarNearPlayers.remove(player.m_20148_());
+            }
+        }
+        if (!anyNear) {
+            this.altarAmbientTicks = 0;
+            return;
+        }
+        if (this.altarAmbientTicks > 0) {
+            this.altarAmbientTicks -= 10;
+            return;
+        }
+        this.sayPool("chat.maid_smart.angel.fan", 4);
+        this.altarAmbientTicks = 1200;
+    }
+
+    /**
+     * R1791：殉道坛天使的初见——玩家第一次走近时用独立台词池。
+     * <p>每位玩家只触发一次，记录写进玩家持久子表，跨死亡/重登保留。
+     */
+    private boolean tryAltarFirstMeet(Player player) {
+        if (player == null || !this.isAltarAnchored() || this.getPhase().combat()
+                || this.farewell || this.leaving || this.dying) {
+            return false;
+        }
+        net.minecraft.nbt.CompoundTag root = ((Entity) player).getPersistentData();
+        net.minecraft.nbt.CompoundTag persisted = root.m_128469_("PlayerPersisted");
+        if (persisted.m_128471_("maid_smart_altar_met")) {
+            return false;
+        }
+        persisted.m_128379_("maid_smart_altar_met", true);
+        root.m_128365_("PlayerPersisted", persisted);
+        // R1807：跨存档记忆决定这一次用初见、重逢、败者还是逃跑者的台词
+        AngelAltarMemory.Snapshot before = AngelAltarMemory.recordMeet(
+                player.m_20148_(), player.m_6302_());
+        if (before.meets <= 0) {
+            this.sayPoolForce("chat.maid_smart.angel.altarMeet", 3);
+        } else if ("win".equals(before.last)) {
+            // 最近一次是击败她
+            this.sayPoolForce("chat.maid_smart.angel.altarRememberWin", 3);
+        } else if ("flee".equals(before.last)) {
+            // 最近一次是跑出坛外/脱战
+            this.sayPoolForce("chat.maid_smart.angel.altarRememberFlee", 3);
+        } else if (before.wins > 0) {
+            // 旧记忆没有 last 字段，或最近一次是落败：回退到累计胜负
+            this.sayPoolForce("chat.maid_smart.angel.altarRememberWin", 3);
+        } else if (before.flees > 0) {
+            this.sayPoolForce("chat.maid_smart.angel.altarRememberFlee", 3);
+        } else {
+            this.sayPoolForce("chat.maid_smart.angel.altarRemember", 4);
+        }
+        return true;
+    }
+
     /** R1555：召唤/重逢问候——按久别、心情、熟度三层选池（玩家侧熟度存 Forge 持久表） */
     void sayGreeting(Player player) {
         if (player == null) {
             return;
         }
+        // R1800：殉道坛天使的初见由 altarMeet 独立池负责，不套用召唤问候
+        if (this.isAltarAnchored()) {
+            return;
+        }
+        // R1834：普通天使的跨存档记忆——召唤次数与上次结果写在安装目录，
+        // 本存档的熟度计数仍沿用 PlayerPersisted，二者互不覆盖。
+        AngelAltarMemory.Snapshot cross = this.m_9236_().f_46443_
+                ? AngelAltarMemory.Snapshot.EMPTY
+                : AngelAltarMemory.recordSummon(player.m_20148_(), player.m_6302_());
         var root = ((Entity) player).getPersistentData();
         var persisted = root.m_128469_("PlayerPersisted");
         int summons = persisted.m_128451_("maid_smart_angel_summons");
@@ -1554,6 +1980,13 @@ private void setReviving(boolean reviving) {
         boolean newSave = false;
         if (lastSummon <= 0L) {
             newSave = true;
+            // 新世界第一次召见她：只要安装目录里有过往历史，就按上次结果说重逢台词，
+            // 不再从「初次见面」重新开始。
+            if (hasCrossSaveHistory(cross)) {
+                this.sayCrossSaveGreeting(cross);
+                this.writeSummons(player, summons);
+                return;
+            }
         } else {
             long gap = System.currentTimeMillis() - lastSummon;
             if (gap >= 86400000L) {
@@ -1596,6 +2029,23 @@ private void setReviving(boolean reviving) {
         this.writeSummons(player, summons);
     }
 
+    /** R1834：安装目录记忆里是否有这位玩家的任何历史（旧文件可能只有胜负/逃跑）。 */
+    private static boolean hasCrossSaveHistory(AngelAltarMemory.Snapshot s) {
+        return s != null && (s.summons > 0 || s.meets > 0 || s.duels > 0
+                || s.wins > 0 || s.losses > 0 || s.flees > 0);
+    }
+
+    /** R1834：普通天使在新世界被召唤——按最近一次切磋结果选跨存档重逢台词。 */
+    private void sayCrossSaveGreeting(AngelAltarMemory.Snapshot before) {
+        if ("win".equals(before.last)) {
+            this.sayPoolForce("chat.maid_smart.angel.angelRememberWin", 3);
+        } else if ("flee".equals(before.last)) {
+            this.sayPoolForce("chat.maid_smart.angel.angelRememberFlee", 3);
+        } else {
+            this.sayPoolForce("chat.maid_smart.angel.angelRemember", 4);
+        }
+    }
+
     /** R1555：熟度计数 +1 与上次召唤时刻写回（Forge 持久子表，跨死亡保留） */
     private void writeSummons(Player player, int summons) {
         var persisted = ((Entity) player).getPersistentData().m_128469_("PlayerPersisted");
@@ -1625,6 +2075,10 @@ private void setReviving(boolean reviving) {
         }
         this.challenger = null;
         this.battleOrigin = 2;
+        // R1842：敌对生物开战也先清一次坛内残留（每场一次，不再每 tick 扫）。
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel purgeServer) {
+            AngelAltar.purgeHostiles(purgeServer);
+        }
         this.openDomain();
         this.lastCombatTick = this.f_19797_;
         this.m_6710_(target);
@@ -1664,6 +2118,10 @@ private void setReviving(boolean reviving) {
 
     /** 闲话池：1~5 / 7~22；R1555：心情档追加专属句；R1574：牌堆轮流，不重复 */
     private String idleKey(Player player) {
+        // R1800：殉道坛天使只有闲聊用独立池；其余台词与普通召唤共用
+        if (this.isAltarAnchored()) {
+            return "chat.maid_smart.angel.altar.idle" + this.drawDeck("altar#idle", 12);
+        }
         int tier = this.moodTier();
         if (tier == 0 && this.f_19796_.m_188501_() < 0.25D) {
             return "chat.maid_smart.angel.moodLow" + this.drawDeck("moodLow#4", 4);
@@ -1679,6 +2137,104 @@ private void setReviving(boolean reviving) {
     private static final int[] IDLE_PLAIN = {1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12,
             13, 14, 15, 16, 17, 18, 19, 20, 21, 22};
 
+    /** R1802：切磋开始——从坛内当前的黄昏倒拨回早上（时间倒流），不顺着夜色绕到第二天。 */
+    private void beginDuelTime(ServerLevel server) {
+        long now = server.m_46468_();
+        long base = now - Math.floorMod(now, 24000L);
+        // 坛维度非切磋时由时间包钉在 12500；从这里往 1000 递减，客户端看到黄昏倒流成白天。
+        long start = AngelAltar.isAltarDimension(server) ? base + 12500L : now;
+        this.duelTimeActive = true;
+        this.duelTimeRestoring = false;
+        this.duelTimeStart = start;
+        this.duelTimeCurrent = start;
+        this.duelTimeFrom = start;
+        this.duelTimeTo = base + 1000L;
+        this.duelTimeTicks = 0;
+        this.duelTimeTotal = 60;
+        this.tickDuelTime(server);
+    }
+
+    /** R1802：每次复活期间把时间推到下一段的目标——3→4 到黄昏，4 段之后留在黑夜。 */
+    private void beginReviveDuelTime(ServerLevel server, int nextPhase) {
+        if (!this.duelTimeActive || this.duelTimeRestoring) {
+            return;
+        }
+        long base = this.duelTimeStart - Math.floorMod(this.duelTimeStart, 24000L);
+        this.duelTimeFrom = this.duelTimeCurrent;
+        this.duelTimeTo = duelTimeTarget(base, nextPhase);
+        this.duelTimeTicks = 0;
+        this.duelTimeTotal = Math.max(1, AngelRules.REVIVE_TICKS);
+    }
+
+    /** R1802：最后一段败北——在倒地演出里把时间逐步拨回开战那一刻。 */
+    private void beginRestoreDuelTime(ServerLevel server, int ticks) {
+        if (!this.duelTimeActive) {
+            return;
+        }
+        this.duelTimeFrom = this.duelTimeCurrent;
+        this.duelTimeTo = this.duelTimeStart;
+        this.duelTimeTicks = 0;
+        this.duelTimeTotal = Math.max(1, ticks);
+        this.duelTimeRestoring = true;
+    }
+
+    /** R1802：过渡期间线性拨钟，其余时间每拍写同一个值把时间钉住。 */
+    private void tickDuelTime(ServerLevel server) {
+        if (!this.duelTimeActive) {
+            return;
+        }
+        if (this.duelTimeTicks < this.duelTimeTotal) {
+            this.duelTimeTicks++;
+            long span = this.duelTimeTo - this.duelTimeFrom;
+            this.duelTimeCurrent = this.duelTimeFrom + Math.round(
+                    span * (this.duelTimeTicks / (double) this.duelTimeTotal));
+        } else {
+            this.duelTimeCurrent = this.duelTimeTo;
+        }
+        server.m_8615_(this.duelTimeCurrent);
+        // R1803：原版只在每 20 拍同步一次时间，过渡期会在客户端按秒跳；这里逐拍补发，
+        // 与 ProjectE 时间洪流怀表「每拍小步拨钟」的连续感一致。
+        this.pushDuelTime(server);
+    }
+
+    /** R1803：把当前切磋时间逐拍推给同一维度的玩家，消掉原版 20 拍一次的台阶。 */
+    private void pushDuelTime(ServerLevel server) {
+        if (server.m_7654_() == null) {
+            return;
+        }
+        server.m_7654_().m_6846_().m_11270_(
+                new ClientboundSetTimePacket(server.m_46467_(), this.duelTimeCurrent,
+                        server.m_46469_().m_46207_(
+                                net.minecraft.world.level.GameRules.f_46140_)),
+                server.m_46472_());
+    }
+
+    /** R1802：收场——无论演出有没有播完，都把时间落回开战那一刻并解除钉住。 */
+    private void endDuelTime(ServerLevel server) {
+        if (!this.duelTimeActive) {
+            return;
+        }
+        this.duelTimeActive = false;
+        this.duelTimeRestoring = false;
+        this.duelTimeCurrent = this.duelTimeStart;
+        server.m_8615_(this.duelTimeStart);
+        this.pushDuelTime(server);
+    }
+
+    private static long duelTimeTarget(long base, int phase) {
+        return switch (phase) {
+            case 2 -> base + 4000L;
+            case 3 -> base + 8000L;
+            case 4 -> base + 12000L;
+            case 5 -> base + 14000L;
+            case 6 -> base + 16000L;
+            case 7 -> base + 18000L;
+            case 8 -> base + 20000L;
+            case 9 -> base + 22000L;
+            default -> base + 1000L;
+        };
+    }
+
     /** 第三次战前对话后由交互入口调用（玩家触发：有前摇，玩家及其友方单位是敌人） */
     public void challenge(Player player) {
         // R1730：结束战斗后 30 秒内不开新的一场——给一句提示，不再直接开战
@@ -1688,14 +2244,34 @@ private void setReviving(boolean reviving) {
             return;
         }
         this.challenger = player.m_20148_();
+        // R1842：清场从「每 tick」降为「每次开战一次」——维度里只有坛体，不再需要持续抹怪。
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel purgeServer) {
+            AngelAltar.purgeHostiles(purgeServer);
+        }
+        // R1821：新的一场切磋重置「已吐槽」标记（饰品 / 无敌单位各最多一次）
+        AngelRules.resetDuelMocks(this);
         // R1660：新的一场切磋重新给一次「第一次压到 1 血留手」
         AngelRules.clearFloorGrace(player.m_20148_());
         this.battleOrigin = 0;
+        // R1834：普通天使的切磋也写跨存档记忆，不再只限坛天使
+        if (!this.m_9236_().f_46443_) {
+            AngelAltarMemory.recordDuel(player.m_20148_());
+        }
+        if (this.m_9236_() instanceof ServerLevel timeServer) {
+            this.beginDuelTime(timeServer);
+        }
         this.openDomain();
         this.breakoutSaid = false;
+        this.altarExitSaid = false;
+        this.altarAirExitSince = -1L;
+        this.duelMemoryRecorded = false;
         this.lastCombatTick = this.f_19797_;
         this.m_6710_(player);
         this.beginIntro();
+        // R1799：切磋开始——隐藏光源按复活次数逐步补满，结束时全部清掉
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel altarServer) {
+            AngelAltar.beginDuelLights(altarServer);
+        }
     }
 
     /**
@@ -1790,7 +2366,8 @@ private void setReviving(boolean reviving) {
         // R1403：鞠躬时脸朝玩家——过场姿势不能背对镜头
         // R1482：头/身体一起转（旧版只转头，YSM 外模下身体仍背对玩家）
         if (this.m_9236_() instanceof ServerLevel server) {
-            this.facePoseTarget(server, 10.0F);
+            this.facePoseTarget(server, 30.0F);
+            this.lockPoseFacing();
             // R1444：入场动画——展示物逐拍从她体内升到环位
             this.tickIntroShowcaseEntrance(server);
         }
@@ -1816,6 +2393,7 @@ private void setReviving(boolean reviving) {
             if (this.m_9236_() instanceof ServerLevel server) {
                 // R1406：鞠躬结束，身体这才真正转过来
                 this.facePoseTarget(server, 180.0F);
+                this.lockPoseFacing();
                 this.reviveRing(server, AngelRules.REVIVE_PUSH_RADIUS);
             }
         }
@@ -1878,6 +2456,19 @@ private void setReviving(boolean reviving) {
         this.m_146922_(cur + turn);
         this.f_20883_ = cur + turn;
         this.f_20885_ = cur + turn;
+    }
+
+    /**
+     * R1798：过场鞠躬/复活时把身体与头钉在同一朝向，并把上一拍朝向一起对齐。
+     * <p>只写当前值会留下插值差；0 态注视/走动在鞠躬时写头，模型就会左右小幅乱动。
+     */
+    private void lockPoseFacing() {
+        float yaw = this.m_146908_();
+        this.f_20885_ = yaw;
+        this.f_20883_ = yaw;
+        this.f_20886_ = yaw;
+        this.f_20884_ = yaw;
+        this.f_19859_ = yaw;
     }
 
     /** 0 态主动索敌：附近有敌对生物就锁定它、说「不请自来」那套词、**不摆亮相**直接进第 1 段 */
@@ -2009,6 +2600,12 @@ private void setReviving(boolean reviving) {
     /** R1459：连续使用物品的拍数——超过 10 秒强制收手，防盾/矛蓄力卡死按住挥臂层。 */
     private int useItemHoldTicks;
     private static final int USE_ITEM_HOLD_LIMIT = 200;
+    /** R1788：切磋 1~3 段连续正面格挡计数；满 10 次停手 5 秒。 */
+    private int duelShieldBlocks;
+    private int duelPauseUntil;
+    /** R1788：6~8 段每 20 秒临时切到 1~3 段随机姿态；-1 = 正常。 */
+    private int duelStylePhase = -1;
+    private int duelStyleTicks;
 
     /** 一块待还原的方块：只记原位置与原状态（R1560 起不再按拍数到期）。 */
     private static final class BrokenBlock {
@@ -2025,7 +2622,23 @@ private void setReviving(boolean reviving) {
     private LivingEntity introTarget;
 
     private UUID challenger;
+    /** R1806：切磋中挑战者跑出殉道坛结构时，「跑了？」只喊一次（回到场内再重置）。 */
+    private boolean altarExitSaid;
+    /** R1836：被重锤/风暴击飞出坛顶后开始计时的游戏时间；-1 表示当前不在高度宽限内。 */
+    private long altarAirExitSince = -1L;
+    /** R1836：飞出坛顶后允许返回的宽限——3 秒（60 游戏刻）。 */
+    private static final long ALTAR_AIR_EXIT_GRACE_TICKS = 60L;
+    /** R1807：本次切磋的跨存档结果只记一次（胜/负/逃跑先到先记）。 */
+    private boolean duelMemoryRecorded;
     private int idleTicks;
+    /** R1785：0 态「完全初始化」倒计时（60 拍 = 3 秒）。 */
+    private int idleReinitTicks;
+    /** R1785：完全初始化日志上限（避免每 3 秒刷屏）。 */
+    private int idleReinitLogs;
+    /** R1798：坛天使 0 态定期复位的日志上限。 */
+    private int altarRecheckLogs;
+    /** R1798：0 态无条件完全初始化的间隔计数（20 × 3 秒 = 60 秒）。 */
+    private int idleFullReinitTicks;
     private int reviveTicks;
     private int calmHintTick;
     private int duelWonTick = -1;
@@ -2059,10 +2672,18 @@ private void setReviving(boolean reviving) {
     private int lastLethalResolveTick = -1;
     /** R1745：被传送回风眼补偿的再触发时刻（100 拍窗口 = 抗性 5 秒）。 */
     private long eyeReliefAt;
+    /** R1837：拉回补偿抗性的保护截止拍——窗口内玩家命中不摘抗性，确保 5 秒 V 真正生效。 */
+    private int eyeReliefUntil;
     private float lastHealth;
     private boolean lastHealthSet;
-    /** R1671：沉默剩余拍数（反向符文圈 / 夺器）——期间不施法。 */
+    /** R1671：沉默剩余拍数（反向符文圈 / 夺器 / 玩家法术命中）——期间不施法。 */
     private int silenceTicks;
+    /** R1793：坛前闲聊冷却（10 拍一步；1200 = 60 秒），对齐星之魔女的 ambient 计时。 */
+    private int altarAmbientTicks;
+    /** 已在 25 格内打过招呼的玩家：离开 30 格后才算下一次“见面” */
+    private final java.util.Set<java.util.UUID> altarNearPlayers = new java.util.HashSet<>();
+    /** 每位玩家上次“再次见面”的游戏刻，避免反复进出刷台词 */
+    private final java.util.Map<java.util.UUID, Long> altarAgainAt = new java.util.HashMap<>();
 
     /** R1623：放行接下来几拍的 moveTo（她自己发起的传送）。 */
     public void permitTeleport(int ticks) {
@@ -2111,6 +2732,8 @@ private void setReviving(boolean reviving) {
     private static final Map<UUID, Long> HORROR_PINNED = new HashMap<>();
     /** R1378：被"管女仆"道具点到时的调侃冷却（同一个人 2 秒内不重复刷屏） */
     private final Map<UUID, Long> lastControlDenyTick = new HashMap<>();
+    /** R1807：巴掌彩蛋单独计时——右键拒绝不再吃掉这一句。 */
+    private final Map<UUID, Long> lastSlapTick = new HashMap<>();
     /** R1379：第 4 段起夜里的白光源（minecraft:light 光块，跟着她走） */
     private net.minecraft.core.BlockPos selfLightPos;
     /** R1379：第 2 段雷雨的原始天气快照（离开这一段时还回去） */
@@ -2125,6 +2748,14 @@ private void setReviving(boolean reviving) {
     /** R1438：战斗结束时挑战者已死——记下 UUID，等她复活后再把天使传过去。 */
     /** R1435：受击诊断日志的上一次打印拍（10 拍限频）。 */
     private int lastDamageLogTick = -100;
+    /** R1822：无敌来源伤害归零日志的上一次打印拍（2 秒限频）。 */
+    private int lastInvincibleBlockLogTick = -100;
+    /** R1804：战斗态受击节流——0.3 秒（6 拍）内最多结算一次伤害。 */
+    private static final int DAMAGE_COOLDOWN_TICKS = 6;
+    /** R1804：上一次实际结算伤害的拍数。 */
+    private int lastDamageTick = -100;
+    /** R1805：当前是否在 super.hurt 管线的同步调用里——直调 actuallyHurt 的外模入口不走这条。 */
+    private boolean inHurtPipeline;
     /** R1486：最近一次真正播放受击姿势的拍数（高频伤害霸体窗口）。 */
     private int lastHurtPoseTick = -1000;
     /** R1610：附属枪包台词只说一次（每场）。 */
@@ -2152,7 +2783,7 @@ private void setReviving(boolean reviving) {
             this.m_8127_();
             this.denyMechanic();
         }
-        var expected = AngelLoadout.expectedTaskUid(this.getPhase().index(),
+        var expected = AngelLoadout.expectedTaskUid(this.combatStylePhase(),
                 com.maidsmart.combat.SpearCoreCompat.isSpear(this.m_21120_(net.minecraft.world.InteractionHand.MAIN_HAND)));
         var task = this.getTask();
         if (task == null || task.getUid() == null || !task.getUid().equals(expected)) {
@@ -2162,7 +2793,7 @@ private void setReviving(boolean reviving) {
                 this.denyMechanic();
             }
         }
-        int phase = this.getPhase().index();
+        int phase = this.combatStylePhase();
         boolean elytra = phase < AngelRules.GLOW_PHASE
                 || com.maidsmart.combat.MaidFlightKit.hasElytra(this);
         boolean hand = !this.m_21120_(net.minecraft.world.InteractionHand.MAIN_HAND).m_41619_();
@@ -2200,6 +2831,89 @@ private void setReviving(boolean reviving) {
         Entity online = server.m_8791_(this.challenger);
         return online instanceof Player p && p.m_6084_() && !p.m_5833_()
                 && this.m_20275_(p.m_20185_(), p.m_20186_(), p.m_20189_()) <= 64.0D * 64.0D;
+    }
+
+    /**
+     * R1806：切磋限定在殉道坛结构内。挑战者跑出结构 → 立即收场并喊「跑了？」，
+     * 不再等 30 秒脱战判定；回到场内后重置，下一次再跑出去还会触发。
+     * <p>R1836：被重锤/风暴垂直击飞到坛顶以上不算立刻逃跑，给 3 秒落回或飞回；
+     * 超时仍未返回才按离场判负。水平出界、掉到坛底以下仍是立即离场。
+     */
+    private boolean challengerLeftAltar() {
+        if (!this.isAltarDuelFlow() || !(this.m_9236_() instanceof ServerLevel server)) {
+            return false;
+        }
+        // 坛体未加载/未就绪时无从判定范围，宁可不触发
+        if (Double.isNaN(AngelAltar.ceilingY())) {
+            return false;
+        }
+        Player player = this.challengerPlayer();
+        if (player == null || !player.m_6084_() || player.m_5833_()) {
+            return false;
+        }
+        // R1842：跨维度传送（指令/传送门）后坐标可能恰好还在坛体范围内，不能算「还在场内」。
+        if (!player.m_9236_().m_46472_().equals(server.m_46472_())) {
+            return !this.altarExitSaid;
+        }
+        int arena = AngelAltar.duelArenaState(server, player.m_20185_(), player.m_20186_(),
+                player.m_20189_());
+        if (arena == AngelAltar.DUEL_ABOVE) {
+            // R1836：被垂直击飞出坛顶不算立刻逃跑——给 3 秒落回/飞回，超时才判负
+            long now = server.m_46467_();
+            if (this.altarAirExitSince < 0L) {
+                this.altarAirExitSince = now;
+                com.maidsmart.tool.PromaidLog.log("切磋",
+                        "挑战者被击飞出坛顶 → 3 秒内返回仍继续");
+                return false;
+            }
+            if (now - this.altarAirExitSince < ALTAR_AIR_EXIT_GRACE_TICKS) {
+                return false;
+            }
+            com.maidsmart.tool.PromaidLog.log("切磋",
+                    "挑战者飞出坛顶超过 3 秒未返回 → 判负");
+            return !this.altarExitSaid;
+        }
+        this.altarAirExitSince = -1L;
+        if (arena == AngelAltar.DUEL_IN) {
+            this.altarExitSaid = false;
+            return false;
+        }
+        // 水平出界或掉到坛底以下：立即离场
+        return !this.altarExitSaid;
+    }
+
+    /** R1806：挑战者跑出结构——喊「跑了？」并立即收场，不再等 30 秒脱战。 */
+    private void stopDuelForAltarExit() {
+        this.altarExitSaid = true;
+        this.memoryDuelFlee(this.challenger);
+        this.sayPool("chat.maid_smart.angel.fled", 1);
+        com.maidsmart.tool.PromaidLog.log("切磋", "挑战者跑出殉道坛结构 → 逃跑语音并立即收场");
+        this.endBattle();
+    }
+
+    /** R1807：跨存档切磋结果——一场只记一次，胜/负/逃跑先到先记。R1834：普通天使同样记录。 */
+    private void memoryDuelWin(UUID id) {
+        if (id == null || this.duelMemoryRecorded || this.m_9236_().f_46443_) {
+            return;
+        }
+        this.duelMemoryRecorded = true;
+        AngelAltarMemory.recordWin(id);
+    }
+
+    private void memoryDuelLoss(UUID id) {
+        if (id == null || this.duelMemoryRecorded || this.m_9236_().f_46443_) {
+            return;
+        }
+        this.duelMemoryRecorded = true;
+        AngelAltarMemory.recordLoss(id);
+    }
+
+    private void memoryDuelFlee(UUID id) {
+        if (id == null || this.duelMemoryRecorded || this.m_9236_().f_46443_) {
+            return;
+        }
+        this.duelMemoryRecorded = true;
+        AngelAltarMemory.recordFlee(id);
     }
 
     /**
@@ -2556,6 +3270,15 @@ private void setReviving(boolean reviving) {
 
     /** 战斗来源：0 = 玩家三次右击；2 = 非玩家（主动索敌敌对 / 被未知生物偷袭） */
     private int battleOrigin;
+    /** R1802：切磋时间控制——开始时间、当前强制时间、过渡区间。 */
+    private boolean duelTimeActive;
+    private boolean duelTimeRestoring;
+    private long duelTimeStart;
+    private long duelTimeCurrent;
+    private long duelTimeFrom;
+    private long duelTimeTo;
+    private int duelTimeTicks;
+    private int duelTimeTotal;
     /** 最近一次「还在打」的拍：有目标、打过人、挨过打都算；脱战判据用它 */
     private int lastCombatTick;
     /** R1388：「打了我的人」——UUID → 失效拍。30 秒内都算敌人（是不是原版敌对生物都行） */
@@ -2566,7 +3289,8 @@ private void setReviving(boolean reviving) {
     /** 上一次清理玩家友方单位仇恨的拍（伤害事件里别每一下都全图扫） */
     private int lastAllyClearTick;
 
-    private static final int FEED_COOLDOWN = 200;
+    // R1818：喂食间隔整体收紧——普通食物 6 秒起、最低 2 秒；恶心食物 10 秒；金苹果 3 秒
+    private static final int FEED_COOLDOWN = 120;
     private static final int GIFT_COOLDOWN = 400;
     /** R1377：玩家交互后的"回应"窗口（4 秒），期间转头看人 + 停步 */
     private static final int FOCUS_TICKS = 80;
@@ -2899,7 +3623,9 @@ private void setReviving(boolean reviving) {
     /** R1459 / R1493 / R1560：拆一块并登记到「战斗结束统一还原」名单；流体、容器、不可破坏方块不动。 */
     private boolean breakBlock(ServerLevel server, BlockPos pos) {
         // R1709：手册开关「天使不拆方块」——整条破障路径直接停用，连登记都不进
-        if (com.maidsmart.config.MaidSmartConfig.MISC_ANGEL_NO_BLOCK_BREAK.get()) {
+        // R1792：殉道坛开启时默认等同打开这条，避免她把坛体掏出缺口
+        if (com.maidsmart.config.MaidSmartConfig.MISC_ANGEL_NO_BLOCK_BREAK.get()
+                || AngelAltar.enabledFor(server)) {
             return false;
         }
         // R1461：只拆与自己同高/更高的方块，绝不拆比自己低的——脚下方块一旦拆掉，
@@ -2989,6 +3715,28 @@ private void setReviving(boolean reviving) {
 
     public boolean isChallenger(Player player) {
         return this.challenger != null && this.challenger.equals(player.m_20148_());
+    }
+
+    /** R1842：当前是否正在和这名玩家切磋（亮相 / 战斗 / 复活都算，结束/退场不算）。 */
+    public boolean isDuelingPlayer(Player player) {
+        if (player == null || this.challenger == null || !this.isChallenger(player)) {
+            return false;
+        }
+        return this.battleOrigin == 0 && !this.dying && !this.farewell && !this.leaving
+                && (this.isIntro() || this.getPhase().combat() || this.isReviving());
+    }
+
+    /** R1800：切磋坠落保护——挑战者本人，且在她 100×100×100（每轴 ±50 格）范围内。 */
+    public boolean duelFallGuard(Player player) {
+        if (this.dying || this.farewell || this.leaving) {
+            return false;
+        }
+        if (this.battleOrigin != 0 || this.challenger == null || !this.isChallenger(player)) {
+            return false;
+        }
+        return Math.abs(player.m_20185_() - this.m_20185_()) <= 50.0D
+                && Math.abs(player.m_20186_() - this.m_20186_()) <= 50.0D
+                && Math.abs(player.m_20189_() - this.m_20189_()) <= 50.0D;
     }
 
     /**
@@ -3100,7 +3848,8 @@ private void setReviving(boolean reviving) {
         }
         var resistance = ForgeRegistries.MOB_EFFECTS.getValue(
                 new ResourceLocation("minecraft", "resistance"));
-        if (resistance != null) {
+        // R1837：出界拉回补偿的 5 秒抗性 V 不在这里被摘掉；窗口结束后恢复原口径
+        if (resistance != null && this.f_19797_ >= this.eyeReliefUntil) {
             this.m_21195_(resistance);
         }
     }
@@ -3306,7 +4055,8 @@ private void setReviving(boolean reviving) {
         for (LivingEntity e : server.m_45976_(LivingEntity.class,
                 this.m_20191_().m_82400_(128.0D))) {
             if (e == this || !e.m_6084_() || e instanceof Player
-                    || !this.isChallengerSide(e) || this.isSpentTarget(e)) {
+                    || !this.isChallengerSide(e) || this.isSpentTarget(e)
+                    || AngelRules.isDuelInvincible(e)) {
                 continue;
             }
             double d = this.m_20270_(e);
@@ -3319,6 +4069,11 @@ private void setReviving(boolean reviving) {
     }
 
     public void enterPhase(int index) {
+        // R1812：从非战斗态进入战斗段 = 这一场真的开打，先把身上的负面药水与外部控制洗掉
+        boolean wasCombat = this.getPhase().combat();
+        if (!wasCombat && index >= 1 && this.m_9236_() instanceof ServerLevel entryServer) {
+            this.purgeCombatDebuffs(entryServer);
+        }
         this.resetActionPose();
         this.setPhase(AngelPhase.of(index));
         // R1651：每次进入 8/9 段都重掷主手附属枪
@@ -3427,6 +4182,10 @@ private void setReviving(boolean reviving) {
     private static final double TORNADO_FOLLOW_SQR = 4096.0D;
 
     private void maybeMoveTornadoToAngel(double oldX, double oldZ) {
+        // R1801：坛天使的龙卷风固定在生成点，任何位移都不搬
+        if (this.isAltarAnchored()) {
+            return;
+        }
         // R1666：切磋保护——风眼定桩，普通走位/小传送不搬；
         // R1765：超过 64 格的大传送（含召回）照样把风眼一起搬过来
         double dx = this.m_20185_() - oldX;
@@ -3532,6 +4291,9 @@ private void setReviving(boolean reviving) {
      * R1601：风眼是吸附中心——所有阶段把敌人拉向风眼底；终段升降限幅 75 格。
      */
     void spawnTornado() {
+        if (this.duelAttackPaused()) {
+            return; // R1789：格挡停手期间不展开龙卷风；6~8 段姿态保留龙卷风
+        }
         // R1679：切磋里已经定桩的风眼不再搬家（复活 / 换段都不动）
         if (this.tornadoFxSet && AngelRules.duelProtectionFor(this)) {
             return;
@@ -3539,6 +4301,15 @@ private void setReviving(boolean reviving) {
         double x = this.m_20185_();
         double y = this.m_20186_();
         double z = this.m_20189_();
+        // R1801：殉道坛天使的龙卷风固定在坛心生成点，不随她走位搬家
+        if (this.isAltarAnchored()) {
+            double[] anchor = AngelAltar.anchor();
+            if (anchor != null) {
+                x = anchor[0];
+                y = anchor[1];
+                z = anchor[2];
+            }
+        }
         if (this.m_9236_() instanceof ServerLevel server) {
             int ground = server.m_6924_(
                     net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
@@ -3588,7 +4359,8 @@ private void setReviving(boolean reviving) {
      * 粒子与炮弹结算在 {@link AngelVfx#tornadoTick}。
      */
     void tickTornadoField(ServerLevel server) {
-        if (!this.tornadoFxSet || this.dying || this.farewell || this.leaving) {
+        if (!this.tornadoFxSet || this.dying || this.farewell || this.leaving
+                || this.duelAttackPaused()) {
             return;
         }
         int phase = Math.max(1, this.getPhase().index());
@@ -3604,7 +4376,7 @@ private void setReviving(boolean reviving) {
         this.tornadoGrow = 1.0F;
         if (this.tornadoHoldTicks > 0) {
             this.tornadoHoldTicks--;
-        } else if (!AngelRules.duelProtectionFor(this)) {
+        } else if (!AngelRules.duelProtectionFor(this) && !this.isAltarAnchored()) {
             // R1666：切磋保护——风眼定桩，不再追着她跑（玩家可以走出风区）
             double dx = this.m_20185_() - this.tornadoFxX;
             double dz = this.m_20189_() - this.tornadoFxZ;
@@ -3682,7 +4454,12 @@ private void setReviving(boolean reviving) {
                     + " absorb=" + this.m_6103_() + " hp=" + this.m_21223_());
         }
         this.tornadoEmpowered = on;
-        if (!on || this.f_19797_ % 20 != 0) {
+        if (!on) {
+            return;
+        }
+        // R1815：在风里就清自身负面（护佑面）；每拍只清 HARMFUL，不动禁疗状态
+        com.maidsmart.combat.TornadoSuppression.clearHarmful(this);
+        if (this.f_19797_ % 20 != 0) {
             return;
         }
         var absorption = ForgeRegistries.MOB_EFFECTS.getValue(
@@ -3848,7 +4625,18 @@ private void setReviving(boolean reviving) {
             caught++;
             e.m_7311_(60); // 燃烧 3 秒
             e.f_19802_ = 0;
-            e.m_6469_(AngelRules.foxDreamFire(server, this), 1.0F);
+            net.minecraft.world.damagesource.DamageSource foxfire =
+                    AngelRules.foxDreamFire(server, this);
+            float hpBefore = e.m_21223_();
+            e.m_6469_(foxfire, 1.0F);
+            // R1815：小龙卷每拍狐火刷新 5 秒禁疗
+            com.maidsmart.combat.TornadoSuppression.apply(e);
+            // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——小龙卷狐火对女仆走注入
+            if (e instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
+                    && e.m_21223_() >= hpBefore - 0.01F) {
+                AngelRules.forceMaidDamage(e, foxfire, hpBefore, 1.0F,
+                        AngelRules.maidDamageFloor(this, e), false, "狐火·女仆");
+            }
             if (e instanceof Mob mob) {
                 mob.m_21573_().m_26573_(); // 随行期间停寻路，免得它跟风较劲
             }
@@ -3871,7 +4659,7 @@ private void setReviving(boolean reviving) {
         return caught;
     }
 
-    /** R1486：弹射物也像生物一样被卷起来——玩家子弹与她自己的子弹除外。 */
+    /** R1486：弹射物也像生物一样被卷起来——玩家子弹、她自己的子弹与魔女的攻击除外。 */
     private void tickTornadoProjectiles(ServerLevel server, double cx, double cy, double cz,
                                         double catchRadius, double funnelRadius, double height) {
         double boxR = catchRadius + 1.0D;
@@ -3884,8 +4672,11 @@ private void setReviving(boolean reviving) {
             }
             Entity owner = p.m_19749_();
             if (owner == this || owner instanceof EntityBulletAngel
-                    || (owner instanceof LivingEntity living && AngelRules.isProtected(living))) {
-                continue; // 玩家阵营（含玩家本人/其女仆）与她自己的子弹不拦
+                    || (owner instanceof LivingEntity living
+                        && (AngelRules.isProtected(living) || AngelRules.isWitchImmune(living)))) {
+                // 玩家阵营（含玩家本人/其女仆）、她自己的子弹不拦；
+                // R1786：魔女不在龙卷名单里，她打出的弹体也不该被卷走（白名单要覆盖弹体）。
+                continue;
             }
             double dx = cx - p.m_20185_();
             double dz = cz - p.m_20189_();
@@ -4056,6 +4847,10 @@ private void setReviving(boolean reviving) {
             if (horiz <= funnel && e.m_20186_() >= baseY - 1.0D
                     && e.m_20186_() <= baseY + height) {
                 this.tornadoVulnUntil.put(e.m_20148_(), this.f_19797_ + 5L);
+                // R1815：大漏斗接触每 20 拍挂禁疗
+                if (this.f_19797_ % 20 == 0) {
+                    com.maidsmart.combat.TornadoSuppression.apply(e);
+                }
             }
             // R1601：越远吸力越强
             double pull = 0.06D + Math.min(1.0D, dist / TORNADO_PULL_RADIUS) * 0.34D;
@@ -4144,7 +4939,8 @@ private void setReviving(boolean reviving) {
         // R1774：切磋里龙卷风定桩，玩家追着她飞远后旧版按龙卷风锚点判半径，
         // 惩罚几乎只在第 4 段出现。第 5 段起风压跟着她走（以她当前位置为风眼），
         // 第 4 段仍拖向龙卷风；龙卷风不在场时也退回她自身，保证后段照常生效。
-        boolean windFollowsAngel = phase >= 5 || !this.tornadoFxSet;
+        boolean windFollowsAngel = !this.isAltarAnchored()
+                && (phase >= 5 || !this.tornadoFxSet);
         double cx = windFollowsAngel ? this.m_20185_() : this.tornadoFxX;
         double cy = windFollowsAngel ? this.m_20186_() : this.tornadoFxY;
         double cz = windFollowsAngel ? this.m_20189_() : this.tornadoFxZ;
@@ -4424,9 +5220,13 @@ private void setReviving(boolean reviving) {
                 continue;
             }
             // 漏斗内：周期性虚弱/反胃 + 易伤标记 + 螺旋卷起，转满 spinLimit 就甩出
-            if (this.f_19797_ % 20 == 0 && !AngelRules.isProtected(e)) {
-                this.tornadoEffect(e, "weakness", 100, 0);
-                this.tornadoEffect(e, "nausea", 120, 0);
+            if (this.f_19797_ % 20 == 0) {
+                // R1815：漏斗卷起接触也挂禁疗（保护目标仍不挂负面）
+                if (!AngelRules.isProtected(e)) {
+                    this.tornadoEffect(e, "weakness", 100, 0);
+                    this.tornadoEffect(e, "nausea", 120, 0);
+                }
+                com.maidsmart.combat.TornadoSuppression.apply(e);
             }
             int spins = this.tornadoSpin.getOrDefault(e.m_20148_(), 0) + 1;
             this.tornadoSpin.put(e.m_20148_(), spins);
@@ -4595,9 +5395,16 @@ private void setReviving(boolean reviving) {
         this.clearWindOrbStun();
         this.freezeProbe("beginRevive-in", true);
         this.reviveTicks = AngelRules.REVIVE_TICKS;
+        if (this.m_9236_() instanceof ServerLevel timeServer) {
+            this.beginReviveDuelTime(timeServer, this.nextPhaseIndex());
+        }
         // R1596：本次复活的扩圈聚拢还没做
         this.domainGrowGathered = false;
         this.setReviving(true);
+        // R1799：每复活一次，把坛内贴面灯的目标提高 1/7（进第 8/9 段补满）
+        if (this.isAltarAnchored() && this.battleOrigin == 0 && this.challenger != null) {
+            AngelAltar.beginReviveLights(this.nextPhaseIndex());
+        }
         // R1482：终焉技叠的负血量偏移/禁疗会跟着带进复活，先清干净再写 1 血
         AngelRules.clearExternalHealthDelta(this);
         AngelRules.stripExternalHealBlock(this);
@@ -4776,6 +5583,11 @@ private void setReviving(boolean reviving) {
             AngelTargeting.write(this, this.phaseTarget);
         }
         if (this.m_9236_() instanceof ServerLevel server) {
+            // R1840：坛天使前 3 段（1→2、2→3）复活完成回出生点，避免复活后卡进坛体
+            if (this.isAltarAnchored() && this.getPhase().index() >= 2
+                    && this.getPhase().index() <= 3) {
+                this.teleportToAltarSpawn(server);
+            }
             // R1419/R1420：复活完成瞬间再炸一次；绕体装备先收回体内，再随爆炸散去
             this.clearReviveOrbit(server);
             int burstTier = Math.min(this.getPhase().index(), AngelRules.LAST_PHASE);
@@ -4806,6 +5618,24 @@ private void setReviving(boolean reviving) {
         }
         // R1357：段位台词已经在 beginRevive 说过，这里不再重复
         this.freezeProbe("finishRevive-out", true);
+    }
+
+    /** R1840：坛天使前 3 段转阶段复活完成 → 回坛心出生点，避免复活后卡在坛体/方块里。 */
+    private void teleportToAltarSpawn(ServerLevel server) {
+        double[] anchor = AngelAltar.anchor();
+        if (anchor == null) {
+            return;
+        }
+        this.permitTeleport(10);
+        this.m_6021_(anchor[0], anchor[1], anchor[2]);
+        this.m_20334_(0.0D, 0.0D, 0.0D);
+        this.m_183634_();
+        this.resetPoseAfterTeleport();
+        this.m_21573_().m_26573_();
+        this.forceTeleportSync(server);
+        com.maidsmart.command.MaidResyncCommand.scheduleAutoResync(this);
+        com.maidsmart.tool.PromaidLog.log("切磋", "坛天使转阶段复活完成 → 回到出生点 "
+                + (int) anchor[0] + "/" + (int) anchor[1] + "/" + (int) anchor[2]);
     }
 
     /**
@@ -5399,6 +6229,20 @@ private void setReviving(boolean reviving) {
     }
 
     private void resetToIdle() {
+        // R1821：切磋结束——下一场重新获得「饰品 / 无敌单位」各一次吐槽机会
+        AngelRules.resetDuelMocks(this);
+        if (this.m_9236_() instanceof ServerLevel timeServer) {
+            this.endDuelTime(timeServer);
+        }
+        // R1799：切磋结束——补的隐藏光源全部清掉，回到稀疏底光
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel altarServer) {
+            AngelAltar.endDuelLights(altarServer);
+        }
+        // R1794：战斗收场再清一次坛内非原生方块与液体
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel sweepServer
+                && (this.getPhase().combat() || this.battleOrigin != 0)) {
+            AngelAltar.sweepNonNative(sweepServer);
+        }
         // R1741：收场先硬停法术——只 forget 空战状态停不住 maidspell 的连发段（邪术冲击波）
         com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
         this.closeDomain();
@@ -5457,6 +6301,7 @@ private void setReviving(boolean reviving) {
         this.m_6710_(null);
         this.m_21573_().m_26573_();
         this.idleTicks = 0;
+        this.idleReinitTicks = 0;
         this.duelWonTick = -1;
         // R1668：回零态一并解掉风球压制
         this.orbStunTicks = 0;
@@ -5500,11 +6345,125 @@ private void setReviving(boolean reviving) {
         this.lastFeedTick.clear();
         this.lastGiftTick.clear();
         this.lastControlDenyTick.clear();
+        this.lastSlapTick.clear();
         this.battleOrigin = 0;
         this.lastCombatTick = this.f_19797_;
         // R1730：恢复结束战斗后的 30 秒静默期（旧版口径）——刚收手的她不再被立刻拖进
         // 新的一场；三连右击会得到「让我缓一缓」，怪物先手也不会立刻触发开战。
         this.combatCooldown = AngelRules.COMBAT_REST_TICKS;
+        // R1790：切磋被击败回 0 态 → 殉道坛天使回到结构中心
+        if (this.isAltarAnchored()) {
+            this.tickAltarAnchor();
+        }
+    }
+
+    /**
+     * R1798：0 态是否真的有动作残留，需要重建。
+     * <p>旧版每 3 秒无条件重发重建指令，会把正常的走路/待机动画反复归零；
+     * 现在只有死亡位、使用位、挥击位、非站立姿势或滑翔位残留时才重建，
+     * 另外每 60 秒做一次无条件兜底。
+     */
+    private boolean idlePoseDirty() {
+        return this.f_20890_ || this.f_20919_ > 0 || this.m_6117_() || this.f_20911_
+                || this.m_20089_() != net.minecraft.world.entity.Pose.STANDING
+                || com.maidsmart.combat.MaidFlightKit.isGliding(this);
+    }
+
+    /**
+     * R1785：0 态每 3 秒「完全初始化」一次。
+     * <p>把上一场/上一段可能残留的动作位、死亡位、脑内目标、各战斗链的跨实例缓存与
+     * 整副 AI 脑全部重建；客户端靠 {@code animResetSeq} 重建九层动画。只在非战斗段执行，
+     * 不碰血量、效果与背包——「恢复 0 态也卡动作」时这是唯一可靠的复位点。
+     */
+    private void reinitializeIdleState() {
+        if (this.getPhase().combat() || this.isReviving() || this.dying
+                || this.farewell || this.leaving) {
+            return;
+        }
+        boolean dirty = this.f_20890_ || this.f_20919_ > 0 || this.m_6117_()
+                || this.f_20911_ || this.m_20089_() != net.minecraft.world.entity.Pose.STANDING
+                || com.maidsmart.combat.MaidFlightKit.isGliding(this);
+        // 动作层：animResetSeq++（客户端九层重建）、停使用/清挥击/清滑翔/反重力/速度/寻路
+        this.resetPoseAfterTeleport();
+        // 死亡/受击残留：直接写回活人状态
+        this.f_20890_ = false;
+        this.f_20919_ = 0;
+        this.f_20916_ = 0;
+        // R1798：姿势残留不分类别，统一回 STANDING；有玩家在 32 格内时连 TLM 坐姿一起清。
+        // 之前只清 DYING/SWIMMING，坐到一半的姿势会一直挂着，看起来就是「只会平移」。
+        this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        if (this.m_9236_() instanceof ServerLevel nearServer
+                && this.idlePlayer(nearServer, 3.0D) != null) {
+            this.standFromIdleSit();
+        }
+        // 目标与脑记忆
+        this.m_6710_(null);
+        this.m_6703_(null);
+        AngelTargeting.clear(this);
+        com.maidsmart.combat.FlightTargeting.forgetAndErase(this);
+        // 各战斗链按 UUID 保存的静态状态
+        com.maidsmart.combat.MaidMaceSmashBehavior.forget(this.m_20148_());
+        com.maidsmart.combat.MaidFlightCombatBehavior.forget(this.m_20148_());
+        com.maidsmart.combat.MaidFlightFollowBehavior.forget(this.m_20148_());
+        com.maidsmart.combat.MaidSelfPropelledWings.clear(this);
+        com.maidsmart.combat.MaidRiptideBoost.clear(this);
+        com.maidsmart.combat.SpearCoreCompat.stopCharge(this);
+        com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
+        // 女仆框架自己的动画残留
+        this.setSwingingArms(false);
+        this.stopRouletteAnim();
+        // 整副 AI 脑重建：行为实例与任务状态全部丢弃重来
+        if (this.m_9236_() instanceof ServerLevel server) {
+            this.refreshBrain(server);
+            // R1785：状态包带上新的 animResetSeq，客户端才会重建九层动画
+            com.maidsmart.angel.AngelStateNetworking.send(this);
+        }
+        this.m_6710_(null);
+        this.m_6703_(null);
+        this.m_20334_(0.0D, 0.0D, 0.0D);
+        if ((dirty || this.idleReinitLogs == 0) && this.idleReinitLogs++ < 5) {
+            com.maidsmart.tool.PromaidLog.log("天使重初始化",
+                    com.maidsmart.tool.PromaidLog.nameOf(this)
+                            + " 0 态完全初始化（动作/脑/战斗链缓存已重建）");
+        }
+    }
+
+    /**
+     * R1798：坛天使 0 态每 10 秒重新放置一次。
+     * <p>殉道坛开启时她杀不掉，动作层一旦卡死玩家没有别的复位手段。这里周期清坐姿、
+     * 回正姿势/反重力/游泳位，大幅偏离锚点时搬回中心，并重发状态包让客户端重建九层动画；
+     * 有玩家在 32 格内才做，无人时的坐姿待机不被拉起来。
+     */
+    private void altarIdleRecheck() {
+        if (!this.isAltarAnchored() || this.getPhase().index() != 0 || this.isIntro()
+                || this.isReviving() || this.dying || this.farewell || this.leaving) {
+            return;
+        }
+        if (!(this.m_9236_() instanceof ServerLevel server)
+                || this.idlePlayer(server, 32.0D) == null) {
+            return;
+        }
+        this.standFromIdleSit();
+        this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        this.m_20242_(false);
+        this.m_20331_(false);
+        double[] anchor = AngelAltar.anchor();
+        if (anchor != null) {
+            double dx = this.m_20185_() - anchor[0];
+            double dy = this.m_20186_() - anchor[1];
+            double dz = this.m_20189_() - anchor[2];
+            // 只在大幅偏离（被推走 / 卡进别处）时搬回中心；正常注视走近 3 格不打断
+            if (dx * dx + dz * dz > 64.0D || Math.abs(dy) > 2.0D) {
+                this.permitTeleport(10);
+                this.m_6021_(anchor[0], anchor[1], anchor[2]);
+            }
+        }
+        this.resetPoseAfterTeleport();
+        com.maidsmart.angel.AngelStateNetworking.send(this);
+        if (this.altarRecheckLogs++ < 5) {
+            com.maidsmart.tool.PromaidLog.log("殉道坛",
+                    "0 态定期复位（动作层/坐姿/锚点）");
+        }
     }
 
     /**
@@ -5589,12 +6548,6 @@ private void setReviving(boolean reviving) {
         if (this.farewell) {
             return InteractionResult.SUCCESS;
         }
-        // R1419：潜行 + 刷怪蛋 = 请她离开（0 态，鞠躬、说话、粒子散场；不算死亡）
-        if (!this.getPhase().combat() && player.m_6144_()
-                && (isAngelEgg(player.m_21205_()) || isAngelEgg(player.m_21206_()))) {
-            this.beginFarewell(player);
-            return InteractionResult.SUCCESS;
-        }
         // R1561/R1580：战斗期间右击完全静默——不出声、不给任何反馈（收手走 J 键）。
         if (this.getPhase().combat()) {
             return InteractionResult.SUCCESS;
@@ -5610,7 +6563,8 @@ private void setReviving(boolean reviving) {
                 String prefix = player.m_7500_() ? "chat.maid_smart.angel.preTease"
                         : "chat.maid_smart.angel.pre";
                 // R1584：开战三连击是唯一例外——前两句也不吃 2 秒总闸
-                this.voiceSendForce(player, Component.m_237110_(prefix + clicks));
+                this.voiceSendForce(player, Component.m_237110_(
+                        prefix + clicks));
             }
             if (clicks >= 3) {
                 this.challengeClicks.remove(player.m_20148_());
@@ -5631,11 +6585,12 @@ private void setReviving(boolean reviving) {
             if (this.lastChatClickTick != this.f_19797_) {
                 this.lastChatClickTick = this.f_19797_;
                 if (player.m_6144_()) {
-                    this.voiceSend(player, Component.m_237115_("chat.maid_smart.angel.pat"
-                            + this.drawDeck("pat#3", 3)));
+                    this.voiceSend(player, Component.m_237115_(
+                            "chat.maid_smart.angel.pat" + this.drawDeck("pat#3", 3)));
                 } else {
                     this.voiceSend(player, Component.m_237115_(
-                            player.m_7500_() ? "chat.maid_smart.angel.idleCreative"
+                            player.m_7500_()
+                                    ? "chat.maid_smart.angel.idleCreative"
                                     : this.idleKey(player)));
                 }
             }
@@ -5769,6 +6724,10 @@ private void setReviving(boolean reviving) {
         if (player == null || this.isReviving() || this.farewell || this.leaving) {
             return false;
         }
+        // 殉道坛天使不接受送别：指令与聊天都不能让她离开世界
+        if (this.isAltarAnchored()) {
+            return false;
+        }
         if (this.dying) {
             // 卡在死亡演出（区块没 tick 等）时直接清场，别再让她挡住新召唤
             this.dropDome();
@@ -5785,6 +6744,10 @@ private void setReviving(boolean reviving) {
     /** R1419：玩家主动送别——鞠躬、说话、粒子消失；不算死亡，也不掉东西。R1423 起公开给 J 键复用。 */
     public void beginFarewell(Player player) {
         if (this.farewell || this.dying || this.isReviving() || this.getPhase().combat()) {
+            return;
+        }
+        // 殉道坛天使不接受送别：任何送别入口都不生效
+        if (this.isAltarAnchored()) {
             return;
         }
         this.farewell = true;
@@ -5850,6 +6813,11 @@ private void setReviving(boolean reviving) {
         if (this.leaving || this.dying || this.farewell || this.isReviving()) {
             return;
         }
+        // R1791：殉道坛天使没有 0 态逃逸/散场——回原位而不是离开世界
+        if (this.isAltarAnchored()) {
+            this.resetToIdle();
+            return;
+        }
         this.leaving = true;
         // R1636：这一句必须当场发——下一行就 removeSelf，排队版本永远发不出去
         this.sayNow("chat.maid_smart.angel.forcedLeave");
@@ -5858,12 +6826,6 @@ private void setReviving(boolean reviving) {
             AngelVfx.forcedLeave(server, this);
         }
         this.removeSelf(Entity.RemovalReason.DISCARDED);
-    }
-
-    /** R1419：这把刷怪蛋就是送别信物——潜行右键她 = 请她离开。 */
-    private static boolean isAngelEgg(ItemStack stack) {
-        return stack != null && !stack.m_41619_()
-                && stack.m_41720_() == com.maidsmart.ProMaidMod.BULLET_ANGEL_SPAWN_EGG.get();
     }
 
     /**
@@ -6008,8 +6970,8 @@ private void setReviving(boolean reviving) {
         }
         String category = foodCategory(path);
         // 越顶饱的东西冷却越短（金苹果固定最短），低档零食吊不住胃口；难吃的 600 拍
-        int cooldown = "Strange".equals(category) ? 600
-                : (golden ? 100 : Math.max(100, FEED_COOLDOWN - nutrition * 15));
+        int cooldown = "Strange".equals(category) ? 200
+                : (golden ? 60 : Math.max(40, FEED_COOLDOWN - nutrition * 10));
         Long last = this.lastFeedTick.get(player.m_20148_());
         if (last != null) {
             if (last == now) {
@@ -6030,7 +6992,7 @@ private void setReviving(boolean reviving) {
             this.holdBite(bite);
         }
         this.addMood("Strange".equals(category) ? -3 : 2);
-        this.blessFeeder(player, cake, golden, category, nutrition);
+        this.blessFeeder(player, cake, category, nutrition, path);
         if (this.m_21223_() >= this.m_21233_()) {
             // R1409：满血也收——给一小段再生 II（粒子看得见），台词换"饭后甜点"
             var regen = ForgeRegistries.MOB_EFFECTS.getValue(
@@ -6045,8 +7007,14 @@ private void setReviving(boolean reviving) {
                 AngelVfx.send(server, ParticleTypes.f_123810_, this.m_20185_(), this.m_20186_() + 1.0D,
                         this.m_20189_(), 6, 0.3D, 0.4D, 0.3D, 0.01D);
             }
-            this.sayPool(cake ? "chat.maid_smart.angel.foodCake" : "chat.maid_smart.angel.food",
-                    cake ? 2 : 4);
+            // R1817：满血时也要按门类出专属句——腐肉/蜘蛛眼不能退化成普通"吃饱"台词
+            if (cake) {
+                this.sayPool("chat.maid_smart.angel.foodCake", 2);
+            } else if ("Strange".equals(category)) {
+                this.sayPool("chat.maid_smart.angel.foodStrange", 2);
+            } else {
+                this.sayPool("chat.maid_smart.angel.food", 4);
+            }
             return true;
         }
         float heal = golden ? Math.max(40.0F, this.m_21233_() * 0.25F)
@@ -6067,7 +7035,7 @@ private void setReviving(boolean reviving) {
             this.sayPool("chat.maid_smart.angel.foodGolden", 2);
             return true;
         }
-        if (nutrition <= 2) {
+        if (nutrition <= 2 && !"Strange".equals(category)) {
             this.sayPool("chat.maid_smart.angel.foodPoor", 2);
             return true;
         }
@@ -6084,69 +7052,89 @@ private void setReviving(boolean reviving) {
     }
 
     /**
-     * R1720：喂食回礼——按食物门类回赠玩家一段增益。
-     * <p>只在一次成功投喂后结算（已过冷却、物品已扣）；同 tick 的第二个右键入口在上面
-     * 已静默返回，不会双发。金苹果 / 蛋糕优先于门类；没分类的外模食物按饱食度给一小段饱和。
+     * R1799：喂食回礼——贵重食物回馈「食物本身没有的成对效果」，持续时间也拉长；
+     * 普通食物按门类回一段与食物不重复的增益。只在一次成功投喂后结算。
      */
-    private void blessFeeder(Player player, boolean cake, boolean golden,
-                             String category, int nutrition) {
-        if (player == null || !(this.m_9236_() instanceof ServerLevel)) {
+    private void blessFeeder(Player player, boolean cake, String category,
+                             int nutrition, String path) {
+        if (player == null || !(this.m_9236_() instanceof ServerLevel blessServer)) {
             return;
         }
-        String effect;
-        int ticks;
-        int amp = 0;
-        if (golden) {
-            effect = "absorption";      // 金苹果：伤害吸收 II 60 秒
-            ticks = 1200;
-            amp = 1;
+        java.util.List<net.minecraft.world.effect.MobEffectInstance> gifts =
+                new java.util.ArrayList<>();
+        java.util.List<String> giftIds = new java.util.ArrayList<>();
+        if ("enchanted_golden_apple".equals(path)) {
+            // 附魔金苹果：回馈力量 II + 迅捷 II（食物给的是吸收/再生/抗性/抗火，全不重复），4 分钟
+            addGift(gifts, giftIds, "strength", 4800, 1);
+            addGift(gifts, giftIds, "speed", 4800, 1);
+        } else if ("golden_apple".equals(path)) {
+            addGift(gifts, giftIds, "resistance", 2400, 1);
+            addGift(gifts, giftIds, "speed", 2400, 1);
+        } else if ("golden_carrot".equals(path)) {
+            addGift(gifts, giftIds, "night_vision", 3600, 0);
+            addGift(gifts, giftIds, "speed", 2400, 0);
+        } else if ("glistering_melon_slice".equals(path)) {
+            addGift(gifts, giftIds, "health_boost", 3600, 1);
+            addGift(gifts, giftIds, "regeneration", 1200, 1);
+        } else if ("rabbit_stew".equals(path)) {
+            addGift(gifts, giftIds, "jump_boost", 2400, 1);
+            addGift(gifts, giftIds, "speed", 2400, 0);
+        } else if ("honey_bottle".equals(path)) {
+            addGift(gifts, giftIds, "regeneration", 1800, 1);
+            addGift(gifts, giftIds, "speed", 1800, 0);
         } else if (cake) {
-            effect = "saturation";      // 蛋糕：饱和 I 10 秒
-            ticks = 200;
+            addGift(gifts, giftIds, "regeneration", 1200, 0);
+            addGift(gifts, giftIds, "saturation", 400, 1);
         } else if ("Sweet".equals(category)) {
-            effect = "speed";           // 甜：迅捷 I 60 秒
-            ticks = 1200;
+            addGift(gifts, giftIds, "speed", 2400, 1);
         } else if ("Meat".equals(category)) {
-            effect = "strength";        // 肉：力量 I 60 秒
-            ticks = 1200;
+            addGift(gifts, giftIds, "strength", 2400, 1);
         } else if ("Fish".equals(category)) {
-            effect = "water_breathing"; // 鱼：水下呼吸 I 90 秒
-            ticks = 1800;
+            addGift(gifts, giftIds, "water_breathing", 3600, 0);
+            addGift(gifts, giftIds, "dolphins_grace", 1800, 0);
         } else if ("Fruit".equals(category)) {
-            effect = "regeneration";    // 果：生命恢复 I 5 秒
-            ticks = 100;
+            addGift(gifts, giftIds, "regeneration", 1800, 1);
         } else if ("Veggie".equals(category)) {
-            effect = "resistance";      // 蔬粮：抗性提升 I 45 秒
-            ticks = 900;
+            addGift(gifts, giftIds, "resistance", 2400, 1);
         } else if ("Strange".equals(category)) {
-            effect = "unluck";          // 难吃的：霉运 I 60 秒（不痛不痒的反向回礼）
-            ticks = 1200;
+            addGift(gifts, giftIds, "unluck", 1200, 0);
         } else {
-            effect = "saturation";      // 没分类的外模食物：按饱食度给一小段
-            ticks = 60 + Math.max(0, nutrition) * 8;
+            addGift(gifts, giftIds, "saturation", 60 + Math.max(0, nutrition) * 8, 0);
         }
-        net.minecraft.world.effect.MobEffect reg = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS
-                .getValue(new net.minecraft.resources.ResourceLocation("minecraft", effect));
-        if (reg == null) {
+        if (gifts.isEmpty()) {
             return;
         }
-        player.m_7292_(new net.minecraft.world.effect.MobEffectInstance(reg, ticks, amp, false, true));
-        // R1736：赐福要看得见——动作栏写明效果名，身上再飘一圈金色粒子
-        net.minecraft.resources.ResourceLocation effKey =
-                net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS.getKey(reg);
-        if (effKey != null) {
-            player.m_5661_(net.minecraft.network.chat.Component.m_237110_(
-                    "chat.maid_smart.angel.bless",
+        net.minecraft.network.chat.Component names = null;
+        for (int i = 0; i < gifts.size(); i++) {
+            player.m_7292_(gifts.get(i));
+            net.minecraft.network.chat.Component name =
                     net.minecraft.network.chat.Component.m_237115_(
-                            "effect." + effKey.m_135827_() + "." + effKey.m_135815_())), true);
+                            "effect.minecraft." + giftIds.get(i));
+            names = names == null ? name
+                    : net.minecraft.network.chat.Component.m_237110_(
+                            "chat.maid_smart.angel.blessJoin", names, name);
         }
-        if (this.m_9236_() instanceof ServerLevel blessServer) {
-            AngelVfx.send(blessServer, net.minecraft.core.particles.ParticleTypes.f_123767_,
-                    player.m_20185_(), player.m_20186_() + 1.0D, player.m_20189_(),
-                    8, 0.35D, 0.5D, 0.35D, 0.02D);
+        if (names != null) {
+            player.m_5661_(net.minecraft.network.chat.Component.m_237110_(
+                    "chat.maid_smart.angel.bless", names), true);
         }
+        AngelVfx.send(blessServer, net.minecraft.core.particles.ParticleTypes.f_123767_,
+                player.m_20185_(), player.m_20186_() + 1.0D, player.m_20189_(),
+                8, 0.35D, 0.5D, 0.35D, 0.02D);
     }
 
+    private static void addGift(java.util.List<net.minecraft.world.effect.MobEffectInstance> gifts,
+                                java.util.List<String> giftIds,
+                                String effect, int ticks, int amp) {
+        net.minecraft.world.effect.MobEffect reg =
+                ForgeRegistries.MOB_EFFECTS.getValue(
+                        new net.minecraft.resources.ResourceLocation("minecraft", effect));
+        if (reg != null && ticks > 0) {
+            gifts.add(new net.minecraft.world.effect.MobEffectInstance(
+                    reg, ticks, amp, false, true));
+            giftIds.add(effect);
+        }
+    }
     /**
      * R1579：把这一口放进她空着的手并开始进食动作；40 拍后自动收掉，
      * 避免食物一直挂在手上。两手都占着时不演动作（效果照常结算）。
@@ -6301,11 +7289,11 @@ private void setReviving(boolean reviving) {
             return; // R1580：战斗期间同样不吭声
         }
         long now = this.m_9236_().m_46467_();
-        Long last = this.lastControlDenyTick.get(player.m_20148_());
+        Long last = this.lastSlapTick.get(player.m_20148_());
         if (last != null && now - last < 60L) {
             return;
         }
-        this.lastControlDenyTick.put(player.m_20148_(), now);
+        this.lastSlapTick.put(player.m_20148_(), now);
         this.sayPool("chat.maid_smart.angel.palm", 3);
     }
 
@@ -6321,6 +7309,15 @@ private void setReviving(boolean reviving) {
     public static boolean isSlapItem(ResourceLocation id) {
         return id != null && "maid_cute_activity".equals(id.m_135827_())
                 && "palm".equals(id.m_135815_());
+    }
+
+    /** R1807：主手是否拿着可爱互动的巴掌（0 态伤害被提前吃掉时也要能触发彩蛋）。 */
+    private static boolean holdsSlapItem(Player player) {
+        if (player == null) {
+            return false;
+        }
+        ItemStack stack = player.m_21205_();
+        return !stack.m_41619_() && isSlapItem(ForgeRegistries.ITEMS.getKey(stack.m_41720_()));
     }
 
     /** R1409：原版蛋糕（整块，右键她时按"顶饱档"处理） */
@@ -6380,6 +7377,27 @@ private void setReviving(boolean reviving) {
      */
     @Override
     protected void m_6475_(DamageSource source, float amount) {
+        // R1830：0 态防御按「复活期」口径——外模绕过 hurt 直调 actuallyHurt 时也不掉血；
+        // 来源是敌意单位就照常记仇并直接进第 1 段（否则会出现「被打了不还手」）。
+        if (!this.getPhase().combat() && !this.isReviving() && !this.isIntro()
+                && !this.isDying() && !this.farewell && !this.leaving) {
+            Entity cause = source == null ? null
+                    : (source.m_7639_() != null ? source.m_7639_() : source.m_7640_());
+            if (cause instanceof LivingEntity attacker
+                    && !(attacker instanceof net.minecraft.world.entity.player.Player)
+                    && !isPlayerSide(attacker)
+                    && !AngelHatmod.isSparedSource(attacker)) {
+                this.markThreat(attacker);
+                this.beginHostileBattle(attacker, "chat.maid_smart.angel.ambush", 1);
+            }
+            this.m_21153_(this.m_21233_());
+            return;
+        }
+        // R1804/R1805：外模直调 actuallyHurt（不在 super.hurt 管线里）同样按 6 拍节流
+        if (!this.inHurtPipeline && amount > 0.0F && this.getPhase().combat()
+                && this.f_19797_ - this.lastDamageTick < DAMAGE_COOLDOWN_TICKS) {
+            return;
+        }
         float before = this.m_21223_();
         // R1455：这里拿到的是护甲/抗性之后的伤害。先做动态限伤，再给最小伤害保底：
         // 只有「限伤前就 >=20」的伤害才吃 20 保底；本来就被防具压到 20 以下的照旧。
@@ -6391,13 +7409,16 @@ private void setReviving(boolean reviving) {
         }
         // R1780：把本次伤害源带到 setHealth 的非正数收口，图腾/换段/败北都能拿到击杀者，
         // 不再像旧致命分支那样跳过整条原版管线。
+        if (amount > 0.0F) {
+            this.lastDamageTick = this.f_19797_; // R1804：记录本次结算，供 6 拍节流使用
+        }
         this.lethalHitSource = source;
         try {
             super.m_6475_(source, amount);
         } finally {
             this.lethalHitSource = null;
         }
-        // R1558：不管伤害从哪个入口进来（含外模直调 actuallyHurt），都把她自己的无敌帧立起来
+        // R1558/R1805：实际结算后把无敌帧补到原版 20 拍；破无敌帧的枪械下一发仍受 6 拍闸限制
         if (amount > 0.0F && this.f_19802_ < 20) {
             this.f_19802_ = 20;
         }
@@ -6405,10 +7426,13 @@ private void setReviving(boolean reviving) {
             Entity attacker = source.m_7639_() != null ? source.m_7639_() : source.m_7640_();
             this.markThreat(attacker);
             if (this.getPhase().combat() && this.battleOrigin != 0
+                    && !this.duelAttackPaused()
                     && attacker instanceof LivingEntity living
-                    && AngelTargeting.hostile(this, living)
-                    && this.m_5448_() != living) {
+                    && AngelTargeting.hostile(this, living)) {
                 AngelTargeting.hurry(this);
+                // R1785：不再用 m_5448_ != living 当唯一条件——原版 StopAttackingIfTargetInvalid
+                // 可能已经擦掉脑内 ATTACK_TARGET，而 Mob.getTarget 仍是这名攻击者；
+                // 这里无条件回写，保证「挨打必反击」不依赖两份目标的清理时序。
                 AngelTargeting.write(this, living);
             }
         }
@@ -6446,13 +7470,33 @@ private void setReviving(boolean reviving) {
             return false;
         }
         // R1753：鞘翅撞墙（fly_into_wall）同口径免疫——第 4 段俯冲未命中撞墙这一下
-        // 不属于坠落伤害，旧版照样结算，满血也会被自己的俯冲速度撞死
-        if (source != null && "fly_into_wall".equals(source.m_19385_())) {
+        // 不属于坠落伤害，旧版照样结算，满血也会被自己的俯冲速度撞死。
+        // R1803：伤害类型的 message_id 两版都是 camelCase「flyIntoWall」，旧写法 snake_case 从未命中
+        if (source != null && "flyIntoWall".equals(source.m_19385_())) {
             this.m_183634_();
             return false;
         }
         if (this.m_9236_().f_46443_ || this.isReviving() || this.isIntro() || this.isDying()
                 || this.farewell || this.leaving) {
+            return false;
+        }
+        // R1822：切磋里无敌单位打她——在 hurt 入口直接拒绝，先于任何事件补回/取消复位链
+        if (AngelRules.invincibleDuelSource(this, source)) {
+            if (this.f_19797_ - this.lastInvincibleBlockLogTick >= 40) {
+                this.lastInvincibleBlockLogTick = this.f_19797_;
+                Entity blocked = source.m_7639_() != null ? source.m_7639_() : source.m_7640_();
+                com.maidsmart.tool.PromaidLog.log("切磋机制",
+                        "无敌来源伤害已归零 cause="
+                                + (blocked == null ? "null" : blocked.m_20078_())
+                                + " direct=" + (source.m_7640_() == null
+                                ? "null" : source.m_7640_().m_20078_()));
+            }
+            return false;
+        }
+        // R1804/R1805：只对破无敌帧的伤害套 0.3 秒（6 拍）节流；无敌帧本身生效时交给原版。
+        // 放在 0 态/复活/演出闸之后，避免影响 0 态保护与过场。
+        if (this.getPhase().combat() && amount > 0.0F && this.breaksIFrame(source)
+                && this.f_19797_ - this.lastDamageTick < DAMAGE_COOLDOWN_TICKS) {
             return false;
         }
         // R1408：雪球 / 鸡蛋这种**零伤害**的玩闹投掷物，不接、不记仇、更不当作开战信号。
@@ -6513,6 +7557,10 @@ private void setReviving(boolean reviving) {
             // R1692：0 态对玩家阵营绝对保护——玩家本人与玩家名下的女仆/宠物/召唤物
             // 打她不掉血、不记仇、不开战；哪怕这一下在数值上致命，也只把血回满。
             if (byPlayer || isPlayerSide(cause)) {
+                // R1807：0 态这一下如果是可爱互动的巴掌，先把专属台词说出来再吃掉伤害
+                if (cause instanceof Player attacker && holdsSlapItem(attacker)) {
+                    this.slapReaction(attacker);
+                }
                 this.cancelPlayerSideDamage(cause);
                 this.m_21153_(this.m_21233_());
                 return false;
@@ -6546,8 +7594,11 @@ private void setReviving(boolean reviving) {
                 // R1389：开战这一下被「吃掉」不会掉血，但这一位就是敌人——先记进威胁表，
                 // 否则她锁着的是一个 canAttack 不认的 女仆基类 / 有主单位，又是站着挨打
                 this.markThreat(attacker);
+                // R1830：0 态开战这一下按「复活期防御」处理——照常进第 1 段并反击，
+                // 但这一下不掉血；此后的战斗段再按正常减伤结算。
                 this.beginHostileBattle(attacker, "chat.maid_smart.angel.ambush", 1);
-                return true;
+                this.m_21153_(this.m_21233_());
+                return false;
             }
             // 环境伤害（火 / 岩浆 / 摔落）在 0 态无效，也不进入战斗
             // R1419：无来源的致命伤害硬打 0 态——她不再站着挨打，留下一句就走
@@ -6564,11 +7615,16 @@ private void setReviving(boolean reviving) {
             return false;
         }
 
-        // R1515：第 9 段玩家本人打她伤害翻倍（降难度；只认玩家挑战这一场）
-        // R1713：万法归一的自损不吃这一档，否则每次要掉 30 点而不是 15 点
+        // R1789：旧第 9 段玩家翻倍退役；只有被风灵击落/压制时玩家伤害 ×1.5
         if (this.battleOrigin == 0 && byPlayer && !this.unityDrainHit
-                && this.getPhase().index() >= AngelRules.LAST_PHASE) {
-            amount *= 2.0F;
+                && this.isWindOrbStunned()) {
+            amount *= 1.5F;
+        }
+        // R1839：1.21.1 的 TLM actuallyHurt 会重新读取 DamageContainer 的原始伤害，
+        // 我们在 actuallyHurt 里的动态限伤会被它整个绕开。在 hurt 入口先把非魔法单发
+        // 压到 50，让容器一开始就是限伤后的值；魔法仍按原口径不吃这条。
+        if (!AngelRules.isMagicSource(source)) {
+            amount = Math.min(amount, AngelRules.MAX_HIT_DAMAGE);
         }
 
         // R1438：连发武器动态减伤 + 单发上限——R1455 改到 actuallyHurt 里做（见 m_6475_），
@@ -6586,7 +7642,13 @@ private void setReviving(boolean reviving) {
         if (poseOk) {
             this.lastHurtPoseTick = this.f_19797_;
         }
-        boolean hurt = super.m_6469_(source, amount);
+        boolean hurt;
+        this.inHurtPipeline = true;
+        try {
+            hurt = super.m_6469_(source, amount);
+        } finally {
+            this.inHurtPipeline = false;
+        }
         if (hurt && !poseOk) {
             this.f_20916_ = 0;
             this.f_20917_ = 0;
@@ -6607,8 +7669,19 @@ private void setReviving(boolean reviving) {
     }
 
     /**
+     * R1805：这一记是否在破无敌帧——带 {@code BYPASSES_COOLDOWN}，或调用方先把无敌帧清到 ≤10。
+     * <p>无敌帧正常生效（{@code invulnerableTime > 10} 且无破防标记）时返回 false，完全交给原版
+     * 的「只有更高伤害的差值能穿」分支，不再套 0.3 秒闸。
+     */
+    private boolean breaksIFrame(DamageSource source) {
+        return this.f_19802_ <= 10
+                || (source != null && source.m_269533_(
+                        net.minecraft.tags.DamageTypeTags.f_273918_));
+    }
+
+    /**
      * R1438：动态减伤（参考限伤 Boss式「越打越硬」）。
-     * <p>最近 60 拍内每多挨一下叠 8% 减伤（上限 70%）；单发先压到 50（R1722）。
+     * <p>最近 60 拍内每多挨一下叠 15% 减伤（上限 99%，R1803 由 8%/70% 加强）；单发先压到 50（R1722）。
      * 结果：连发枪械从第 2 发起明显衰减，低频高伤（狙击/爆炸）也吃不穿一整段。
      */
     private float dynamicDamageReduction(DamageSource source, float amount) {
@@ -6623,7 +7696,7 @@ private void setReviving(boolean reviving) {
                 this.recentDamage.pollFirst();
             }
             int hits = this.recentDamage.size();
-            float dr = Math.min(0.70F, hits * 0.08F);
+            float dr = Math.min(0.99F, hits * 0.15F);
             float singleCap = AngelRules.MAX_HIT_DAMAGE;
             float reduced = Math.min(amount, singleCap) * (1.0F - dr);
             this.recentDamage.addLast(new long[]{now, Math.round(amount * 1000.0F)});
@@ -6647,6 +7720,11 @@ private void setReviving(boolean reviving) {
         // R1421：复活/退场/终局期间再来一次「致命」不能继续推段——永爱之刃这类
         // 连续 remove / 写血会把 2~9 段台词一口气全推出来。
         if (this.isReviving() || this.dying || this.farewell || this.leaving) {
+            return;
+        }
+        // R1791：殉道坛天使在非切磋场次没有真正的致命/逃逸——直接回原位
+        if (this.isAltarAnchored() && !this.isAltarDuelFlow()) {
+            this.resetToIdle();
             return;
         }
         // R1780：外模常见「先 setHealth(0) 再 die()」或 hurt + remove；同一拍只结算一次，
@@ -6699,6 +7777,9 @@ private void setReviving(boolean reviving) {
         super.m_6153_();
     }
 
+    /** R1841：第 3 段重锤起跳的物理可达距离；超出这段就先用导航压上去。 */
+    private static final double PHASE3_LEAP_RANGE = 20.0D;
+
     /**
      * R1477：坠星之罚「没有目标就杵着」——战斗段里没有合法目标时朝最近的玩家走过去，
      * 而不是原地等玩家把敌人放到面前。只在坠星之罚这一段做，其余段交给各自的链路。
@@ -6707,7 +7788,21 @@ private void setReviving(boolean reviving) {
         if (this.dying || this.farewell || this.leaving || this.isReviving() || this.isIntro()) {
             return;
         }
-        if (!this.getPhase().combat() || this.getPhase().index() != 3 || this.m_5448_() != null) {
+        if (!this.getPhase().combat() || this.getPhase().index() != 3) {
+            return;
+        }
+        // R1841：目标已经锁定、但还在重锤起跳距离（20 格）之外——主动压上去，
+        // 别站在原地抽搐等玩家靠近。20 格以内交给 MaidMaceSmashBehavior 起跳猛击。
+        LivingEntity locked = this.m_5448_();
+        if (locked != null) {
+            if (this.m_20096_() && locked.m_6084_()
+                    && this.m_20270_(locked) > PHASE3_LEAP_RANGE) {
+                if (this.f_19797_ % 5 == 0) {
+                    this.m_21573_().m_26519_(locked.m_20185_(), locked.m_20186_(),
+                            locked.m_20189_(), 1.0D);
+                }
+                this.m_21563_().m_24960_(locked, 30.0F, 30.0F);
+            }
             return;
         }
         Player best = null;
@@ -6987,12 +8082,34 @@ private void setReviving(boolean reviving) {
     /** 她这一下真的打出去了 = 攻击链还在，脱战计时重算（空袭期间不打也会因有目标而续命） */
     @Override
     public boolean m_7327_(Entity target) {
+        // R1788：格挡奖励窗口内连兜底近战也不出手
+        if (this.duelAttackPaused()) {
+            return false;
+        }
         // R1773：切磋二阶段的 3 秒硬间隔内，任何兜底近战路径（自保反击等）也不许出手
         if (this.isPlayerDuel() && this.getPhase() == AngelPhase.RIPTIDE
                 && com.maidsmart.combat.MaidTridentSpinBehavior.duelCooldownActive(this)) {
             return false;
         }
+        float hpBefore = target instanceof net.minecraft.world.entity.LivingEntity living
+                ? living.m_21223_() : 0.0F;
         boolean hit = super.m_7327_(target);
+        // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——平A（重锤/长矛/空手）在 hurt 层
+        // 看起来命中、血量却不变。只在这条「原版通道没改血」的路径上补注入，避免二次扣血。
+        // 不要求 hit 为真：万法皆通可能直接把这一记取消掉，那正是需要补注入的情形。
+        if (!this.m_9236_().f_46443_
+                && target instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maid
+                && maid.m_6084_() && !maid.m_5833_() && this.m_6779_(maid)
+                && maid.m_21223_() >= hpBefore - 0.01F) {
+            float dmg = (float) this.m_21133_(
+                    net.minecraft.world.entity.ai.attributes.Attributes.f_22281_)
+                    + net.minecraft.world.item.enchantment.EnchantmentHelper.m_44833_(
+                            this.m_21205_(), maid.m_6336_());
+            hit |= com.maidsmart.angel.AngelRules.forceMaidDamage(maid,
+                    this.m_269291_().m_269333_(this), hpBefore, dmg,
+                    com.maidsmart.angel.AngelRules.maidDamageFloor(this, maid),
+                    false, "平A·女仆");
+        }
         // R1388：只有玩家挑战这一场才用「打出去过」续命；非玩家场按「30 秒无目标」算
         if (hit && this.battleOrigin == 0) {
             this.lastCombatTick = this.f_19797_;
@@ -7020,6 +8137,11 @@ private void setReviving(boolean reviving) {
     /** Kill 是单独的后门：任何阶段都不推段，直接用 kill 台词退场消失 */
     @Override
     public void m_6074_() {
+        // R1790：殉道坛天使被 kill 也回中心重置
+        if (!this.m_9236_().f_46443_ && this.isAltarAnchored()) {
+            this.resetToIdle();
+            return;
+        }
         // R1456：和「神器」分开——{@code kill()} 不参与图腾 / 换段结算。
         // 阶段内、鞠躬、复活期间被 Kill 都直接走 kill 台词 + 升天消失；
         // 其它绕过 hurt 的处决（setHealth(0) / die() / remove(KILLED)）仍按原本的
@@ -7084,6 +8206,11 @@ private void setReviving(boolean reviving) {
      */
     @Override
     public void m_6667_(DamageSource source) {
+        // R1790：殉道坛天使没有真正的死亡——直接清空状态回中心；R1791 切磋场次放行败北演出
+        if (!this.m_9236_().f_46443_ && this.isAltarAnchored() && !this.isAltarDuelFlow()) {
+            this.resetToIdle();
+            return;
+        }
         // R1565：进门先清女仆肢解痕迹（爆头效果锚 + md_* 标签 + 断腿移速修正）
         this.scrubDismemberState();
         if (!this.m_9236_().f_46443_) {
@@ -7128,6 +8255,11 @@ private void setReviving(boolean reviving) {
 
     /** 终局：夸一句（或调侃），播完退场动作再消失——没有死亡战利品、没有掉落 */
     private void defeat(DamageSource source) {
+        // R1790：殉道坛天使的终局 = 清空状态回中心；R1791 切磋场次先走正常败北
+        if (!this.m_9236_().f_46443_ && this.isAltarAnchored() && !this.isAltarDuelFlow()) {
+            this.resetToIdle();
+            return;
+        }
         AngelArsenal.standDown(this);
         if (this.m_9236_() instanceof ServerLevel server) {
             this.releaseRetiredAllies(server);
@@ -7140,15 +8272,16 @@ private void setReviving(boolean reviving) {
                         + (1 + this.f_19796_.m_188503_(2)));
             } else {
                 // 跳过过某一段（缺模组）：她没使出全力，终局台词单独一套
-                line = this.skippedPhase
-                        ? Component.m_237115_("chat.maid_smart.angel.defeat.notFull1")
-                        : Component.m_237115_(cheap
-                                ? "chat.maid_smart.angel.defeat.tease"
+                String defeatKey = this.skippedPhase
+                        ? "chat.maid_smart.angel.defeat.notFull1"
+                        : (cheap ? "chat.maid_smart.angel.defeat.tease"
                                 : "chat.maid_smart.angel.defeat.praise");
+                line = Component.m_237115_(defeatKey);
             }
             // R1722：反复击败彩蛋——单一存档记败北次数，第 2 次起换这一套台词
             if (AngelRules.duelProtectionFor(this)) {
                 int defeats = this.noteDuelDefeat(server);
+                this.memoryDuelWin(this.challenger);
                 if (defeats >= 2) {
                     line = repeatDefeatLine(defeats);
                 }
@@ -7164,6 +8297,11 @@ private void setReviving(boolean reviving) {
      * 期间无重力、无敌、不动；客户端读状态 3 播死亡动画。
      */
     private void beginDying() {
+        // R1790：殉道坛天使不进入升天流程；R1791 切磋败北仍播完倒地演出再回中心
+        if (!this.m_9236_().f_46443_ && this.isAltarAnchored() && !this.isAltarDuelFlow()) {
+            this.resetToIdle();
+            return;
+        }
         if (this.dying) {
             return;
         }
@@ -7174,6 +8312,11 @@ private void setReviving(boolean reviving) {
         boolean duelDefeat = AngelRules.duelProtectionFor(this);
         this.dying = true;
         this.dyingTicks = duelDefeat ? AngelRules.duelFallTicks() : AngelRules.DYING_TICKS;
+        if (this.m_9236_() instanceof ServerLevel timeServer
+                && this.battleOrigin == 0 && this.challenger != null
+                && this.getPhase().index() >= AngelRules.LAST_PHASE) {
+            this.beginRestoreDuelTime(timeServer, this.dyingTicks);
+        }
         // R1667：死亡演出不再保留切磋机制点
         AngelRules.clearDuelMechanics(this);
         // R1687：被风灵定住时进入死亡也要当场解除定身（NoAI + 坐姿）
@@ -7280,6 +8423,7 @@ private void setReviving(boolean reviving) {
         // R1741：判胜即收手——这一拍就把吟唱与连发段停掉
         com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
         this.duelWonTick = this.f_19797_;
+        this.memoryDuelLoss(this.challenger);
         // R1488 / R1494：判胜奖励——挑战者抗性提升 V 10 秒，并熄灭身上的火
         player.m_7292_(new MobEffectInstance(
                 net.minecraft.world.effect.MobEffects.f_19606_, 200, 4, false, true));
@@ -7304,9 +8448,25 @@ private void setReviving(boolean reviving) {
                 || player.m_7500_()) {
             return;
         }
+        if (!this.getPhase().combat() && !this.intro && !this.isReviving()) {
+            return;
+        }
+        this.memoryDuelLoss(player.m_20148_());
+        this.endDuel("chat.maid_smart.angel.duelFallen");
+    }
+
+    /** R1800：切磋中在保护范围遭遇致命坠落——直接按「挑战者倒下」判负收场（复活期间同样收场）。 */
+    public void onChallengerFall(Player player) {
+        if (this.dying || this.farewell || this.leaving) {
+            return;
+        }
+        if (this.battleOrigin != 0 || this.challenger == null || !this.isChallenger(player)) {
+            return;
+        }
         if (!this.getPhase().combat() && !this.intro) {
             return;
         }
+        this.memoryDuelLoss(player.m_20148_());
         this.endDuel("chat.maid_smart.angel.duelFallen");
     }
 
@@ -7367,6 +8527,7 @@ private void setReviving(boolean reviving) {
         if (this.m_9236_() instanceof ServerLevel server) {
             this.clearDuelHazards(player);
         }
+        this.memoryDuelLoss(player.m_20148_());
         this.endDuel("chat.maid_smart.angel.duelSurrender");
         // R1730：投降同样吃 30 秒静默期（endDuel → resetToIdle 里统一设置），
         // 「她收手」与「结束战斗」是同一件事，不再给投降开小灶。
@@ -7877,13 +9038,17 @@ private void setReviving(boolean reviving) {
             if (!(self.m_9236_() instanceof ServerLevel level) || level.m_7654_() == null) {
                 return null;
             }
+            // R1842：坛天使只和同维度（坛维度）的另一只互斥；旧主世界坛天使不阻止新坛生成。
+            boolean altarSpawn = self.isAltarAnchored();
             for (ServerLevel other : level.m_7654_().m_129785_()) {
                 for (EntityBulletAngel angel : other.m_143280_(
                         net.minecraft.world.level.entity.EntityTypeTest.m_156916_(EntityBulletAngel.class),
                         e -> true)) {
                     // R1624：退场中的她也算「已存在」——退场中放新召唤出过双天使 bug（R1592 口径废除）
                     if (angel != self && angel.m_6084_()) {
-                        return angel;
+                        if (!altarSpawn || other == level) {
+                            return angel;
+                        }
                     }
                 }
             }
@@ -8047,10 +9212,17 @@ private void setReviving(boolean reviving) {
             return;
         }
         java.util.List<EntityBulletAngel> all = new java.util.ArrayList<>();
+        // R1842：坛天使与旧主世界天使允许并存——坛天使只收坛维度内的重复；
+        // 旧天使也不许跨维度把新坛天使收掉。
+        boolean altarSweep = this.isAltarAnchored();
         for (ServerLevel other : server.m_129785_()) {
+            if (altarSweep && other != here) {
+                continue;
+            }
             for (Entity entity : other.m_8583_()) {
                 if (entity instanceof EntityBulletAngel angel
-                        && angel.m_6084_() && !angel.m_213877_()) {
+                        && angel.m_6084_() && !angel.m_213877_()
+                        && (altarSweep || !AngelAltar.isAltarDimension(other))) {
                     all.add(angel);
                 }
             }
@@ -8112,6 +9284,18 @@ private void setReviving(boolean reviving) {
     }
 
     /** R1561：世界里是否已有更早存在的天使（实体 id 更小）；只用于拦本次新生成。 */
+    /** R1830：保险恢复专用强制移除——绕过 remove() 的外模拦截与自愈登记。 */
+    public void forceRemoveForRestore() {
+        this.selfRemoving = true;
+        try {
+            com.maidsmart.angel.AngelUnwindHeal.forget(this);
+            this.clearLocator();
+            this.m_146870_();
+        } finally {
+            this.selfRemoving = false;
+        }
+    }
+
     /** R1564：生成拦截专用退场——静默消失，绝不触发 forcedLeave 语音/掉书那条拦截链。 */
     public void discardAsSpawnBlocked() {
         this.selfRemoving = true;
@@ -8261,6 +9445,42 @@ private void setReviving(boolean reviving) {
         return null;
     }
 
+    /**
+     * R1830：保险恢复前清场——无论她活着、退场中还是档案里还记着，全部移除，
+     * 再由 {@code AngelAltar.restoreAngel} 在坛心重新生成一只。
+     */
+    public static int removeAll(net.minecraft.world.level.Level any) {
+        int removed = 0;
+        try {
+            if (!(any instanceof ServerLevel here)) {
+                return 0;
+            }
+            var server = here.m_7654_();
+            if (server == null) {
+                return 0;
+            }
+            for (ServerLevel level : server.m_129785_()) {
+                for (EntityMaid rosterMaid : com.maidsmart.tool.MaidRoster.in(server, level)) {
+                    if (rosterMaid instanceof EntityBulletAngel angel) {
+                        angel.forceRemoveForRestore();
+                        removed++;
+                    }
+                }
+            }
+            ServerLevel store = server.m_129880_(Level.f_46428_);
+            if (store != null) {
+                AngelLocator rec = store.m_8895_().m_164861_(
+                        AngelLocator::load, AngelLocator::new, AngelLocator.NAME);
+                rec.dim = null;
+                rec.uuid = null;
+                rec.m_77762_();
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EntityBulletAngel.removeAll", t);
+        }
+        return removed;
+    }
+
     public static EntityBulletAngel findAnyAngel(net.minecraft.world.level.Level any) {
         try {
             if (!(any instanceof ServerLevel here)) {
@@ -8269,6 +9489,19 @@ private void setReviving(boolean reviving) {
             var server = here.m_7654_();
             if (server == null) {
                 return null;
+            }
+            // R1842：优先找坛维度里的那只，避免旧主世界坛天使抢到 restore / 召唤 / 切磋入口。
+            ServerLevel altar = AngelAltar.altarLevel(server);
+            if (altar != null) {
+                for (EntityMaid rosterMaid : com.maidsmart.tool.MaidRoster.in(server, altar)) {
+                    if (!(rosterMaid instanceof EntityBulletAngel angel)) {
+                        continue;
+                    }
+                    if (angel.m_6084_() && !angel.dying && !angel.farewell
+                            && !angel.leaving) {
+                        return angel;
+                    }
+                }
             }
             for (ServerLevel level : server.m_129785_()) {
                 // R1755：getAllEntities 直取——巨型 AABB 的分块查询在 1.21.1 会漏实体
@@ -8473,15 +9706,84 @@ private void setReviving(boolean reviving) {
                 : "chat.maid_smart.angel.spawnBlocked");
     }
 
+    private static boolean enderResolved;
+    private static Class<?> enderChainClass;
+
+    /** R1812：奥术锁链实体类（铁魔法可选依赖）——只解析一次；没装就是 null。 */
+    private static synchronized Class<?> enderChainClass() {
+        if (!enderResolved) {
+            enderResolved = true;
+            try {
+                enderChainClass = Class.forName(
+                        "io.redspace.ironsspellbooks.entity.spells.ender_chain.EnderChain");
+            } catch (Throwable absent) {
+                com.maidsmart.diag.Diag.swallow("AngelCombatPurge.chain", absent);
+            }
+        }
+        return enderChainClass;
+    }
+
+    private static java.lang.reflect.Method enderVictim;
+
+    private static java.lang.reflect.Method ENDER_VICTIM() throws Exception {
+        if (enderVictim == null) {
+            enderVictim = enderChainClass().getMethod("getVictim");
+            enderVictim.setAccessible(true);
+        }
+        return enderVictim;
+    }
+
+    /** R1812：进入战斗先洗掉自身所有负面药水与外部控制（铁魔法的奥术锁链等）。 */
+    private void purgeCombatDebuffs(ServerLevel server) {
+        // ① 负面药水：只删 HARMFUL，正面增益（本模组自己挂的）保留
+        for (net.minecraft.world.effect.MobEffectInstance inst
+                : new java.util.ArrayList<>(this.m_21220_())) {
+            if (inst.m_19544_().m_19483_() == net.minecraft.world.effect.MobEffectCategory.HARMFUL) {
+                this.m_21195_(inst.m_19544_());
+            }
+        }
+        // ② 外部控制实体：奥术锁链（EnderChain）以「受害者是她」为准，直接抹掉
+        Class<?> chain = enderChainClass();
+        if (chain == null) {
+            return;
+        }
+        for (net.minecraft.world.entity.Entity e
+                : server.m_45976_(net.minecraft.world.entity.Entity.class,
+                        this.m_20191_().m_82400_(24.0D))) {
+            if (!chain.isInstance(e)) {
+                continue;
+            }
+            try {
+                if (ENDER_VICTIM().invoke(e) == this) {
+                    e.m_146870_();
+                }
+            } catch (Throwable failed) {
+                com.maidsmart.diag.Diag.swallow("AngelCombatPurge", failed);
+            }
+        }
+    }
+
     @Override
     public void m_8119_() {
         if (!this.m_9236_().f_46443_) {
+            // R1807：外模写入屏蔽——必须在 super.tick（女仆 MaidTickEvent）之前清一次
+            MaidCuteActivityShield.tick(this);
+            ExternalStatShield.tick(this);
+            // R1812：切磋期间每 5 秒清一次坛内新增方块/液体（不再只在开战与收场）
+            if (this.isAltarAnchored() && this.getPhase().combat()
+                    && this.m_9236_() instanceof ServerLevel purgeServer
+                    && purgeServer.m_46467_() % 100L == 0L) {
+                AngelAltar.sweepNonNative(purgeServer);
+            }
             // R1623：传送放行窗口与召回后的回风眼静默期都按拍递减
             if (this.teleportPermitTicks > 0) {
                 this.teleportPermitTicks--;
             }
             if (this.tpCooldown > 0) {
                 this.tpCooldown--;
+            }
+            if (this.m_9236_() instanceof ServerLevel timeServer) {
+                this.tickDuelTime(timeServer);
             }
             // R1765：出生去重——场上已经有另一只活体天使（刷怪蛋重复召唤 / 存档
             // 重复载入）时，后到的那只自散，同一时刻全场只有一只
@@ -8630,6 +9932,20 @@ private void setReviving(boolean reviving) {
             this.teleportSelfIfOutsideSphere();
         }
         super.m_8119_();
+        if (!this.m_9236_().f_46443_) {
+            // R1807：super.tick 里外模刚写完的动画/气泡/状态，再擦一遍
+            MaidCuteActivityShield.tick(this);
+            ExternalStatShield.tick(this);
+        }
+        // R1790：殉道坛天使 0 态钉在结构中心
+        if (!this.m_9236_().f_46443_ && this.isAltarAnchored()
+                && !this.getPhase().combat() && !this.isReviving() && !this.isIntro()
+                && !this.dying && !this.farewell && !this.leaving) {
+            this.tickAltarAnchor();
+            if (this.f_19797_ % 10 == 0 && this.m_9236_() instanceof ServerLevel altarServer) {
+                this.tickAltarGreeting(altarServer);
+            }
+        }
         // R1478：旧存档/外模留下的指令位与姿态位每拍清掉；R1575：自家待机坐姿除外。
         if (!this.m_9236_().f_46443_) {
             if (this.idleSit) {
@@ -8732,6 +10048,10 @@ private void setReviving(boolean reviving) {
 
     /** 开战：以她此刻的位置为中心展开领域。 */
     private void openDomain() {
+        // R1794：正式开战先清掉坛内玩家新增方块与液体
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel sweepServer) {
+            AngelAltar.sweepNonNative(sweepServer);
+        }
         this.standFromIdleSit();
         // R1577：只有本场第一次展开才重新取中心——中途补开领域沿用原锚点，
         // 否则墙会在战斗里突然挪走，画出来的球和实际范围就对不上。
@@ -9084,6 +10404,8 @@ private void setReviving(boolean reviving) {
     public static final double TORNADO_PULL_RADIUS = 100.0D;
     /** R1601：出界半径全段固定 128 格（离开风眼即传回）。 */
     private static final double TORNADO_EYE_RETURN = 128.0D;
+    /** R1801：殉道坛天使的回收半径；R1803 回退到与普通天使一致的 128 格（越顶另算）。 */
+    private static final double TORNADO_EYE_RETURN_ALTAR = 128.0D;
     /** R1601：终段风眼升降限幅（以领域锚点为基准）。 */
     private static final double TORNADO_VERT_LIMIT = 75.0D;
 
@@ -9107,7 +10429,14 @@ private void setReviving(boolean reviving) {
                     || (barrier != null && state.m_60734_() == barrier)) {
                 continue; // 空气与屏障壳都不算地面
             }
-            double y = pos.m_123342_() + 1.0D;
+            // R1797：按碰撞箱顶面落位，不能一律 y+1——台阶/楼梯/玻璃板只占半格，
+            // 按整格算会把她放在离地半格处，落地判定永远 false，锚点再钉住就成了永久悬空。
+            net.minecraft.world.phys.shapes.VoxelShape shape =
+                    state.m_60812_(server, pos);
+            if (shape.m_83281_()) {
+                continue; // 隐形灯等无碰撞方块不算地面
+            }
+            double y = pos.m_123342_() + shape.m_83297_(net.minecraft.core.Direction.Axis.Y);
             if (y < this.m_20186_() - 0.01D) {
                 double oldY = this.m_20186_();
                 this.permitTeleport(10);
@@ -9309,11 +10638,14 @@ private void setReviving(boolean reviving) {
         if (player == null || !player.m_6084_() || player.m_5833_()) {
             return false;
         }
+        if (!player.m_9236_().m_46472_().equals(server.m_46472_())) {
+            return false;
+        }
         double dx = player.m_20185_() - eyeX;
         double dy = player.m_20186_() - eyeY;
         double dz = player.m_20189_() - eyeZ;
-        return dx * dx + dy * dy + dz * dz
-                > TORNADO_EYE_RETURN * TORNADO_EYE_RETURN;
+        double r = this.isAltarAnchored() ? TORNADO_EYE_RETURN_ALTAR : TORNADO_EYE_RETURN;
+        return dx * dx + dy * dy + dz * dz > r * r;
     }
 
     /** R1598：她跑出球形领域 → 立刻传回领域中心（阻挡墙暂时下线，只剩这条回收线）。 */
@@ -9332,22 +10664,44 @@ private void setReviving(boolean reviving) {
         boolean playerOutside = this.challengerOutsideEye(eyeX, eyeY, eyeZ);
         boolean playerJustOut = playerOutside && !this.challengerWasOutsideEye;
         this.challengerWasOutsideEye = playerOutside;
+        // R1803：殉道坛天使不得飞出建筑——高出结构顶面时即使还在 128 格内也拉回风眼
+        double ceiling = AngelAltar.ceilingY();
+        boolean aboveRoof = this.isAltarAnchored() && !Double.isNaN(ceiling)
+                && this.m_20186_() > ceiling;
+        // R1841：飞出坛体（水平越界 / 掉到坛底以下）同样算越界——立刻拉回风眼并给补偿，
+        // 不再等她离风眼 128 格。anchor() 非空才判界，坛未加载时不误触发。
+        boolean outsideAltar = false;
+        if (this.isAltarAnchored() && this.m_9236_() instanceof ServerLevel altarLevel
+                && AngelAltar.anchor() != null) {
+            int arena = AngelAltar.duelArenaState(altarLevel, this.m_20185_(),
+                    this.m_20186_(), this.m_20189_());
+            outsideAltar = arena == AngelAltar.DUEL_OUT_LEFT || arena == AngelAltar.DUEL_BELOW;
+        }
         // R1623：召回后的静默期不回风眼——否则刚叫到玩家身边就被扯回去（看起来就是「只回答不传送」）
         // R1775：玩家自己越界的那一拍不受静默期保护，必须当场回收
-        if (this.tpCooldown > 0 && !playerJustOut) {
+        // R1841：坛体越界也不受静默期保护
+        if (this.tpCooldown > 0 && !playerJustOut && !aboveRoof && !outsideAltar) {
             return;
         }
         double dx = this.m_20185_() - eyeX;
         double dy = this.m_20186_() - eyeY;
         double dz = this.m_20189_() - eyeZ;
-        double r = TORNADO_EYE_RETURN;
+        double r = this.isAltarAnchored() ? TORNADO_EYE_RETURN_ALTAR : TORNADO_EYE_RETURN;
         double d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 <= r * r && !playerJustOut) {
+        if (d2 <= r * r && !playerJustOut && !aboveRoof && !outsideAltar) {
             if (this.f_19797_ % 100 == 0) {
                 com.maidsmart.tool.PromaidLog.log("风眼", "界内 距眼=" + (int) Math.sqrt(d2)
                         + "/" + (int) r + " 源=" + (this.tornadoFxSet ? "龙卷" : "领域"));
             }
             return;
+        }
+        if (aboveRoof) {
+            com.maidsmart.tool.PromaidLog.log("风眼", "坛顶越界 y=" + (int) this.m_20186_()
+                    + " > 顶=" + (int) ceiling + " → 拉回");
+        } else if (outsideAltar) {
+            com.maidsmart.tool.PromaidLog.log("风眼", "飞出坛体 x=" + (int) this.m_20185_()
+                    + " y=" + (int) this.m_20186_() + " z=" + (int) this.m_20189_()
+                    + " → 立刻拉回");
         }
         this.permitTeleport(10); // R1623：自己回风眼也要过战斗段的 moveTo 闸
         // R1707：拉回传送的路径——离开点 → 风眼铺一串末影粒子，别看起来像凭空消失
@@ -9359,7 +10713,8 @@ private void setReviving(boolean reviving) {
         this.m_20334_(0.0D, 0.0D, 0.0D);
         this.m_183634_();
         this.resetPoseAfterTeleport();
-        // R1745/R1775：被拉回风眼那一拍给补偿——5 秒抗性 IV / 解禁疗（不再补伤害吸收）
+        // R1745/R1775/R1837：被拉回风眼那一拍给补偿——5 秒抗性 V / 解禁疗（不再补伤害吸收）
+        // 抗性在 5 秒窗口内不会被玩家命中摘除（notePlayerHurt 保护），确保这份补偿真正生效
         this.applyEyeReturnRelief();
         if (this.m_9236_() instanceof ServerLevel level) {
             this.forceTeleportSync(level);
@@ -9486,6 +10841,9 @@ private void setReviving(boolean reviving) {
      * 8 段歇 5 秒、开 5 秒循环；R1549：神明加护下第 9 段永久开启；R1550：没有加护仍按歇 5 开 10。
      */
     public boolean isOverdrive() {
+        if (this.duelAttackPaused()) {
+            return false; // R1789：格挡停手期间浮游炮停火；6~8 段姿态保留
+        }
         int phase = this.getPhase().index();
         if (phase < AngelRules.HALO_PHASE || this.dying || this.farewell) {
             return false;
@@ -9840,18 +11198,21 @@ private void setReviving(boolean reviving) {
         // R1445：龙卷风炮台 tick——第 4 段起常驻（读档后按当前段位补召唤）。
         // 水平跟随、齐射、卷人都在实体侧；粒子与炮弹结算在 AngelVfx。
         if (this.m_9236_() instanceof ServerLevel tornadoServer) {
+            // R1788：6~8 段每 20 秒临时切 2~3 段姿态（下地、不用爆炸物）
+            this.tickDuelStyle(tornadoServer);
             if (!this.tornadoFxSet && !this.dying && !this.farewell && !this.leaving
-                    && this.getPhase().index() >= 4) {
+                    && !this.duelAttackPaused() && this.getPhase().index() >= 4) {
                 this.spawnTornado();
             }
-            if (this.tornadoFxSet) {
+            if (this.tornadoFxSet && !this.duelAttackPaused()) {
                 this.tickTornadoField(tornadoServer);
                 AngelVfx.tornadoTick(tornadoServer, this);
             }
             // R1774：鞘翅宽限 / 惩罚独立于龙卷风是否在场——第 4 段起每拍跑，
             // 第 5 段起风压以她自身为锚点，后段同样生效（复活/出场演出期间停）。
             int elytraPhase = this.getPhase().index();
-            if (elytraPhase >= 4 && !this.isReviving() && !this.isIntro()) {
+            if (elytraPhase >= 4 && !this.duelAttackPaused()
+                    && !this.isReviving() && !this.isIntro()) {
                 this.tickElytraGrace(tornadoServer);
                 this.tickElytraPunish(tornadoServer, elytraPhase);
             }
@@ -9942,6 +11303,11 @@ private void setReviving(boolean reviving) {
             this.syncPhaseName();
         }
         if (this.intro) {
+            // R1806：亮相期间挑战者跑出结构也立即收场
+            if (this.battleOrigin == 0 && this.challengerLeftAltar()) {
+                this.stopDuelForAltarExit();
+                return;
+            }
             // R1731：亮相链路的异常不许让 intro 卡死——她会被永远钉在鞠躬上开不了战。
             if (this.introTicks <= 0) {
                 // 计数已走完但收尾卡住 → 无条件退出亮相态再重试一次收尾（同倒地口径）
@@ -9975,7 +11341,9 @@ private void setReviving(boolean reviving) {
         }
         if (this.m_9236_() instanceof ServerLevel server && !this.dying && !this.farewell) {
             // R1504：身侧浮游炮——复活进场动画也要在复活期间驱动（下面复活态提前 return）
-            AngelArsenal.tickHaloGuns(this, server);
+            if (!this.duelAttackPaused()) {
+                AngelArsenal.tickHaloGuns(this, server);
+            }
             // R1610：坐上别人的东西立刻下来——0 态也拦（爱憎分明「公主抱」笼捕、外模座椅）
             if (this.m_20202_() != null) {
                 this.m_8127_();
@@ -10027,6 +11395,8 @@ private void setReviving(boolean reviving) {
                 }
                 // 第 4 段起：飞高后丢目标不再朝一个方向一直飘
                 this.tickFlightGuard(server);
+                // R1798：格挡奖励停手 / 第 2 段攻击 CD 期间只停攻击，继续追人与看人
+                this.tickDuelKeepMoving(server);
                 // R1423：施法/放置前摇顶掉滑翔时给一点向上托力
                 this.tickCastLift();
                 // R1402：段位特效（越往后越华丽：羽翼拖尾 / 龙息环 / 传送门）
@@ -10034,7 +11404,9 @@ private void setReviving(boolean reviving) {
                 // R1422：第 2 段落雷 / 第 5 段陨石在整段内持续，只伤敌对生物
                 AngelVfx.phaseHazardTick(server, this);
                 // R1459：第 5 段起常驻的小范围破障（2×2×2，1 秒后还原）
-                this.tickBreakout(server);
+                if (!this.duelAttackPaused()) {
+                    this.tickBreakout(server);
+                }
                 // R1523：不再钳速度——飞行中贴到敌人 6 格内时把自己弹开
                 this.tickRangedRepel();
                 // R1767：举盾自保（副手有盾、目标贴身时抬一小会儿）
@@ -10047,6 +11419,11 @@ private void setReviving(boolean reviving) {
             // R1383 / R1384：Teto 与 Khragg 的虚影永远不是敌人——真被写成目标也当场甩掉
             if (AngelHatmod.isSpared(this.m_5448_())) {
                 AngelTargeting.clear(this);
+            }
+            // R1798：1~3 段格挡奖励只认单独挑战——有其它活体加入就立刻清零连续计数
+            if (this.f_19797_ % 10 == 0 && this.getPhase().index() >= 1
+                    && this.getPhase().index() <= 3 && !this.duelSoloChallenge()) {
+                this.duelShieldBlocks = 0;
             }
             // R1383：战斗中每 10 拍对齐一次索敌（女仆口径：发现 50 / 维持 128 / 0.5 秒限频）
             if (this.f_19797_ % 10 == 0) {
@@ -10076,27 +11453,50 @@ private void setReviving(boolean reviving) {
             if (this.battleOrigin == 0 && this.challengerNearby()) {
                 this.lastCombatTick = this.f_19797_;
             }
-            if (this.f_19797_ - this.lastCombatTick >= AngelRules.IDLE_RESET_TICKS) {
+            // R1806：挑战者跑出殉道坛结构——立刻喊「跑了？」并收场，不等 30 秒脱战
+            if (this.battleOrigin == 0 && this.challengerLeftAltar()) {
+                this.stopDuelForAltarExit();
+            } else if (this.f_19797_ - this.lastCombatTick >= AngelRules.IDLE_RESET_TICKS) {
                 if (this.battleOrigin == 0) {
+                    this.memoryDuelFlee(this.challenger);
                     this.sayPool("chat.maid_smart.angel.fled", 1);
                 }
                 this.endBattle();
             }
         } else {
             this.idleTicks = 0;
+            // R1785：0 态每 3 秒完全初始化一次——动作层、死亡位、脑目标、战斗链静态状态
+            // 与整副 AI 脑全部重建，修「卡动作后回 0 态也恢复不了」。
+            if (++this.idleReinitTicks >= 60) {
+                this.idleReinitTicks = 0;
+                // R1798：只有真的残留才重建；每 60 秒再做一次无条件兜底。
+                // 旧版每 3 秒无条件 resetAllLayers，会把走路/待机动画反复归零。
+                if (this.idlePoseDirty() || ++this.idleFullReinitTicks >= 20) {
+                    this.idleFullReinitTicks = 0;
+                    this.reinitializeIdleState();
+                }
+            }
+            // R1798：坛天使 0 态每 10 秒重新放置一次（有玩家在附近时）
+            if (this.f_19797_ % 200 == 0) {
+                this.altarIdleRecheck();
+            }
             // R1500：0 态每 20 拍把上限钉回 100，防外部模组重新加回来
             if (this.f_19797_ % 20 == 0) {
                 this.enforceIdleHealth();
             }
             // 0 态完全中立：左键只是打不动她，不会还手、也不会被拖进战斗
             this.m_6710_(null);
+            // R1798：鞠躬/复活/送别期间 0 态注视与走动一律让位——否则它们会改头/身体朝向，
+            // 看起来就是鞠躬时乱动、不朝玩家。
+            boolean posing = this.isIntro() || this.isReviving() || this.dying
+                    || this.farewell || this.leaving;
             // R1627：被玩家长时间注视（准星对准有效碰撞箱 3 秒）→ 停步转头看人，0 态专属
-            if (this.m_9236_() instanceof ServerLevel stareServer) {
+            if (!posing && this.m_9236_() instanceof ServerLevel stareServer) {
                 this.tickPlayerStare(stareServer);
             }
             // R1377：正在"回应"玩家（刚聊过 / 刚递过东西）→ 停步 + 转头看人，空闲漫游让位
-            boolean answering = this.tickPlayerFocus();
-            if (this.m_9236_() instanceof ServerLevel idleServer) {
+            boolean answering = !posing && this.tickPlayerFocus();
+            if (!posing && this.m_9236_() instanceof ServerLevel idleServer) {
                 // R1644：被连看 7 秒 → 走近玩家，停在 3 格（排在停步之后写寻路）
                 this.tickStareWalk(idleServer);
                 // R1692：0 态玩家单位的仇恨近乎每拍清（0.2 秒一次），索敌仍按 0.5 秒
@@ -10113,7 +11513,8 @@ private void setReviving(boolean reviving) {
                 }
             }
             // 0 态的闲聊：每 60 秒自言自语一句（只留日常，不再讲身世）
-            if (this.f_19797_ % 1200 == 0) {
+            // R1793：坛天使改走 tickAltarGreeting 的“靠近后 60 秒”计时，避免双重闲话
+            if (!this.isAltarAnchored() && this.f_19797_ % 1200 == 0) {
                 this.sayPool("chat.maid_smart.angel.fan", 4);
             }
             if (this.combatCooldown > 0 && this.m_9236_() instanceof ServerLevel idleServer
@@ -10189,6 +11590,10 @@ private void setReviving(boolean reviving) {
         if (this.m_9236_() instanceof ServerLevel server) {
             // R1403：复活演出也面向挑战者，别背对镜头
             this.facePoseTarget(server, 6.0F);
+            // R1799：复活期间均匀补灯，补灯量随段位提高
+            if (this.isAltarAnchored() && this.battleOrigin == 0 && this.challenger != null) {
+                AngelAltar.tickDuelLights(server, this.reviveTicks, AngelRules.REVIVE_TICKS);
+            }
             // R1361：复活特效随段位递增（第几段复活就叠几层）
             int tier = Math.min(this.getPhase().index(), AngelRules.LAST_PHASE);
             // R1407：第一次复活先让动作看得清——粒子减半、只留两条螺旋、不竖光柱

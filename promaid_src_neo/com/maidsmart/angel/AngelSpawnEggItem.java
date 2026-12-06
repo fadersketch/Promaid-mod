@@ -47,4 +47,21 @@ public class AngelSpawnEggItem extends net.neoforged.neoforge.common.DeferredSpa
         for (String key : DESC_KEYS) {
             tooltip.add(Component.translatable(key));
         }
-    }}
+    }
+
+    /** R1790：殉道坛开启时，刷怪蛋不再召唤，改为把玩家送到结构中心。 */
+    @Override
+    public net.minecraft.world.InteractionResult useOn(
+            net.minecraft.world.item.context.UseOnContext context) {
+        if (context.getLevel() instanceof net.minecraft.server.level.ServerLevel altarLevel
+                && AngelAltar.enabledFor(altarLevel)) {
+            if (context.getPlayer() instanceof net.minecraft.server.level.ServerPlayer player
+                    && !AngelAltar.teleport(player)) {
+                player.displayClientMessage(
+                        Component.translatable("chat.maid_smart.angel.altarMissing"), false);
+            }
+            return net.minecraft.world.InteractionResult.SUCCESS;
+        }
+        return super.useOn(context);
+    }
+}

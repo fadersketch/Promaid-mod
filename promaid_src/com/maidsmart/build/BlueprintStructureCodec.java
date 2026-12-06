@@ -128,7 +128,7 @@ public final class BlueprintStructureCodec {
         }
     }
 
-    static net.minecraft.nbt.CompoundTag fromLitematic(net.minecraft.nbt.CompoundTag root) {
+    public static net.minecraft.nbt.CompoundTag fromLitematic(net.minecraft.nbt.CompoundTag root) {
         net.minecraft.nbt.CompoundTag regions = root.m_128469_("Regions");
         if (regions.m_128456_()) {            throw new IllegalArgumentException("litematic has no regions");
         }

@@ -495,7 +495,18 @@ public class MaidMineBehavior extends MaidWorkBehavior {
     }
 
     @Override
+    protected void onTeleportTargetCleared(EntityMaid maid) {
+        this.stuckTarget = null;
+        this.blockedOres.clear();
+        MINING.remove(maid.getUUID());
+    }
+
+    @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        // R1827：被传送后先清掉原矿目标与 brain 走位，下一拍按新位置重扫。
+        if (this.resetTargetIfTeleported(maid)) {
+            return;
+        }
         // 【R1211】休息时段收手：作息不是工作（排班休息段 / 女仆框架 非 WORK）→ 重置一次挖矿状态，
         // 本拍不挖也不走，把走位权交回作息（睡觉/待机）。旧版休息时照旧开挖——女仆被送回
         // 家里后，扫到地板下面的矿就会一层层凿穿地板。

@@ -92,6 +92,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static double launchRange() {
         return MaidSmartConfig.AIR_RAID_LAUNCH_RANGE.get();
     }
+
+    /**
+     * R1841：天使在地面重新起飞的水平门槛。
+     * <p>普通女仆沿用 {@link #launchRange()}（默认 20：太远先跑过去，避免越炸越远）。
+     * 天使的索敌半径是 {@link FlightTargeting#RANGE}（50），旧口径下玩家已经进了锁敌范围、
+     * 但还在 20~50 格时她不起飞，只在地上原地抽搐，直到玩家走近 20 格才起飞。
+     * 对天使改为「锁敌半径内就起飞」；起飞本身仍要过 {@code canTakeOff}（烟花/羽扇/位移法术齐备）。
+     */
+    private static double groundLaunchRange(EntityMaid maid) {
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && angel.getPhase().combat()) {
+            return Math.max(launchRange(), FlightTargeting.RANGE);
+        }
+        return launchRange();
+    }
     /**
      * 高度容差（格）：她与目标高度差在此以内即视为**已占位**（落回原链路近战俯冲 / 远战盘旋）。
      * 判据 {@code maid.getY() >= target.getY() - altitudeTolerance()}；取 10 = "除非高出 10 格以上，
@@ -836,7 +851,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             if (ranged) {
                 // 飞行远战：落地就重新起飞恢复盘旋（开火由 performRangedAttack 通道负责）；
                 // 真的一点飞行手段都没有（烟花/羽扇/位移法术全缺）才站着，目标会在原地继续被远程打
-                if ((relaunch || distH <= launchRange()) && canTakeOff(maid, gameTime)) {
+                if ((relaunch || distH <= groundLaunchRange(maid)) && canTakeOff(maid, gameTime)) {
                     if (canJumpToLaunch(maid, gameTime)) {
                         jumpForLaunch(maid, target, id); // 起跳滑翔 + 空中放烟花/挥扇/点火激流
                         return;
@@ -858,7 +873,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 fireRanged(maid, target, id, gameTime);
                 return;
             }
-            if ((relaunch || distH <= launchRange()) && canTakeOff(maid, gameTime)) {
+            if ((relaunch || distH <= groundLaunchRange(maid)) && canTakeOff(maid, gameTime)) {
                 if (canJumpToLaunch(maid, gameTime)) {
                     jumpForLaunch(maid, target, id);
                     return;
@@ -1647,6 +1662,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (angelBusy(maid)) {
             return;
         }
+        // R1798：格挡奖励停手窗口只停攻击——近战/空袭补判也不许结算伤害
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                && pauseAngel.duelAttackPaused()) {
+            return;
+        }
         // R1666：切磋保护——玩家此刻比她快，这一记躲开（第 4/5 段）
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel dodgeAngel
                 && com.maidsmart.angel.AngelRules.duelSpeedDodged(dodgeAngel, victim)) {
@@ -1730,6 +1750,18 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                 if (maceSmash) {
                     MaidMaceSmashBehavior.unmarkCustomBonus(maid);
                 }
+            }
+            // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——第 4 段飞砸、俯冲与长矛补判
+            // 对女仆同样按「原版没改血」补注入；不要求 hit 为真，取消掉的命中也要补。
+            if (duelAngel != null
+                    && victim instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid maidVictim
+                    && maidVictim.m_6084_() && !maidVictim.m_5833_()
+                    && duelAngel.m_6779_(maidVictim)
+                    && maidVictim.m_21223_() >= hpBefore - 0.01F) {
+                hit |= com.maidsmart.angel.AngelRules.forceMaidDamage(victim, source,
+                        hpBefore, dmg,
+                        com.maidsmart.angel.AngelRules.maidDamageFloor(duelAngel, maidVictim),
+                        false, "空袭·女仆");
             }
             // R1484：空战重锤同样走切磋专用强制结算
             // R1742：长矛补判不补写——没打中就当没打中（第 1 段口径）

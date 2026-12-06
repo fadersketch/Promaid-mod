@@ -91,7 +91,9 @@ public class MaidShieldShareBehavior extends Behavior<EntityMaid> {
         if (!owner.getUseItem().isEmpty() && owner.getUsedItemHand() == hand) {
             return;
         }
-        net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+        // R1824：她自己的主手/副手也认——盾拿在手上时同样可以换给主人
+        net.neoforged.neoforge.items.IItemHandler inv =
+                com.maidsmart.tool.MaidExtraContainer.mainHandAndBackpack(maid);
         int bestSlot = bestShieldSlot(inv, heldLeft);
         if (bestSlot < 0) {
             // 【R1191】她的盾可能在精妙背包 / 旅行者背包里——请 女仆框架 的额外容器系统
@@ -199,7 +201,9 @@ public class MaidShieldShareBehavior extends Behavior<EntityMaid> {
     /** 这只女仆背包里能拿出的最好的盾（比例，没有 → -1）；额外容器不在这里算 */
     private static float bestShieldLeft(EntityMaid maid) {
         try {
-            net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
+            // R1824：手上（主/副手）的盾同样计入「谁有更好的盾」的评比
+            net.neoforged.neoforge.items.IItemHandler inv =
+                    com.maidsmart.tool.MaidExtraContainer.mainHandAndBackpack(maid);
             int slot = bestShieldSlot(inv, -1f);
             return slot < 0 ? -1f : shieldRatio(inv.getStackInSlot(slot));
         } catch (Exception ignored) {

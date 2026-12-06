@@ -27,6 +27,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 public final class AngelGeoAssets {
     public static final ResourceLocation MODEL =
             ResourceLocation.fromNamespaceAndPath("maid_smart", "bullet_angel");
+    /** R1844：只含三对翼骨的同款模型，殉道之羽的玩家羽翼直接渲染它。 */
+    public static final ResourceLocation WINGS_MODEL =
+            ResourceLocation.fromNamespaceAndPath("maid_smart", "bullet_angel_wings");
     public static final ResourceLocation ANIMATION =
             ResourceLocation.fromNamespaceAndPath("maid_smart", "bullet_angel.animation");
     public static final ResourceLocation TEXTURE =
@@ -52,6 +55,7 @@ public final class AngelGeoAssets {
     /** 渲染前兜底：缓存里没有模型就现注册一次。 */
     public static void ensureLoaded() {
         if (GeckoLibCache.getInstance().getGeoModels().containsKey(MODEL)
+                && GeckoLibCache.getInstance().getGeoModels().containsKey(WINGS_MODEL)
                 && GeckoLibCache.getInstance().getGeoModels().containsKey(SPIRIT_MODEL)) {
             return;
         }
@@ -70,6 +74,13 @@ public final class AngelGeoAssets {
             }
         } catch (Exception e) {
             Diag.swallow("AngelGeoAssets.geo", e);
+        }
+        try (InputStream wings = open("geo/bullet_angel_wings.geo.json")) {
+            if (wings != null) {
+                GeckoModelLoader.registerGeo(WINGS_MODEL, new ByteArrayInputStream(wings.readAllBytes()));
+            }
+        } catch (Exception e) {
+            Diag.swallow("AngelGeoAssets.wingsGeo", e);
         }
         try (InputStream anim = open("animation/bullet_angel.animation.json")) {
             if (anim != null) {

@@ -55,6 +55,13 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
     private static final int MIN_AIR_TICKS = 3;
     /** 空中超时兜底（tick） */
     private static final int MAX_AIR_TICKS = 100;
+    /**
+     * R1841：天使第 3 段的起跳猛击距离（格）。
+     * <p>普通女仆仍是 7 格手长；天使在锁敌范围内但没贴脸时，旧口径要等玩家进 7 格才起跳，
+     * 期间只站在原地抽搐。20 格是这一跳（水平初速上限 1.10 × 约 30 拍滞空）物理上够得着
+     * 的距离，再远就交给走路/空袭链路。
+     */
+    private static final double ANGEL_LEAP_RANGE = 20.0D;
 
     /** 每只女仆的冷却到期 gameTime */
     private static final Map<UUID, Long> NEXT_ALLOWED = new HashMap<>();
@@ -574,13 +581,21 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         if (FriendlyFireGuard.isFriendly(maid, target)) {
             return false;
         }
-        if (maid.m_20280_(target) > 256.0) {
+        // R1841：天使的起跳上限随 ANGEL_LEAP_RANGE 放宽到 20 格（普通女仆仍是 16 格）。
+        double maxLeap = maid instanceof com.maidsmart.angel.EntityBulletAngel
+                ? ANGEL_LEAP_RANGE : 16.0D;
+        if (maid.m_20280_(target) > maxLeap * maxLeap) {
             return false;
         }
         // 【R1279】起跳距离读她的基础手长（7 格）：怪进手长就该起手，不再等贴脸；
         // 配置只能在这个距离以内收紧（钳到 1~7），老 toml 里的大值小值都带不偏。
+        // R1841：天使例外——锁敌范围内（50）但还没贴近时也要能起跳扑过去，
+        // 阈值放到 {@link #ANGEL_LEAP_RANGE}（20，这一跳物理可达），避免原地抽搐。
         double range = Math.min(MaidReach.BASE, Math.max(1.0D,
                 com.maidsmart.config.MaidSmartConfig.COMBAT_MACE_TRIGGER_RANGE.get()));
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+            range = Math.max(range, ANGEL_LEAP_RANGE);
+        }
         if (maid.m_20270_(target) > range) {
             noteGate(maid, "超出她的手长（改用重锤平A）", level.m_46467_());
             return false;
@@ -768,6 +783,12 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
     private static boolean smashHit(ServerLevel level, EntityMaid maid, LivingEntity target,
                                     float forcedFall) {
         if (angelBusy(maid)) {
+            maid.m_183634_();
+            return false;
+        }
+        // R1798：格挡奖励停手窗口只停攻击——重锤下落这一记也不结算
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel pauseAngel
+                && pauseAngel.duelAttackPaused()) {
             maid.m_183634_();
             return false;
         }

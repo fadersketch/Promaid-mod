@@ -1976,6 +1976,9 @@ BlockPos stand = findStand(newLevel,
         try {
             maid.teleportTo(dest, x, y, z, java.util.Collections.emptySet(), yRot, xRot);
             maid.fallDistance = 0.0f;
+            // R1827：传送落点后立刻清掉挖矿/伐木的 brain 走位目标；实例 targetPos 由
+            // MaidWorkBehavior 的位置跳变探针在下一拍清空并按新位置重扫。
+            com.maidsmart.task.MaidWorkBehavior.clearAfterTeleport(maid);
             maid.getNavigation().recomputePath();
             maid.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
             net.minecraft.core.BlockPos sound = new net.minecraft.core.BlockPos(

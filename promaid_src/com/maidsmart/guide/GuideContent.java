@@ -108,12 +108,8 @@ public final class GuideContent {
                 GuideChaptersSystem.costRules(),
                 GuideChaptersBasics.specialThanks(),
         };
-        // 【R1192】自动生成的全开关索引：面板加行后重跑 tools/build/gen_guide_switch_list.py
-        Chapter[] extra = GuideChaptersSwitchList.all();
-        Chapter[] all = new Chapter[base.length + extra.length];
-        System.arraycopy(base, 0, all, 0, base.length);
-        System.arraycopy(extra, 0, all, base.length, extra.length);
-        return all;
+        // 【R1821】手册正文到「特别鸣谢」为止，不再追加自动生成的开关一览
+        return base;
     }
 
     // ================= 〇、功能总览（一键跳转配置） =================

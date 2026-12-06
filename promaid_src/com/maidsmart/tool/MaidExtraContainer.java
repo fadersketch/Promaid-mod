@@ -154,6 +154,46 @@ public final class MaidExtraContainer {
     }
 
     /**
+     * R1824：她自己的双手 + 背包（含压缩盒延伸），背包排在前、双手在后；
+     * 不含护甲/饰品。支援链只扫 {@code getAvailableBackpackInv()} 会漏掉主手/副手
+     * 里的药水、食物与金苹果；插回容器时也保持「先回背包、再回手」的旧顺序。
+     */
+    public static net.minecraftforge.items.IItemHandler handsAndBackpack(EntityMaid maid) {
+        if (maid == null) {
+            return null;
+        }
+        try {
+            net.minecraftforge.items.IItemHandlerModifiable bag = maid.getAvailableBackpackInv();
+            net.minecraftforge.items.IItemHandlerModifiable hands = maid.getHandsInvWrapper();
+            return new net.minecraftforge.items.wrapper.CombinedInvWrapper(bag, hands);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidExtraContainer.handsAndBackpack", ignored);
+            return maid.getAvailableBackpackInv();
+        }
+    }
+
+    /**
+     * R1825：背包 + 主手（**不含副手**）——共享盾牌专用。
+     * 副手盾是她自己正在用的保命盾，不能拿去支援；主手/背包里多出来的盾仍可共享。
+     */
+    public static net.minecraftforge.items.IItemHandler mainHandAndBackpack(EntityMaid maid) {
+        if (maid == null) {
+            return null;
+        }
+        try {
+            net.minecraftforge.items.IItemHandlerModifiable bag = maid.getAvailableBackpackInv();
+            net.minecraftforge.items.IItemHandlerModifiable hands = maid.getHandsInvWrapper();
+            // 双手包装的槽序 = 主手 0、副手 1；只切主手。
+            net.minecraftforge.items.IItemHandlerModifiable mainHand =
+                    new net.minecraftforge.items.wrapper.RangedWrapper(hands, 0, 1);
+            return new net.minecraftforge.items.wrapper.CombinedInvWrapper(bag, mainHand);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidExtraContainer.mainHandAndBackpack", ignored);
+            return maid.getAvailableBackpackInv();
+        }
+    }
+
+    /**
      * 请 女仆框架 的额外容器系统把匹配物**搬进她的背包**。
      * ── 走的是 女仆框架 自己那条路 ──
      * {@code ItemsUtil.findStackSlot(她自己的背包, filter, maxCount)}：先扫她背包

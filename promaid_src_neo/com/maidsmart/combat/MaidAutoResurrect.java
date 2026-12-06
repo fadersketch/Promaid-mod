@@ -493,6 +493,9 @@ public final class MaidAutoResurrect {
         maid.setAirSupply(20);
         maid.setTicksFrozen(0);
         com.maidsmart.protect.MasterDeathTeleportHandler.cleanseAfterRevive(maid);
+        // R1825：空袭状态被击杀后，死亡快照带着滑翔/悬空姿势；新造出来的这只必须
+        // 在放回世界前先复位姿势与滑翔标志，否则她复活后原地悬空、永远落不下来。
+        com.maidsmart.protect.MasterDeathTeleportHandler.resetFlightPoseAfterRevive(maid);
         // 早期内部九百二十五【真根因：一具「卡住的死体」占着她的 UUID】。复活走的是 addFreshEntity，只要那个
         // UUID 还挂在这一维度的实体登记表里就必然失败，并打一行「UUID of added entity already exists」
         // （PersistentEntitySectionManager.addEntityUuid 反编译实证）。占位者两种都要处理：①她其实已被别

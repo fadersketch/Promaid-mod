@@ -783,7 +783,11 @@ public final class AngelVfx {
 
     /** R1423：第 2 段落雷 / 第 5 段陨石在整段内持续，第 3 段龙卷整段都在，只对敌对生物结算。 */
     public static void phaseHazardTick(ServerLevel level, EntityBulletAngel angel) {
+        if (angel.duelAttackPaused()) {
+            return; // R1788：格挡奖励停手窗口内连落雷/陨石一起停
+        }
         try {
+            // R1789：6~8 段临时姿态只换攻击方式，落雷/陨石仍按当前段位持续
             int phase = angel.getPhase().index();
             // R1423：雷暴与陨石解锁后一直持续到脱战（phase 只决定是否已经解锁）。
             // R1429：锁敌落雷从每 16 拍降到每 80 拍（4 秒一发）。
@@ -1789,7 +1793,9 @@ public final class AngelVfx {
             return;
         }
         Holder<DamageType> type = types.get(level.random.nextInt(types.size()));
-        target.hurt(new DamageSource(type, angel, angel), 1.0F);
+        if (target.hurt(new DamageSource(type, angel, angel), 1.0F)) {
+            com.maidsmart.combat.TornadoSuppression.apply(target);
+        }
     }
 
     private static void tickTornadoShells(ServerLevel level, EntityBulletAngel angel) {
@@ -1871,8 +1877,12 @@ public final class AngelVfx {
             // R1757：固定 10 点——连击递增删除（叠层挪去狐之梦焰口径）；切磋保持 10 点
             // 魔法伤（R1666），非切磋保持发射时抽定的随机原版伤害类型
             float damage = 10.0F;
-            if (e.hurt(source, damage) && !AngelRules.isProtected(e)) {
-                applyShellEffect(e, s.phase);
+            if (e.hurt(source, damage)) {
+                // R1815：炮弹命中即清正面 + 5 秒禁疗（含被切磋留手的玩家目标）
+                com.maidsmart.combat.TornadoSuppression.apply(e);
+                if (!AngelRules.isProtected(e)) {
+                    applyShellEffect(e, s.phase);
+                }
             }
         }
     }

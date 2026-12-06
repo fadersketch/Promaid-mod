@@ -78,6 +78,10 @@ public final class AngelTargeting {
         if (target == null || target == angel || AngelHatmod.isSpared(target) || target.isSpectator()) {
             return false;
         }
+        // R1821：切磋里的无敌单位（替身地藏等）不索敌——不浪费输出，也不被它拖住
+        if (angel.isPlayerDuel() && AngelRules.isDuelInvincible(target)) {
+            return false;
+        }
         // R1713：切磋期间创造模式玩家当作空气——不索敌、也不接管锁敌（切回生存立刻恢复）
         if (angel.isPlayerDuel() && target instanceof net.minecraft.world.entity.player.Player p
                 && p.isCreative()) {
@@ -136,6 +140,7 @@ public final class AngelTargeting {
 
     /** 现在该打谁：柱子 → 打我的人 → 玩家 → 维持 → 阶段目标 → 限频新扫；都没有返回 null */
     public static LivingEntity resolve(EntityBulletAngel angel) {
+        // R1798：格挡奖励停手窗口仍然照常索敌/维持目标——只停攻击，不停移动与找目标。
         // R1713：切磋里挑战者永远是第一优先——她正打着别人，一发现玩家就立刻改锁；
         // 创造 / 旁观玩家在 hostile 里已经被判成空气，duelTarget 对他们只给替补单位。
         if (angel.isPlayerDuel() && AngelRules.duelProtectionFor(angel)) {
@@ -173,6 +178,9 @@ public final class AngelTargeting {
         LivingEntity current = angel.getTarget();
         if (keepable(angel, current)) {
             record(angel, current);
+            // R1785：原版 StopAttackingIfTargetInvalid 只擦脑内 ATTACK_TARGET、不清
+            // Mob.getTarget；维持分支若只 record 不回写，行为层会读到空目标而站桩。
+            write(angel, current);
             return current;
         }
         LivingEntity phase = angel.phaseTarget();
@@ -223,12 +231,9 @@ public final class AngelTargeting {
                 || entity.getPersistentData().getInt("md_wild_born") == 1;
     }
 
-    /** R1528：权威血量 Boss 的本体（判类名，跨版本注册名也不怕）。 */
+    /** R1528：权威血量 Boss 的本体（判类名，跨版本注册名也不怕）。R1841：与 AngelHatmod 同源。 */
     public static boolean isStarWitch(Entity entity) {
-        if (entity == null) {
-            return false;
-        }
-        return entity.getClass().getName().contains("MagicalWinefoxBossEntity");
+        return AngelHatmod.isStarWitch(entity);
     }
 
     /**

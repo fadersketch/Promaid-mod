@@ -489,6 +489,11 @@ public final class MaidBombing {
             if (level == null || maid == null || target == null || !BombConfig.cfgAnyPlacement()) {
                 return false;
             }
+            // R1788：6~8 段临时切 1~3 段姿态或格挡停手期间不摆 TNT / 末地水晶 / 重生锚 / 床
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel styleAngel
+                    && (styleAngel.isDuelStyleActive() || styleAngel.duelAttackPaused())) {
+                return false;
+            }
             // 【早期内部一千〇六十】重锤 + 风弹档：炸弹等这一记猛击**真的落地命中**之后再放。
             // 否则 TNT / 水晶会在她起跳途中把目标掀飞，重锤砸空。非重锤档不受影响。
             if (!MaidMaceSmashBehavior.bombingAllowed(maid)) {
@@ -536,11 +541,10 @@ public final class MaidBombing {
             // 烧光她的材料，所以每段各有一条下限（默认 200 tick = 10 秒，面板「轰炸最短间隔」可调）。
             // 缺料那一下**不占用**间隔（没起手的段不写 BOMB_NEXT）。
             List<Kind> ready = readyKinds(level, maid, id, now, running);
-            // R1778/R1781：天使的三种放置类炸弹（末地水晶 / 重生锚 / 床）只在目标进入
-            // 她的手长（MaidReach.BASE = 7 格）内才起手；超出就不排那一段。
-            // 落点侧还有 BombPlacement 的逐格复核兜底（水晶按实体生成点复核）。
+            // R1823：7 格手长只限制黑曜石底座——只有末地水晶段（先放黑曜石）按目标距离
+            // 起手；重生锚 / 床不再受这个距离限制。落点侧由 BombPlacement 复核底座。
             if (maid instanceof com.maidsmart.angel.EntityBulletAngel reachAngel) {
-                for (Kind placement : new Kind[]{Kind.CRYSTAL, Kind.ANCHOR, Kind.BED}) {
+                for (Kind placement : new Kind[]{Kind.CRYSTAL}) {
                     if (ready.contains(placement)
                             && !com.maidsmart.angel.AngelRangeLimits.withinReach(
                                     reachAngel.getX() - target.getX(),
@@ -1033,7 +1037,8 @@ public final class MaidBombing {
     /** 远程空袭盘旋期间的投掷入口（"女仆会在天上盘旋期间额外发射 tnt"）：调用点在{@code fireRanged} 之后 = 这一次开火打完，于是直接走"攻击 —— 实现见 BombTntTick.tickRangedTnt（早期内部 拆分）。 */
     public static void tickRangedTnt(ServerLevel level, EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
-                && (angel.getPhase().index() < 4 || angel.isReviving())) {
+                && (angel.getPhase().index() < 4 || angel.isReviving()
+                        || angel.isDuelStyleActive() || angel.duelAttackPaused())) {
             return;
         }
         BombTntTick.tickRangedTnt(level, maid, target, id, gameTime);
@@ -1042,7 +1047,8 @@ public final class MaidBombing {
     /** 早期内部五百八十八【推广到所有有战斗标签的模式】：不再只在远程空袭的盘旋里扔 —— 实现见 BombTntTick.tickCombatTnt（早期内部 拆分）。 */
     public static void tickCombatTnt(ServerLevel level, EntityMaid maid) {
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
-                && (angel.getPhase().index() < 4 || angel.isReviving())) {
+                && (angel.getPhase().index() < 4 || angel.isReviving()
+                        || angel.isDuelStyleActive() || angel.duelAttackPaused())) {
             return;
         }
         BombTntTick.tickCombatTnt(level, maid);
@@ -1052,7 +1058,8 @@ public final class MaidBombing {
     /** 【为什么要改】反馈原文：「投掷 TNT 这个功能最好是跟末影水晶一样放在攻击链条的某个部分，我的建议是适当的正常攻击链路走完之后加到最后 —— 实现见 BombTntTick.onAttackChainEnd（早期内部 拆分）。 */
     public static void onAttackChainEnd(ServerLevel level, EntityMaid maid, LivingEntity target) {
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
-                && (angel.getPhase().index() < 4 || angel.isReviving())) {
+                && (angel.getPhase().index() < 4 || angel.isReviving()
+                        || angel.isDuelStyleActive() || angel.duelAttackPaused())) {
             return;
         }
         BombTntTick.onAttackChainEnd(level, maid, target);

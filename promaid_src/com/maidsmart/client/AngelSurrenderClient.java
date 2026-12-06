@@ -22,8 +22,6 @@ import org.lwjgl.glfw.GLFW;
 public final class AngelSurrenderClient {
     /** 投降（默认 J） */
     public static KeyMapping ANGEL_SURRENDER = null;
-    /** R1564：消去天使（送别，默认 K） */
-    public static KeyMapping ANGEL_FAREWELL = null;
 
     /** 按键防抖：这两拍内不再处理下一次按键 */
     private static int keyCooldown;
@@ -35,15 +33,12 @@ public final class AngelSurrenderClient {
     public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
         ANGEL_SURRENDER = new KeyMapping("key.promaid.angel_surrender",
                 GLFW.GLFW_KEY_J, "key.categories.promaid");
-        // R1564：消去天使键（默认 K）——与投降同为原版可改键位
-        ANGEL_FAREWELL = new KeyMapping("key.promaid.angel_farewell",
-                GLFW.GLFW_KEY_K, "key.categories.promaid");
-        event.register(ANGEL_FAREWELL);
+        event.register(ANGEL_SURRENDER);
         // tick 轮询挂 FORGE 总线（客户端启动即生效），与情绪键位同一套路
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new TickPoll());
     }
 
-    /** 附近（72 格）有没有进行中的天使战斗；R1423：0 态天使站在脚边也算（J 键 = 送她离开） */
+    /** 附近（32 格）有没有进行中的天使战斗或亮相。J 键只负责投降/收手，不再负责送别。 */
     private static boolean challengeNearby(Minecraft mc) {
         for (EntityBulletAngel angel : mc.f_91073_.m_45976_(EntityBulletAngel.class,
                 mc.f_91074_.m_20191_().m_82400_(32.0D))) {
@@ -51,11 +46,6 @@ public final class AngelSurrenderClient {
                 continue;
             }
             if (angel.getPhase().index() > 0 || angel.isIntro()) {
-                return true;
-            }
-            if (!angel.isFarewell() && !angel.isReviving()
-                    && angel.m_20275_(mc.f_91074_.m_20185_(), mc.f_91074_.m_20186_(),
-                    mc.f_91074_.m_20189_()) <= 6.0D * 6.0D) {
                 return true;
             }
         }
@@ -86,14 +76,6 @@ public final class AngelSurrenderClient {
                 if (challengeNearby(mc)) {
                     AngelSurrenderNetworking.sendTry();
                 }
-            }
-            // R1564：消去天使键——脚边 0 态天使直接送别；没有就在 action bar 轻提示一句
-            while (ANGEL_FAREWELL != null && ANGEL_FAREWELL.m_90859_()) {
-                if (keyCooldown > 0) {
-                    continue;
-                }
-                keyCooldown = 10;
-                AngelSurrenderNetworking.sendFarewell();
             }
         }
     }

@@ -58,6 +58,11 @@ public final class MaidFlightRecall {
             if (!MaidFlightKit.isFlightTask(maid)) {
                 return; // 只管两种空袭任务
             }
+            // R1803：空袭任务残留期间她可能在睡觉——睡眠中绝不拉回（传送会把她从床上拽走）；
+            // 醒来后任务若仍在，再按原口径判断距离。
+            if (maid.m_5801_()) {
+                return;
+            }
             // 【R1118】显式「飞过去」/ 拴绳挂载 / 飞行跟随进行中：牵引绳整条静默。
             // 旧版在她飞向远处目标点时反复"距主人 101 格 → 传送回主人身边"，
             // 而 Entity.teleportTo 的 unRide() 会把绳子上的玩家甩下去 = 绳子当场断。

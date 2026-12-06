@@ -294,6 +294,11 @@ public class PromaidConfigScreen extends Screen {
     /** 早期内部五百七十三：喂水候选缓存（{id, 中文名}）——与 foodCache 同款懒构建 */
     private static java.util.List<String[]> waterCache = null;
     private static long waterCacheBuilt = -1;
+    /** R1809：骨粉催熟作物缓存（{id, 小写中文名}）——与 foodCache 同款懒构建 */
+    private static java.util.List<String[]> cropCache = null;
+    private static long cropCacheBuilt = -1;
+    /** R1809：作物网格当前页的方块 id（与 creativeItems 一一对应；格子里是物品栈，反查要用 id） */
+    private final java.util.List<String> cropCreativeIds = new ArrayList<>();
 
     private static void ensureCreativeCache() {
         long now = System.currentTimeMillis();
@@ -1302,12 +1307,44 @@ public class PromaidConfigScreen extends Screen {
         this.bottomButtons(w, h, cx);
     }
 
-    /** R1691：骨粉催熟作物勾选子页——整页一个滚动列表，每行「禁止/允许」就地切换。 */
+    /**
+     * R1809：骨粉催熟作物勾选子页——重做成矿表/喂食子页同款：
+     * 顶部搜索框 + 可催熟作物图标网格（点图标切换允许/禁止，绿勾=允许、红叉=禁止）
+     * + 翻页 + 底部「已禁止」列表（每行「允许」一键移出）。R1691 的整页长列表退役。
+     */
     private void cropTableButtons(int w, int h, int cx) {
+        int panelLeft = Math.max(8, cx - 280);
         int panelWidth = Math.min(560, w - 16);
-        int left = Math.max(8, cx - 280) + 10;
-        int listTop = 34;
-        int listH = Math.max(0, h - listTop - 44);
+        int left = panelLeft + 10;
+        int gridRowsNow = this.gridRowsFor(h);
+        this.creativeInput = new EditBox(this.font, left, 46, panelWidth - 20, 18,
+                Component.literal("搜索作物（中英文皆可）"));
+        this.creativeInput.setMaxLength(64);
+        this.creativeInput.setValue(this.creativeQuery == null ? "" : this.creativeQuery);
+        this.creativeInput.setResponder(s -> {
+            this.creativeQuery = s;
+            this.rebuildCropCreative();
+        });
+        this.addRenderableWidget(this.creativeInput);
+        int gridTop = GRID_TOP;
+        int gridBottom = gridTop + gridRowsNow * GRID_CELL;
+        this.gridRows = gridRowsNow;
+        this.computeGridCols(panelWidth);
+        this.rebuildCropCreative();
+        int pageY = gridBottom + 2;
+        if (this.creativePage > 0) {
+            this.addRenderableWidget(Button.builder(Component.literal("\u00a77\u25c0"), b -> {
+                this.creativePrev();
+            }).bounds(left, pageY, 20, 16).build());
+        }
+        if (this.creativePage < this.creativePages() - 1) {
+            this.addRenderableWidget(Button.builder(Component.literal("\u00a77\u25b6"), b -> {
+                this.creativeNext();
+            }).bounds(left + 24, pageY, 20, 16).build());
+        }
+        int listTop = pageY + 20;
+        // 与喂食子页同一套高度预算：给底部说明（height-50）与「返回参数」（height-34）留位置
+        int listH = Math.max(0, Math.min(h - 58 - listTop, h - listTop - 36));
         this.cropList = new CropList(this.font, left, listTop, panelWidth - 20, listH);
         this.cropList.setX(left);
         this.addRenderableWidget(this.cropList);
@@ -1318,8 +1355,89 @@ public class PromaidConfigScreen extends Screen {
         this.bottomButtons(w, h, cx);
     }
 
+    /** R1809：骨粉黑名单快照（配置项返回捕获类型，不能直接赋给 List<String>）。 */
+    private static List<String> bonemealCropBlacklist() {
+        return new ArrayList<>(MaidSmartConfig.MISC_MAID_BONEMEAL_CROP_BLACKLIST.get());
+    }
+
+    /** R1809：可被骨粉催熟的方块缓存（{id, 小写中文名}）——1 分钟缓存，搜索只过滤内存。 */
+    private static void ensureCropCache() {
+        long now = System.currentTimeMillis();
+        if (cropCache != null && now - cropCacheBuilt < 60_000L) {
+            return;
+        }
+        cropCache = new ArrayList<>();
+        for (net.minecraft.world.level.block.Block blk
+                : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+            if (!com.maidsmart.build.FarmTillDriver.isBonemealCrop(blk)
+                    || blk.asItem() == net.minecraft.world.item.Items.AIR) {
+                continue;
+            }
+            net.minecraft.resources.ResourceLocation key =
+                    net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(blk);
+            if (key == null) {
+                continue;
+            }
+            String id = key.toString();
+            String cn = com.maidsmart.config.MaidItemNames.name(id);
+            cropCache.add(new String[]{id, cn == null ? "" : cn.toLowerCase(java.util.Locale.ROOT)});
+        }
+        java.util.Collections.sort(cropCache, (a, b) -> a[0].compareTo(b[0]));
+        cropCacheBuilt = now;
+    }
+
+    /** R1809：重建作物网格（搜索过滤；与 rebuildFoodCreative 同款，只过滤内存缓存）。 */
+    private void rebuildCropCreative() {
+        this.creativeItems.clear();
+        this.cropCreativeIds.clear();
+        ensureCropCache();
+        String q = this.creativeQuery == null ? "" : this.creativeQuery.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String[] e : cropCache) {
+            String id = e[0];
+            if (!q.isEmpty() && !(id.contains(q) || (e[1] != null && e[1].contains(q)))) {
+                continue;
+            }
+            net.minecraft.world.level.block.Block blk =
+                    net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                            .get(net.minecraft.resources.ResourceLocation.parse(id));
+            if (blk == null || blk.asItem() == net.minecraft.world.item.Items.AIR) {
+                continue;
+            }
+            this.creativeItems.add(new net.minecraft.world.item.ItemStack(blk.asItem()));
+            this.cropCreativeIds.add(id);
+        }
+        this.creativePage = Math.min(this.creativePage, Math.max(0, this.creativePages() - 1));
+    }
+
+    /** R1809：作物网格点击——命中格子就切换该作物的允许/禁止，返回 true = 已消费。 */
+    private boolean clickCropGrid(double mouseX, double mouseY) {
+        int cx = this.width / 2;
+        int left = Math.max(8, cx - 280) + 10;
+        int gridTop = GRID_TOP;
+        int gridRowsNow = this.gridRowsFor(this.height);
+        int gridBottom = gridTop + gridRowsNow * GRID_CELL;
+        if (mouseX < left || mouseX >= left + this.gridCols * GRID_CELL
+                || mouseY < gridTop || mouseY >= gridBottom) {
+            return false;
+        }
+        int perPage = this.gridCols * this.gridRows;
+        int start = this.creativePageSafe() * perPage;
+        int col = (int) ((mouseX - left) / GRID_CELL);
+        int row = (int) ((mouseY - gridTop) / GRID_CELL);
+        int idx = start + row * this.gridCols + col;
+        if (idx < 0 || idx >= this.cropCreativeIds.size()) {
+            return false;
+        }
+        this.toggleBonemealCrop(this.cropCreativeIds.get(idx));
+        return true;
+    }
+
+
     /** R1691：切换某种作物是否允许骨粉催熟（写进黑名单并刷新列表）。 */
     private void toggleBonemealCrop(String id) {
+        if (this.listWriteBlocked()) {
+            return;
+        }
         List<String> list = new ArrayList<>(MaidSmartConfig.MISC_MAID_BONEMEAL_CROP_BLACKLIST.get());
         if (list.contains(id)) {
             list.remove(id);
@@ -5130,7 +5248,7 @@ public void render(GuiGraphics g, int index, int top, int left, int width, int h
                 () -> {
                     this.cropTable = true;
                     this.rebuildWidgets();
-                }, "列出当前世界全部可被骨粉催熟的作物（含模组花簇/作物），点「禁止」后农场女仆不会再对它用骨粉；再点「允许」恢复。写进 maidBonemealCropBlacklist。"));
+                }, "图形化勾选当前世界全部可被骨粉催熟的作物（含模组花簇/作物）：上方搜索 + 图标网格，点图标切换允许/禁止（绿勾=允许、红叉=不再催熟），下方「已禁止」列表可一键恢复。写进 maidBonemealCropBlacklist。"));
         this.cvAuto(MaidSmartConfig.MISC_FARMLAND_GUARD);
         this.cvAuto(MaidSmartConfig.MISC_SLAUGHTER_RADIUS);
 }
@@ -7007,6 +7125,7 @@ public void render(GuiGraphics g, int index, int top, int left, int width, int h
         void rebuild() {
             this.clearEntries();
             this.ids.clear();
+            java.util.List<String> blocked = bonemealCropBlacklist();
             for (net.minecraft.world.level.block.Block blk
                     : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
                 if (!com.maidsmart.build.FarmTillDriver.isBonemealCrop(blk)
@@ -7015,7 +7134,8 @@ public void render(GuiGraphics g, int index, int top, int left, int width, int h
                 }
                 net.minecraft.resources.ResourceLocation key =
                         net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(blk);
-                if (key != null) {
+                // R1809：列表只放「被禁止」的作物——允许的全在网格里（挖矿/喂食子页同款口径）
+                if (key != null && blocked.contains(key.toString())) {
                     this.ids.add(key.toString());
                 }
             }
@@ -7930,12 +8050,73 @@ public void render(GuiGraphics g, int index, int top, int left, int width, int h
             }
             this.drawCenteredLines(g, hints, this.height - 50, 0x888888);
         } else if (this.cropTable) {
-            // R1691：骨粉催熟作物勾选——列表本身由 CropList 绘制，这里只画标题与说明
+            // R1809：骨粉催熟作物子页——网格里绿色勾=允许 / 红叉=禁止（挖矿/喂食子页同款）
             this.drawCenteredLines(g, this.wrapFit(
-                    "\u00a7e骨粉催熟作物——勾选允许 / 取消禁止（\u2716 = 不再催熟）"), 10, 0xFFFFFF);
-            this.drawCenteredLines(g, this.wrapFit(
-                    "\u00a77下列为当前世界全部可被骨粉催熟的作物（含模组）；取消勾选会写进 maidBonemealCropBlacklist。"),
-                    this.height - 50, 0x888888);
+                    "\u00a7e骨粉催熟作物——点图标切换「允许/禁止」（\u2714 允许 / \u2716 不再催熟）"), 10, 0xFFFFFF);
+            int panelLeft = Math.max(8, cx - 280);
+            int panelWidth = Math.min(560, w - 16);
+            int left = panelLeft + 10;
+            int gridTop = GRID_TOP;
+            int gridRowsNow = this.gridRowsFor(h);
+            int gridBottom = gridTop + gridRowsNow * GRID_CELL;
+            g.fill(panelLeft + 8, gridTop - 4, panelLeft + panelWidth - 8, gridBottom, 0x80101010);
+            int perPage = this.gridCols * this.gridRows;
+            int start = this.creativePageSafe() * perPage;
+            int end = Math.min(this.creativeItems.size(), start + perPage);
+            java.util.List<String> blocked = bonemealCropBlacklist();
+            int hoverIdx = -1;
+            for (int i = start; i < end; i++) {
+                int col = (i - start) % this.gridCols;
+                int row = (i - start) / this.gridCols;
+                int x = left + col * GRID_CELL;
+                int y = gridTop + row * GRID_CELL;
+                String id = this.cropCreativeIds.get(i);
+                net.minecraft.world.item.ItemStack stack = this.creativeItems.get(i);
+                if (blocked.contains(id)) {
+                    g.fill(x - 1, y - 1, x + 17, y + 17, 0x80CC2222);
+                    g.drawString(this.font, Component.literal("\u00a7c\u2716"),
+                            x + 12, y + 12, 0xFF5555, false);
+                } else {
+                    g.fill(x - 1, y - 1, x + 17, y + 17, 0x8022CC22);
+                    g.drawCenteredString(this.font, Component.literal("\u2714"),
+                            x + 12, y + 12, 0xFFFFFF);
+                }
+                g.renderItem(stack, x, y);
+                if (mouseX >= x && mouseX < x + GRID_CELL && mouseY >= y && mouseY < y + GRID_CELL) {
+                    hoverIdx = i;
+                }
+            }
+            int infoX = left + this.gridCols * GRID_CELL + 12;
+            this.gridInfoX = infoX;
+            int infoY = gridTop + 2;
+            if (hoverIdx >= 0 && hoverIdx < this.cropCreativeIds.size()) {
+                String hover = this.cropCreativeIds.get(hoverIdx);
+                String hc = com.maidsmart.config.MaidItemNames.name(hover);
+                this.drawHoverInfo(g, infoX, infoY, new String[]{
+                        "\u00a7f" + (hc.equals(hover) ? hover : hc),
+                        "\u00a77" + hover,
+                        blocked.contains(hover)
+                                ? "\u00a7c当前：禁止（点击改回允许）"
+                                : "\u00a7a当前：允许（点击改成禁止）"},
+                        new int[]{0xFFFFFF, 0xAAAAAA, 0xFFFFFF});
+            } else {
+                int pages = this.creativePages();
+                if (pages > 1) {
+                    String pg = "第 " + (this.creativePage + 1) + "/" + pages + " 页";
+                    g.drawString(this.font, Component.literal(pg), infoX, infoY, 0x888888, false);
+                }
+            }
+            ensureCropCache();
+            int total = cropCache.size();
+            int blockedCount = 0;
+            for (String[] e : cropCache) {
+                if (blocked.contains(e[0])) {
+                    blockedCount++;
+                }
+            }
+            String chkHint = "\u00a77共 " + total + " 种可催熟作物，已禁止 " + blockedCount
+                    + " 种（点图标切换；下方列表可恢复）";
+            this.drawCenteredLines(g, this.wrapFit(chkHint), this.height - 50, 0x888888);
         } else if (this.foodTable) {
             // 早期内部五百一十九：投喂食物勾选子页——网格里绿色勾=能吃 / 红叉=不能吃
             String title = "\u00a7e投喂食物——点图标切换「能不能吃」（\u2714 能吃 / \u2716 不能吃）"
@@ -8678,6 +8859,10 @@ public void render(GuiGraphics g, int index, int top, int left, int width, int h
         }
         // 早期内部七百七十二：存储外模规则名单子页网格点击 → 在当前模式下加入/移出该物品
         if (this.bdRules && button == 0 && this.clickBdRuleGrid(mouseX, mouseY)) {
+            return true;
+        }
+        // R1809：骨粉作物网格点击 → 切换允许/禁止
+        if (this.cropTable && button == 0 && this.clickCropGrid(mouseX, mouseY)) {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
