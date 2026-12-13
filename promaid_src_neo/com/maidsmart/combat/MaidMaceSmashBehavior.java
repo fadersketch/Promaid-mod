@@ -750,7 +750,7 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
     private static void lockTarget(EntityMaid maid, LivingEntity victim) {
         try {
             maid.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, victim);
-            maid.setTarget(victim);
+            com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, victim);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMaceSmashBehavior", ignored);
         }
     }

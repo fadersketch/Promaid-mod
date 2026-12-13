@@ -27,11 +27,21 @@ public final class MaidWorkTags {
     /** 链路走位独占标记键（早期内部九百一十三）：本模组的链路（挖矿/伐木锁定目标、接战）正在驱动
      *  她走位期间，女仆框架 的一切走路逻辑让位——跟随行为不再把她写回主人/清她的寻路，排班不再拉她回工位。 */
     public static final String CHAIN_DRIVE_TAG = "maid_smart_chain_drive";
+    /** R1872：链路标记的心跳时间——行为每 tick 刷新；超过 {@link #CHAIN_DRIVE_STALE_TICKS} 没刷新即视为残留。 */
+    public static final String CHAIN_DRIVE_AT_TAG = "maid_smart_chain_drive_at";
+    /** R1872：界面暂停/行为重建后，标记最多存活 40 拍（2 秒）。 */
+    private static final long CHAIN_DRIVE_STALE_TICKS = 40L;
 
     /** 置/清"链路走位独占"标记（挖矿/伐木行为按"手上有没有锁定的目标"每 tick 维护） */
     public static void setChainDrive(EntityMaid maid, boolean on) {
         try {
-            maid.getPersistentData().putBoolean(CHAIN_DRIVE_TAG, on);
+            if (on) {
+                maid.getPersistentData().putBoolean(CHAIN_DRIVE_TAG, true);
+                maid.getPersistentData().putLong(CHAIN_DRIVE_AT_TAG, maid.level().getGameTime());
+            } else {
+                maid.getPersistentData().putBoolean(CHAIN_DRIVE_TAG, false);
+                maid.getPersistentData().remove(CHAIN_DRIVE_AT_TAG);
+            }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidWorkTags", ignored);
         }
     }
@@ -61,6 +71,16 @@ public final class MaidWorkTags {
                 return false;
             }
             if (maid.getPersistentData().getBoolean(CHAIN_DRIVE_TAG)) {
+                long at = maid.getPersistentData().getLong(CHAIN_DRIVE_AT_TAG);
+                long now = maid.level().getGameTime();
+                // R1872：界面暂停/行为重建后没人再刷新心跳 → 2 秒后自清，走位还给女仆框架
+                if (at <= 0L || now - at > CHAIN_DRIVE_STALE_TICKS) {
+                    setChainDrive(maid, false);
+                    com.maidsmart.tool.PromaidLog.log("走位独占",
+                            com.maidsmart.tool.PromaidLog.nameOf(maid)
+                                    + " chainDrive 心跳过期 → 清除（at=" + at + " now=" + now + "）");
+                    return false;
+                }
                 return true; // 挖矿/伐木：标记本身就是"链路锁着目标在驱动"
             }
             if (!com.maidsmart.config.MaidSmartConfig.COMBAT_TAKE_OVER_MOVEMENT.get()) {

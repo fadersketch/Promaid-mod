@@ -1367,7 +1367,7 @@ public final class RideBindManager {
     /** 换座解绑后她只是普通乘客：把绑定期间留下的攻击目标清掉，别再让车载引擎替她开火。 */
     private static void clearSeatCombatTarget(EntityMaid maid) {
         try {
-            maid.setTarget(null);
+            com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
             maid.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("RideBindManager", ignored);
         }

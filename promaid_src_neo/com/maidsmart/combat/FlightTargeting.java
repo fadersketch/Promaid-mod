@@ -149,6 +149,31 @@ public final class FlightTargeting {
     }
 
     /**
+     * R1861：本模组自己的召唤物（非切磋风灵）已经贴脸确认的敌人——直接锁给她。
+     *
+     * <p>风灵穿墙飞行、贴到 2.5 格内才定身；而新锁定走 {@link #scan} 的视线门，
+     * 敌人被墙/地形挡住时天使看不见它，就会出现「风灵把敌人定住了，天使却无视它」。
+     * 风灵是她自己的侦察单位，它确认过的目标视为已发现：写入锁定表 + brain，
+     * 维持段（{@link #keepable}）本来就不查视线，之后她会自己飞过去。
+     */
+    public static void forceLock(EntityMaid maid, LivingEntity target) {
+        if (maid == null || target == null || !target.isAlive()) {
+            return;
+        }
+        try {
+            java.util.UUID id = maid.getUUID();
+            long now = maid.level().getGameTime();
+            LOCKED.put(id, new java.lang.ref.WeakReference<>(target));
+            RESOLVED_TICK.put(id, now);
+            NEXT_SCAN.put(id, now);
+            writeBrain(maid, target);
+            com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, target);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("FlightTargeting.forceLock", ignored);
+        }
+    }
+
+    /**
      * 解析本 tick 应当瞄准的目标，并负责把它写回 brain。
      *
      * @return null = 50 格球内确实没有可打的目标（调用方据此走收尾）
@@ -277,7 +302,12 @@ public final class FlightTargeting {
                                         Math.sqrt(maid.distanceToSqr(lost)))
                                 + " 高差=" + String.format(java.util.Locale.ROOT, "%.1f",
                                         maid.getY() - lost.getY())
-                                + " 可攻击=" + maid.canAttack(lost));
+                                + " 可攻击=" + maid.canAttack(lost)
+                                + " 已结算=" + (maid instanceof com.maidsmart.angel.EntityBulletAngel a
+                                        && a.isSpentTarget(lost))
+                                + " 受保护=" + com.maidsmart.angel.AngelRules.isProtected(lost)
+                                + " 阶段=" + (maid instanceof com.maidsmart.angel.EntityBulletAngel b
+                                        ? b.getPhase().index() : -1));
             }
             if (aircraft) {
                 // 固定翼还要把 brain 里那只**已被本索敌器否掉**的目标擦掉：女仆框架 的
@@ -428,7 +458,7 @@ public final class FlightTargeting {
             // 时载具停止攻击"）。
             boolean homeVehicle = !aircraft && isVehicleMountRider(maid)
                     && maid.isHomeModeEnable();
-            if (!aircraft && !homeVehicle && !maid.isWithinRestriction(e.blockPosition())) {
+            if (!aircraft && !homeVehicle && !withinActivityRange(maid, e)) {
                 return false;
             }
             // 【早期内部七百八十五 → 一千零五十四】固定翼按**水平**距离、以载具为圆心维持，
@@ -439,6 +469,25 @@ public final class FlightTargeting {
             return maid.distanceToSqr(e) <= HOLD_RANGE_SQR;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("FlightTargeting", ignored);
             return false;
+        }
+    }
+
+    /**
+     * R1862：活动圈检查——战斗段天使改用领域半径，不套女仆 home 圈。
+     * <p>活动圈在目标为空时会退回常态半径（天使常态 -1 / home 圈），
+     * 而发现目标时目标本来就是空的——目标空 → 圈失效 → 永远拿不到目标。
+     * 索敌改用只看段位的 {@link com.maidsmart.angel.EntityBulletAngel#combatArenaRadius()}。
+     */
+    private static boolean withinActivityRange(EntityMaid maid, LivingEntity target) {
+        try {
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel && angel.getPhase().combat()) {
+                double radius = angel.combatArenaRadius();
+                return radius <= 0.0D || angel.distanceToSqr(target) <= radius * radius;
+            }
+            return maid.isWithinRestriction(target.blockPosition());
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("FlightTargeting.withinActivityRange", ignored);
+            return true;
         }
     }
 
@@ -515,7 +564,7 @@ public final class FlightTargeting {
                 // 【R1083】home 模式下停住的载具只受武器射程约束，见 keepable。
                 boolean homeVehicle = !aircraft && isVehicleMountRider(maid)
                         && maid.isHomeModeEnable();
-                if (!aircraft && !homeVehicle && !maid.isWithinRestriction(e.blockPosition())) {
+                if (!aircraft && !homeVehicle && !withinActivityRange(maid, e)) {
                     continue; // 活动范围
                 }
                 // 【早期内部七百八十五 → 一千零五十四】固定翼按**水平**距离精筛（她比敌人高 40+ 格，
@@ -571,7 +620,7 @@ public final class FlightTargeting {
         try {
             maid.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, java.util.Optional.empty());
             maid.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, java.util.Optional.empty());
-            maid.setTarget(null);
+            com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("FlightTargeting", ignored);
         }
     }

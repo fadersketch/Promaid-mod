@@ -404,7 +404,7 @@ public final class AngelArsenal {
                 Math.max(angel.f_19789_, state.leapPeakY - angel.m_20186_()));
         boolean smashed = victim != null && smash(angel, server, victim, forcedFall);
         if (smashed && victim != null && angel.m_6779_(victim)) {
-            angel.m_6710_(victim); // 同女仆 lockTarget：下一跳朝真正砸中的那个
+            angel.setTargetInternal(victim); // 同女仆 lockTarget：下一跳朝真正砸中的那个
         }
         int windBurst = MaidMaceSmashBehavior.windBurstLevel(angel.m_21205_());
         // R1778：对齐原版猛击口径——本轮实际落差超过 1.5 格才弹跳并铺风团
@@ -586,6 +586,7 @@ public final class AngelArsenal {
             damage += SpearCoreCompat.speedDamageBonus(angel, target, weapon);
         }
         var source = angel.m_269291_().m_269333_(angel);
+        damage *= AngelTuning.damageMultiplier() * AngelTuning.meleeDamageMultiplier();
         float hpBefore = target.m_21223_();
         boolean hit = target.m_6469_(source, damage);
         // R1558：玩家吃她的伤害要有无敌帧——只对非玩家保留「清帧重打」的必中口径
@@ -2245,14 +2246,15 @@ public final class AngelArsenal {
             if (AngelRules.isWitchImmune(target)) {
                 return; // R1618：决斗补丁之外，过载也不碰星之魔女
             }
-            float amount = OVERDRIVE_HIT * AngelRules.overdriveScale(angel);
+            float amount = AngelTuning.skill(AngelTuning.overdriveDamage()) * AngelRules.overdriveScale(angel);
             // R1763：按终局死界的通用结构重做——
             // 原版每拍遍历一整套伤害类型：一半走 hurt、一半直接 actuallyHurt 无视
             // 无敌帧；这里对应为两半各半伤害：普通半随机抽一种原版类型走 hurt，
             // 绝对半 maid_smart:overload_true 挂 bypasses_cooldown + 三张 bypass 标签
             // （等价于直调 actuallyHurt），每发必落；创造与无敌保护照常
             DamageSource normalSrc = AngelRules.overloadRandomSource(angel);
-            DamageSource trueSrc = AngelRules.overloadSource(angel, true);
+            DamageSource trueSrc = AngelTuning.trueDamage()
+                    ? AngelRules.overloadSource(angel, true) : normalSrc;
             float half = amount * 0.5F;
             float before = target.m_21223_();
             boolean normalLanded = target.m_6469_(normalSrc, half);

@@ -99,7 +99,7 @@ final class ToolKit {
             return false;
         }
         maid.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, target);
-        maid.setTarget(target);
+        com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, target);
         return true;
     }
 

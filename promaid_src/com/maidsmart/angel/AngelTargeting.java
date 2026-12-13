@@ -293,7 +293,7 @@ public final class AngelTargeting {
 
     /** 把目标写回她自己（brain 的两个记忆一起写，行为层与注视层都跟上） */
     public static void write(EntityBulletAngel angel, LivingEntity target) {
-        angel.m_6710_(target);
+        angel.setTargetInternal(target);
         try {
             angel.m_6274_().m_21886_(MemoryModuleType.f_26372_,
                     java.util.Optional.of(target));
@@ -306,7 +306,7 @@ public final class AngelTargeting {
 
     /** 清掉目标（含 brain） */
     public static void clear(EntityBulletAngel angel) {
-        angel.m_6710_(null);
+        angel.setTargetInternal(null);
         angel.m_6703_(null);
         try {
             angel.m_6274_().m_21936_(MemoryModuleType.f_26372_);

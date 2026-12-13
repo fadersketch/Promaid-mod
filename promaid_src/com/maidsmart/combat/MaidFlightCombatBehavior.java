@@ -206,6 +206,18 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     /** 施法日志限频（每只女仆 30 秒至多一条）——空袭施法是常态，不节流会把 promaid.log 刷满 */
     private static final Map<UUID, Long> SPELL_LAST_LOG = new HashMap<>();
     private static final long SPELL_LOG_INTERVAL = 600L;
+    /** R1858：施法闸门诊断限频（每只每 5 秒最多一条，查「为什么这次没施法」）。 */
+    private static final Map<UUID, Long> SPELL_GATE_LOG = new HashMap<>();
+
+    private static void spellGate(EntityMaid maid, UUID id, long gameTime, String reason) {
+        if (gameTime - SPELL_GATE_LOG.getOrDefault(id, Long.MIN_VALUE / 2) < 100L) {
+            return;
+        }
+        SPELL_GATE_LOG.put(id, gameTime);
+        com.maidsmart.tool.PromaidLog.log("空袭·法术闸门",
+                com.maidsmart.tool.PromaidLog.nameOf(maid) + " 本次不施法：" + reason);
+    }
+
     /** 地面近战冷却到期 gameTime */
     private static final Map<UUID, Long> GROUND_READY = new HashMap<>();
     /** 早期内部六百〇六：俯冲段冲刺·下次可用 gameTime（与其它燃料冷却同一套"到点才能再来"的口径） */
@@ -2215,7 +2227,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         try {
             faceTarget(maid, target);
-            double dist = maid.m_20270_(target);
+            double dist = Math.sqrt(maid.m_20270_(target));
             if (dist > meleeReach()) {
                 maid.m_21573_().m_5624_(target, 1.0);
                 return;
@@ -2781,31 +2793,39 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      */
     private boolean tryCastSpell(EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
         if (!com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST.get()) {
+            spellGate(maid, id, gameTime, "总开关关闭");
             return false;
         }
         if (gameTime < SPELL_NEXT_CAST.getOrDefault(id, 0L)) {
-            return false;
+            return false; // 间隔未到属于正常节奏，不刷诊断
         }
         double range = com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_RANGE.get();
         if (maid.m_20270_(target) > range * range) {
+            spellGate(maid, id, gameTime, "距离 " + String.format(java.util.Locale.ROOT, "%.1f",
+                    Math.sqrt(maid.m_20270_(target))) + " > " + range);
             return false;
         }
         // R1671：沉默（反向符文圈 / 夺器）期间不施法
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel silencedAngel
                 && silencedAngel.isSilenced()) {
+            spellGate(maid, id, gameTime, "沉默中");
             return false;
         }
         // 与开火同款"要看得见才出手"——隔墙施法既浪费冷却，也会让"她在墙这边对着墙
         // 放法术"看起来像 bug（法术模组的弹道自己会撞墙）。
         if (!SelfPreservationBehavior.hasSight(maid, target)) {
+            spellGate(maid, id, gameTime, "无视线");
             return false;
         }
         // R1666：没书就是没施法。法术模组书单为空时静默拒收，旧版却当成"已施法"补了一记
         // 魔法伤害——第 4 段天启羽化本来不带法术书，实机表现为"没施法却掉一大半血"。
         if (!MaidSpellCastCompat.hasSpellBook(maid)) {
+            spellGate(maid, id, gameTime, "书单为空（count="
+                    + MaidSpellCastCompat.spellBookCount(maid) + "）");
             return false;
         }
         if (!MaidSpellCastCompat.castSpell(maid, target)) {
+            spellGate(maid, id, gameTime, "castSpell 返回 false（法术模组拒收或探针失败）");
             return false; // 没装法术模组 / 探针失败 → 静默不生效
         }
         // R1729：不再另造伤害——法术模组自己结算多少就是多少（对玩家的锁定已在
@@ -3054,7 +3074,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             range = fireCap;
             cappedByFireRange = true;
         }
-        double dist = maid.m_20270_(target);
+        // R1866：m_20270_ 是 distanceToSqr（平方距离），旧版直接拿它和线性射程比，
+        // 实际只有 sqrt(24)≈4.9 格内才开火——日志里「距敌 37 格」其实只有 6 格。
+        double dist = Math.sqrt(maid.m_20270_(target));
         if (dist > range) {
             // 早期内部六百四十三：不出手的每一档都留一行（节流 2 秒）。
             // 以前"她拿着枪为什么不射"在日志里完全查不到，现场只能靠猜。

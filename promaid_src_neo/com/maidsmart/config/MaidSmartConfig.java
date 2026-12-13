@@ -229,8 +229,59 @@ public static final ModConfigSpec.IntValue BUILD_CHEST_FETCH_COOLDOWN;
     public static final ModConfigSpec.IntValue WOOD_PLANT_SAPLING_COOLDOWN;
 
     // ================= Promaid AI 总开关 =================
-    /** Promaid 全部 AI 功能的总开关（女仆框架 自带 AI 与其他模组不受影响） */
+    /** Promaid 全部 AI 功能的总开关（女仆框架 自带 AI 与其他模组不受影响；R1876 起默认关） */
     public static final ModConfigSpec.BooleanValue AI_ENABLE;
+    /** R1876：AI 总开关默认开 → 关的一次性迁移标记（内部，一次性） */
+    public static final ModConfigSpec.BooleanValue AI_ENABLE_OFF_MIGRATED;
+    /** R1880：白心数值默认调整（4~9 段 16→20、补给 300→200 tick）的一次性迁移标记（内部）。 */
+    public static final ModConfigSpec.BooleanValue ANGEL_WHITE_HEART_TUNING_MIGRATED;
+    /** R1883：第 4 段白心改回 10 点（加量起始段 4→5）的一次性迁移标记（内部）。 */
+    public static final ModConfigSpec.BooleanValue ANGEL_DUEL_PHASE4_MIGRATED;
+
+    // ================= 天使数值（R1877） =================
+    public static final ModConfigSpec.DoubleValue ANGEL_HEALTH;
+    public static final ModConfigSpec.DoubleValue ANGEL_ARMOR;
+    public static final ModConfigSpec.DoubleValue ANGEL_MAX_HIT_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_DYNAMIC_REDUCTION_PER_HIT;
+    public static final ModConfigSpec.DoubleValue ANGEL_DYNAMIC_REDUCTION_MAX;
+    public static final ModConfigSpec.IntValue ANGEL_DYNAMIC_REDUCTION_WINDOW_TICKS;
+    public static final ModConfigSpec.DoubleValue ANGEL_DYNAMIC_REDUCTION_MIN_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_RANGED_PROTECTION_RANGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_RANGED_PROTECTION_FULL_RANGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_GUN_DAMAGE_TAKE;
+    public static final ModConfigSpec.BooleanValue ANGEL_TRUE_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ANGEL_MELEE_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_METEOR_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_SHELL_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_TORNADO_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_OVERDRIVE_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_FOXFIRE_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_ORB_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_WILD_ORB_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_LIGHTNING_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_COUNTER_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SKILL_ORB_SELF_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_ANGEL_TORNADO_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_PLAYER_TORNADO_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_ANGEL_METEOR_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_PLAYER_METEOR_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_ANGEL_LIGHTNING_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_PLAYER_LIGHTNING_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_ANGEL_WIND_SPIRIT_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE;
+    public static final ModConfigSpec.BooleanValue ANGEL_DUEL_ABSORB_ENABLE;
+    public static final ModConfigSpec.DoubleValue ANGEL_DUEL_ABSORB_POINTS;
+    public static final ModConfigSpec.DoubleValue ANGEL_DUEL_ABSORB_POINTS_LATE;
+    public static final ModConfigSpec.IntValue ANGEL_DUEL_ABSORB_LATE_PHASE;
+    public static final ModConfigSpec.IntValue ANGEL_DUEL_ABSORB_INTERVAL_TICKS;
+    public static final ModConfigSpec.BooleanValue ANGEL_SHIELD_BREAK_ENABLE;
+    public static final ModConfigSpec.IntValue ANGEL_SHIELD_BREAK_PHASE_MIN;
+    public static final ModConfigSpec.IntValue ANGEL_SHIELD_BREAK_PHASE_MAX;
+    public static final ModConfigSpec.IntValue ANGEL_SHIELD_BREAK_BLOCKS;
+    public static final ModConfigSpec.IntValue ANGEL_SHIELD_BREAK_COOLDOWN_TICKS;
+    public static final ModConfigSpec.IntValue ANGEL_UNITY_FINALE_TICKS;
 
     // ================= AI 记忆 =================
     public static final ModConfigSpec.BooleanValue MEMORY_ENABLE;
@@ -2001,8 +2052,147 @@ public static final ModConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
 
         // ---- Promaid AI 总开关 ----
         BUILDER.comment("Promaid AI 设置").translation("config.promaid.ai").push("ai");
-        AI_ENABLE = BUILDER.comment("Promaid AI 总开关（默认开）：关闭 = 本模组自己的主动对话、自主决策、AI 记忆提取/注入/检索、AI 工具、语言翻译等全部停手；不影响 TLM 自带 AI 对话、TTS 或其他模组。下方各分项设置保留。")
-                .translation("config.promaid.ai.enable").define("enable", true);
+        AI_ENABLE = BUILDER.comment("Promaid AI 总开关（默认关）：开启 = 本模组自己的主动对话、自主决策、AI 记忆提取/注入/检索、AI 工具、语言翻译等全部启用；关闭 = 全部停手，不影响 TLM 自带 AI 对话、TTS 或其他模组。下方各分项设置保留。")
+                .translation("config.promaid.ai.enable").define("enable", false);
+        // R1876：只改声明默认值对老 toml 无效（里面已写着旧默认 true）；用一次性标记把老档搬成关。
+        // 标记落盘后玩家再手动打开不会被反复关（与营火烹饪等默认迁移同一套口径）。
+        AI_ENABLE_OFF_MIGRATED = INTERNAL.comment("内部标记：AI 总开关默认改关迁移（true→false）是否已执行；一次性，请勿手动修改")
+                .translation("config.promaid.ai.enableOffMigrated").define("aiEnableOffMigrated", false);
+        BUILDER.pop();
+
+        // ---- 天使数值（R1877）----
+        BUILDER.comment("天使数值（R1877：整合包可调；默认值与当前行为一致）")
+                .translation("config.promaid.angel").push("angel");
+        ANGEL_HEALTH = BUILDER.comment("天使每段血量（默认 100）：改后新生成/换段的天使使用新上限")
+                .translation("config.promaid.angel.health")
+                .defineInRange("health", 100.0D, 1.0D, 100000.0D);
+        ANGEL_ARMOR = BUILDER.comment("天使基础护甲（默认 30）：护甲属性，其它加成另算")
+                .translation("config.promaid.angel.armor")
+                .defineInRange("armor", 30.0D, 0.0D, 10000.0D);
+        ANGEL_MAX_HIT_DAMAGE = BUILDER.comment("天使单次受到伤害上限（默认 50）：动态减伤后再按此值封顶；百分比伤害关闭时也用它")
+                .translation("config.promaid.angel.maxHitDamage")
+                .defineInRange("maxHitDamage", 50.0D, 0.0D, 100000.0D);
+        ANGEL_DYNAMIC_REDUCTION_PER_HIT = BUILDER.comment("动态减伤：窗口内每多挨一下叠多少（默认 0.15 = 15%）")
+                .translation("config.promaid.angel.dynamicReductionPerHit")
+                .defineInRange("dynamicReductionPerHit", 0.15D, 0.0D, 1.0D);
+        ANGEL_DYNAMIC_REDUCTION_MAX = BUILDER.comment("动态减伤上限（默认 0.99 = 99%）")
+                .translation("config.promaid.angel.dynamicReductionMax")
+                .defineInRange("dynamicReductionMax", 0.99D, 0.0D, 1.0D);
+        ANGEL_DYNAMIC_REDUCTION_WINDOW_TICKS = BUILDER.comment("动态减伤窗口（tick，默认 60 = 3 秒）：只统计最近这么多拍内的受击")
+                .translation("config.promaid.angel.dynamicReductionWindowTicks")
+                .defineInRange("dynamicReductionWindowTicks", 60, 1, 1200);
+        ANGEL_DYNAMIC_REDUCTION_MIN_DAMAGE = BUILDER.comment("动态减伤后的最低单发伤害（默认 0.5）：防止连发被压到 0")
+                .translation("config.promaid.angel.dynamicReductionMinDamage")
+                .defineInRange("dynamicReductionMinDamage", 0.5D, 0.0D, 1000.0D);
+        ANGEL_RANGED_PROTECTION_RANGE = BUILDER.comment("远程保护距离（格，默认 30）：来源超过这个距离的伤害直接拒绝")
+                .translation("config.promaid.angel.rangedProtectionRange")
+                .defineInRange("rangedProtectionRange", 30.0D, 1.0D, 256.0D);
+        ANGEL_RANGED_PROTECTION_FULL_RANGE = BUILDER.comment("远程保护满伤距离（格，默认 20）：这个距离内不衰减，之外线性衰减到 0")
+                .translation("config.promaid.angel.rangedProtectionFullRange")
+                .defineInRange("rangedProtectionFullRange", 20.0D, 0.0D, 256.0D);
+        ANGEL_GUN_DAMAGE_TAKE = BUILDER.comment("枪械伤害承伤倍率（默认 0.20 = 只吃 20%）")
+                .translation("config.promaid.angel.gunDamageTake")
+                .defineInRange("gunDamageTake", 0.20D, 0.0D, 1.0D);
+        ANGEL_TRUE_DAMAGE = BUILDER.comment("过载真伤半（默认开）：开 = 使用 maid_smart:overload_true（绕过护甲/效果/附魔）；关 = 两半都走普通伤害源")
+                .translation("config.promaid.angel.trueDamage").define("trueDamage", true);
+        ANGEL_DAMAGE_MULTIPLIER = BUILDER.comment("天使全局输出倍率（默认 1.0）")
+                .translation("config.promaid.angel.damageMultiplier")
+                .defineInRange("damageMultiplier", 1.0D, 0.0D, 100.0D);
+        ANGEL_MELEE_DAMAGE_MULTIPLIER = BUILDER.comment("天使近战伤害倍率（默认 1.0）")
+                .translation("config.promaid.angel.meleeDamageMultiplier")
+                .defineInRange("meleeDamageMultiplier", 1.0D, 0.0D, 100.0D);
+        ANGEL_SKILL_DAMAGE_MULTIPLIER = BUILDER.comment("天使技能伤害总倍率（默认 1.0）：乘在各技能基础伤害上")
+                .translation("config.promaid.angel.skillDamageMultiplier")
+                .defineInRange("skillDamageMultiplier", 1.0D, 0.0D, 100.0D);
+        ANGEL_SKILL_METEOR_DAMAGE = BUILDER.comment("陨石/落雷 AOE 基础伤害（默认 10）")
+                .translation("config.promaid.angel.skillMeteorDamage")
+                .defineInRange("skillMeteorDamage", 10.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_SHELL_DAMAGE = BUILDER.comment("龙卷炮弹基础伤害（默认 10）")
+                .translation("config.promaid.angel.skillShellDamage")
+                .defineInRange("skillShellDamage", 10.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_TORNADO_DAMAGE = BUILDER.comment("龙卷风每 10 拍持续伤害（默认 1）")
+                .translation("config.promaid.angel.skillTornadoDamage")
+                .defineInRange("skillTornadoDamage", 1.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_OVERDRIVE_DAMAGE = BUILDER.comment("过载破甲弹基础伤害（默认 10，再乘饰品加成与技能倍率）")
+                .translation("config.promaid.angel.skillOverdriveDamage")
+                .defineInRange("skillOverdriveDamage", 10.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_FOXFIRE_DAMAGE = BUILDER.comment("狐之梦火每跳基础伤害（默认 1）")
+                .translation("config.promaid.angel.skillFoxfireDamage")
+                .defineInRange("skillFoxfireDamage", 1.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_ORB_DAMAGE = BUILDER.comment("切磋风灵贴身伤害基础值（默认 3）")
+                .translation("config.promaid.angel.skillOrbDamage")
+                .defineInRange("skillOrbDamage", 3.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_WILD_ORB_DAMAGE = BUILDER.comment("野风灵撞击伤害基础值（默认 6）")
+                .translation("config.promaid.angel.skillWildOrbDamage")
+                .defineInRange("skillWildOrbDamage", 6.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_LIGHTNING_DAMAGE = BUILDER.comment("天使落雷/风爆基础伤害（默认 10）")
+                .translation("config.promaid.angel.skillLightningDamage")
+                .defineInRange("skillLightningDamage", 10.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_COUNTER_DAMAGE = BUILDER.comment("0 态反击基础伤害（默认 17）")
+                .translation("config.promaid.angel.skillCounterDamage")
+                .defineInRange("skillCounterDamage", 17.0D, 0.0D, 10000.0D);
+        ANGEL_SKILL_ORB_SELF_DAMAGE = BUILDER.comment("风灵撞上天使时对她的伤害（默认 15）")
+                .translation("config.promaid.angel.skillOrbSelfDamage")
+                .defineInRange("skillOrbSelfDamage", 15.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_ANGEL_TORNADO_DAMAGE = BUILDER.comment("天使施放龙卷风：炮弹基础伤害（默认 10）")
+                .translation("config.promaid.angel.spellAngelTornadoDamage")
+                .defineInRange("spellAngelTornadoDamage", 10.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_PLAYER_TORNADO_DAMAGE = BUILDER.comment("玩家施放龙卷风：炮弹基础伤害（默认 10）")
+                .translation("config.promaid.angel.spellPlayerTornadoDamage")
+                .defineInRange("spellPlayerTornadoDamage", 10.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_ANGEL_METEOR_DAMAGE = BUILDER.comment("天使施放天降火焰：单颗基础伤害（默认 2）")
+                .translation("config.promaid.angel.spellAngelMeteorDamage")
+                .defineInRange("spellAngelMeteorDamage", 2.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_PLAYER_METEOR_DAMAGE = BUILDER.comment("玩家施放天降火焰：单颗基础伤害（默认 2）")
+                .translation("config.promaid.angel.spellPlayerMeteorDamage")
+                .defineInRange("spellPlayerMeteorDamage", 2.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_ANGEL_LIGHTNING_DAMAGE = BUILDER.comment("天使施放落雷：基础伤害（默认 14）")
+                .translation("config.promaid.angel.spellAngelLightningDamage")
+                .defineInRange("spellAngelLightningDamage", 14.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_PLAYER_LIGHTNING_DAMAGE = BUILDER.comment("玩家施放落雷：基础伤害（默认 14）")
+                .translation("config.promaid.angel.spellPlayerLightningDamage")
+                .defineInRange("spellPlayerLightningDamage", 14.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_ANGEL_WIND_SPIRIT_DAMAGE = BUILDER.comment("天使施放风灵：基础伤害（默认 5，再加卷轴等级）")
+                .translation("config.promaid.angel.spellAngelWindSpiritDamage")
+                .defineInRange("spellAngelWindSpiritDamage", 5.0D, 0.0D, 10000.0D);
+        ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE = BUILDER.comment("玩家施放风灵：基础伤害（默认 5，再加卷轴等级）")
+                .translation("config.promaid.angel.spellPlayerWindSpiritDamage")
+                .defineInRange("spellPlayerWindSpiritDamage", 5.0D, 0.0D, 10000.0D);
+        ANGEL_DUEL_ABSORB_ENABLE = BUILDER.comment("切磋白心开关（默认开）：每轮给挑战者补自定义白心；白心存在时为霸体且不附着火焰")
+                .translation("config.promaid.angel.duelAbsorbEnable").define("duelAbsorbEnable", true);
+        ANGEL_DUEL_ABSORB_POINTS = BUILDER.comment("切磋白心：1~3 段每轮补到多少点（默认 10 = 5 颗；1 颗 = 2 点）")
+                .translation("config.promaid.angel.duelAbsorbPoints")
+                .defineInRange("duelAbsorbPoints", 10.0D, 0.0D, 100000.0D);
+        ANGEL_DUEL_ABSORB_POINTS_LATE = BUILDER.comment("切磋白心：5~9 段每轮补到多少点（默认 20 = 10 颗；第 4 段仍为 10 点）")
+                .translation("config.promaid.angel.duelAbsorbPointsLate")
+                .defineInRange("duelAbsorbPointsLate", 20.0D, 0.0D, 100000.0D);
+        ANGEL_DUEL_ABSORB_LATE_PHASE = BUILDER.comment("切磋白心：从第几段开始用加量档（默认 5：前 4 段 10 点，5~9 段 20 点）")
+                .translation("config.promaid.angel.duelAbsorbLatePhase")
+                .defineInRange("duelAbsorbLatePhase", 5, 0, 100000);
+        ANGEL_DUEL_ABSORB_INTERVAL_TICKS = BUILDER.comment("切磋白心补给间隔（tick，默认 200 = 10 秒）")
+                .translation("config.promaid.angel.duelAbsorbIntervalTicks")
+                .defineInRange("duelAbsorbIntervalTicks", 200, 0, 100000);
+        ANGEL_WHITE_HEART_TUNING_MIGRATED = INTERNAL.comment("内部标记：白心数值默认调整迁移（4~9 段 16→20 点、加量起始段 6→4、补给 300→200 tick）是否已执行；一次性，请勿手动修改")
+                .translation("config.promaid.angel.whiteHeartTuningMigrated").define("whiteHeartTuningMigrated", false);
+        ANGEL_DUEL_PHASE4_MIGRATED = INTERNAL.comment("内部标记：第 4 段白心改回 10 点（加量起始段 4→5）迁移是否已执行；一次性，请勿手动修改")
+                .translation("config.promaid.angel.duelPhase4Migrated").define("duelPhase4Migrated", false);
+        ANGEL_SHIELD_BREAK_ENABLE = BUILDER.comment("切磋破盾开关（默认开）：6~9 段同一面盾挡下额定次数后强制破盾")
+                .translation("config.promaid.angel.shieldBreakEnable").define("shieldBreakEnable", true);
+        ANGEL_SHIELD_BREAK_PHASE_MIN = BUILDER.comment("切磋破盾：起始段（默认 6）")
+                .translation("config.promaid.angel.shieldBreakPhaseMin")
+                .defineInRange("shieldBreakPhaseMin", 6, 0, 100000);
+        ANGEL_SHIELD_BREAK_PHASE_MAX = BUILDER.comment("切磋破盾：结束段（默认 9）")
+                .translation("config.promaid.angel.shieldBreakPhaseMax")
+                .defineInRange("shieldBreakPhaseMax", 9, 0, 100000);
+        ANGEL_SHIELD_BREAK_BLOCKS = BUILDER.comment("切磋破盾：同一面盾挡下多少次攻击后破盾（默认 100）")
+                .translation("config.promaid.angel.shieldBreakBlocks")
+                .defineInRange("shieldBreakBlocks", 100, 0, 100000);
+        ANGEL_SHIELD_BREAK_COOLDOWN_TICKS = BUILDER.comment("切磋破盾：破盾后的物品冷却（tick，默认 600 = 30 秒）")
+                .translation("config.promaid.angel.shieldBreakCooldownTicks")
+                .defineInRange("shieldBreakCooldownTicks", 600, 0, 100000);
+        ANGEL_UNITY_FINALE_TICKS = BUILDER.comment("第 9 段万法归一终段倒计时（tick，默认 1440 = 72 秒；不扣血，走完判胜）")
+                .translation("config.promaid.angel.unityFinaleTicks")
+                .defineInRange("unityFinaleTicks", 1440, 0, 100000);
         BUILDER.pop();
 
         // ---- AI 记忆 ----

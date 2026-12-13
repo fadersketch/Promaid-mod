@@ -240,6 +240,12 @@ public final class MaidMountCompat {
     private static Method mConsumerPlayerAmmoType;   // 弹药消耗口.getPlayerAmmoType() -> Ammo
     private static Method mSupplierGetType;          // 弹药供给物品.getType() -> Ammo
     private static Method mAmmoGetStack;             // Ammo.get(ItemStack) -> int
+    private static Method mAmmoConsumerGetAmmo;      // 弹药消耗口.getAmmo() -> String（R1875 预过滤）
+
+    /** R1875：按枪型缓存展开后的弹种判据，避免每 0.5 秒重解析 SBW 枪械数据、放大无效 id 警告。 */
+    private static final java.util.Map<String, java.util.List<Object>> WANTED_AMMO_CACHE =
+            new java.util.HashMap<>();
+    private static final int WANTED_AMMO_CACHE_MAX = 128;
 
     /* 【早期内部七百七十四·点2/点3】"全车炮管一起开火 + 按各自 RPM 的射速"所需的反射：
      * {@code vehicleWeaponRpm(String)}——引擎自己算射速用的就是它（RPM / 60 = 每秒发数）。 */
@@ -609,6 +615,7 @@ public final class MaidMountCompat {
             try {
                 Class<?> ac774 = Class.forName("com.atsuishio.superbwarfare.data.gun.AmmoConsumer");
                 mConsumerPlayerAmmoType = ac774.getMethod("getPlayerAmmoType");
+                mAmmoConsumerGetAmmo = ac774.getMethod("getAmmo");
                 Class<?> ammoCls774 = Class.forName("com.atsuishio.superbwarfare.data.gun.Ammo");
                 mAmmoGetStack = ammoCls774.getMethod("get", net.minecraft.world.item.ItemStack.class);
                 cAmmoBoxItem = Class.forName("com.atsuishio.superbwarfare.item.ammo.AmmoBoxItem");
@@ -622,6 +629,7 @@ public final class MaidMountCompat {
                 mConsumerPlayerAmmoType = null;
                 mSupplierGetType = null;
                 mAmmoGetStack = null;
+                mAmmoConsumerGetAmmo = null;
             }
             try {
                 mVehicleWeaponRpmName = cVehicle.getMethod("vehicleWeaponRpm", String.class);
@@ -7022,19 +7030,32 @@ public final class MaidMountCompat {
             if (!(mapObj instanceof java.util.Map<?, ?> map) || map.isEmpty()) {
                 return out;
             }
-            for (Object gd : map.values()) {
+            for (java.util.Map.Entry<?, ?> entry : map.entrySet()) {
+                Object gd = entry.getValue();
                 if (gd == null || mGunSelectedAmmo == null) {
                     continue;
                 }
-                Object consumer = mGunSelectedAmmo.invoke(gd);
-                if (consumer == null || mConsumerIsAmmoItem == null) {
+                String gunKey = entry.getKey() == null ? null : String.valueOf(entry.getKey());
+                java.util.List<Object> cached = gunKey == null ? null : WANTED_AMMO_CACHE.get(gunKey);
+                if (cached != null) {
+                    for (Object c : cached) {
+                        if (c != null && !out.contains(c)) {
+                            out.add(c);
+                        }
+                    }
                     continue;
                 }
-                // 没实体弹的判据（EMPTY/INVALID/ENERGY）直接跳过——它们的 stack() 是空的，
-                // 搬进去也没意义。（isAmmoItem 对空 stack 的语义各家实现不一，这里显式挡一道。）
-                Object st = consumerStack(consumer);
-                if (st instanceof net.minecraft.world.item.ItemStack iss && !iss.isEmpty()) {
-                    out.add(consumer);
+                java.util.List<Object> expanded = new java.util.ArrayList<>(4);
+                Object consumer = mGunSelectedAmmo.invoke(gd);
+                if (consumer != null && mConsumerIsAmmoItem != null
+                        && !ammoIdMissing(consumer)) {
+                    // 没实体弹的判据（EMPTY/INVALID/ENERGY）直接跳过——它们的 stack() 是空的，
+                    // 搬进去也没意义。（isAmmoItem 对空 stack 的语义各家实现不一，这里显式挡一道。）
+                    Object st = consumerStack(consumer);
+                    if (st instanceof net.minecraft.world.item.ItemStack iss
+                            && !iss.isEmpty() && !expanded.contains(consumer)) {
+                        expanded.add(consumer);
+                    }
                 }
                 // 【早期内部七百七十五·点1】把这一门炮的**全部弹种**也收进来（不只是当前选中的那个）。
                 // 旧版只收 selected弹药消耗口：M1A2 主炮选着 AP、她带着 HE 时，那摞 HE 永远
@@ -7044,14 +7065,26 @@ public final class MaidMountCompat {
                     int n = sizeOf(list);
                     for (int i = 0; i < n; i++) {
                         Object c = listGet(list, i);
-                        if (c == null || out.contains(c)) {
+                        if (c == null || expanded.contains(c) || ammoIdMissing(c)) {
                             continue;
                         }
                         Object st2 = consumerStack(c);
-                        if (st2 instanceof net.minecraft.world.item.ItemStack is2 && !is2.isEmpty()) {
-                            out.add(c);
+                        if (st2 instanceof net.minecraft.world.item.ItemStack is2
+                                && !is2.isEmpty() && !expanded.contains(c)) {
+                            expanded.add(c);
                         }
                     }
+                }
+                for (Object c : expanded) {
+                    if (!out.contains(c)) {
+                        out.add(c);
+                    }
+                }
+                if (gunKey != null) {
+                    if (WANTED_AMMO_CACHE.size() >= WANTED_AMMO_CACHE_MAX) {
+                        WANTED_AMMO_CACHE.clear();
+                    }
+                    WANTED_AMMO_CACHE.put(gunKey, expanded);
                 }
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMountCompat", ignored);
@@ -7068,6 +7101,49 @@ public final class MaidMountCompat {
             return mConsumerStack.invoke(consumer);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMountCompat", ignored);
             return null;
+        }
+    }
+
+    /**
+     * R1875：弹药消耗口声明的物品 id 是否在本版本已不存在。
+     *
+     * <p>SBW 的 {@code ItemAmmoStrategy.init} 会对每个 {@code AmmoType} 做注册表解析，
+     * 物品被删除/改名时打 {@code invalid item: <id>} 并把 consumer 标成 INVALID。
+     * 本模组补弹每 0.5 秒展开全部弹种，会反复触发解析，于是变成刷屏。
+     * 在 {@link #consumerStack}（会调 {@code init()}）之前先用原始 {@code getAmmo()}
+     * 查一次注册表，缺失的直接跳过，既不触发日志，也不把无效 consumer 带进补弹链。
+     *
+     * <p>只认带命名空间的物品型写法；{@code @rifle} / {@code FE} 等枚举/能量写法不拦。
+     * 反射不可用时返回 false，退回原行为，绝不误杀有效弹药。
+     */
+    private static boolean ammoIdMissing(Object consumer) {
+        if (consumer == null || mAmmoConsumerGetAmmo == null) {
+            return false;
+        }
+        try {
+            Object raw = mAmmoConsumerGetAmmo.invoke(consumer);
+            if (!(raw instanceof String text)) {
+                return false;
+            }
+            String s = text.trim();
+            // SBW 支持前导数量（如 "2 superbwarfare:small_shell"），与原 init 的 extractCount 同口径。
+            int i = 0;
+            while (i < s.length()
+                    && (Character.isDigit(s.charAt(i)) || Character.isWhitespace(s.charAt(i)))) {
+                i++;
+            }
+            String rest = s.substring(i);
+            int brace = rest.indexOf('{');
+            String id = (brace >= 0 ? rest.substring(0, brace) : rest).trim();
+            if (id.isEmpty() || id.startsWith("@") || id.indexOf(':') < 0) {
+                return false;
+            }
+            net.minecraft.resources.ResourceLocation rl =
+                    net.minecraft.resources.ResourceLocation.tryParse(id);
+            return rl != null
+                    && !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(rl);
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMountCompat", ignored);
+            return false;
         }
     }
 
@@ -7465,7 +7541,7 @@ public final class MaidMountCompat {
             // 这里连着目标一起清：载具外模的"Mob 乘客有目标就自动开火"读的是 getTarget/炮塔 AI 目标。
             if (com.maidsmart.patrol.MaidTravelTarget.active(maid)) {
                 try {
-                    maid.setTarget(null);
+                    com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
                 } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMountCompat", ignored);
                 }
                 if (kindOf(mount) == Kind.VEHICLE) {
@@ -7477,7 +7553,7 @@ public final class MaidMountCompat {
             // 不开火，并把她与炮塔的目标清空（引擎"Mob 乘客自动开火"读的就是这两处）。
             if (!riderEngageAllowed(maid)) {
                 try {
-                    maid.setTarget(null);
+                    com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
                 } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMountCompat", ignored);
                 }
                 if (kindOf(mount) == Kind.VEHICLE) {
@@ -7548,7 +7624,7 @@ public final class MaidMountCompat {
                 // 保留这行只为兼容"别的实现读实体 target"的场合，清不掉引擎那条链；
                 // 多炮齐射（本类）与它是并行关系，主炮偶尔会两侧各打一发（RPM 节流后不失控）。
                 try {
-                    maid.setTarget(null);
+                    com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
                 } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMountCompat", ignored);
                 }
                 // 【R1083】FH-77BW 主炮位上坐着玩家：炮塔/机头瞄准归玩家，AI 不写任何角度，

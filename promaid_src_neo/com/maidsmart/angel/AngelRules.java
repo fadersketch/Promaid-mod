@@ -330,6 +330,8 @@ public final class AngelRules {
     /** R1733：每个玩家上一次「压到 1 血」的拍——同一拍内只判一次，补写不再重复算第二次留手。 */
     private static final java.util.Map<java.util.UUID, Long> FLOOR_AT =
             new java.util.concurrent.ConcurrentHashMap<>();
+    /** R1868：同一轮连击的留手窗口（40 拍 = 2 秒）；以第一次落 1 血为锚点，不被后续命中续期。 */
+    private static final long FLOOR_BURST_TICKS = 40L;
     /**
      * R1661：连续枪击反馈的节流（玩家 UUID → 上次补动画的游戏刻）。
      * 原版 hurt 在无敌帧里会直接吞掉后续子弹，动画只会出第一发；这里在入口事件
@@ -416,6 +418,13 @@ public final class AngelRules {
     public static final float HEAL_MISSING_HEALTH = 2.0F;
     /** 长矛后撤段的举盾窗口（tick） */
     public static final int SHIELD_RETREAT_TICKS = 10;
+    /** R1854：破盾压力只在第 6~9 段生效（加特林 / 法术 / 饰品 / 终焉）。 */
+    public static final int SHIELD_BREAK_PHASE_MIN = 6;
+    public static final int SHIELD_BREAK_PHASE_MAX = 9;
+    /** R1869：这面盾挡下天使 100 次攻击后强制破盾（改为按次数，不再按举盾时间）。 */
+    public static final int SHIELD_BREAK_BLOCKS = 100;
+    /** R1870：破盾后物品冷却多久（30 秒；原版卫道士斧是 100 拍，只是时间不同）。 */
+    public static final int SHIELD_BROKEN_TICKS = 600;
     /** 一颗的进食拍数 */
     public static final int HEAL_TICKS = 32;
     /** 一颗回复的最大生命比例 */
@@ -501,6 +510,21 @@ public final class AngelRules {
             if (!event.isCanceled()) {
                 return;
             }
+            // R1884：玩家打天使被 MaidAttackEvent 取消（女仆框架/枪械外模的「有主女仆免疫枪械」
+            // 等）——伤害在进 hurt 之前就没了，创造与生存都一样。这里只对天使复位玩家来源，
+            // 普通女仆的友伤保护不动；0 态/非玩家开战等仍由天使自己的 hurt 闸门处理。
+            if (event.getMaid() instanceof EntityBulletAngel playerTarget
+                    && playerSourced(event.getSource())) {
+                event.setCanceled(false);
+                long now = playerTarget.level().getGameTime();
+                Long last = MAID_ATTACK_FIX_AT.get(playerTarget.getUUID());
+                if (last == null || now - last > 20L) {
+                    MAID_ATTACK_FIX_AT.put(playerTarget.getUUID(), now);
+                    com.maidsmart.tool.PromaidLog.log("玩家打天使",
+                            "玩家攻击天使的 MaidAttackEvent 取消已复位");
+                }
+                return;
+            }
             EntityMaid victim = event.getMaid();
             EntityBulletAngel angel = attributedAngel(event.getSource());
             if (angel == null || victim == null) {
@@ -523,6 +547,18 @@ public final class AngelRules {
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("AngelRules.maidAttackEvent", t);
         }
+    }
+
+    /** R1884：伤害来源是否是玩家本人，或玩家发射的弹体。 */
+    private static boolean playerSourced(net.minecraft.world.damagesource.DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        if (source.getEntity() instanceof Player) {
+            return true;
+        }
+        return source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile projectile
+                && projectile.getOwner() instanceof Player;
     }
 
     @SubscribeEvent
@@ -563,6 +599,14 @@ public final class AngelRules {
         if (target instanceof Player player && shieldBlocksAngelMelee(player, source)
                 && manualShieldBlock(player, source)) {
             event.setAmount(0.0F);
+            long now = player.level().getGameTime();
+            DUEL_NULLIFIED.put(player.getUUID(), now);
+            EntityBulletAngel blockAngel = shieldAngel(player, source);
+            if (blockAngel != null
+                    && !Long.valueOf((long) now).equals(SHIELD_COUNT_AT.get(player.getUUID()))) {
+                blockAngel.registerDuelShieldBlock();
+                SHIELD_COUNT_AT.put(player.getUUID(), now);
+            }
             return;
         }
         // R1670：第 5 段安全区域——她打向站在区域里的玩家，这一记被区域吃掉（并记一次区域耐久）
@@ -899,6 +943,25 @@ public final class AngelRules {
         return MIN_DAMAGE_DEFAULT;
     }
 
+    /** 切磋里她对友方单位的单发上限：按目标最大生命比例；玩家本人不走这条。 */
+    public static float duelCapAmount(LivingEntity target, boolean heavy) {
+        if (target == null) {
+            return AngelTuning.maxHitDamage();
+        }
+        float rate = heavy ? DUEL_HEAVY_CAP_RATE : DUEL_DAMAGE_CAP_RATE;
+        return (float) (target.getMaxHealth() * rate);
+    }
+
+    /** R1877：天使每段血量（配置读取，异常回退旧常量）。 */
+    public static float phaseHealth() {
+        return AngelTuning.health();
+    }
+
+    /** R1877：单发限伤（配置读取，异常回退旧常量）。 */
+    public static float maxHitDamage() {
+        return AngelTuning.maxHitDamage();
+    }
+
     /**
      * R1684：切磋里她对女仆的伤害倍率——饰品栏每带一件饰品少 10 个百分点；
      * R1697：减伤可以跌破 0（带得越多她打得越疼）；梦云水晶不再直接清零，而是扣 70 个百分点的减伤。
@@ -976,12 +1039,12 @@ public final class AngelRules {
             return false;
         }
         try {
-            if (DUEL_INVINCIBLE.contains(entity.getUUID())) {
-                return true;
-            }
-            // R1823：创造/旁观的 abilities.invulnerable 不是「切磋无敌」——伤害照算
+            // R1881：创造/旁观永远不算切磋无敌——即使 UUID 曾进过名单，也只豁免这一层
             if (isCreativeSpectator(entity)) {
                 return false;
+            }
+            if (DUEL_INVINCIBLE.contains(entity.getUUID())) {
+                return true;
             }
             if (entity.isInvulnerable()) {
                 return true;
@@ -1120,14 +1183,14 @@ public final class AngelRules {
         // 血量控好量，原样放行；她的法术弹（投射物为直接实体）仍压 25% 单发上限。
         if (isMagicSource(source)) {
             return source.getDirectEntity() == angel
-                    ? amount : Math.min(amount, target.getMaxHealth() * DUEL_DAMAGE_CAP_RATE);
+                    ? amount : Math.min(amount, duelCapAmount(target, false));
         }
         boolean linear = isLinearWeapon(angel, source);
         boolean heavy = linear;
         // R1671/R1683：切磋里玩家只吃上面那条统一的 70% 减伤，不再叠段位倍率
         float scaled = target instanceof Player && !isMagicSource(source)
                 && !angel.isPlayerDuel() ? amount * angel.playerTakenScale() : amount;
-        float single = target.getMaxHealth() * (heavy ? DUEL_HEAVY_CAP_RATE : DUEL_DAMAGE_CAP_RATE);
+        float single = duelCapAmount(target, heavy);
         float out;
         if (linear) {
             out = Math.min(scaled * (1.0F - LINEAR_WEAPON_REDUCTION), single);
@@ -1260,22 +1323,32 @@ public final class AngelRules {
     }
 
     /**
-     * R1660：这一记把玩家压到了 1 血——第一次只是留手，同一场里第二次才判负；
-     * 已经站在 1 血上再挨一下也直接判负（她继续攻击，靠 isSpentTarget 的例外放行）。
+     * R1660：这一记把玩家压到了 1 血——第一次留手，同一场第二次才判负；已在 1 血上再挨也判负。
+     *
+     * <p>R1868：同一轮连击只算一次。枪械扫射/多段爆炸/法术雨能在 1 秒内把玩家清空到 1、
+     * 被套装拉回、再清空一次；窗口以**第一次**落 1 血为锚点、不被后续命中续期。
+     * 窗口内从 1 血以上再落 1 血只算同一轮，窗口外仍是第二次判负；
+     * 回血不重置计数（否则治疗/套装可以无限刷新留手）。
      */
     private static void finishIfFloored(EntityBulletAngel angel, LivingEntity target, float hpBefore) {
         if (!(target instanceof Player player) || angel == null) {
             return;
         }
-        // R1733：同一拍只判一次——落地结算的补写把玩家压到 1 血时，那一记自己也会走到这里；
-        // 外层再判一次就会被当成「第二次留手」直接判负（R1732 全额伤害后重锤很容易踩到）。
         long now = angel.level().getGameTime();
         Long last = FLOOR_AT.get(player.getUUID());
+        // R1733：同一拍只判一次——落地结算的补写把玩家压到 1 血时，那一记自己也会走到这里。
         if (last != null && last == now) {
             return;
         }
-        FLOOR_AT.put(player.getUUID(), now);
+        // R1868：同一轮连击里从 1 血以上再被压到 1 血，不重复消耗留手；站在 1 血上挨打
+        // 仍按原口径立即判负（already 分支不走这里）。
         boolean already = hpBefore <= SURVIVAL_FLOOR + 0.05F;
+        if (!already && last != null && now - last <= FLOOR_BURST_TICKS) {
+            com.maidsmart.tool.PromaidLog.log("切磋判负", "hpBefore=" + hpBefore
+                    + " 同一轮连击（距上次 " + (now - last) + " 拍）→ 不重复计数");
+            return;
+        }
+        FLOOR_AT.put(player.getUUID(), now);
         boolean second = !FLOOR_ONCE.add(player.getUUID());
         boolean judged = already || second;
         com.maidsmart.tool.PromaidLog.log("切磋判负", "hpBefore=" + hpBefore
@@ -1292,6 +1365,34 @@ public final class AngelRules {
             FLOOR_ONCE.remove(player);
             FLOOR_AT.remove(player);
         }
+    }
+
+    /** R1879：切磋每 10 秒补白心；R1880 起第 4~9 段加量到 10 颗（20 点）。 */
+    public static final int DUEL_ABSORB_INTERVAL = 200;
+    /** 1~5 段：5 颗白心（10 点）。 */
+    public static final float DUEL_ABSORB_POINTS = 10.0F;
+    /** R1883：5~9 段：10 颗白心（20 点）。 */
+    public static final float DUEL_ABSORB_POINTS_LATE = 20.0F;
+    /** R1883：从第 5 段起白心加量（第 4 段仍 10 点 / 5 颗）。 */
+    public static final int DUEL_ABSORB_LATE_PHASE = 5;
+
+    /** R1883：这个阶段每轮补到多少点白心：1~4 段 10 点，5~9 段 20 点。 */
+    public static float duelAbsorbTarget(int phase) {
+        return phase >= AngelTuning.duelAbsorbLatePhase()
+                ? AngelTuning.duelAbsorbPointsLate() : AngelTuning.duelAbsorbPoints();
+    }
+
+    /**
+     * R1879：补齐切磋白心。白心是独立于原版 absorption 的自定义层（见 {@link DuelWhiteHearts}），
+     * 金苹果/夺器的吸收完全不动；上一轮没耗尽就补齐到本轮额定值，耗尽了就重新给满。
+     */
+    public static void grantDuelAbsorption(Player player, int phase) {
+        DuelWhiteHearts.grant(player, duelAbsorbTarget(phase), phase);
+    }
+
+    /** R1879：切磋结束拿走全部白心，金苹果/夺器的吸收原样保留。 */
+    public static void clearDuelAbsorption(Player player) {
+        DuelWhiteHearts.clear(player);
     }
 
     /** R1666：切磋保护总开关（手册 → ⚙ 模组详细配置 → 交互与杂项）。读不到按默认开。 */
@@ -1460,16 +1561,24 @@ public final class AngelRules {
         if (attacker == null || attacker == angel) {
             return 1.0F;
         }
+        // R1884：玩家切磋的挑战者本人不吃 30 格远程保护——她飞高之后玩家照样打得到
+        // （实机：创造玩家只有在她被风灵打下来、距离近了才打得动）。狙击保护仍对
+        // 非挑战者来源（野怪/第三方炮台/别的玩家）生效。
+        if (angel.isPlayerDuel() && attacker instanceof Player challenger
+                && angel.isChallenger(challenger)) {
+            return 1.0F;
+        }
         double distSqr = attacker.distanceToSqr(angel);
-        if (distSqr >= ANGEL_DAMAGE_RANGE * ANGEL_DAMAGE_RANGE) {
+        double range = AngelTuning.rangedProtectionRange();
+        double full = Math.min(range, AngelTuning.rangedProtectionFullRange());
+        if (distSqr >= range * range) {
             return 0.0F;
         }
-        if (distSqr <= ANGEL_DAMAGE_FULL_RANGE * ANGEL_DAMAGE_FULL_RANGE) {
+        if (distSqr <= full * full) {
             return 1.0F;
         }
         double dist = Math.sqrt(distSqr);
-        return (float) ((ANGEL_DAMAGE_RANGE - dist)
-                / (ANGEL_DAMAGE_RANGE - ANGEL_DAMAGE_FULL_RANGE));
+        return (float) ((range - dist) / (range - full));
     }
 
     /** R1801：伤害来源是否离她太远（倍率为 0）。 */
@@ -1512,6 +1621,25 @@ public final class AngelRules {
         return true;
     }
 
+    /**
+     * R1854：锁定期盾不再提供原版减伤。本模组的 {@code shieldBlocksAngelMelee} 已经拒绝它，
+     * 但原版还会按「正在使用盾」再减一次；这里直接取消这一记格挡，伤害落进去。
+     */
+    @SubscribeEvent
+    public static void onShieldBlockBroken(
+            net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent event) {
+        if (!(event.getEntity() instanceof Player player)
+                || !shieldBroken(player, player.getUseItem())) {
+            return;
+        }
+        EntityBulletAngel angel = shieldAngel(player, event.getDamageSource());
+        if (angel == null || !duelProtectionFor(angel)) {
+            return;
+        }
+        event.setBlocked(false);
+        event.setBlockedDamage(0.0F);
+    }
+
     /** R1658：来袭者几乎在正上方/正下方（水平距离 < 0.2 格）——原版水平判定会漏掉。 */
     private static boolean overheadSource(Player player, DamageSource source) {
         Entity src = source.getDirectEntity() != null ? source.getDirectEntity() : source.getEntity();
@@ -1551,18 +1679,63 @@ public final class AngelRules {
         }
     }
 
+    /** R1878：原版盾 + 任何声明 SHIELD_BLOCK 能力的其它模组盾。 */
+    private static boolean isShield(ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && (stack.getItem() instanceof net.minecraft.world.item.ShieldItem
+                || stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK));
+    }
+
+    /**
+     * R1854 / R1870：这面盾是否处于破盾冷却。和原版卫道士斧完全一致——走
+     * {@code ItemCooldowns}（物品类型冷却），冷却期间物品栏显示原版冷却遮罩、无法举盾。
+     */
+    public static boolean shieldBroken(Player player, ItemStack stack) {
+        if (player == null || stack == null || stack.isEmpty()
+                || !isShield(stack)) {
+            return false;
+        }
+        return player.getCooldowns().isOnCooldown(stack.getItem());
+    }
+
+    /**
+     * R1854 / R1870：强制破当前盾。逐行照抄原版 {@code Player#disableShield} 的落地效果
+     * （物品冷却 + 停止举盾 + 广播 entityEvent 30），只把原版的 100 拍换成 30 秒。
+     *
+     * <p>原版卫道士斧的随机判定（0.25 + 抢夺效率×0.05，冲刺 +0.75）不照搬——需求是
+     * 「挡下 100 次必定破盾」，次数已经承担了触发判定；这里只复刻破盾本身的观感与状态。
+     */
+    public static boolean breakPlayerShield(ServerLevel level, Player player, ItemStack shield) {
+        if (level == null || player == null || shield == null || shield.isEmpty()
+                || !isShield(shield)) {
+            return false;
+        }
+        player.getCooldowns().addCooldown(shield.getItem(), SHIELD_BROKEN_TICKS);
+        player.stopUsingItem();
+        level.broadcastEntityEvent(player, (byte) 30);
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                "chat.maid_smart.angel.shieldBreak"), true);
+        com.maidsmart.tool.PromaidLog.log("盾牌", "这面盾挡下 " + AngelTuning.shieldBreakBlocks()
+                + " 次攻击 → 破盾，锁 " + (AngelTuning.shieldBreakCooldownTicks() / 20) + " 秒");
+        return true;
+    }
+
     /** R1471：玩家正抬着盾。 */
     private static boolean shieldRaised(Player player) {
         if (player == null || !player.isUsingItem()) {
             return false;
         }
         ItemStack use = player.getUseItem();
-        return !use.isEmpty() && use.getItem() instanceof net.minecraft.world.item.ShieldItem;
+        return !use.isEmpty() && isShield(use)
+                && !shieldBroken(player, use);
     }
 
     /** R1472 / R1658：按原版口径演一次盾牌格挡——客户端音效、耐久、双方反推。 */
     private static void forceShieldBlock(Player player, Entity attacker, float amount) {
         if (player == null || player.level().isClientSide()) {
+            return;
+        }
+        if (shieldBroken(player, player.getUseItem())) {
             return;
         }
         // 原版格挡广播 entityEvent 29（客户端播 item.shield.block），不要再额外 playSound
@@ -1584,6 +1757,7 @@ public final class AngelRules {
             // R1788：1~3 段格挡奖励计数（满 10 次由实体侧停手 5 秒）
             if (attacker instanceof EntityBulletAngel shieldAngel) {
                 shieldAngel.registerDuelShieldBlock();
+                SHIELD_COUNT_AT.put(player.getUUID(), player.level().getGameTime());
             }
         }
         if (!use.isEmpty() && (duel || amount >= 3.0F)) {
@@ -1640,15 +1814,15 @@ public final class AngelRules {
         if (len < 0.05D) {
             return true;
         }
-        // 60° 半角视野锥：抬头挡空袭、平视挡近战、低头挡脚下都在这个锥里
-        double dot = (look.x * dx + look.y * dy + look.z * dz) / len;
-        if (dot >= 0.5D) {
+        // R1878：面向 = 前方半球。2.5 格内不挑角度；再远按 3D 前方 / 水平前方判定，
+        // 不再用 60° 窄锥——抬头、低头、贴身擦过都算挡住。
+        double h2 = dx * dx + dz * dz;
+        if (h2 < 6.25D) {
             return true;
         }
-        // 贴身横向兜底（原版水平 180° 口径）
-        double h2 = dx * dx + dz * dz;
-        if (h2 < 0.04D) {
-            return false;
+        double dot = (look.x * dx + look.y * dy + look.z * dz) / len;
+        if (dot >= 0.0D) {
+            return true;
         }
         return look.x * dx + look.z * dz > 0.0D;
     }
@@ -1664,7 +1838,9 @@ public final class AngelRules {
         if (!(attacker instanceof EntityBulletAngel angel) || !duelProtectionFor(angel)) {
             return false;
         }
-        return shieldRaised(player); // R1671：切磋里只看举没举盾（朝向不再参与判定）
+        return shieldRaised(player)
+                && shieldFaces(player, attacker.getX(),
+                attacker.getY() + attacker.getBbHeight() * 0.5D, attacker.getZ());
     }
 
     /** R1670：行为类短路时补一次格挡表现（音效 / 耐久 / 反推），同一玩家 5 拍最多一次。 */
@@ -2167,10 +2343,9 @@ public final class AngelRules {
             return;
         }
         float max = Math.max(0.0F, target.getHealth() - SURVIVAL_FLOOR);
-        // R1733：留 1 血要算上黄心——1.21.1 的 Pre 是吸收前数值，直接压到 max 会被黄心整段吃掉：
-        // 红心一点没掉，却已经记了「压到 1 血」，下一次同口径命中就误判负（玩家看到的就是
-        // 「没被砸到 1 血却判负」）。压到 max + 黄心：黄心先吃满，红心正好落到 1。
-        float keep = max + Math.max(0.0F, target.getAbsorptionAmount());
+        // R1868：黄心/金苹果吸收先吃这一下——不再把吸收额加进上限（否则每 15 秒补的
+        // 5 颗黄心会被一击整段吃掉、红心仍旧落到 1，等于没减难度）。按吸收后的真实红心判断。
+        float keep = max;
         boolean finishAlly = !(target instanceof Player) && max > 0.0F
                 && max <= FINISH_ALLY_WINDOW && angel.isBattleTarget(target);
         if (event.getNewDamage() >= keep || finishAlly) {
@@ -2179,9 +2354,13 @@ public final class AngelRules {
                 com.maidsmart.tool.PromaidLog.log("友方收尾", "target=" + target.getUUID()
                         + " hp=" + (max + SURVIVAL_FLOOR) + " -> " + SURVIVAL_FLOOR);
             }
-            if (target instanceof Player) {
+            if (target instanceof Player playerFloor) {
                 // R1660：这一击在护甲后仍然压到 1 血——第一次留手，第二次判负
-                finishIfFloored(angel, target, target.getHealth());
+                float afterAbsorb = target.getHealth()
+                        - Math.max(0.0F, keep - playerFloor.getAbsorptionAmount());
+                if (afterAbsorb <= SURVIVAL_FLOOR + 0.05F) {
+                    finishIfFloored(angel, target, target.getHealth());
+                }
             }
         }
         // R1724：切磋里「这一记该扣多少」必须记**护甲 / 附魔之后**的落地值。
@@ -2272,6 +2451,9 @@ public final class AngelRules {
     private static final java.util.Map<java.util.UUID, Long> DUEL_NULLIFIED =
             new java.util.concurrent.ConcurrentHashMap<>();
     /** R1670：行为类补格挡表现（forceShieldBlock）的节流。 */
+    /** R1878：同一拍只记一次格挡计数（LivingAttack 与 LivingDamage 双入口去重）。 */
+    private static final java.util.Map<java.util.UUID, Long> SHIELD_COUNT_AT =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<java.util.UUID, Long> SHIELD_FX_AT =
             new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -2437,14 +2619,18 @@ public final class AngelRules {
             return false;
         }
         ItemStack use = player.getUseItem();
-        if (use.isEmpty() || !(use.getItem() instanceof net.minecraft.world.item.ShieldItem)) {
+        if (use.isEmpty() || !(isShield(use))
+                || shieldBroken(player, use)) {
             return false;
         }
         // R1669/R1671：先归因到她；切磋里**举盾即挡**，不再看朝向——
         // 她空袭速度太快，命中结算时往往已经擦身而过，按位置判正面会随机漏挡
         EntityBulletAngel angel = shieldAngel(player, source);
         if (angel != null && duelProtectionFor(angel)) {
-            return true;
+            Entity src = shieldDirect(source);
+            return src == null || src == angel
+                    || shieldFaces(player, src.getX(),
+                    src.getY() + src.getBbHeight() * 0.5D, src.getZ());
         }
         Entity src = shieldDirect(source);
         if (src != null && !shieldFaces(player, src.getX(), src.getY() + src.getBbHeight() * 0.5D,
@@ -2892,6 +3078,17 @@ public final class AngelRules {
         }
     }
 
+    /**
+     * R1869：坛维度加载后换上自己的 {@code levelData}（同 The Aether 的 AetherLevelData）。
+     * 必须在关卡开始 tick 之前完成；LevelEvent.Load 正好在这个时点。
+     */
+    @SubscribeEvent
+    public static void onAltarLevelLoad(net.neoforged.neoforge.event.level.LevelEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            AngelAltar.installIndependentTime(level);
+        }
+    }
+
     @SubscribeEvent
     public static void onLevelTickPre(LevelTickEvent.Pre event) {
         // R1842：坛内已无持续刷怪压力——清场改到每次开战一次（challenge / beginHostileBattle）。
@@ -2938,6 +3135,48 @@ public final class AngelRules {
         }
         if (event.getEntity() instanceof EntityBulletAngel angel && angel.getPhase().combat()) {
             event.setCanceled(false);
+        }
+    }
+
+    /** R1855：同一条目标变更事件里，HIGHEST 记下天使原本要设的目标。 */
+    private static final ThreadLocal<LivingEntity> ANGEL_TARGET_REQUEST = new ThreadLocal<>();
+
+    /**
+     * R1855：战斗/坛内目标主权。HIGHEST 记下请求目标；LOWEST 时：
+     * - 不是本模组内部写入 → 取消（外部模组不得改她的目标）；
+     * - 内部写入被外部模组清成 null → 补回原目标。
+     */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onAngelTargetRequest(
+            net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
+        if (event.getEntity() instanceof EntityBulletAngel) {
+            ANGEL_TARGET_REQUEST.set(event.getNewAboutToBeSetTarget());
+        }
+    }
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onAngelTargetAuthority(
+            net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
+        if (!(event.getEntity() instanceof EntityBulletAngel angel)) {
+            return;
+        }
+        LivingEntity requested = ANGEL_TARGET_REQUEST.get();
+        ANGEL_TARGET_REQUEST.remove();
+        if (angel.targetAuthorityLocked() && !angel.isInternalTargetWrite()) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getNewAboutToBeSetTarget() == null && requested != null) {
+            event.setNewAboutToBeSetTarget(requested);
+        }
+    }
+
+    /** R1855：本模组自己的目标写入入口——天使走内部通道，其他女仆保持原样。 */
+    public static void setTargetAuthorized(net.minecraft.world.entity.Mob mob, LivingEntity target) {
+        if (mob instanceof EntityBulletAngel angel) {
+            angel.setTargetInternal(target);
+        } else {
+            mob.setTarget(target);
         }
     }
 
@@ -3954,7 +4193,7 @@ public final class AngelRules {
         ORB_READY_AT.put(angel.getUUID(), now + 100L + 600L);
         angel.beginWindOrbStun();
         // R1679：风灵撞上她 → 一记强制伤害（不只是定身）
-        angel.hurt(server.damageSources().magic(), 15.0F);
+        angel.hurt(server.damageSources().magic(), AngelTuning.orbSelfDamage());
         // R1676：命中天使 → 蓝色烟花特效（烟花 + 灵魂火 + 末地烛）
         server.sendParticles(net.minecraft.core.particles.ParticleTypes.FIREWORK,
                 angel.getX(), angel.getY() + 1.0D, angel.getZ(), 70,
@@ -4038,7 +4277,8 @@ public final class AngelRules {
             // ① 死亡信息只剩「被魔法杀死了」，玩家看不出是谁打的；
             // ② 1 血留手闸门靠 attributedAngel(来源) 认人，无主伤害绕过闸门——
             //    已经被留手到 1 血的玩家被风灵蹭一下就是真死，而不是判负。
-            p.hurt(p.damageSources().indirectMagic(orb.body, angel), 3.0F);
+            p.hurt(p.damageSources().indirectMagic(orb.body, angel),
+                    AngelTuning.skill(AngelTuning.orbDamage()));
             p.knockback(0.6D, orb.body.getX() - p.getX(),
                     orb.body.getZ() - p.getZ());
         }
@@ -4535,7 +4775,8 @@ public final class AngelRules {
                 orb.body.setYBodyRot(yaw);
                 continue;
             }
-            foe.hurt(foe.damageSources().magic(), 6.0F);
+            foe.hurt(foe.damageSources().magic(),
+                    AngelTuning.skill(AngelTuning.wildOrbDamage()));
             if (foe instanceof net.minecraft.world.entity.Mob mob) {
                 PinnedMob pinned = new PinnedMob();
                 pinned.body = mob;
@@ -4544,6 +4785,11 @@ public final class AngelRules {
                 mob.setNoAi(true);
                 mob.setDeltaMovement(0.0D, 0.0D, 0.0D);
                 WILD_PINNED.put(mob.getUUID(), pinned);
+                // R1861：风灵已经贴脸确认的敌人，直接锁给她——新锁定的视线门不能把
+                // 「风灵能穿墙找到、她隔墙看不见」的目标挡在外面。
+                if (angel.canAttack(foe)) {
+                    com.maidsmart.combat.FlightTargeting.forceLock(angel, foe);
+                }
             }
             orb.body.discard();
             spent.add(orb);
@@ -4977,6 +5223,12 @@ public final class AngelRules {
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGH)
     public static void onDuelZoneKnockback(
             net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent event) {
+        // R1883：霸体期间连事件级击退也直接取消（属性只挡原版击退强度）。
+        if (event.getEntity() instanceof EntityBulletAngel angel
+                && !angel.level().isClientSide && angel.hasSuperArmor()) {
+            event.setCanceled(true);
+            return;
+        }
         if (!(event.getEntity() instanceof Player player) || player.level().isClientSide()) {
             return;
         }
@@ -5035,7 +5287,7 @@ public final class AngelRules {
             return 0;
         }
         long now = angel.level().getGameTime();
-        return (int) Math.max(0L, Math.min(UNITY_FINALE_TICKS, finale.endsAt - now));
+        return (int) Math.max(0L, Math.min(AngelTuning.unityFinaleTicks(), finale.endsAt - now));
     }
 
 
@@ -5073,7 +5325,7 @@ public final class AngelRules {
         UnityFinale finale = DUEL_FINALE.get(angel.getUUID());
         if (finale == null) {
             finale = new UnityFinale();
-            finale.endsAt = now + UNITY_FINALE_TICKS;
+            finale.endsAt = now + AngelTuning.unityFinaleTicks();
             DUEL_FINALE.put(angel.getUUID(), finale);
             Player p = duelChallenger(server, angel);
             if (p == null) {
@@ -5085,7 +5337,7 @@ public final class AngelRules {
                         "hint.maid_smart.angel.unity_start"), true);
             }
             com.maidsmart.tool.PromaidLog.log("切磋机制", "万法归一：单一倒计时 "
-                    + (UNITY_FINALE_TICKS / 20) + " 秒，不扣血；走完播切磋败北");
+                    + (AngelTuning.unityFinaleTicks() / 20) + " 秒，不扣血；走完播切磋败北");
         }
         Player p = duelChallenger(server, angel);
         if (p == null) {
@@ -5221,7 +5473,7 @@ public final class AngelRules {
             }
         }
         if (clearedAny && angel.isAlive()) {
-            angel.setTarget(null);
+            angel.setTargetInternal(null);
             angel.setLastHurtByMob(null);
         }
     }

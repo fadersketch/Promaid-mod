@@ -87,6 +87,8 @@ public class ProMaidExtension implements ILittleMaid {
         com.maidsmart.protect.MaidDangerMalusHandler.register();
         // 早期内部六十二：女仆着火不传主人（攻击路径取消 + 接触传火自动灭火）
         MinecraftForge.EVENT_BUS.register(new com.maidsmart.combat.MaidFireGuard());
+        // R1879：切磋白心——独立抗伤层 + 霸体/防火，收场/死亡/掉线清理
+        MinecraftForge.EVENT_BUS.register(new com.maidsmart.angel.DuelWhiteHearts());
         // R1225：女仆保养——经验修补跟着主人拾取的经验走，修复护符跟着她自己的每 tick 节奏走
         MinecraftForge.EVENT_BUS.register(new com.maidsmart.combat.MaidRepairSupport());
         // 早期内部：AI 记忆系统（取代旧 4 键 MaidMemoryManager；旧数据不迁移重新积累）

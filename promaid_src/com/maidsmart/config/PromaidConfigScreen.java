@@ -3861,8 +3861,8 @@ public class PromaidConfigScreen extends Screen {
     /** AI 总开关页：整个模组 AI 功能的唯一总闸（主动对话/自主决策/记忆/工具/翻译一起停）。 */
     private void aiMainRows() {
         this.rows.add(new SectionRow("Promaid AI 总开关（一键关闭本模组全部 AI 功能）", false));
-        this.rows.add(new BoolRow("Promaid AI 总开关（默认开）", MaidSmartConfig.AI_ENABLE.get(),
-                v -> MaidSmartConfig.AI_ENABLE.set(v), "Promaid AI 总开关（默认开）：关闭 = 本模组自己的主动对话、自主决策、AI 记忆提取/注入/检索、AI 工具、语言翻译等全部停手；不影响 TLM 自带 AI 对话、TTS 或其他模组。下方各分项设置保留。"));
+        this.rows.add(new BoolRow("Promaid AI 总开关（默认关）", MaidSmartConfig.AI_ENABLE.get(),
+                v -> MaidSmartConfig.AI_ENABLE.set(v), "Promaid AI 总开关（默认关）：开启 = 本模组自己的主动对话、自主决策、AI 记忆提取/注入/检索、AI 工具、语言翻译等全部启用；关闭 = 全部停手，不影响 TLM 自带 AI 对话、TTS 或其他模组。下方各分项设置保留。"));
     }
 
     /** AI 工具页 */
@@ -5359,7 +5359,178 @@ public class PromaidConfigScreen extends Screen {
                 "天使粒子百分比（默认 50，5~100）：她出场/复活/技能放出的粒子数量按此百分比缩放；"
                         + "只影响粒子数量，不影响伤害。联机时粒子由服务端发送，该值在单机生效（toml 键 "
                         + String.join(".", MaidSmartConfig.ANGEL_PARTICLE_PERCENT.getPath()) + "）"));
-        // R1666：切磋保护——只影响玩家主动挑战的场次
+        // R1877：天使战斗数值——面板与 [angel] 配置一一对应
+        this.rows.add(new SectionRow("—— 天使数值（R1877）——", false));
+        this.rows.add(new NumRow("天使每段血量",
+                String.valueOf(MaidSmartConfig.ANGEL_HEALTH.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_HEALTH, s),
+                "默认 100。改后新生成 / 换段的天使使用新上限（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_HEALTH.getPath()) + "）"));
+        this.rows.add(new NumRow("天使基础护甲",
+                String.valueOf(MaidSmartConfig.ANGEL_ARMOR.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_ARMOR, s),
+                "默认 30。护甲属性，其它加成另算（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_ARMOR.getPath()) + "）"));
+        this.rows.add(new NumRow("天使单次受伤上限（限伤值）",
+                String.valueOf(MaidSmartConfig.ANGEL_MAX_HIT_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_MAX_HIT_DAMAGE, s),
+                "默认 50。动态减伤后再按此值封顶；关闭百分比限伤时也用它（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_MAX_HIT_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("动态减伤窗口（tick）",
+                String.valueOf(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_WINDOW_TICKS.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_WINDOW_TICKS, s),
+                "默认 60（3 秒）：只统计最近这么多拍内的受击（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_WINDOW_TICKS.getPath()) + "）"));
+        this.rows.add(new NumRow("动态减伤每挨一下叠加",
+                String.valueOf(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_PER_HIT.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_PER_HIT, s),
+                "默认 0.15（15%）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_PER_HIT.getPath()) + "）"));
+        this.rows.add(new NumRow("动态减伤上限",
+                String.valueOf(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_MAX.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_MAX, s),
+                "默认 0.99（99%）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_MAX.getPath()) + "）"));
+        this.rows.add(new NumRow("动态减伤最低单发伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_MIN_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_MIN_DAMAGE, s),
+                "默认 0.5：防止连发被压到 0（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DYNAMIC_REDUCTION_MIN_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("远程保护距离（格）",
+                String.valueOf(MaidSmartConfig.ANGEL_RANGED_PROTECTION_RANGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_RANGED_PROTECTION_RANGE, s),
+                "默认 30：来源超过这个距离的伤害直接拒绝（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_RANGED_PROTECTION_RANGE.getPath()) + "）"));
+        this.rows.add(new NumRow("远程保护满伤距离（格）",
+                String.valueOf(MaidSmartConfig.ANGEL_RANGED_PROTECTION_FULL_RANGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_RANGED_PROTECTION_FULL_RANGE, s),
+                "默认 20：这个距离内不衰减，之外线性衰减到 0（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_RANGED_PROTECTION_FULL_RANGE.getPath()) + "）"));
+        this.rows.add(new NumRow("枪械伤害承伤倍率",
+                String.valueOf(MaidSmartConfig.ANGEL_GUN_DAMAGE_TAKE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_GUN_DAMAGE_TAKE, s),
+                "默认 0.20：只吃 20% 枪械伤害（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_GUN_DAMAGE_TAKE.getPath()) + "）"));
+        this.rows.add(new BoolRow("过载真伤半（默认开）", MaidSmartConfig.ANGEL_TRUE_DAMAGE.get(),
+                v -> MaidSmartConfig.ANGEL_TRUE_DAMAGE.set(v),
+                "开 = 过载破甲弹绝对半使用 maid_smart:overload_true；关 = 两半都走普通伤害源（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_TRUE_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("天使全局输出倍率",
+                String.valueOf(MaidSmartConfig.ANGEL_DAMAGE_MULTIPLIER.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_DAMAGE_MULTIPLIER, s),
+                "默认 1.0：乘在近战与所有技能基础伤害上（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DAMAGE_MULTIPLIER.getPath()) + "）"));
+        this.rows.add(new NumRow("天使近战伤害倍率",
+                String.valueOf(MaidSmartConfig.ANGEL_MELEE_DAMAGE_MULTIPLIER.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_MELEE_DAMAGE_MULTIPLIER, s),
+                "默认 1.0；与全局输出倍率相乘（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_MELEE_DAMAGE_MULTIPLIER.getPath()) + "）"));
+        this.rows.add(new NumRow("天使技能伤害总倍率",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_DAMAGE_MULTIPLIER.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_DAMAGE_MULTIPLIER, s),
+                "默认 1.0；与全局输出倍率相乘后作用于各技能基础伤害（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_DAMAGE_MULTIPLIER.getPath()) + "）"));
+        this.rows.add(new NumRow("陨石/落雷 AOE 基础伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_METEOR_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_METEOR_DAMAGE, s),
+                "默认 10；陨石与落雷 AOE 各结算一份等量真伤（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_METEOR_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("龙卷炮弹基础伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_SHELL_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_SHELL_DAMAGE, s),
+                "默认 10（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_SHELL_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("龙卷风持续伤害（每 10 拍）",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_TORNADO_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_TORNADO_DAMAGE, s),
+                "默认 1（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_TORNADO_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("过载破甲弹基础伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_OVERDRIVE_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_OVERDRIVE_DAMAGE, s),
+                "默认 10；再乘饰品加成与技能倍率（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_OVERDRIVE_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("狐之梦火每跳伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_FOXFIRE_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_FOXFIRE_DAMAGE, s),
+                "默认 1；小龙卷每拍狐火同口径（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_FOXFIRE_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋风灵贴身伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_ORB_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_ORB_DAMAGE, s),
+                "默认 3（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_ORB_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("野风灵撞击伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_WILD_ORB_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_WILD_ORB_DAMAGE, s),
+                "默认 4（前 3 段 10 点，4~9 段 20 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_WILD_ORB_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("天使落雷/风爆伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_LIGHTNING_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_LIGHTNING_DAMAGE, s),
+                "默认 10（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_LIGHTNING_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("0 态反击伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_COUNTER_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_COUNTER_DAMAGE, s),
+                "默认 17（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_COUNTER_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("风灵撞天使自伤",
+                String.valueOf(MaidSmartConfig.ANGEL_SKILL_ORB_SELF_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SKILL_ORB_SELF_DAMAGE, s),
+                "默认 15（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SKILL_ORB_SELF_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("天使龙卷风·炮弹伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_ANGEL_TORNADO_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_ANGEL_TORNADO_DAMAGE, s),
+                "默认 10（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_ANGEL_TORNADO_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("玩家龙卷风·炮弹伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_PLAYER_TORNADO_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_PLAYER_TORNADO_DAMAGE, s),
+                "默认 10（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_PLAYER_TORNADO_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("天使天降火焰·单颗伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_ANGEL_METEOR_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_ANGEL_METEOR_DAMAGE, s),
+                "默认 2（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_ANGEL_METEOR_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("玩家天降火焰·单颗伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_PLAYER_METEOR_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_PLAYER_METEOR_DAMAGE, s),
+                "默认 2（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_PLAYER_METEOR_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("天使落雷法术伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_ANGEL_LIGHTNING_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_ANGEL_LIGHTNING_DAMAGE, s),
+                "默认 14（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_ANGEL_LIGHTNING_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("玩家落雷法术伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_PLAYER_LIGHTNING_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_PLAYER_LIGHTNING_DAMAGE, s),
+                "默认 14（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_PLAYER_LIGHTNING_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("天使风灵法术基础伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_ANGEL_WIND_SPIRIT_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_ANGEL_WIND_SPIRIT_DAMAGE, s),
+                "默认 5；再加卷轴等级（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_ANGEL_WIND_SPIRIT_DAMAGE.getPath()) + "）"));
+        this.rows.add(new NumRow("玩家风灵法术基础伤害",
+                String.valueOf(MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE, s),
+                "默认 5；再加卷轴等级（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE.getPath()) + "）"));
+                this.rows.add(new BoolRow("切磋白心（默认开）", MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE.get(),
+                v -> MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE.set(v),
+                "默认开：每轮给挑战者补自定义白心；白心存在时为霸体且不附着火焰（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋白心：1~3 段点数",
+                String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS, s),
+                "默认 10（5 颗；1 颗 = 2 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋白心：5~9 段点数",
+                String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.get()),
+                s -> setDouble(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE, s),
+                "默认 20（10 颗）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋白心：加量起始段",
+                String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE, s),
+                "默认 5（前 4 段 10 点，5~9 段 20 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋白心补给间隔（tick）",
+                String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS, s),
+                "默认 200（10 秒）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS.getPath()) + "）"));
+        this.rows.add(new BoolRow("切磋破盾（默认开）", MaidSmartConfig.ANGEL_SHIELD_BREAK_ENABLE.get(),
+                v -> MaidSmartConfig.ANGEL_SHIELD_BREAK_ENABLE.set(v),
+                "默认开：同一面盾挡下额定次数后强制破盾（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SHIELD_BREAK_ENABLE.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋破盾：起始段",
+                String.valueOf(MaidSmartConfig.ANGEL_SHIELD_BREAK_PHASE_MIN.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_SHIELD_BREAK_PHASE_MIN, s),
+                "默认 4（前 3 段 10 点，4~9 段 20 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SHIELD_BREAK_PHASE_MIN.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋破盾：结束段",
+                String.valueOf(MaidSmartConfig.ANGEL_SHIELD_BREAK_PHASE_MAX.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_SHIELD_BREAK_PHASE_MAX, s),
+                "默认 9（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SHIELD_BREAK_PHASE_MAX.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋破盾：挡下次数",
+                String.valueOf(MaidSmartConfig.ANGEL_SHIELD_BREAK_BLOCKS.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_SHIELD_BREAK_BLOCKS, s),
+                "默认 100（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SHIELD_BREAK_BLOCKS.getPath()) + "）"));
+        this.rows.add(new NumRow("切磋破盾：冷却（tick）",
+                String.valueOf(MaidSmartConfig.ANGEL_SHIELD_BREAK_COOLDOWN_TICKS.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_SHIELD_BREAK_COOLDOWN_TICKS, s),
+                "默认 600（30 秒）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SHIELD_BREAK_COOLDOWN_TICKS.getPath()) + "）"));
+        this.rows.add(new NumRow("终段万法归一倒计时（tick）",
+                String.valueOf(MaidSmartConfig.ANGEL_UNITY_FINALE_TICKS.get()),
+                s -> setInt(MaidSmartConfig.ANGEL_UNITY_FINALE_TICKS, s),
+                "默认 1440（72 秒；不扣血，走完判胜）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_UNITY_FINALE_TICKS.getPath()) + "）"));
+// R1666：切磋保护——只影响玩家主动挑战的场次
         this.rows.add(new BoolRow("切磋保护（默认开）", MaidSmartConfig.MISC_ANGEL_DUEL_PROTECTION.get(),
                 v -> MaidSmartConfig.MISC_ANGEL_DUEL_PROTECTION.set(v),
                 "切磋保护（默认开）：只在玩家主动挑战她的场次里生效的一整套平衡削弱——龙卷风定桩、"

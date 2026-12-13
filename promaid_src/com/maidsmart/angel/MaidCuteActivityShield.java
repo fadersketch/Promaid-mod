@@ -102,16 +102,18 @@ public final class MaidCuteActivityShield {
         // 属性：外模改基值也只认坛天使这一份
         var maxHealth = maid.m_21051_(net.minecraft.world.entity.ai.attributes.Attributes.f_22276_);
         if (maxHealth != null) {
-            if (Math.abs(maxHealth.m_22115_() - MAX_HEALTH) > 0.01D) {
-                maxHealth.m_22100_(MAX_HEALTH);
+            float targetHealth = AngelTuning.health();
+            if (Math.abs(maxHealth.m_22115_() - targetHealth) > 0.01D) {
+                maxHealth.m_22100_(targetHealth);
             }
-            if (maid.m_21223_() > MAX_HEALTH) {
-                maid.m_21153_(MAX_HEALTH);
+            if (maid.m_21223_() > targetHealth) {
+                maid.m_21153_(targetHealth);
             }
         }
         var armor = maid.m_21051_(net.minecraft.world.entity.ai.attributes.Attributes.f_22284_);
-        if (armor != null && Math.abs(armor.m_22115_() - BASE_ARMOR) > 0.01D) {
-            armor.m_22100_(BASE_ARMOR);
+        double targetArmor = AngelTuning.armor();
+        if (armor != null && Math.abs(armor.m_22115_() - targetArmor) > 0.01D) {
+            armor.m_22100_(targetArmor);
         }
         var toughness = maid.m_21051_(net.minecraft.world.entity.ai.attributes.Attributes.f_22285_);
         if (toughness != null && Math.abs(toughness.m_22115_() - BASE_TOUGHNESS) > 0.01D) {

@@ -79,6 +79,38 @@ public final class AngelHatmod {
         return isTeto(entity) || isKhragg(entity) || isStarWitch(entity) || isTangJiaqi(entity);
     }
 
+    /** R1884：hatmod「脑蚀」收编的原版生物标签（{@code BrainrotMinions.MINION_TAG}） */
+    public static final String BRAINROT_MINION_TAG = "hatmod_brainrot_minion";
+
+    /**
+     * R1881 / R1884：hatmod 的全部生物（不只白名单那四类）——龙卷风吸附/卷起/风眼传送一律豁免。
+     *
+     * <p>三种来源都要认，装没装 hatmod 都能跑：
+     * ① 类名包 {@code com.hatmod.}（Teto/Khragg/唐嘉琪/HatSummon 等自定义实体）；
+     * ② 实体注册命名空间 {@code hatmod}（注册名兜底）；
+     * ③ {@code hatmod_brainrot_minion} 标签——{@code BrainrotMinions} 把原版史莱姆/蠹虫直接收编，
+     * 类名和注册名都还是 {@code minecraft}，只有这个标签能认出来。
+     */
+    public static boolean isHatmodMob(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        if (entity.getClass().getName().startsWith("com.hatmod.")) {
+            return true;
+        }
+        if (entity.m_19880_().contains(BRAINROT_MINION_TAG)) {
+            return true;
+        }
+        try {
+            net.minecraft.resources.ResourceLocation id =
+                    net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(entity.m_6095_());
+            return id != null && "hatmod".equals(id.m_135827_());
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelHatmod.isHatmodMob", ignored);
+            return false;
+        }
+    }
+
     /**
      * R1693：连「它放出来的东西」一起认——弹射物 / 召唤物顺着主人链最多找 4 层。
      * 星之魔女 / 唐嘉琪 / Teto / Khragg 本人或其投射物都不触发复仇、也不被锁定。

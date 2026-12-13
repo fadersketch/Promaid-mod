@@ -345,6 +345,14 @@ public abstract class MaidWorkBehavior extends Behavior<EntityMaid> {
      * 下一拍行为会按新位置重新扫描（等价于任务初始化）。
      */
     public static void clearAfterTeleport(EntityMaid maid) {
+        clearAfterTeleport(maid, true);
+    }
+
+    /**
+     * R1871：{@code markNextTick=false} 只做本拍清理、不写回 {@code TELEPORT_CLEAR}。
+     * 重置路径已经在消费标记/检测跳变，若再写回就会每拍自续，行为永远停在 tick 顶部。
+     */
+    private static void clearAfterTeleport(EntityMaid maid, boolean markNextTick) {
         if (maid == null) {
             return;
         }
@@ -354,7 +362,9 @@ public abstract class MaidWorkBehavior extends Behavior<EntityMaid> {
             maid.m_6274_().m_21936_(MemoryModuleType.f_26371_); // LOOK_TARGET
             maid.m_6274_().m_21936_(MemoryModuleType.f_26377_); // PATH
             MaidWorkTags.setChainDrive(maid, false);
-            TELEPORT_CLEAR.add(maid.m_20148_());
+            if (markNextTick) {
+                TELEPORT_CLEAR.add(maid.m_20148_());
+            }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidWorkBehavior", ignored);
         }
     }
@@ -383,7 +393,7 @@ public abstract class MaidWorkBehavior extends Behavior<EntityMaid> {
         this.pillarCooldown = 0;
         this.scanCooldown = 0;
         this.onTeleportTargetCleared(maid);
-        clearAfterTeleport(maid);
+        clearAfterTeleport(maid, false); // R1871：消费标记后不再写回，否则每拍自续
         return true;
     }
 

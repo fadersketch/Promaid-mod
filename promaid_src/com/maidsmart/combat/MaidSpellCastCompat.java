@@ -43,6 +43,8 @@ public final class MaidSpellCastCompat {
     private static Method mSetTarget;
     private static Method mCastSpell;
     private static Method mIsCasting;
+    /** R1858：SpellBookManager#initSpellBooks(EntityMaid)——重新扫她的背包/饰品栏书单。 */
+    private static Method mInitSpellBooks;
 
     /**
      * 法术模组是否可用（装了 + 反射探针拿齐了我们要用的那几个公开方法）。
@@ -81,6 +83,7 @@ public final class MaidSpellCastCompat {
             mSetTarget = provider.getMethod("setTarget", EntityMaid.class, LivingEntity.class);
             mCastSpell = provider.getMethod("castSpell", EntityMaid.class);
             mIsCasting = provider.getMethod("isCasting", EntityMaid.class);
+            mInitSpellBooks = manager.getMethod("initSpellBooks", EntityMaid.class);
             available = Boolean.TRUE;
             com.maidsmart.tool.PromaidLog.log("法术兼容",
                     "Touhou Little Maid: Spell 已就绪（空袭可在飞行中顺带施法）");
@@ -173,6 +176,39 @@ public final class MaidSpellCastCompat {
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", t);
             return true;
+        }
+    }
+
+    /**
+     * R1858：本模组把法术书直接塞进 Curios 时，法术模组收不到装备事件，它自己的书单
+     * 仍是空的（castSpell 会静默 early-return）。这里让它按当前背包/饰品栏重扫一次。
+     */
+    public static void refreshSpellBooks(EntityMaid maid) {
+        if (maid == null || !available() || mInitSpellBooks == null) {
+            return;
+        }
+        try {
+            Object manager = mGetOrCreateManager.invoke(null, maid);
+            if (manager != null) {
+                mInitSpellBooks.invoke(manager, maid);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", t);
+        }
+    }
+
+    /** R1858：诊断用——法术书条数；-1 = 位移探针不可用（不能据此判空）。 */
+    public static int spellBookCount(EntityMaid maid) {
+        if (maid == null || !dashAvailable()) {
+            return -1;
+        }
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            Object books = data == null ? null : mGetSpellBooks.invoke(data);
+            return books instanceof java.util.List<?> list ? list.size() : -1;
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", t);
+            return -1;
         }
     }
 
@@ -390,6 +426,9 @@ public final class MaidSpellCastCompat {
     private static Method mContainerGet;
     private static Method mContainerGetActiveSpells;
     private static Method mSlotGetSpell;
+    /** R1856：1.9.4.2 的 getCurrentCastingSpell() 返回 SpellData，不是 SpellSlot。 */
+    private static Method mSpellDataGetSpell;
+    private static Class<?> cSpellSlotType;
     private static Method mSlotGetLevel;
     private static Method mSpellGetId;
     private static Method mSpellCheckPreCast;
@@ -451,6 +490,15 @@ public final class MaidSpellCastCompat {
             mContainerGet = cContainer.getMethod("get", net.minecraft.world.item.ItemStack.class);
             mContainerGetActiveSpells = cContainer.getMethod("getActiveSpells");
             mSlotGetSpell = cSlot.getMethod("getSpell");
+            // R1856：新老版本同时兼容——老版 getCurrentCastingSpell() 返回 SpellSlot，
+            // 走上面的 mSlotGetSpell；1.9.4.2 返回 SpellData，走这里。探针缺失只关掉新分支，
+            // 不能让整个 dashAvailable 失败。
+            try {
+                mSpellDataGetSpell = spellDataCls.getMethod("getSpell");
+            } catch (NoSuchMethodException ignored) {
+                mSpellDataGetSpell = null;
+            }
+            cSpellSlotType = cSlot;
             mSlotGetLevel = cSlot.getMethod("getLevel");
             mSpellGetId = cSpell.getMethod("getSpellId");
             mSpellCheckPreCast = cSpell.getMethod("checkPreCastConditions", net.minecraft.world.level.Level.class,
@@ -719,11 +767,20 @@ public final class MaidSpellCastCompat {
             if (data == null) {
                 return;
             }
-            Object slot = mDataGetCurrentCastingSpell.invoke(data);
-            if (slot == null) {
+            Object current = mDataGetCurrentCastingSpell.invoke(data);
+            if (current == null) {
                 return; // 还没开始吟唱 / 瞬发法术已结算完
             }
-            Object spell = mSlotGetSpell.invoke(slot);
+            // R1856：1.8.x 返回 SpellSlot，1.9.4.2 返回 SpellData——按实际类型取 getSpell，
+            // 否则拿 SpellSlot.getSpell 去调 SpellData 会 ClassCastException（表现为「不施法」）。
+            Object spell;
+            if (cSpellSlotType != null && cSpellSlotType.isInstance(current)) {
+                spell = mSlotGetSpell.invoke(current);
+            } else if (mSpellDataGetSpell != null) {
+                spell = mSpellDataGetSpell.invoke(current);
+            } else {
+                return;
+            }
             if (spell == null) {
                 return;
             }
@@ -775,6 +832,56 @@ public final class MaidSpellCastCompat {
                 }
             }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", ignored);
+        }
+    }
+
+    /**
+     * R1865：硬重置吟唱状态——法术模组的 {@code stopAllCasting} 在
+     * {@code currentCastingSpell == null} 时直接 return（实机就是这么卡住的：isCasting 一直为真、
+     * 当前法术却是 null，stopCasting 永远清不掉）。这里直接调
+     * {@code MaidIronsSpellData#resetCastingState}，它会同时清 data 标志、recast 会话与
+     * MagicData 的 synced isCasting。
+     * @return true = 确实执行了重置
+     */
+    public static boolean hardResetCast(EntityMaid maid) {
+        if (maid == null || !dashAvailable() || mDataResetCastingState == null) {
+            return false;
+        }
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            if (data == null) {
+                return false;
+            }
+            mDataResetCastingState.invoke(data);
+            return true;
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.hardResetCast", t);
+            return false;
+        }
+    }
+
+    /** R1865：诊断用——当前吟唱的法术 id；没有当前法术时返回 "无"，探针不可用返回 "?"。 */
+    public static String castingSpellId(EntityMaid maid) {
+        if (maid == null || !dashAvailable() || mDataGetCurrentCastingSpell == null
+                || mSlotGetSpell == null || mSpellGetId == null) {
+            return "?";
+        }
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            Object current = data == null ? null : mDataGetCurrentCastingSpell.invoke(data);
+            if (current == null) {
+                return "无";
+            }
+            Object spell;
+            try {
+                spell = mSlotGetSpell.invoke(current);
+            } catch (Throwable wrongType) {
+                spell = mSpellDataGetSpell == null ? null : mSpellDataGetSpell.invoke(current);
+            }
+            return spell == null ? "无" : String.valueOf(mSpellGetId.invoke(spell));
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.castingSpellId", t);
+            return "?";
         }
     }
 
@@ -1308,8 +1415,7 @@ public final class MaidSpellCastCompat {
 
     /** R1738：会不会误伤自己人——主人、同队、主人名下的女仆 / 宠物、旁观模式都不吃。 */
     static boolean skillFriendly(net.minecraft.world.entity.Entity caster,
-                                 net.minecraft.world.entity.LivingEntity target) {
-        if (target == caster || target.m_7307_(caster)) {
+                                 net.minecraft.world.entity.LivingEntity target) {        if (target == caster || target.m_7307_(caster)) {
             return true;
         }
         if (target instanceof net.minecraft.world.entity.player.Player player
@@ -1331,10 +1437,45 @@ public final class MaidSpellCastCompat {
         return target instanceof com.maidsmart.angel.AngelRegistry.WindSpirit;
     }
 
+    /**
+     * R1867：非切磋时狐之梦焰的叠层跨施法持续累计——施法者 UUID → 目标 UUID →
+     * {层数, 最后命中 tick}。1200 拍（60 秒）没再命中就清掉；切磋仍走单次释放表。
+     */
+    private static final java.util.Map<java.util.UUID,
+            java.util.Map<java.util.UUID, long[]>> FOX_STACKS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long FOX_STACK_IDLE_TICKS = 1200L;
+
+    /** 非切磋天使的持久叠层表；玩家施法/切磋返回 null（调用方用单次释放表）。 */
+    static java.util.Map<java.util.UUID, long[]> foxStacksFor(
+            net.minecraft.world.entity.LivingEntity caster, long now) {
+        if (!(caster instanceof com.maidsmart.angel.EntityBulletAngel angel)
+                || angel.isPlayerDuel()) {
+            return null;
+        }
+        java.util.Map<java.util.UUID, long[]> map = FOX_STACKS.computeIfAbsent(
+                angel.m_20148_(), k -> new java.util.concurrent.ConcurrentHashMap<>());
+        map.entrySet().removeIf(e -> now - e.getValue()[1] > FOX_STACK_IDLE_TICKS);
+        return map;
+    }
+
+    /** R1867：回 0 态 / 收场时清掉这只天使的持久叠层。 */
+    public static void clearFoxStacks(java.util.UUID caster) {
+        if (caster != null) {
+            FOX_STACKS.remove(caster);
+        }
+    }
+
     /** R1738：技能伤害一律归因到施法者——不是无主伤害，死亡文案与切磋留手都认得出。 */
     static void skillHurt(net.minecraft.world.entity.LivingEntity caster,
                           net.minecraft.world.entity.LivingEntity target, float amount) {
         target.m_6469_(caster.m_269291_().m_269104_(caster, caster), amount);
+    }
+
+    /** R1877：同一法术按施法者取天使/玩家两份基础伤害，互不影响。 */
+    static float spellDamage(net.minecraft.world.entity.LivingEntity caster,
+                             float angelBase, float playerBase) {
+        return caster instanceof EntityMaid ? angelBase : playerBase;
     }
 
     /** R1846：玩家的风灵——数量/伤害/定身随等级提高（L1 3~5 只、6 点、4 秒 → L5 7~9 只、10 点、5.5 秒）。 */
@@ -1809,11 +1950,13 @@ public final class MaidSpellCastCompat {
                 if (e.m_20275_(px, py, pz) > radius * radius) {
                     continue;
                 }
-                // R1757：固定 10 点——叠层机制整体删除（指数叠层挪去狐之梦焰），
+                // R1859：禁疗按「接触」结算，不再要求 hurt 返回 true——脚本 Boss 会取消
+                // 伤害并直接 setHealth 回满，按命中结算就永远挂不上。
+                TornadoSuppression.apply(e);
+                // R1877：炮弹伤害走 [angel] 配置（默认 10）——叠层机制整体删除（指数叠层挪去狐之梦焰），
                 // 伤害类型每发随机抽一种原版类型（指令 / 虚空除外）
-                if (e.m_6469_(randomShellDamage(server, this.caster), 10.0F)) {
-                    // R1815：炮弹命中即清正面 + 5 秒禁疗（玩家也吃）
-                    TornadoSuppression.apply(e);
+                if (e.m_6469_(randomShellDamage(server, this.caster),
+                        spellDamage(this.caster, com.maidsmart.angel.AngelTuning.spellAngelTornadoDamage(), com.maidsmart.angel.AngelTuning.spellPlayerTornadoDamage()))) {
                     if (e.m_6084_()) {
                         // R1742：段位专属弹效照她搬——打中才附效，打不中不附
                         this.applyShellEffect(e);
@@ -1968,7 +2111,7 @@ public final class MaidSpellCastCompat {
             return best;
         }
 
-        /** 小龙卷的狐火帧伤——她非切磋的小龙卷同款：1 点/拍 + 点燃 3 秒 + 驮着走。 */
+        /** 小龙卷的狐火帧伤——她非切磋的小龙卷同款：炮弹伤害的 10%/拍 + 点燃 3 秒 + 驮着走。 */
         private int miniBurn(net.minecraft.server.level.ServerLevel server, MiniTornado m,
                              double radius, double height, double speed, boolean release) {
             int caught = 0;
@@ -1992,7 +2135,8 @@ public final class MaidSpellCastCompat {
                 }
                 caught++;
                 e.m_7311_(60);
-                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster), 1.0F);
+                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster),
+                        spellDamage(this.caster, com.maidsmart.angel.AngelTuning.spellAngelTornadoDamage() * 0.1F, com.maidsmart.angel.AngelTuning.spellPlayerTornadoDamage() * 0.1F));
                 // R1815：小龙卷每拍伤害刷新禁疗
                 TornadoSuppression.apply(e);
                 if (e instanceof net.minecraft.world.entity.Mob mob) {
@@ -2074,13 +2218,19 @@ public final class MaidSpellCastCompat {
         private final double z;
         private int volleys;
         private int timer;
-        /** R1765：本次释放内的叠层表——目标 UUID → 层数；释放结束随雨一起销毁 */
-        final java.util.Map<java.util.UUID, int[]> stacks = new java.util.HashMap<>();
+        /** R1866：至少 3 波——1 级卷轴也要能吃到「同目标翻倍」，否则只有一颗陨石、永远不叠层 */
+        private final int maxVolleys;
+        /** R1765：叠层表——目标 UUID → {层数, 最后命中 tick}；R1867 非切磋跨施法持续累计 */
+        final java.util.Map<java.util.UUID, long[]> stacks;
 
         MeteorRainField(net.minecraft.server.level.ServerLevel level,
                         net.minecraft.world.entity.LivingEntity caster,
                         net.minecraft.world.phys.Vec3 center, int power) {
-            super(level, caster, power, power * 20 + 60);
+            super(level, caster, power, Math.max(3, power) * 20 + 60);
+            this.maxVolleys = Math.max(3, power);
+            java.util.Map<java.util.UUID, long[]> shared =
+                    foxStacksFor(caster, level.m_46467_());
+            this.stacks = shared != null ? shared : new java.util.concurrent.ConcurrentHashMap<>();
             this.x = center.f_82479_;
             this.y = center.f_82480_;
             this.z = center.f_82481_;
@@ -2088,7 +2238,7 @@ public final class MaidSpellCastCompat {
 
         @Override
         void tick(net.minecraft.server.level.ServerLevel server) {
-            if (this.volleys >= this.power) {
+            if (this.volleys >= this.maxVolleys) {
                 return;
             }
             if (--this.timer > 0) {
@@ -2122,7 +2272,7 @@ public final class MaidSpellCastCompat {
         /** R1749：锁敌目标——下落全程追踪它的落点；随机弹为 null */
         private final net.minecraft.world.entity.LivingEntity track;
         /** R1765：所属那次释放的叠层表（单次释放内多个陨星的 AOE 互叠） */
-        private final java.util.Map<java.util.UUID, int[]> stacks;
+        private final java.util.Map<java.util.UUID, long[]> stacks;
         private double x;
         private double z;
         private final double impactY;
@@ -2132,7 +2282,7 @@ public final class MaidSpellCastCompat {
 
         MeteorField(net.minecraft.server.level.ServerLevel level,
                     net.minecraft.world.entity.LivingEntity caster,
-                    java.util.Map<java.util.UUID, int[]> stacks,
+                    java.util.Map<java.util.UUID, long[]> stacks,
                     double x, double z, double impactY, int delay) {
             super(level, caster, 0, delay + FALL_TICKS + 30);
             this.stacks = stacks;
@@ -2147,7 +2297,7 @@ public final class MaidSpellCastCompat {
         /** R1749：锁敌弹——每拍把落点跟着目标走，跑不掉 */
         MeteorField(net.minecraft.server.level.ServerLevel level,
                     net.minecraft.world.entity.LivingEntity caster,
-                    java.util.Map<java.util.UUID, int[]> stacks,
+                    java.util.Map<java.util.UUID, long[]> stacks,
                     net.minecraft.world.entity.LivingEntity track,
                     double impactY, int delay) {
             super(level, caster, 0, delay + FALL_TICKS + 30);
@@ -2217,21 +2367,34 @@ public final class MaidSpellCastCompat {
                 }
                 victims.add(e);
             }
-            float bonus = Math.min(victims.size() - 1, 6) * 2.0F;
+            float meteorBase = spellDamage(this.caster,
+                    com.maidsmart.angel.AngelTuning.spellAngelMeteorDamage(),
+                    com.maidsmart.angel.AngelTuning.spellPlayerMeteorDamage());
+            float bonus = Math.min(victims.size() - 1, 6) * meteorBase;
             long now = server.m_46467_();
             for (net.minecraft.world.entity.LivingEntity e : victims) {
                 // R1765：叠层只在**单次释放内**累计——一次狐之梦焰的多个陨星 AOE 互叠
                 // （两怪挨彼此的陨石时各自叠自己的层）；释放结束表随雨一起销毁。
-                // 初始伤害 2，每再挨一发 ×2（封顶 ×512）；魔法伤是全部伤害；点燃 5 秒保留
-                int[] rec = this.stacks.computeIfAbsent(e.m_20148_(), k -> new int[1]);
-                int hits = rec[0];
-                float magic = 2.0F * (float) Math.pow(2.0D, Math.min(hits, 9)) + bonus;
+                // 初始伤害走 [angel] 配置（默认 2），每再挨一发 ×2（封顶 ×512）；魔法伤是全部伤害；点燃 5 秒保留
+                long[] rec = this.stacks.computeIfAbsent(e.m_20148_(), k -> new long[2]);
+                int hits = (int) Math.min(rec[0], 20);
+                // R1866：切磋里对玩家不叠层——玩家挑战者只吃固定 2 + 对群加成，
+                // 否则 2→4→8 会在第二、三颗陨石就把挑战者秒了。
+                boolean duelPlayer = this.caster instanceof com.maidsmart.angel.EntityBulletAngel angel
+                        && angel.isPlayerDuel()
+                        && e instanceof net.minecraft.world.entity.player.Player;
+                float magic = duelPlayer
+                        ? meteorBase + bonus
+                        : meteorBase * (float) Math.pow(2.0D, Math.min(hits, 9)) + bonus;
                 e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster),
                         magic);
                 if (!(e instanceof net.minecraft.world.entity.player.Player) && e.m_6084_()) {
                     e.m_7311_(100);
                 }
-                rec[0] = Math.min(rec[0] + 1, 20);
+                if (!duelPlayer) {
+                    rec[0] = Math.min(rec[0] + 1, 20);
+                    rec[1] = now;
+                }
             }
         }
     }
@@ -2284,9 +2447,11 @@ public final class MaidSpellCastCompat {
                 if (!e.m_6084_() || e == this.caster || skillFriendly(this.caster, e)) {
                     continue;
                 }
-                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster), 14.0F);
+                float lightning = spellDamage(this.caster, com.maidsmart.angel.AngelTuning.spellAngelLightningDamage(), com.maidsmart.angel.AngelTuning.spellPlayerLightningDamage());
+                e.m_6469_(this.caster.m_269291_().m_269104_(this.caster, this.caster),
+                        lightning);
                 if (!(e instanceof net.minecraft.world.entity.player.Player) && e.m_6084_()) {
-                    e.m_21153_(Math.max(0.0F, e.m_21223_() - 14.0F));
+                    e.m_21153_(Math.max(0.0F, e.m_21223_() - lightning));
                 }
                 if (e.m_6084_()) {
                     // R1749：落雷差异化——高爆发 + 1.5 秒麻痹（缓速 IV），不再点火（燃烧归狐之梦焰）
@@ -2339,7 +2504,8 @@ public final class MaidSpellCastCompat {
                 return;
             }
             // R1846：伤害 6→10；单只定身 1.2→2 秒（20+4×等级），多只命中可叠加
-            skillHurt(this.caster, foe, 5.0F + this.power);
+            skillHurt(this.caster, foe,
+                    spellDamage(this.caster, com.maidsmart.angel.AngelTuning.spellAngelWindSpiritDamage() + this.power, com.maidsmart.angel.AngelTuning.spellPlayerWindSpiritDamage() + this.power));
             int pinTicks = 20 + this.power * 4;
             if (foe instanceof com.maidsmart.angel.EntityBulletAngel angel) {
                 // R1749：她身上 R1465 每拍清 NoAI——原始 setNoAi(true) 撑不过一拍；

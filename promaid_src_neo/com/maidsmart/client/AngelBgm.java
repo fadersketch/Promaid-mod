@@ -282,10 +282,18 @@ public final class AngelBgm {
         playTicks = 0;
     }
 
-    /** 专属曲走 RECORDS，音量按「音乐滑块 / 唱片滑块」折算，听感仍归音乐滑块管。 */
+    /**
+     * 专属曲走 RECORDS，音量按「音乐滑块 / 唱片滑块」折算，听感仍归音乐滑块管。
+     * R1881：整合包常把「音乐」滑块设成 0 来关原版音乐；此时退回唱片滑块，
+     * 否则 boss 曲会被一起静音（实测真菌整合包 soundCategory_music=0.0）。
+     */
     private static float bgmGain(Minecraft mc) {
         float music = mc.options.getSoundSourceVolume(SoundSource.MUSIC);
-        float records = Math.max(0.05F, mc.options.getSoundSourceVolume(SoundSource.RECORDS));
+        float recordsRaw = mc.options.getSoundSourceVolume(SoundSource.RECORDS);
+        if (music <= 0.001F) {
+            return Math.max(0.0F, Math.min(1.0F, recordsRaw));
+        }
+        float records = Math.max(0.05F, recordsRaw);
         return Math.max(0.0F, Math.min(1.0F, music / records));
     }
 

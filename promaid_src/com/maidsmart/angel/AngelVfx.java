@@ -572,7 +572,7 @@ public final class AngelVfx {
         // R1765：落雷的伤害只由下面这圈 AOE 结算一次（目标本人也在圈里），
         // 不再另行补一刀魔法伤——否则一发雷打两份
         hurtHostiles(level, angel, target.m_20185_(), ground + 0.5D, target.m_20189_(),
-                4.5D, 10.0F);
+                4.5D, AngelTuning.skill(AngelTuning.lightningDamage()));
     }
 
     /** R1740：玩家龙卷风——她非切磋漏斗的同一套螺旋（眼位与阶段由法术给）。 */
@@ -832,7 +832,8 @@ public final class AngelVfx {
             ground = floorBelow(level, x, angel.m_20186_(), z);
         }
         harmlessBoltAt(level, x, ground, z);
-        hurtHostiles(level, angel, x, ground + 0.5D, z, 4.5D, 10.0F);
+        hurtHostiles(level, angel, x, ground + 0.5D, z, 4.5D,
+                AngelTuning.skill(AngelTuning.lightningDamage()));
     }
 
     /**
@@ -1061,7 +1062,8 @@ public final class AngelVfx {
         send(level, P_SMOKE, x, y + 0.3D, z, 26, 2.4D, 1.0D, 2.4D, 0.20D);
         send(level, P_TOTEM, x, y + 0.4D, z, 20, 1.8D, 0.8D, 1.8D, 0.25D);
         sound(level, angel, S_EXPLODE, 0.85F, 0.78F);
-        hurtHostiles(level, angel, x, y + 0.4D, z, 4.5D, 10.0F);
+        hurtHostiles(level, angel, x, y + 0.4D, z, 4.5D,
+                AngelTuning.skill(AngelTuning.meteorDamage()));
         shockwave(level, x, y, z, 0.8D, 0.55D);
     }
 
@@ -1077,14 +1079,14 @@ public final class AngelVfx {
             }
             // R1470：玩家带的友方生物只吃限伤，不再叠直接写血与灼烧
             boolean friendly = AngelRules.isProtected(mob);
-            // R1423/R1632：10 点魔法伤害 + 10 点直接写血 + 5 秒灼烧，AOE 只打 Monster。
+            // R1423/R1632：魔法伤害 + 等量直接写血 + 5 秒灼烧，AOE 只打 Monster。
             // R1433：伤害来源改记在天使头上（mobAttack），死亡信息/仇恨/掉落都算她的。
             net.minecraft.world.damagesource.DamageSource source =
                     angel.m_269291_().m_269333_(angel);
             float hpBefore = mob.m_21223_();
             mob.m_6469_(source, damage);
             // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——落雷/陨石/龙卷 AOE 对女仆
-            // 走注入；魔法段按护甲折算，直接写血的 10 点按真伤补。
+            // 走注入；魔法段按护甲折算，直接写血的那一份按真伤补。
             boolean maidBlocked = mob instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid
                     && mob.m_6084_() && mob.m_21223_() >= hpBefore - 0.01F;
             if (maidBlocked) {
@@ -1092,11 +1094,11 @@ public final class AngelVfx {
                 AngelRules.forceMaidDamage(mob, source, hpBefore, damage, floor,
                         false, "龙卷·女仆");
                 if (!friendly && mob.m_6084_()) {
-                    AngelRules.forceMaidDamage(mob, source, mob.m_21223_(), 10.0F, floor,
+                    AngelRules.forceMaidDamage(mob, source, mob.m_21223_(), damage, floor,
                             true, "龙卷·女仆");
                 }
             } else if (!friendly && mob.m_6084_()) {
-                mob.m_21153_(Math.max(0.0F, mob.m_21223_() - 10.0F));
+                mob.m_21153_(Math.max(0.0F, mob.m_21223_() - damage));
             }
             if (!friendly && mob.m_6084_()) {
                 mob.m_7311_(100);
@@ -1807,9 +1809,10 @@ public final class AngelVfx {
             return;
         }
         Holder<DamageType> type = types.get(level.f_46441_.m_188503_(types.size()));
-        if (target.m_6469_(new DamageSource(type, angel, angel), 1.0F)) {
-            com.maidsmart.combat.TornadoSuppression.apply(target);
-        }
+        target.m_6469_(new DamageSource(type, angel, angel),
+                AngelTuning.skill(AngelTuning.tornadoDamage()));
+        // R1859：接触即禁疗——伤害被脚本 Boss 取消也要挂上。
+        com.maidsmart.combat.TornadoSuppression.apply(target);
     }
 
     private static void tickTornadoShells(ServerLevel level, EntityBulletAngel angel) {
@@ -1888,9 +1891,11 @@ public final class AngelVfx {
             if (e.m_20275_(x, y, z) > radius * radius) {
                 continue;
             }
-            // R1757：固定 10 点——连击递增删除（叠层挪去狐之梦焰口径）；切磋保持 10 点
-            // 魔法伤（R1666），非切磋保持发射时抽定的随机原版伤害类型
-            float damage = 10.0F;
+            // R1859：禁疗按「接触」结算，不再要求 hurt 返回 true。脚本 Boss（新生心智等）
+            // 会在 LivingAttackEvent 里取消伤害并直接 setHealth 回满，按命中结算就永远挂不上。
+            com.maidsmart.combat.TornadoSuppression.apply(e);
+            // R1877：炮弹基础伤害走配置（默认 10），再乘技能总倍率
+            float damage = AngelTuning.skill(AngelTuning.shellDamage());
             float hpBefore = e.m_21223_();
             boolean hit = e.m_6469_(source, damage);
             // R1787：1.20.1 万法皆通会吞掉女仆的血量写入——龙卷炮弹对女仆走注入
@@ -1899,10 +1904,6 @@ public final class AngelVfx {
                     && e.m_21223_() >= hpBefore - 0.01F) {
                 hit |= AngelRules.forceMaidDamage(e, source, hpBefore, damage,
                         AngelRules.maidDamageFloor(s.angel, e), false, "炮弹·女仆");
-            }
-            if (hit) {
-                // R1815：炮弹命中即清正面 + 5 秒禁疗（含被切磋留手的玩家目标）
-                com.maidsmart.combat.TornadoSuppression.apply(e);
             }
             if (hit && !AngelRules.isProtected(e)) {
                 applyShellEffect(e, s.phase);

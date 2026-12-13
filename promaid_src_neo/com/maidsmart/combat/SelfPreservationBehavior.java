@@ -1092,7 +1092,7 @@ public class SelfPreservationBehavior extends Behavior<EntityMaid> {
         this.walkOutTimer = 0;
         // 进场清一次残留攻击目标（轻量化后保命期间不再每 tick 清——目标保留，
         // 战术 230 并行战斗，"边打边保命"）
-        maid.setTarget(null);
+        com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
         maid.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET); // 清 WALK_TARGET 残留
         // 早期内部：强制松开弓/弩/一切使用中的物品（拉弓状态会干扰保命动作）

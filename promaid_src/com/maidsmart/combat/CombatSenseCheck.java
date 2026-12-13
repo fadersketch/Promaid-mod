@@ -179,7 +179,7 @@ public final class CombatSenseCheck {
             // 就是这么红的：上一段（遮挡那条）把一只锁定了她的僵尸摆在她 4 格外，
             // 她的脑自己就把那只怪当成了目标 → "常态"读数直接是 32。
             maid.m_6274_().m_21936_(MemoryModuleType.f_26372_);
-            maid.m_6710_(null);
+            com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
             maid.setHomeModeEnable(true);
             maid.m_21446_(center, 8); // restrictTo：常态圈 8 格
             float normal = maid.m_21535_();
@@ -234,7 +234,7 @@ public final class CombatSenseCheck {
                     maid.m_6274_().m_21936_(MemoryModuleType.f_26372_);
                 }
                 if (mobTargetBefore != null) {
-                    maid.m_6710_(mobTargetBefore);
+                    com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, mobTargetBefore);
                 }
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("CombatSenseCheck", ignored);
             }

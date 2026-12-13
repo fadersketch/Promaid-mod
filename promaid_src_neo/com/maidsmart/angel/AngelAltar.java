@@ -62,6 +62,19 @@ public final class AngelAltar {
     private static final String MARKER_DUELLIGHTS = "duellights=1";
 
     private static boolean attempted;
+    /**
+     * R1882：读档实体要等区块加载完的下一拍才进世界。marker 加载时先记一个等待窗口，
+     * 窗口内每拍重查；查到就取消，窗口结束仍没有才补生成——避免中途退游戏后
+     * {@code ensureAltarAngel} 把「还没装载的她」误判成缺失，在坛心再生成一只。
+     * <p>有寻回档案/在场登记时不能按时间硬判：坛维度没有玩家时区块本来就不装载，
+     * 只要档案还在就静默等；等玩家进了坛、连续一个较长的窗口仍找不到，才判档案过期。
+     */
+    private static final int ANGEL_ENSURE_CHECK_INTERVAL = 20;
+    private static final int ANGEL_ENSURE_GRACE_TICKS = 40;
+    private static final int ANGEL_ENSURE_STALE_TICKS = 200;
+    private static boolean angelEnsurePending;
+    private static long angelEnsureDeadline;
+    private static int angelEnsureWaited;
     private static boolean ready;
     private static int minX, minY, minZ, maxX, maxY, maxZ;
     /** R1791：结构基准点（中心 X/Z + 0.5、落脚 Y）；生成点/传送点由配置偏移派生。 */
@@ -146,6 +159,9 @@ public final class AngelAltar {
     public static final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> DIMENSION =
             net.minecraft.resources.ResourceKey.create(
                     net.minecraft.core.registries.Registries.DIMENSION, DIMENSION_ID);
+
+    /** R1868：坛维度的黄昏时刻（独立钟的默认值，不跟主世界走）。 */
+    public static final long ALTAR_DUSK = 12500L;
 
     private AngelAltar() {
     }
@@ -270,6 +286,9 @@ public final class AngelAltar {
     /** R1797：换主世界/换服务器时清空所有世界内状态，避免旧存档的 attempted/ready 污染新存档。 */
     private static void resetState() {
         attempted = false;
+        angelEnsurePending = false;
+        angelEnsureDeadline = 0L;
+        angelEnsureWaited = 0;
         ready = false;
         minX = minY = minZ = maxX = maxY = maxZ = 0;
         baseX = baseY = baseZ = 0.0D;
@@ -358,6 +377,11 @@ public final class AngelAltar {
             // R1843：独立维度恒常存在，不再受世界结构生成开关 / 创建界面选项影响。
             beginNew(level, tmp);
         }
+        // R1882：读档天使还在装载窗口里——按固定间隔重查（别每拍强载她所在区块）。
+        if (ready && angelEnsurePending
+                && level.getGameTime() % ANGEL_ENSURE_CHECK_INTERVAL == 0L) {
+            ensureAltarAngel(level);
+        }
         if (genLevel == level && genBlocks != null) {
             tickGeneration();
         }
@@ -387,45 +411,98 @@ public final class AngelAltar {
         holdAltarDusk(level);
     }
 
-    /** R1847：维度默认停在黄昏；R1848 改为时间包驱动，非主世界维度没有可写的 dayTime。 */
+    /**
+     * R1868：坛维度的独立昼时。非切磋固定黄昏 {@link #ALTAR_DUSK}；切磋期间由在场天使的
+     * 拨钟（{@code duelTimeCurrent}）接管。整个值只由这个维度和天使决定，不读主世界时间。
+     */
     private static void holdAltarDusk(ServerLevel level) {
-        if (duelTimeActive(level) || level.getServer() == null) {
+        if (level.getServer() == null) {
             return;
         }
-        // R1851：原版每 20 拍也会给坛维度发一次主世界 night 时间包；只在 20 拍补发
-        // 会与它交替，天空在夜晚/黄昏之间横跳。必须逐拍补发包，压住原版那一条。
-        // 动画轴已在 R1850 忽略小幅 gameTime 回拨，逐拍发包不会再让动画加速。
-        broadcastAltarTime(level, null);
+        long time = altarDayTime(level);
+        // R1869：levelData 已被换成 AngelAltarLevelData，这一写只动坛自己的昼时。
+        level.setDayTime(time);
+        AltarTimeNetworking.send(level, time);
     }
 
-    private static boolean duelTimeActive(ServerLevel level) {
+    /**
+     * R1869：把坛维度的 {@code levelData} 换成 {@link AngelAltarLevelData}（同 The Aether 做法）。
+     *
+     * <p>原版非主世界维度的昼时一直代理到主世界，原版每 20 拍的时间包因此会夹带主世界时间，
+     * 客户端偶尔闪 1~2 帧黑夜。换成自己的数据后，原版时间包本身就携带坛的昼时；
+     * 逐拍专用包只负责平滑与渲染前兜底。
+     */
+    public static void installIndependentTime(ServerLevel level) {
+        if (level == null || !isAltarDimension(level) || level.getServer() == null) {
+            return;
+        }
+        if (level.getLevelData() instanceof AngelAltarLevelData) {
+            return;
+        }
+        try {
+            net.minecraft.world.level.storage.WorldData worldData = level.getServer().getWorldData();
+            AngelAltarLevelData data = new AngelAltarLevelData(
+                    worldData, worldData.overworldData(), ALTAR_DUSK);
+            // levelData 与 serverLevelData 在构造时指向同一个对象，必须一起换，读写才一致。
+            ((com.maidsmart.mixin.AltarLevelDataAccessor) (Object) level)
+                    .promaid$setLevelData(data);
+            ((com.maidsmart.mixin.AltarServerLevelDataAccessor) (Object) level)
+                    .promaid$setServerLevelData(data);
+            com.maidsmart.tool.PromaidLog.log("殉道坛",
+                    "独立昼时已接管 " + DIMENSION_ID + " dayTime=" + ALTAR_DUSK);
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelAltar.installIndependentTime", t);
+        }
+    }
+
+    /** R1868：坛当前该显示的昼时——切磋天使优先，否则固定黄昏。 */
+    public static long altarDayTime(ServerLevel level) {
+        EntityBulletAngel dueling = duelingAngel(level);
+        return dueling != null ? dueling.duelTimeValue() : ALTAR_DUSK;
+    }
+
+    /** R1868：坛内正在拨钟的天使（切磋/复活/收场的时间演出）；没有返回 null。 */
+    private static EntityBulletAngel duelingAngel(ServerLevel level) {
+        if (level == null) {
+            return null;
+        }
         double pad = 64.0D;
         net.minecraft.world.phys.AABB area = new net.minecraft.world.phys.AABB(
                 minX - pad, minY - pad, minZ - pad,
                 maxX + pad, maxY + pad, maxZ + pad);
         for (EntityBulletAngel angel : level.getEntitiesOfClass(EntityBulletAngel.class, area)) {
             if (angel.isDuelTimeActive()) {
-                return true;
+                return angel;
             }
         }
-        return false;
+        return null;
+    }
+
+    private static boolean duelTimeActive(ServerLevel level) {
+        return duelingAngel(level) != null;
     }
 
     /**
      * 非主世界 ServerLevel 的 dayTime 由 DerivedLevelData 代理到主世界，{@code setDayTime}
-     * 是空操作；只有 {@link net.minecraft.network.protocol.game.ClientboundSetTimePacket}
-     * 能真正改客户端天空。切磋期间由天使逐拍发包，这里让路。
+     * 是空操作；只有时间包能改客户端天空。
+     *
+     * <p>R1868：原版 20 拍一次、带主世界时间的那条包仍可能后到，逐拍补包压不住。
+     * 改用 {@link AltarTimeNetworking} 的专用包，客户端在 tick 末尾统一写回；
+     * 入场仍补一条原版包，让 {@code gameTime}/昼时先对齐。
      */
     private static void broadcastAltarTime(ServerLevel level, ServerPlayer only) {
+        long dayTime = altarDayTime(level);
         net.minecraft.network.protocol.game.ClientboundSetTimePacket packet =
                 new net.minecraft.network.protocol.game.ClientboundSetTimePacket(
-                        level.getGameTime(), 12500L,
+                        level.getGameTime(), dayTime,
                         level.getGameRules().getBoolean(
                                 net.minecraft.world.level.GameRules.RULE_DAYLIGHT));
         if (only != null && only.level() == level) {
             only.connection.send(packet);
+            AltarTimeNetworking.sendTo(only, dayTime);
         } else {
             level.getServer().getPlayerList().broadcastAll(packet, level.dimension());
+            AltarTimeNetworking.send(level, dayTime);
         }
     }
 
@@ -862,11 +939,89 @@ public final class AngelAltar {
             if (!ready) {
                 return;
             }
-            EntityBulletAngel existing = EntityBulletAngel.findAnyAngel(level);
-            if (existing != null && existing.isAltarAnchored() && existing.isAlive()) {
+            // R1857：先拉起坛心区块再查——区块没加载时 findAnyAngel 看不到存档里的旧天使，
+            // 会误判缺失并补生成一只，坛心随后加载出旧的那只就变成两只。
+            level.getChunk(((int) Math.floor(spawnX)) >> 4, ((int) Math.floor(spawnZ)) >> 4);
+            // R1874：先查在场档案（会同步加载她所在区块）——即使她走到未加载区块里，
+            // 也不会因为 findAnyAngel 看不到而补生成第二只。
+            if (AngelPresence.hasAltarAngel(level.getServer(), level)) {
+                if (angelEnsurePending) {
+                    PromaidLog.log("殉道坛", "读档天使已装载 → 取消补生成");
+                }
+                angelEnsurePending = false;
+                angelEnsureDeadline = 0L;
+                angelEnsureWaited = 0;
                 return;
             }
-            level.getChunk(((int) Math.floor(spawnX)) >> 4, ((int) Math.floor(spawnZ)) >> 4);
+            EntityBulletAngel existing = EntityBulletAngel.findAnyAngel(level);
+            if (existing != null && existing.isAltarAnchored() && existing.isAlive()) {
+                angelEnsurePending = false;
+                angelEnsureDeadline = 0L;
+                angelEnsureWaited = 0;
+                return;
+            }
+            // R1882：getChunk 拉起的读档实体要下一拍才进世界（recordedAngel 同拍也取不到）。
+            // 中途退游戏后重进时若立刻 spawn，就会在坛心多出一只 0 态天使。
+            boolean recorded = AngelPresence.hasAltarEntry(level.getServer(), level)
+                    || EntityBulletAngel.recordedAngelInAltar(level.getServer());
+            if (recorded) {
+                // 有档案：她只是还没装载。坛维度没玩家时区块本来就不装载，静默等；
+                // 玩家已在坛内仍连续找不到，才判档案过期（防止真丢档后永远空坛）。
+                if (level.players().isEmpty()) {
+                    if (!angelEnsurePending) {
+                        angelEnsurePending = true;
+                        angelEnsureWaited = 0;
+                        PromaidLog.log("殉道坛",
+                                "读档档案里仍有坛天使 → 等她随玩家进入装载，暂不补生成");
+                    }
+                    return;
+                }
+                if (!angelEnsurePending) {
+                    angelEnsurePending = true;
+                    angelEnsureWaited = 0;
+                    PromaidLog.log("殉道坛", "读档档案里仍有坛天使 → 等待装载，暂不补生成");
+                }
+                angelEnsureWaited += ANGEL_ENSURE_CHECK_INTERVAL;
+                if (angelEnsureWaited < ANGEL_ENSURE_STALE_TICKS) {
+                    return;
+                }
+                PromaidLog.log("殉道坛", "玩家在坛内 " + angelEnsureWaited
+                        + " 拍仍找不到读档天使 → 判定档案过期，补生成一只");
+                AngelPresence.pruneAltarEntries(level.getServer(), level);
+                EntityBulletAngel.clearRecordedAngelIfAltar(level.getServer());
+                angelEnsurePending = false;
+                angelEnsureDeadline = 0L;
+                angelEnsureWaited = 0;
+                spawnAngel(level);
+                return;
+            }
+            // 没有任何档案：给可能未登记的读档实体一个短窗口，过了再补生成。
+            long now = level.getGameTime();
+            if (!angelEnsurePending) {
+                angelEnsurePending = true;
+                angelEnsureWaited = 0;
+                angelEnsureDeadline = now + ANGEL_ENSURE_GRACE_TICKS;
+                PromaidLog.log("殉道坛", "坛天使暂未装载 → 等待 " + ANGEL_ENSURE_GRACE_TICKS
+                        + " 拍后再判定，暂不补生成");
+                return;
+            }
+            if (now < angelEnsureDeadline) {
+                return;
+            }
+            // 最后一拍再确认一次：档案里的她可能刚好在窗口末尾进世界。
+            EntityBulletAngel last = EntityBulletAngel.findAnyAngel(level);
+            if (last != null && last.isAltarAnchored() && last.isAlive()) {
+                angelEnsurePending = false;
+                angelEnsureDeadline = 0L;
+                angelEnsureWaited = 0;
+                return;
+            }
+            PromaidLog.log("殉道坛", "等待窗口结束仍无坛天使 → 判定缺失，补生成一只");
+            AngelPresence.pruneAltarEntries(level.getServer(), level);
+            EntityBulletAngel.clearRecordedAngelIfAltar(level.getServer());
+            angelEnsurePending = false;
+            angelEnsureDeadline = 0L;
+            angelEnsureWaited = 0;
             spawnAngel(level);
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("AngelAltar.ensureAngel", t);

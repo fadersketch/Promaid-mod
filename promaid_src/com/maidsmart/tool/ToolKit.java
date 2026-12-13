@@ -99,7 +99,7 @@ final class ToolKit {
             return false;
         }
         maid.m_6274_().m_21879_(MemoryModuleType.f_26372_, target);
-        maid.m_6710_(target);
+        com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, target);
         return true;
     }
 

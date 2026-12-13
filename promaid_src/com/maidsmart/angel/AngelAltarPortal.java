@@ -108,6 +108,8 @@ public final class AngelAltarPortal {
         save(player, data);
         syncFeatherCooldown(player, COOLDOWN_TICKS);
         applyUnfold(player, UNFOLD_TICKS);
+        com.maidsmart.tool.PromaidLog.log("殉道之羽", "开始展开 player="
+                + player.m_20148_() + " y=" + (int) player.m_20186_());
         say(player, "chat.maid_smart.angel.martyrFeatherStart");
         return true;
     }
@@ -126,6 +128,17 @@ public final class AngelAltarPortal {
                 return;
             }
             long until = data.m_128454_("ascendUntil");
+            long unfoldUntil = data.m_128454_("unfoldUntil");
+            // R1872：旧存档/重启残留的展开时刻落在未来 5 分钟外 → 按超时收尾，避免永久锁在展开态
+            if (unfoldUntil - now > 6000L) {
+                clearAscend(player, data);
+                clearReturn(data);
+                save(player, data);
+                com.maidsmart.tool.PromaidLog.log("殉道之羽", "展开时刻异常 "
+                        + "now=" + now + " unfold=" + unfoldUntil + " → 取消");
+                say(player, "chat.maid_smart.angel.martyrFeatherTimeout");
+                return;
+            }
             if (now > until) {
                 clearAscend(player, data);
                 clearReturn(data);
@@ -145,9 +158,8 @@ public final class AngelAltarPortal {
                 say(player, "chat.maid_smart.angel.martyrFeatherCancel");
                 return;
             }
-            enforceLock(player, data, now < data.m_128454_("unfoldUntil"));
-            long unfoldUntil = data.m_128454_("unfoldUntil");
             if (now < unfoldUntil) {
+                enforceLock(player, data, true);
                 MobEffect slow = effect("slow_falling");
                 if (slow != null && !player.m_21023_(slow)) {
                     applyUnfold(player, (int) Math.max(1L, unfoldUntil - now));
@@ -156,11 +168,40 @@ public final class AngelAltarPortal {
             }
             if (!data.m_128471_("flying")) {
                 data.m_128379_("flying", true);
-                removeEffect(player, "slow_falling");
+                // R1874：升空期保留 slow_falling IX——客户端羽翼靠它保持展开；
+                // 到 gate/取消时由 clearAscend 统一收掉并给落地缓降。
+                applyUnfold(player, (int) Math.max(40L, until - now));
                 applyLevitation(player, (int) Math.max(1L, until - now));
                 save(player, data);
+                com.maidsmart.tool.PromaidLog.log("殉道之羽", "开始升空 player="
+                        + player.m_20148_() + " y=" + (int) player.m_20186_()
+                        + " until=" + until);
             }
             double gate = Math.min(ENTRY_Y, level.m_151558_() - 12);
+            // R1873：升空由服务端显式抬升，levitation 只负责客户端羽翼与手感；
+            // 某些 1.21.1 环境里效果会被其它模组/状态抵消，不能再把位移押在它身上。
+            if (player.m_20186_() < gate) {
+                double lx = data.m_128471_("lockX") ? data.m_128459_("lockX") : player.m_20185_();
+                double lz = data.m_128471_("lockZ") ? data.m_128459_("lockZ") : player.m_20189_();
+                double ny = Math.min(gate, player.m_20186_() + 0.5D);
+                player.m_8999_(level, lx, ny, lz, player.m_146908_(), player.m_146909_());
+                MobEffect lev = effect("levitation");
+                if (lev != null && !player.m_21023_(lev)) {
+                    applyLevitation(player, (int) Math.max(40L, until - now));
+                }
+                MobEffect fold = effect("slow_falling");
+                if (fold != null && !player.m_21023_(fold)) {
+                    applyUnfold(player, 40); // R1874：客户端羽翼标记，缺失时续上
+                }
+                long lastLift = data.m_128454_("lastLift");
+                if (now - lastLift >= 20L) {
+                    data.m_128356_("lastLift", now);
+                    save(player, data);
+                    com.maidsmart.tool.PromaidLog.log("殉道之羽", "升空中 y="
+                            + (int) player.m_20186_() + " lev="
+                            + (lev != null && player.m_21023_(lev)));
+                }
+            }
             if (player.m_20186_() >= gate) {
                 if (AngelAltar.enabledFor(level) && AngelAltar.isReady()
                         && AngelAltar.teleportToAltar(player)) {
@@ -291,8 +332,10 @@ public final class AngelAltarPortal {
         double dy = freezeY ? 0.0D : Math.max(0.0D, player.m_20184_().f_82480_);
         player.m_20256_(new Vec3(0.0D, dy, 0.0D));
         double ty = freezeY ? y : player.m_20186_();
-        if (Math.abs(player.m_20185_() - x) > 0.05D || Math.abs(player.m_20189_() - z) > 0.05D
-                || (freezeY && Math.abs(player.m_20186_() - y) > 0.05D)) {
+        // R1872：只在明显漂移时纠正。1.21.1 的 connection.teleport 每 tick 发一次会把
+        // levitation 的位移反复盖掉（「翅膀展开了人不动」），软锁交给速度与缓慢 X。
+        if (Math.abs(player.m_20185_() - x) > 2.0D || Math.abs(player.m_20189_() - z) > 2.0D
+                || (freezeY && Math.abs(player.m_20186_() - y) > 2.0D)) {
             player.m_8999_((ServerLevel) player.m_9236_(), x, ty, z,
                     player.m_146908_(), player.m_146909_());
         }
@@ -361,6 +404,8 @@ public final class AngelAltarPortal {
     }
 
     private static void clearAscend(ServerPlayer player, CompoundTag data) {
+        com.maidsmart.tool.PromaidLog.log("殉道之羽", "clearAscend y=" + (int) player.m_20186_()
+                + " flying=" + data.m_128471_("flying"));
         data.m_128379_("ascending", false);
         data.m_128379_("flying", false);
         data.m_128379_("shiftArmed", false);

@@ -1012,6 +1012,10 @@ public final class MaidFlightKit {
             if (!ely.m_41619_()) {
                 ItemStack old = maid.m_6844_(EquipmentSlot.CHEST);
                 maid.m_8061_(EquipmentSlot.CHEST, ely);
+                // R1860：天使长期作战用的鞘翅一律不可破坏（含从背包临时换上的那件）。
+                if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
+                    com.maidsmart.angel.AngelLoadout.makeUnbreakable(ely);
+                }
                 if (!old.m_41619_()) {
                     giveBack(maid, old);
                 }

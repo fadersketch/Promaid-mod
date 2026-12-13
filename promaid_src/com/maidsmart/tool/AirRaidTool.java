@@ -165,7 +165,7 @@ public class AirRaidTool implements ITool<AirRaidTool.Result> {
         }
         try {
             maid.m_6274_().m_21936_(net.minecraft.world.entity.ai.memory.MemoryModuleType.f_26372_);
-            maid.m_6710_(null);
+            com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
             sb.append("，已清掉目标");
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("AirRaidTool", ignored);
         }

@@ -191,6 +191,8 @@ public final class AngelLoadout {
         // R1439：主手必须被当前任务认成武器；认不出就换本段后备武器（不会站桩）。
         main = verifyArmed(angel, level, phase, main);
         fill(angel);
+        // R1860：换上来的武器/盾/护甲/鞘翅当拍就标不可破坏，不等下一轮 20 拍巡检。
+        sweepUnbreakable(angel);
         PromaidLog.log("枪弹天使", "换段 phase=" + phase
                 + " 主手=" + main.getItem() + " 任务="
                 + (angel.getTask() == null ? "无" : angel.getTask().getUid())
@@ -611,25 +613,43 @@ public final class AngelLoadout {
         purgeTrinketsFromBag(angel);
         // R1364：7/8/9 三段都带同一本十二式法术书（空袭途中顺带施法）。
         // 优先 饰品栏外模 书格；放不进去就塞背包——主手永远留给加特林。
-        if (phase >= 7 && !giveCuriosBook(angel, level, phase)) {
+        if (phase >= 7) {
+            giveCuriosBook(angel, level, phase);
+            // R1859：万法皆通 1.9.x 的 SpellBookManager#initSpellBooks 只扫
+            // EntityMaid#getAvailableInv(true)（背包 + 双手），**不扫 Curios**。
+            // 书只放饰品栏时它的书单永远为空，castSpell 第一道早退就静默拒收。
+            // 所以无论 Curios 是否放进去了，背包里都再保底一份（老版本同样认背包）。
             stashSpellbook(angel, level, phase);
         }
     }
 
-    /** 饰品栏外模 放不进去时的兜底：铭刻好的书塞进背包空位（权威血量的施法链同样会扫背包） */
+    /** 背包里的保底法术书；只扫背包可用区（与法术模组 {@code getAvailableInv(true)} 同范围）。 */
     private static void stashSpellbook(EntityBulletAngel angel, ServerLevel level, int phase) {
+        IItemHandler bag = inv(angel);
+        int limit = Math.min(bag.getSlots(),
+                angel.getMaidBackpackType().getAvailableMaxContainerIndex());
+        for (int i = 0; i < limit; i++) {
+            if (isCuriosBook(bag.getStackInSlot(i))) {
+                // 包里已经有书：只让法术模组重扫一次书单。
+                com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(angel);
+                return;
+            }
+        }
         ItemStack book = spellbook(level, phase);
         if (!isCuriosBook(book)) {
             return;
         }
-        IItemHandler bag = inv(angel);
-        for (int i = 0; i < bag.getSlots(); i++) {
+        for (int i = 0; i < limit; i++) {
             if (bag.getStackInSlot(i).isEmpty()) {
                 put(angel, i, book);
-                PromaidLog.log("枪弹天使", "Curios 无书格：法术书改放背包槽 " + i + "（主手保持枪）");
+                com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(angel);
+                PromaidLog.log("枪弹天使", "法术书已放背包槽 " + i
+                        + "（新万法只扫背包/主手），书单="
+                        + com.maidsmart.combat.MaidSpellCastCompat.spellBookCount(angel));
                 return;
             }
         }
+        PromaidLog.log("枪弹天使", "背包没有空位放法术书（书单可能为空）");
     }
 
     /** 背包里残留的饰品一律收走（饰品只该待在女仆饰品栏里） */
@@ -949,13 +969,69 @@ public final class AngelLoadout {
     private static void setElytra(EntityBulletAngel angel, boolean wear) {
         ItemStack chest = angel.getItemBySlot(EquipmentSlot.CHEST);
         if (wear) {
-            if (chest.getItem() instanceof ElytraItem) {
-                chest.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+            if (chest.getItem() instanceof ElytraItem || MaidFlightKit.isElytraLike(chest, angel)) {
+                // R1860：原版鞘翅与模组「鞘翅胸甲」都保留原物，只加不可破坏并修满耐久。
+                makeUnbreakable(chest);
                 return;
             }
             angel.setItemSlot(EquipmentSlot.CHEST, unbreakable(item("minecraft", "elytra")));
-        } else if (chest.getItem() instanceof ElytraItem) {
+        } else if (chest.getItem() instanceof ElytraItem || MaidFlightKit.isElytraLike(chest, angel)) {
             angel.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        }
+    }
+
+    /**
+     * R1860：把一件有耐久上限的物品标成不可破坏，并把当前耐久修满。
+     *
+     * <p>长期作战（尤其切磋 20 秒一轮、空袭动辄十几分钟）里武器/盾/枪/护甲/鞘翅
+     * 都可能被打到耐久见底。需求方要求「天使的所有物品都不可破坏」——这里只处理
+     * 真正有耐久上限的物品（{@code getMaxDamage() > 0}）；方块、食物、药水、图腾
+     * 没有耐久，原样跳过。已带 Unbreakable 的不重复写组件。
+     */
+    public static void makeUnbreakable(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+        if (stack.getMaxDamage() <= 0) {
+            return;
+        }
+        if (!stack.has(DataComponents.UNBREAKABLE)) {
+            stack.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+        }
+        if (stack.getDamageValue() > 0) {
+            stack.setDamageValue(0);
+        }
+    }
+
+    /** R1860：把她的全部装备与背包物品统一标成不可破坏（每 20 拍一次，开销很小）。 */
+    public static void sweepUnbreakable(EntityBulletAngel angel) {
+        if (angel == null) {
+            return;
+        }
+        try {
+            ItemStackHandler bag = angel.getMaidInv();
+            for (int i = 0; i < bag.getSlots(); i++) {
+                makeUnbreakable(bag.getStackInSlot(i));
+            }
+            BaubleItemHandler baubles = angel.getMaidBauble();
+            for (int i = 0; i < baubles.getSlots(); i++) {
+                makeUnbreakable(baubles.getStackInSlot(i));
+            }
+            IItemHandlerModifiable hands = (IItemHandlerModifiable) angel.getHandsInvWrapper();
+            for (int i = 0; i < hands.getSlots(); i++) {
+                makeUnbreakable(hands.getStackInSlot(i));
+            }
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
+                    makeUnbreakable(angel.getItemBySlot(slot));
+                }
+            }
+            ItemStackHandler taskInv = angel.getTaskInv();
+            for (int i = 0; i < taskInv.getSlots(); i++) {
+                makeUnbreakable(taskInv.getStackInSlot(i));
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.sweepUnbreakable", t);
         }
     }
 
@@ -1408,12 +1484,14 @@ public final class AngelLoadout {
                 }
             }
             if (spellbookSlot != null && insertAnywhere(spellbookSlot, book)) {
+                com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(angel);
                 PromaidLog.log("枪弹天使", "Curios 通用栏：末段法术书已放入 spellbook 最后一格");
                 return true;
             }
             // 没有 spellbook 槽型时，退回从最后一个槽型的最后一格往前找
             for (int h = others.size() - 1; h >= 0; h--) {
                 if (insertAnywhere(others.get(h), book)) {
+                    com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(angel);
                     PromaidLog.log("枪弹天使", "Curios 通用栏：末段法术书已放入最后一格");
                     return true;
                 }
@@ -1421,6 +1499,9 @@ public final class AngelLoadout {
             PromaidLog.log("枪弹天使", "Curios 通用栏没有能放法术书的槽位");
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelLoadout.curios", ignored);
+        } finally {
+            // R1858：书已经在槽位里时 insert 会失败，也必须让法术模组重扫一次书单。
+            com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(angel);
         }
         return false;
     }
@@ -1442,10 +1523,15 @@ public final class AngelLoadout {
                 if (!(curiosStacks(stacksHandler) instanceof IItemHandlerModifiable mod)) {
                     continue;
                 }
+                boolean cleared = false;
                 for (int i = 0; i < mod.getSlots(); i++) {
                     if (isCuriosBook(mod.getStackInSlot(i))) {
                         mod.setStackInSlot(i, ItemStack.EMPTY);
+                        cleared = true;
                     }
+                }
+                if (cleared) {
+                    com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(angel);
                 }
             }
         } catch (Throwable ignored) {

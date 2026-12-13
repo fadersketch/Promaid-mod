@@ -70,6 +70,8 @@
     "EntityFlagInvoker",
     "LivingEntityUseItemAccessor",
     "LivingEntitySpinAccessor",
+    "AltarLevelDataAccessor",
+    "AltarServerLevelDataAccessor",
     "MaidSpinAttackTouchMixin",
     "MaidMeleeRiptideMixin",
     "MaidSpearSwingMixin",

@@ -40,6 +40,12 @@ public final class AngelUnwindHeal {
 
     /** R1463：把实体 tick 心跳记下来；由 {@code EntityBulletAngel.tick()} 每拍调用。 */
     public static void track(EntityBulletAngel angel) {
+        // R1858：restore / 生成拦截已永久清场——tick 末尾可能还会跑一次，绝不能重新登记。
+        if (angel.isRestoreRemoved()) {
+            LIVE.remove(angel);
+            LAST_TICK.remove(angel.getId());
+            return;
+        }
         LIVE.add(angel);
         LAST_TICK.put(angel.getId(), angel.level().getGameTime());
     }
@@ -87,6 +93,12 @@ public final class AngelUnwindHeal {
         }
         for (EntityBulletAngel angel : LIVE) {
             if (angel.level() != server) {
+                continue;
+            }
+            // R1858：已由 restore / 生成拦截清场——立即退册，禁止 addFreshEntity 复活。
+            if (angel.isRestoreRemoved()) {
+                LIVE.remove(angel);
+                LAST_TICK.remove(angel.getId());
                 continue;
             }
             // 真正的收尾（升天 / 送别 / 强制离场）让它走完；0 态处决交给 forcedLeave

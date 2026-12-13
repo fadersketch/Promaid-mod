@@ -121,6 +121,8 @@ public final class PromaidClientSetup {
      */
     public static void registerHudHooks() {
         com.maidsmart.client.CooldownHudRenderer.ensureRegistered();
+        // R1879：切磋白心 HUD（独立于原版吸收心，只画切磋补给的白心）
+        com.maidsmart.client.WhiteHeartHud.ensureRegistered();
         // 早期内部：指标石预览渲染器（绿框跟随指针 / 红框锁定 / 橙色幽灵格）
         com.maidsmart.build.IndexStonePreviewClient.ensureRegistered();        // 早期内部五百八十七：女仆放置物的淡粉色标记（纯客户端渲染）
         com.maidsmart.client.BombMarkClient.ensureRegistered();
@@ -332,6 +334,8 @@ public final class PromaidClientSetup {
         // R1424：永爱之刃的客户端登记自愈 + BGM 曲名条（arc）
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelUnwindHealClient.class);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelArcHud.class);
+        // R1868：坛维度独立昼时——每拍末尾把服务端的钟写回 ClientLevel
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AltarTimeClient.class);
     }
 
     /** R1314：枪弹天使的专属血条（客户端自绘，替换原版 BossBar） */

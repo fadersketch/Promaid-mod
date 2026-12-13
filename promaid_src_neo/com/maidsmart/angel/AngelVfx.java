@@ -573,7 +573,8 @@ public final class AngelVfx {
         harmlessBoltAt(level, target.getX(), ground, target.getZ());
         // R1765：落雷的伤害只由下面这圈 AOE 结算一次（目标本人也在圈里），
         // 不再另行补一刀魔法伤——否则一发雷打两份
-        hurtHostiles(level, angel, target.getX(), ground + 0.5D, target.getZ(), 4.5D, 10.0F);
+        hurtHostiles(level, angel, target.getX(), ground + 0.5D, target.getZ(), 4.5D,
+                AngelTuning.skill(AngelTuning.lightningDamage()));
     }
 
     /** R1740：玩家龙卷风——她非切磋漏斗的同一套螺旋（眼位与阶段由法术给）。 */
@@ -833,7 +834,8 @@ public final class AngelVfx {
             ground = floorBelow(level, x, angel.getY(), z);
         }
         harmlessBoltAt(level, x, ground, z);
-        hurtHostiles(level, angel, x, ground + 0.5D, z, 4.5D, 10.0F);
+        hurtHostiles(level, angel, x, ground + 0.5D, z, 4.5D,
+                AngelTuning.skill(AngelTuning.lightningDamage()));
     }
 
     /**
@@ -1063,7 +1065,8 @@ public final class AngelVfx {
         send(level, P_SMOKE, x, y + 0.3D, z, 26, 2.4D, 1.0D, 2.4D, 0.20D);
         send(level, P_TOTEM, x, y + 0.4D, z, 20, 1.8D, 0.8D, 1.8D, 0.25D);
         sound(level, angel, S_EXPLODE, 0.85F, 0.78F);
-        hurtHostiles(level, angel, x, y + 0.4D, z, 4.5D, 10.0F);
+        hurtHostiles(level, angel, x, y + 0.4D, z, 4.5D,
+                AngelTuning.skill(AngelTuning.meteorDamage()));
         shockwave(level, x, y, z, 0.8D, 0.55D);
     }
 
@@ -1079,11 +1082,11 @@ public final class AngelVfx {
             }
             // R1470：玩家带的友方生物只吃限伤，不再叠直接写血与灼烧
             boolean friendly = AngelRules.isProtected(mob);
-            // R1423/R1632：10 点魔法伤害 + 10 点直接写血 + 5 秒灼烧，AOE 只打 Monster。
+            // R1423/R1632：魔法伤害 + 等量直接写血 + 5 秒灼烧，AOE 只打 Monster。
             // R1433：伤害来源改记在天使头上（mobAttack），死亡信息/仇恨/掉落都算她的。
             mob.hurt(angel.damageSources().mobAttack(angel), damage);
             if (!friendly && mob.isAlive()) {
-                mob.setHealth(Math.max(0.0F, mob.getHealth() - 10.0F));
+                mob.setHealth(Math.max(0.0F, mob.getHealth() - damage));
             }
             if (!friendly && mob.isAlive()) {
                 mob.setRemainingFireTicks(100);
@@ -1793,9 +1796,10 @@ public final class AngelVfx {
             return;
         }
         Holder<DamageType> type = types.get(level.random.nextInt(types.size()));
-        if (target.hurt(new DamageSource(type, angel, angel), 1.0F)) {
-            com.maidsmart.combat.TornadoSuppression.apply(target);
-        }
+        target.hurt(new DamageSource(type, angel, angel),
+                AngelTuning.skill(AngelTuning.tornadoDamage()));
+        // R1859：接触即禁疗——伤害被脚本 Boss 取消也要挂上。
+        com.maidsmart.combat.TornadoSuppression.apply(target);
     }
 
     private static void tickTornadoShells(ServerLevel level, EntityBulletAngel angel) {
@@ -1874,12 +1878,12 @@ public final class AngelVfx {
             if (e.distanceToSqr(x, y, z) > radius * radius) {
                 continue;
             }
-            // R1757：固定 10 点——连击递增删除（叠层挪去狐之梦焰口径）；切磋保持 10 点
-            // 魔法伤（R1666），非切磋保持发射时抽定的随机原版伤害类型
-            float damage = 10.0F;
+            // R1859：禁疗按「接触」结算，不再要求 hurt 返回 true。脚本 Boss（新生心智等）
+            // 会在 LivingAttackEvent 里取消伤害并直接 setHealth 回满，按命中结算就永远挂不上。
+            com.maidsmart.combat.TornadoSuppression.apply(e);
+            // R1877：炮弹基础伤害走配置（默认 10），再乘技能总倍率
+            float damage = AngelTuning.skill(AngelTuning.shellDamage());
             if (e.hurt(source, damage)) {
-                // R1815：炮弹命中即清正面 + 5 秒禁疗（含被切磋留手的玩家目标）
-                com.maidsmart.combat.TornadoSuppression.apply(e);
                 if (!AngelRules.isProtected(e)) {
                     applyShellEffect(e, s.phase);
                 }

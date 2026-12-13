@@ -115,7 +115,7 @@ public final class FriendlyFireGuard {
                     //（早期内部九百八十六：排查滞留时被这条噪音反复干扰）。
                     LivingEntity gt = maid.getTarget();
                     if (gt != null && isFriendly(maid, gt)) {
-                        maid.setTarget(null);
+                        com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, null);
                         cleared = true;
                     }
                     LivingEntity hate = maid.getLastHurtByMob();

@@ -1,0 +1,8 @@
+{
+  "comparator_output": 15,
+  "description": {
+    "translate": "jukebox_song.maid_smart.angel_bgm"
+  },
+  "length_in_seconds": 159.63,
+  "sound_event": "maid_smart:bgm_bullet_angel"
+}

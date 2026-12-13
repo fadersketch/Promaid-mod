@@ -80,8 +80,7 @@ public final class BombPlacement {
         if (spot == null) {
             BombItems.giveBack(maid, stack);
             MaidBombing.log(ph.kind.cn + " 放不下（目标脚边 4 邻 / 她正下方 16 格都没有带支撑的落点"
-                    + (maid instanceof com.maidsmart.angel.EntityBulletAngel
-                            ? " / 落点还要求在她手长 7 格内" : "")
+                    + (reachLimitedFor(maid, ph.kind) ? " / 落点还要求在她手长 7 格内" : "")
                     + "）→ 本次放弃轰炸");
             return false;
         }
@@ -113,7 +112,10 @@ public final class BombPlacement {
             for (Direction d : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
                 ring.add(spot.relative(d, 2));
             }
-            // R1823：7 格手长只限制黑曜石底座；并排放下的重生锚不再吃这个距离限制
+            // R1823：天使并排的重生锚不吃距离限制；R1884：女仆的并排锚同样吃 7 格。
+            if (!(maid instanceof com.maidsmart.angel.EntityBulletAngel)) {
+                ring.removeIf(p -> !withinMaidReach(maid, p));
+            }
             sortByDistToMaid(ring, maid);
             int placedExtra = 0;
             for (int i = 1; i < anchorBurst; i++) {
@@ -363,10 +365,9 @@ public final class BombPlacement {
                                           MaidBombing.Kind kind) {
         BlockPos maidFeet = maid.blockPosition();
         BlockPos maidHead = maidFeet.above();
-        // R1823：7 格手长只限制她放黑曜石底座（末地水晶的 CRYSTAL 段）；重生锚 / 床
-        // 不再吃这个距离限制。水晶实体生成在 stepPayload，已不再复核 7 格。
-        boolean reachLimited = kind == MaidBombing.Kind.CRYSTAL
-                && maid instanceof com.maidsmart.angel.EntityBulletAngel;
+        // R1823：天使的 7 格只限黑曜石底座（末地水晶的 CRYSTAL 段）；重生锚 / 床不吃这个距离。
+        // R1884：女仆口径更严——水晶 / 重生锚 / 床全部吃 7 格（用户要求）。
+        boolean reachLimited = reachLimitedFor(maid, kind);
         List<BlockPos> near = new ArrayList<>(4);
         for (Direction d : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
             near.add(tp.relative(d));
@@ -390,6 +391,12 @@ public final class BombPlacement {
     }
 
     /** R1778 / R1823：黑曜石底座落点是否在女仆 7 格手长内（按方块中心复核）。 */
+    /** R1884：这个落点是否要复核 7 格手长——女仆三种放置全查；天使维持 R1823（只查黑曜石底座）。 */
+    private static boolean reachLimitedFor(EntityMaid maid, MaidBombing.Kind kind) {
+        return !(maid instanceof com.maidsmart.angel.EntityBulletAngel)
+                || kind == MaidBombing.Kind.CRYSTAL;
+    }
+
     private static boolean withinMaidReach(EntityMaid maid, BlockPos p) {
         return com.maidsmart.angel.AngelRangeLimits.withinReach(
                 p.getX() + 0.5D - maid.getX(),

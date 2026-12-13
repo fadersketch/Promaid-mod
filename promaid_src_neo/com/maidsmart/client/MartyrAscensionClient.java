@@ -79,8 +79,12 @@ public final class MartyrAscensionClient {
         }
         MobEffectInstance lev = player.getEffect(MobEffects.LEVITATION);
         MobEffectInstance fold = player.getEffect(MobEffects.SLOW_FALLING);
-        boolean flight = lev != null && lev.getAmplifier() >= UNFOLD_AMPLIFIER;
-        boolean unfolding = fold != null && fold.getAmplifier() >= UNFOLD_AMPLIFIER;
+        boolean lev9 = lev != null && lev.getAmplifier() >= UNFOLD_AMPLIFIER;
+        boolean fold9 = fold != null && fold.getAmplifier() >= UNFOLD_AMPLIFIER;
+        // R1874：升空期服务端保留 slow_falling IX 作羽翼标记；3 秒后把它也当作飞行，
+        // 不再要求 levitation 一定到客户端（1.21.1 环境里可能被抵消）。
+        boolean flight = lev9 || (fold9 && ritualTicks >= UNFOLD_TICKS);
+        boolean unfolding = fold9 && !flight;
         ritualActive = flight || unfolding;
         if (!ritualActive) {
             if (fadeTicks > 0) {

@@ -85,6 +85,10 @@ public class ProMaidMod {
     public static final DeferredItem<Item> MARTYR_FEATHER = ITEMS.register("martyr_feather",
             () -> new com.maidsmart.angel.MartyrFeatherItem(new Item.Properties().stacksTo(1)));
 
+    /** R1881：击败天使 50% 掉落的唱片；曲目与第 4 段战斗 BGM 相同，放进唱片机播放。 */
+    public static final DeferredItem<Item> ANGEL_BGM_DISC = ITEMS.register("angel_bgm_disc",
+            () -> new com.maidsmart.angel.AngelBgmDiscItem());
+
     /** R1430：复活绕体内圈的法术图标——隐藏物品，只靠 CustomModelData 切 12 张法术贴图。 */
     public static final DeferredItem<Item> SPELL_ICON = ITEMS.register("spell_icon",
             () -> new Item(new Item.Properties()));
@@ -593,6 +597,9 @@ public class ProMaidMod {
                 com.maidsmart.tool.PromaidLog.log("配置迁移",
                         "记忆长度默认值上调：本次迁移 " + moved + " 项（段落上限/注入条数/单条字符/投影字符）");
             }
+            changed |= migrateAiEnableOff();
+            changed |= migrateWhiteHeartTuning();
+            changed |= migrateDuelPhase4();
             changed |= migrateDangerCampfire();
             changed |= migrateCookCampfire();
             changed |= migrateOreTable();
@@ -685,6 +692,70 @@ public class ProMaidMod {
                     "危险方块表补入营火/灵魂营火（营火伤害不点燃，旧表下她会站在火上白挨）");
         }
         return changed;
+    }
+
+    /**
+     * R1876：AI 总开关默认开 → 关的一次性迁移。
+     * <p>老 toml 里写着旧默认 true，只改声明不会影响老档；这里把旧档搬成关。
+     * 标记落盘后玩家再手动打开不会被反复关（与营火烹饪默认迁移同一套口径）。
+     */
+    private static boolean migrateAiEnableOff() {
+        if (com.maidsmart.config.MaidSmartConfig.AI_ENABLE_OFF_MIGRATED.get()) {
+            return false;
+        }
+        com.maidsmart.config.MaidSmartConfig.AI_ENABLE_OFF_MIGRATED.set(true);
+        if (com.maidsmart.config.MaidSmartConfig.AI_ENABLE.get()) {
+            com.maidsmart.config.MaidSmartConfig.AI_ENABLE.set(false);
+            com.maidsmart.tool.PromaidLog.log("配置迁移",
+                    "AI 总开关默认改为关：本次已关闭（想用的玩家可在配置面板再打开；标记已落盘，不再反复关闭）");
+        }
+        return true;
+    }
+
+    /**
+     * R1880：白心默认数值调整（老配置仍写着 R1877 的 16 点 / 300 tick）。
+     * <p>只搬旧默认值，玩家自己改过的其它数值不动；标记落盘后不再反复覆盖。
+     */
+    private static boolean migrateWhiteHeartTuning() {
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_WHITE_HEART_TUNING_MIGRATED.get()) {
+            return false;
+        }
+        com.maidsmart.config.MaidSmartConfig.ANGEL_WHITE_HEART_TUNING_MIGRATED.set(true);
+        boolean changed = false;
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.get() == 16.0D) {
+            com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.set(20.0D);
+            changed = true;
+        }
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.get() == 6) {
+            com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.set(4);
+            changed = true;
+        }
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS.get() == 300) {
+            com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS.set(200);
+            changed = true;
+        }
+        if (changed) {
+            com.maidsmart.tool.PromaidLog.log("配置迁移",
+                    "白心默认数值调整：前 3 段 10 点、4~9 段 20 点、补给间隔 200 tick（10 秒）");
+        }
+        return true;
+    }
+
+    /**
+     * R1883：第 4 段白心改回 10 点（5 颗）——加量起始段从 4 挪到 5。
+     * <p>只搬还停在旧默认 4 的配置；玩家自己改过的其它值不动；标记落盘后不再反复覆盖。
+     */
+    private static boolean migrateDuelPhase4() {
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_PHASE4_MIGRATED.get()) {
+            return false;
+        }
+        com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_PHASE4_MIGRATED.set(true);
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.get() == 4) {
+            com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.set(5);
+            com.maidsmart.tool.PromaidLog.log("配置迁移",
+                    "白心调整：第 4 段改为 10 点（5 颗），加量起始段 4→5");
+        }
+        return true;
     }
 
     /**

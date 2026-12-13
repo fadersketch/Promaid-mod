@@ -177,6 +177,8 @@ public final class MaidSpearUseBehavior extends Behavior<EntityMaid> {
     private static final int HOP_LOCK_TICKS = 40;
     /** 这一轮冲刺开始时目标的血；掉血 = 戳中了 */
     private double chargeStartHp;
+    /** R1884：上一拍看到的 gameTime——面板/暂停后用来发现"大脑漏了几拍"。 */
+    private long lastTickAt = -1L;
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
@@ -197,6 +199,27 @@ public final class MaidSpearUseBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void m_6725_(ServerLevel level, EntityMaid maid, long gameTime) {
+        // R1884：打开/关闭女仆面板时 女仆框架 的 guiOpening 会把大脑整段停掉；本行为实例还在，
+        // 但阶段/导航节流都停在旧值上。恢复后的第一拍发现 gameTime 跳了 > 1，就把瞬时走位
+        // 状态清干净重来——否则她会停在原地不动（与 R1872 chainDrive 同一类：状态跨面板存活）。
+        if (this.lastTickAt >= 0L && gameTime - this.lastTickAt > 1L) {
+            this.phase = 0;
+            this.fleeTicks = 0;
+            this.chargeTicks = 0;
+            this.pressedTicks = 0;
+            this.guardTicks = 0;
+            this.windowForced = false;
+            this.navUntil = 0L;
+            this.chaseTick = 0L;
+            this.stuckTicks = 0;
+            this.reclaimFails = 0;
+            SpearCoreCompat.stopCharge(maid);
+            maid.m_21573_().m_26573_();
+            com.maidsmart.tool.PromaidLog.log("长矛恢复",
+                    com.maidsmart.tool.PromaidLog.nameOf(maid)
+                            + " 面板/暂停后恢复，走位状态已重置");
+        }
+        this.lastTickAt = gameTime;
         Optional<LivingEntity> found = maid.m_6274_().m_21952_(MemoryModuleType.f_26372_);
         if (found.isEmpty() || !found.get().m_6084_()) {
             return;

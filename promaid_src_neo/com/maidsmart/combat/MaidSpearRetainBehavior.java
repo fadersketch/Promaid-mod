@@ -58,7 +58,7 @@ public final class MaidSpearRetainBehavior extends Behavior<EntityMaid> {
             return;
         }
         maid.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, best);
-        maid.setTarget(best);
+        com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, best);
         MaidSpearUseBehavior.markEngaged(maid, gameTime);
     }
 

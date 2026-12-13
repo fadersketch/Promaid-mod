@@ -541,17 +541,18 @@ public final class MaidBombing {
             // 烧光她的材料，所以每段各有一条下限（默认 200 tick = 10 秒，面板「轰炸最短间隔」可调）。
             // 缺料那一下**不占用**间隔（没起手的段不写 BOMB_NEXT）。
             List<Kind> ready = readyKinds(level, maid, id, now, running);
-            // R1823：7 格手长只限制黑曜石底座——只有末地水晶段（先放黑曜石）按目标距离
-            // 起手；重生锚 / 床不再受这个距离限制。落点侧由 BombPlacement 复核底座。
-            if (maid instanceof com.maidsmart.angel.EntityBulletAngel reachAngel) {
-                for (Kind placement : new Kind[]{Kind.CRYSTAL}) {
-                    if (ready.contains(placement)
-                            && !com.maidsmart.angel.AngelRangeLimits.withinReach(
-                                    reachAngel.getX() - target.getX(),
-                                    reachAngel.getY() - target.getY(),
-                                    reachAngel.getZ() - target.getZ())) {
-                        ready.remove(placement);
+            // R1884：女仆的水晶/重生锚/床全部按目标距离 7 格起手；天使维持 R1823（只限黑曜石底座）。
+            boolean angelReach = maid instanceof com.maidsmart.angel.EntityBulletAngel;
+            boolean within = com.maidsmart.angel.AngelRangeLimits.withinReach(
+                    maid.getX() - target.getX(),
+                    maid.getY() - target.getY(),
+                    maid.getZ() - target.getZ());
+            if (!within) {
+                for (Kind placement : new Kind[]{Kind.CRYSTAL, Kind.ANCHOR, Kind.BED}) {
+                    if (angelReach && placement != Kind.CRYSTAL) {
+                        continue;
                     }
+                    ready.remove(placement);
                 }
             }
             if (ready.isEmpty()) {

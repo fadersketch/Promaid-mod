@@ -70,6 +70,8 @@
     "MaidTombstoneClickMixin",
     "EntityFlagInvoker",
     "LivingEntitySpinAccessor",
+    "AltarLevelDataAccessor",
+    "AltarServerLevelDataAccessor",
     "AngelDuelDamageCapMixin",
     "AngelSetHealthGuardMixin",
     "AngelSynchedDataGuardMixin",

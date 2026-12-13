@@ -52,7 +52,17 @@ public final class AngelHeldLayer<T extends Mob, R extends IGeoEntityRenderer<T>
             boolean usingShield = livingEntity.m_6117_()
                     && livingEntity.m_7655_()
                     == net.minecraft.world.InteractionHand.OFF_HAND;
-            if (!usingShield) {
+            // R1884：被动格挡不占「使用物品」槽，但盾确实在挡——照样画出来。
+            // R1886：口径改为「非切磋：1 段冲锋 / 2 段非激流 / 3~9 段整段；
+            // 切磋：1 段冲锋 / 2~3 段不被动举 / 4~9 段整段」。不在被动档时只在原版举盾
+            // （usingShield）时画。切磋位走客户端缓存，阶段与旋转标志走同步数据。
+            boolean passiveGuard = false;
+            if (livingEntity instanceof com.maidsmart.angel.EntityBulletAngel guardAngel) {
+                boolean duel = com.maidsmart.angel.AngelStateNetworking.duelOf(guardAngel.m_19879_());
+                passiveGuard = com.maidsmart.combat.SpearShieldGuard
+                        .passiveShieldUp(guardAngel, duel);
+            }
+            if (!usingShield && !passiveGuard) {
                 return;
             }
         }

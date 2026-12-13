@@ -166,8 +166,8 @@ public class EntityBulletAngel extends EntityMaid {
         // 以普通女仆的属性表为底板，只抬高血量、护甲与韧性；移速 / 攻击力 / 抗击退全部与女仆一致
         // 韧性 12 = 满配下界合金套（每件 +3）
         return EntityMaid.createAttributes()
-                .add(Attributes.MAX_HEALTH, AngelRules.PHASE_HEALTH)
-                .add(Attributes.ARMOR, AngelRules.BASE_ARMOR)
+                .add(Attributes.MAX_HEALTH, AngelRules.phaseHealth())
+                .add(Attributes.ARMOR, AngelTuning.armor())
                 .add(Attributes.ARMOR_TOUGHNESS, 12.0D);
     }
 
@@ -186,59 +186,63 @@ public class EntityBulletAngel extends EntityMaid {
     public void registerDuelShieldBlock() {
         if (!AngelRules.duelProtectionFor(this)) {
             this.duelShieldBlocks = 0;
+            this.shieldBreakStack = null;
+            this.shieldBreakCount = 0;
             return;
         }
         int phase = this.getPhase().index();
-        if (phase < 1 || phase > 3) {
+        // R1788：1~3 段格挡奖励——连续挡 10 次停手 5 秒
+        if (phase >= 1 && phase <= 3) {
+            if (this.duelAttackPaused()) {
+                return;
+            }
+            // R1878：计数按阶段重置——不再要求「周围没有其它活体」，女仆/宠物在场照常累计
+            if (phase != this.duelShieldBlockPhase) {
+                this.duelShieldBlockPhase = phase;
+                this.duelShieldBlocks = 0;
+            }
+            if (++this.duelShieldBlocks < 10) {
+                return;
+            }
             this.duelShieldBlocks = 0;
+            this.duelPauseUntil = this.tickCount + 100;
+            // R1798：停手当拍中断正在吟唱的法术；不再清目标，索敌与走位继续
+            com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
+            com.maidsmart.tool.PromaidLog.log("切磋·格挡",
+                    com.maidsmart.tool.PromaidLog.nameOf(this)
+                            + " 连续格挡 10 次 → 停手 5 秒（保持索敌/移动）");
             return;
         }
-        if (this.duelAttackPaused()) {
+        // R1869 / R1870：6~9 段——这面盾挡下 100 次天使攻击就强制破盾 30 秒；
+        // 破盾效果逐行照抄原版卫道士斧（物品冷却 + 停止举盾 + entityEvent 30）
+        if (!AngelTuning.shieldBreakEnable()
+                || phase < AngelTuning.shieldBreakPhaseMin()
+                || phase > AngelTuning.shieldBreakPhaseMax()) {
+            this.shieldBreakStack = null;
+            this.shieldBreakCount = 0;
             return;
         }
-        // R1798：只认玩家单独挑战——周围还有别的活体就不累计，中途加入也立刻清零
-        if (!this.duelSoloChallenge()) {
-            this.duelShieldBlocks = 0;
+        Player player = this.challengerPlayer();
+        if (player == null || player.isSpectator() || player.isCreative() || this.duelAttackPaused()) {
             return;
         }
-        if (++this.duelShieldBlocks < 10) {
+        ItemStack use = player.getMainHandItem();
+        if (use.isEmpty() || !(use.getItem() instanceof net.minecraft.world.item.ShieldItem)
+                || !player.isUsingItem() || AngelRules.shieldBroken(player, use)) {
             return;
         }
-        this.duelShieldBlocks = 0;
-        this.duelPauseUntil = this.tickCount + 100;
-        // R1798：停手当拍中断正在吟唱的法术；不再清目标，索敌与走位继续
-        com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
-        com.maidsmart.tool.PromaidLog.log("切磋·格挡",
-                com.maidsmart.tool.PromaidLog.nameOf(this)
-                        + " 连续格挡 10 次 → 停手 5 秒（保持索敌/移动）");
-    }
-
-    /**
-     * R1798：1~3 段格挡奖励的「单独挑战」判据。
-     * <p>32 格内除自己与挑战者外还有任何活着的生物（另一名玩家、女仆、宠物、召唤物、
-     * 敌对生物）都不算；旁观者不计。中途有生物加入，下一次格挡或 10 拍巡检就会把计数清零。
-     */
-    private boolean duelSoloChallenge() {
-        if (!this.isPlayerDuel() || this.challenger == null) {
-            return false;
+        if (use != this.shieldBreakStack) {
+            this.shieldBreakStack = use;
+            this.shieldBreakCount = 0;
         }
-        if (!(this.level() instanceof ServerLevel server)) {
-            return false;
+        if (++this.shieldBreakCount < AngelTuning.shieldBreakBlocks()) {
+            return;
         }
-        net.minecraft.world.phys.AABB box = this.getBoundingBox().inflate(32.0D);
-        for (LivingEntity other : server.getEntitiesOfClass(LivingEntity.class, box)) {
-            if (other == this || other.isRemoved() || !other.isAlive()) {
-                continue;
-            }
-            if (this.challenger.equals(other.getUUID())) {
-                continue;
-            }
-            if (other instanceof Player spectator && spectator.isSpectator()) {
-                continue;
-            }
-            return false;
+        this.shieldBreakCount = 0;
+        this.shieldBreakStack = null;
+        if (this.level() instanceof ServerLevel server) {
+            AngelRules.breakPlayerShield(server, player, use);
         }
-        return true;
     }
 
     /**
@@ -451,7 +455,43 @@ public class EntityBulletAngel extends EntityMaid {
                 && !(target instanceof net.minecraft.world.entity.monster.Enemy)) {
             return false;
         }
+        // R1866：TLM 的 EntityMaid.canAttack 会把判定交给当前任务的 IAttackTask#canAttack，
+        // 而它只认 Enemy / DefaultMonsterType——phgirl 这类注册为 MONSTER、类却没有实现
+        // Enemy 的脚本 Boss 会被一律否掉（风灵把她定住后，天使永远不攻击、目标也丢锁）。
+        // 注册类别是 MONSTER 的一律按敌人处理；玩家阵营/受保护/已结算等前面的闸门仍然先生效。
+        if (target.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER) {
+            return true;
+        }
         return super.canAttack(target);
+    }
+
+    /** R1855：本模组内部写目标时置位；战斗/坛内期间没有置位的外部写入一律拒绝。 */
+    private boolean internalTargetWrite;
+
+    /** R1855：战斗段或坛内锚定期间，她的目标由本模组做主。 */
+    public boolean targetAuthorityLocked() {
+        if (this.level() == null) {
+            return false;
+        }
+        return this.getPhase().combat() || this.isAltarAnchored();
+    }
+
+    /** R1855：本模组写目标——绕过目标主权检查，但仍照常触发事件供兼容模组观察。 */
+    public void setTargetInternal(LivingEntity target) {
+        if (target != null && (AngelHatmod.isSpared(target) || AngelRules.isWitchImmune(target))) {
+            return;
+        }
+        this.internalTargetWrite = true;
+        try {
+            super.setTarget(target);
+        } finally {
+            this.internalTargetWrite = false;
+        }
+    }
+
+    /** R1855：内部写入标记——事件处理器用来区分本模组写入与外部写入。 */
+    boolean isInternalTargetWrite() {
+        return this.internalTargetWrite;
     }
 
     /** R1619：锁目标这一层也拦——外模任务会绕过 canAttack 直接 setTarget。 */
@@ -459,6 +499,9 @@ public class EntityBulletAngel extends EntityMaid {
     public void setTarget(LivingEntity target) {
         if (target != null && (AngelHatmod.isSpared(target) || AngelRules.isWitchImmune(target))) {
             return; // R1692：永不索敌表压过一切——外模任务也不能把目标写进来
+        }
+        if (!this.internalTargetWrite && this.targetAuthorityLocked()) {
+            return; // R1855：战斗/坛内目标主权——外部模组不得改她的目标（含清空）
         }
         super.setTarget(target);
     }
@@ -539,7 +582,12 @@ public class EntityBulletAngel extends EntityMaid {
     }
 
     public void setPhase(AngelPhase phase) {
+        this.spellBookSyncDone = false;
         this.phaseIndex = phase.index();
+        // R1867：回 0 态收场时清掉非切磋狐之梦焰的跨施法叠层。
+        if (phase == AngelPhase.IDLE) {
+            com.maidsmart.combat.MaidSpellCastCompat.clearFoxStacks(this.getUUID());
+        }
         this.standFromIdleSit(); // R1793：进战斗段先起身，坛前坐姿不能带进切磋/战斗
         this.lastPhaseChangeTick = this.tickCount;
         if (!this.level().isClientSide) {
@@ -570,7 +618,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.setNoGravity(false);
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
         this.getNavigation().stop();
-        this.setTarget(null);
+        this.setTargetInternal(null);
         this.setNoGravity(true);
         // R1671：被风灵压落——不管离地多高都直接落到地面（旧版 12 格以外的还在半空坐着）
         if (this.level() instanceof ServerLevel server) {
@@ -593,6 +641,11 @@ public class EntityBulletAngel extends EntityMaid {
     /** R1847：切磋拨钟是否正在进行——坛维度的默认黄昏保持逻辑据此让路。 */
     public boolean isDuelTimeActive() {
         return this.duelTimeActive;
+    }
+
+    /** R1868：坛维度独立钟的权威值——切磋期间由这只天使接管。 */
+    public long duelTimeValue() {
+        return this.duelTimeCurrent;
     }
 
     /** R1671 / R1684：受潮（药水箭 / 碰水 / 雨幕）——30 秒内不开枪、不扔 TNT、不摆水晶/重生锚。 */
@@ -706,7 +759,7 @@ public class EntityBulletAngel extends EntityMaid {
         // R1718：不再按 15 点补差额——她自己的护甲 / 抗性 / 减伤照常结算，
         // 原始值取 17 点（15 太低、37.5 三下就打死了）。
         try {
-            return this.hurt(source, 17.0F);
+            return this.hurt(source, AngelTuning.skill(AngelTuning.counterDamage()));
         } finally {
             this.unityDrainHit = false;
         }
@@ -821,7 +874,7 @@ public class EntityBulletAngel extends EntityMaid {
         // 否则速度被清零后落地判定一直为假，客户端看上去就是悬在半空。
         this.setDeltaMovement(0.0D, Math.min(motion.y, -0.08D), 0.0D);
         this.getNavigation().stop();
-        this.setTarget(null);
+        this.setTargetInternal(null);
         this.setSwimming(false);
         com.maidsmart.combat.MaidFlightKit.setGliding(this, false);
         if (this.getPose() == net.minecraft.world.entity.Pose.SWIMMING
@@ -1785,6 +1838,9 @@ public class EntityBulletAngel extends EntityMaid {
     /** R1767：举盾自保——抬盾剩余拍数与下一次可再抬的时刻。 */
     private int shieldGuardTicks;
     private int nextShieldGuardAt;
+    /** R1869：6~9 段破盾计数——这面盾挡下的天使攻击次数（换盾清零）。 */
+    private ItemStack shieldBreakStack;
+    private int shieldBreakCount;
 
     /** R1566：闲聊总闸——右键闲聊 / 聊天指令说说 / 主动反应共用同一冷却桶（每玩家）。 */
     public static final long DIALOGUE_CD = 100L;
@@ -2064,7 +2120,7 @@ public class EntityBulletAngel extends EntityMaid {
         }
         this.openDomain();
         this.lastCombatTick = this.tickCount;
-        this.setTarget(target);
+        this.setTargetInternal(target);
         AngelTargeting.record(this, target);
         this.glowSeen.clear();
         if (pool != null) {
@@ -2122,10 +2178,12 @@ public class EntityBulletAngel extends EntityMaid {
 
     /** R1802：切磋开始——从坛内当前的黄昏倒拨回早上（时间倒流），不顺着夜色绕到第二天。 */
     private void beginDuelTime(ServerLevel server) {
-        long now = server.getDayTime();
+        // R1868：坛维度用自己的钟（0 日起算），不读主世界 dayTime，绝对天数也不跟主世界走。
+        long now = AngelAltar.isAltarDimension(server)
+                ? AngelAltar.altarDayTime(server) : server.getDayTime();
         long base = now - Math.floorMod(now, 24000L);
-        // 坛维度非切磋时由时间包钉在 12500；从这里往 1000 递减，客户端看到黄昏倒流成白天。
-        long start = AngelAltar.isAltarDimension(server) ? base + 12500L : now;
+        // 坛维度非切磋时由独立钟钉在黄昏；从这里往 1000 递减，客户端看到黄昏倒流成白天。
+        long start = AngelAltar.isAltarDimension(server) ? base + AngelAltar.ALTAR_DUSK : now;
         this.duelTimeActive = true;
         this.duelTimeRestoring = false;
         this.duelTimeStart = start;
@@ -2175,9 +2233,13 @@ public class EntityBulletAngel extends EntityMaid {
             this.duelTimeCurrent = this.duelTimeTo;
         }
         server.setDayTime(this.duelTimeCurrent);
-        // R1803：原版只在每 20 拍同步一次时间，过渡期会在客户端按秒跳；这里逐拍补发，
+        // R1803：原版只在每 20 拍同步一次时间，过渡期会在客户端按秒跳；逐拍补发，
         // 与 ProjectE 时间洪流怀表「每拍小步拨钟」的连续感一致。
-        this.pushDuelTime(server);
+        // R1868：坛维度改由 AngelAltar 每拍发独立钟的专用包（客户端 tick 末尾写回），
+        // 不再发原版时间包——原版那条 20 拍一次的主世界时间包压不住后到的。
+        if (!AngelAltar.isAltarDimension(server)) {
+            this.pushDuelTime(server);
+        }
     }
 
     /** R1803：把当前切磋时间逐拍推给同一维度的玩家，消掉原版 20 拍一次的台阶。 */
@@ -2227,6 +2289,9 @@ public class EntityBulletAngel extends EntityMaid {
             return;
         }
         this.challenger = player.getUUID();
+        // R1854 / R1869：新的一场切磋从零开始计破盾次数
+        this.shieldBreakStack = null;
+        this.shieldBreakCount = 0;
         // R1842：清场从「每 tick」降为「每次开战一次」——维度里只有坛体，不再需要持续抹怪。
         if (this.isAltarAnchored() && this.level() instanceof ServerLevel purgeServer) {
             AngelAltar.purgeHostiles(purgeServer);
@@ -2249,7 +2314,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.altarAirExitSince = -1L;
         this.duelMemoryRecorded = false;
         this.lastCombatTick = this.tickCount;
-        this.setTarget(player);
+        this.setTargetInternal(player);
         this.beginIntro();
         // R1799：切磋开始——隐藏光源按复活次数逐步补满，结束时全部清掉
         if (this.isAltarAnchored() && this.level() instanceof ServerLevel altarServer) {
@@ -2343,7 +2408,7 @@ public class EntityBulletAngel extends EntityMaid {
     private void tickIntro() {
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
         this.getNavigation().stop();
-        this.setTarget(null);
+        this.setTargetInternal(null);
         // R1403：鞠躬时脸朝玩家——过场姿势不能背对镜头
         // R1482：头/身体一起转（旧版只转头，YSM 外模下身体仍背对玩家）
         if (this.level() instanceof ServerLevel server) {
@@ -2368,7 +2433,7 @@ public class EntityBulletAngel extends EntityMaid {
             this.enterPhase(1);
             // 亮相前锁定的目标（玩家或敌对生物）放回去，进第 1 段就直接接战
             if (keep != null && keep.isAlive() && !keep.isSpectator()) {
-                this.setTarget(keep);
+                this.setTargetInternal(keep);
             }
             this.speakPhaseLine();
             if (this.level() instanceof ServerLevel server) {
@@ -2653,7 +2718,7 @@ public class EntityBulletAngel extends EntityMaid {
                 // R1666：走 duelTarget——挑战者切创造时它会换成他名下的单位
                 LivingEntity pick = this.duelTarget();
                 if (pick != null && this.distanceToSqr(pick) <= 128.0D * 128.0D) {
-                    this.setTarget(pick);
+                    this.setTargetInternal(pick);
                     target = pick;
                 }
             }
@@ -2661,7 +2726,7 @@ public class EntityBulletAngel extends EntityMaid {
             if (target == null) {
                 LivingEntity found = com.maidsmart.combat.FlightTargeting.resolve(this);
                 if (found != null && found.isAlive()) {
-                    this.setTarget(found);
+                    this.setTargetInternal(found);
                     target = found;
                 }
             }
@@ -2701,6 +2766,10 @@ public class EntityBulletAngel extends EntityMaid {
     private boolean intro;
     /** R1561：从存档读出来的（不是本次生成）——一世界一只的闸门只拦新生成 */
     private boolean loadedFromDisk;
+    /** R1863：读档后的第一拍补给检查——只在缺件/书单为空时重发本段装备 */
+    private boolean loadoutPending;
+    /** R1864：连续吟唱计数（每 20 拍 +20）——超过 10 秒视为法术模组卡住 */
+    private int spellCastTicks;
     private int introTicks;
     /** 退场演出（死亡动作播完再消失） */
     private boolean dying;
@@ -2753,6 +2822,7 @@ public class EntityBulletAngel extends EntityMaid {
     private static final int USE_ITEM_HOLD_LIMIT = 200;
     /** R1788：切磋 1~3 段连续正面格挡计数；满 10 次停手 5 秒。 */
     private int duelShieldBlocks;
+    private int duelShieldBlockPhase = -1;
     private int duelPauseUntil;
     /** R1788：6~8 段每 20 秒临时切到 1~3 段随机姿态；-1 = 正常。 */
     private int duelStylePhase = -1;
@@ -2901,6 +2971,8 @@ public class EntityBulletAngel extends EntityMaid {
     private int lastDamageLogTick = -100;
     /** R1822：无敌来源伤害归零日志的上一次打印拍（2 秒限频）。 */
     private int lastInvincibleBlockLogTick = -100;
+    /** R1883：创造玩家在切磋里打她的入口日志限频（40 拍）。 */
+    private int lastCreativeDuelLogTick = -100;
     /** R1804：战斗态受击节流——0.3 秒（6 拍）内最多结算一次伤害。 */
     private static final int DAMAGE_COOLDOWN_TICKS = 6;
     /** R1804：上一次实际结算伤害的拍数。 */
@@ -3230,6 +3302,10 @@ public class EntityBulletAngel extends EntityMaid {
 
     /** 战斗来源：0 = 玩家三次右击；2 = 非玩家（主动索敌敌对 / 被未知生物偷袭） */
     private int battleOrigin;
+    /** R1858：restore/生成拦截清场后永久退场——禁止 AngelUnwindHeal 把同一实体重新登记回来。 */
+    private boolean restoreRemoved;
+    /** R1858：本段是否已让法术模组重扫过书单；换段/读档后重置。 */
+    private boolean spellBookSyncDone;
     /** R1802：切磋时间控制——开始时间、当前强制时间、过渡区间。 */
     private boolean duelTimeActive;
     private boolean duelTimeRestoring;
@@ -3239,6 +3315,20 @@ public class EntityBulletAngel extends EntityMaid {
     private long duelTimeTo;
     private int duelTimeTicks;
     private int duelTimeTotal;
+    /** R1879：切磋白心补给倒计时（0 = 本拍补；200 拍 = 10 秒）。 */
+    private int duelAbsorbCooldown;
+    /**
+     * R1883：切磋场上是否有玩家阵营的非玩家单位（女仆 / 宠物 / 召唤物）。
+     * 有它们时白心计时暂停，天使临时获得高额击退抗性 + 霸体；按 10 拍刷新。
+     */
+    private boolean duelAlliesPresent;
+    private int duelAlliesScanAt = Integer.MIN_VALUE;
+    private static final int DUEL_ALLIES_SCAN_INTERVAL = 10;
+    /** R1883：霸体用的击退抗性修改器（瞬态，不落 NBT）。 */
+    private static final net.minecraft.resources.ResourceLocation SUPER_ARMOR_ID =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                    "maid_smart", "angel_super_armor");
+    private static final double SUPER_ARMOR_TARGET = 1.0D;
     /** 最近一次「还在打」的拍：有目标、打过人、挨过打都算；脱战判据用它 */
     private int lastCombatTick;
     /** R1388：「打了我的人」——UUID → 失效拍。30 秒内都算敌人（是不是原版敌对生物都行） */
@@ -3291,13 +3381,24 @@ public class EntityBulletAngel extends EntityMaid {
             this.groundedFlightTicks = 0;
             return;
         }
+        // R1859：切磋 6~8 段的「临时下地姿态」本来就会摘掉鞘翅、清滑翔位（20 秒）。
+        // 看门狗若把这当成缺件去补发 / 强推，就会把地面姿态顶回空中——两个机制互相打架。
+        if (this.duelStylePhase >= 1) {
+            this.groundedFlightTicks = 0;
+            return;
+        }
+        // R1863：缺件原因落盘（限频；正常齐备时一行都不打）。
+        String missingParts = com.maidsmart.combat.MaidFlightKit.missingParts(this);
+        if (missingParts != null) {
+            this.logFlightFix("装备不齐：" + missingParts);
+        }
         LivingEntity target = this.getTarget();
         if (target == null || !target.isAlive() || this.isSpentTarget(target)) {
             target = null;
             if (this.challenger != null) {
                 net.minecraft.world.entity.Entity online = server.getEntity(this.challenger);
                 if (online instanceof Player p && p.isAlive() && !p.isSpectator()) {
-                    this.setTarget(p);
+                    this.setTargetInternal(p);
                     target = p;
                 }
             }
@@ -3769,6 +3870,112 @@ public class EntityBulletAngel extends EntityMaid {
     /** R1434：这一场是不是玩家主动挑战（挑战者在场、战斗段内）——限伤只在这种场次生效。 */
     public boolean isPlayerDuel() {
         return this.battleOrigin == 0 && this.challenger != null && this.getPhase().combat();
+    }
+
+    /** R1883：创造玩家在玩家切磋里测试——跳过自定义动态减伤，避免普通武器被压到 0.5 看不见。 */
+    private boolean creativeDuelAttacker(DamageSource source) {
+        if (!this.isPlayerDuel() || source == null) {
+            return false;
+        }
+        Entity e = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
+        return e instanceof Player p && p.isCreative();
+    }
+
+    /**
+     * R1883：切磋场上是否还有玩家阵营的非玩家单位。玩家本人不算；天使自己与风灵不算；
+     * 叛军女仆、家具、恐怖实体不算。按战斗领域半径（1~3 段 64、4 段起 128）扫。
+     */
+    private boolean hasDuelPlayerSideUnits() {
+        if (!(this.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        double radius = this.combatArenaRadius();
+        if (!(radius > 0.0D)) {
+            radius = 64.0D;
+        }
+        net.minecraft.world.phys.AABB box = this.getBoundingBox().inflate(radius);
+        for (LivingEntity other : level.getEntitiesOfClass(LivingEntity.class, box)) {
+            if (other == this || other instanceof Player
+                    || !other.isAlive() || other.isRemoved() || other.isSpectator()) {
+                continue;
+            }
+            if (AngelTargeting.isFurnitureEntity(other)
+                    || AngelTargeting.isHorrorMob(other)
+                    || AngelTargeting.isRebelMaid(other)) {
+                continue;
+            }
+            if (EntityBulletAngel.isPlayerSide(other)
+                    || (other instanceof EntityMaid maid
+                        && com.maidsmart.tool.MaidScope.owned(maid))
+                    || (other instanceof net.minecraft.world.entity.TamableAnimal pet
+                        && pet.isTame())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** R1883：刷新「场上有玩家阵营单位」——切磋中每 10 拍一次，非切磋恒 false。 */
+    private void tickDuelAllies() {
+        if (!this.isPlayerDuel()) {
+            if (this.duelAlliesPresent) {
+                this.duelAlliesPresent = false;
+                com.maidsmart.tool.PromaidLog.log("切磋盟友", "场上不再有玩家阵营单位 → 白心计时恢复、天使恢复普通击退抗性");
+            }
+            return;
+        }
+        int now = this.tickCount;
+        if (this.duelAlliesScanAt != Integer.MIN_VALUE
+                && now - this.duelAlliesScanAt < DUEL_ALLIES_SCAN_INTERVAL) {
+            return;
+        }
+        this.duelAlliesScanAt = now;
+        boolean present = this.hasDuelPlayerSideUnits();
+        if (present != this.duelAlliesPresent) {
+            this.duelAlliesPresent = present;
+            com.maidsmart.tool.PromaidLog.log("切磋盟友", present
+                    ? "场上出现玩家阵营单位（女仆/宠物/召唤物）→ 白心计时暂停，天使临时霸体"
+                    : "场上只剩玩家 → 白心计时恢复，天使恢复普通击退抗性");
+        }
+    }
+
+    /** R1883：当前是否处于霸体（非切磋常驻；切磋中有玩家阵营单位时生效）。 */
+    public boolean hasSuperArmor() {
+        return !this.isPlayerDuel() || this.duelAlliesPresent;
+    }
+
+    /**
+     * R1883：霸体——非切磋常驻；切磋中只有玩家阵营单位在场时临时生效。
+     * 用瞬态击退抗性修改器把有效值钳到 100%，不写 base、不落 NBT；火焰由每拍 clearFire 处理。
+     */
+    private void tickSuperArmor() {
+        net.minecraft.world.entity.ai.attributes.AttributeInstance attr =
+                this.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+        if (attr == null) {
+            return;
+        }
+        boolean want = this.hasSuperArmor();
+        net.minecraft.world.entity.ai.attributes.AttributeModifier ours =
+                attr.getModifier(SUPER_ARMOR_ID);
+        if (!want) {
+            if (ours != null) {
+                attr.removeModifier(SUPER_ARMOR_ID);
+            }
+            return;
+        }
+        double withoutOurs = attr.getValue() - (ours == null ? 0.0D : ours.amount());
+        double amount = SUPER_ARMOR_TARGET - withoutOurs;
+        if (ours != null && Math.abs(ours.amount() - amount) < 1.0E-7D) {
+            return;
+        }
+        if (ours != null) {
+            attr.removeModifier(SUPER_ARMOR_ID);
+        }
+        if (amount > 1.0E-7D) {
+            attr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                    SUPER_ARMOR_ID, amount,
+                    net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        }
     }
 
     /** R1514：百器共鸣段 + 有目标 = 客户端画浮游炮红外弹道线，状态包加密到 5 拍。 */
@@ -4291,7 +4498,7 @@ public class EntityBulletAngel extends EntityMaid {
         }
         LivingEntity target = this.getTarget();
         if (target != null && AngelTargeting.isStarWitch(target)) {
-            this.setTarget(null);
+            this.setTargetInternal(null);
             if (this.tickCount % 40 == 0) {
                 com.maidsmart.tool.PromaidLog.log("魔女", "目标位锁着魔女 → 已清空 target");
             }
@@ -4578,7 +4785,8 @@ public class EntityBulletAngel extends EntityMaid {
             caught++;
             e.setRemainingFireTicks(60); // 燃烧 3 秒
             e.invulnerableTime = 0;
-            e.hurt(AngelRules.foxDreamFire(server, this), 1.0F);
+            e.hurt(AngelRules.foxDreamFire(server, this),
+                    AngelTuning.skill(AngelTuning.foxfireDamage()));
             // R1815：小龙卷每拍狐火刷新 5 秒禁疗
             com.maidsmart.combat.TornadoSuppression.apply(e);
             if (e instanceof Mob mob) {
@@ -4618,6 +4826,7 @@ public class EntityBulletAngel extends EntityMaid {
             }
             Entity owner = p.getOwner();
             if (owner == this || owner instanceof EntityBulletAngel
+                    || AngelHatmod.isHatmodMob(p) || AngelHatmod.isHatmodMob(owner)
                     || (owner instanceof LivingEntity living
                         && (AngelRules.isProtected(living) || AngelRules.isWitchImmune(living)))) {
                 // 玩家阵营（含玩家本人/其女仆）、她自己的子弹不拦；
@@ -4926,7 +5135,8 @@ public class EntityBulletAngel extends EntityMaid {
                 player.setRemainingFireTicks(60);
             }
             // R1735：狐火归因到她——1 血闸门认得出这一口，死亡文案也会带名字。
-            player.hurt(AngelRules.foxDreamFireOf(server, this), 1.0F);
+            player.hurt(AngelRules.foxDreamFireOf(server, this),
+                    AngelTuning.skill(AngelTuning.foxfireDamage()));
         }
     }
 
@@ -4938,9 +5148,8 @@ public class EntityBulletAngel extends EntityMaid {
         }
     }
 
-    /** R1753：飞天（4 段起、离地）续航——血量低于六成时每 5 秒吃一口她背包里的食物
-     * 回血（金苹果按 offerFood 同一口径给大口）；吃相走喂食同款粒子。喂食链路在
-     * 战斗里是关的（R1580），这里补「她飞着也能自己吃」的空档。 */
+    /** R1753 / R1881：飞天（4 段起、离地）续航——血量低于六成时每 5 秒吃一口背包食物，
+     * 回血量按原版营养值，食物自带效果照常应用；不再有金苹果 40 点的自定义大口。 */
     private void tickAerialEat(ServerLevel server, int phase) {
         if (!this.getPhase().combat() || phase < 4
                 || this.isReviving() || this.isIntro() || this.dying
@@ -4959,6 +5168,7 @@ public class EntityBulletAngel extends EntityMaid {
         int bestSlot = -1;
         boolean bestGolden = false;
         int bestNutrition = -1;
+        net.minecraft.world.food.FoodProperties bestProps = null;
         for (int i = 0; i < bag.getSlots(); i++) {
             ItemStack stack = bag.getStackInSlot(i);
             if (stack.isEmpty() || !stack.has(net.minecraft.core.component.DataComponents.FOOD)) {
@@ -4974,6 +5184,7 @@ public class EntityBulletAngel extends EntityMaid {
                 bestSlot = i;
                 bestGolden = golden;
                 bestNutrition = nutrition;
+                bestProps = props;
                 if (golden) {
                     break;
                 }
@@ -4985,12 +5196,31 @@ public class EntityBulletAngel extends EntityMaid {
         ItemStack stack = bag.getStackInSlot(bestSlot);
         bag.setStackInSlot(bestSlot,
                 stack.getCount() > 1 ? stack.copyWithCount(stack.getCount() - 1) : ItemStack.EMPTY);
-        float heal = bestGolden ? Math.max(40.0F, this.getMaxHealth() * 0.25F)
-                : 8.0F + bestNutrition * 3.0F;
-        this.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + heal));
+        float beforeHeal = this.getHealth();
+        // R1881：原版食物口径——营养值就是回血量，金苹果/附魔金苹果只额外给它们本来的
+        // 吸收/再生效果，不再用 40 点自定义治疗。
+        float heal = Math.max(0, bestNutrition);
+        this.applyFoodEffects(bestProps);
+        this.setHealth(Math.min(this.getMaxHealth(), beforeHeal + heal));
         this.aerialEatAt = this.tickCount;
+        com.maidsmart.tool.PromaidLog.log("飞天自食", "第 " + phase + " 段吃"
+                + (bestGolden ? "金苹果" : "食物") + " 回 "
+                + (this.getHealth() - beforeHeal) + " 点（营养 " + bestNutrition
+                + "，5 秒一口）");
         AngelVfx.send(server, ParticleTypes.TOTEM_OF_UNDYING, this.getX(), this.getY() + 1.2D,
                 this.getZ(), 8, 0.45D, 0.4D, 0.45D, 0.02D);
+    }
+
+    /** R1881：按原版概率应用食物自带效果（金苹果的吸收/再生走这里，不再手写治疗量）。 */
+    private void applyFoodEffects(net.minecraft.world.food.FoodProperties props) {
+        if (props == null) {
+            return;
+        }
+        for (var possible : props.effects()) {
+            if (this.random.nextFloat() < possible.probability()) {
+                this.addEffect(new MobEffectInstance(possible.effect()));
+            }
+        }
     }
 
     /** R1602：吸附豁免——被动生物 / 未激怒的中立生物 / teto / Khragg / 唐嘉琦。 */
@@ -5012,6 +5242,10 @@ public class EntityBulletAngel extends EntityMaid {
             return true;
         }
         if (AngelHatmod.isTeto(e) || AngelHatmod.isKhragg(e)) {
+            return true;
+        }
+        // R1881：hatmod 全部生物都不吃吸附
+        if (AngelHatmod.isHatmodMob(e)) {
             return true;
         }
         return e.getName().getString().contains("唐嘉琦");
@@ -5083,6 +5317,10 @@ public class EntityBulletAngel extends EntityMaid {
         // R1644：吸附效果对玩家一律无效（连续吸力与风眼传送同一口径）；
         // R1722：鞘翅惩罚不走这条普通单位链路（见 tickElytraPunish），玩家在这里仍一律豁免
         if (e instanceof Player || !vertical || horiz > pullRadius || horiz < 0.35D) {
+            return;
+        }
+        // R1884：hatmod 全部生物硬豁免——即使上游名单漏了也不许在这里被拉走
+        if (AngelHatmod.isHatmodMob(e)) {
             return;
         }
         double dx = cx - e.getX();
@@ -5257,6 +5495,10 @@ public class EntityBulletAngel extends EntityMaid {
         if (AngelHatmod.isSpared(entity)) {
             return false;
         }
+        // R1881：hatmod 全部生物——龙卷风吸附/卷起/风眼传送都不碰
+        if (AngelHatmod.isHatmodMob(entity)) {
+            return false;
+        }
         // R1544：恐怖生物不进龙卷/陨石名单——定身链路只负责按住，不卷走
         if (AngelTargeting.isHorrorMob(entity)) {
             return false;
@@ -5394,7 +5636,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.applyReviveGlow();
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
         this.getNavigation().stop();
-        this.setTarget(null);
+        this.setTargetInternal(null);
         // R1357：这一段的台词改在「开始复活」时说（原本是复活结束进下一段才说）
         this.speakPhaseLine(this.nextPhaseIndex());
         // 复活期间每拍在 tickRevive 里停导航 + 清零速度；不能用 setNoAi（会连本 tick 一起停掉）
@@ -5595,14 +5837,18 @@ public class EntityBulletAngel extends EntityMaid {
         AABB selfBox = this.getBoundingBox().inflate(r);
         for (LivingEntity e : server.getEntitiesOfClass(LivingEntity.class, selfBox, e -> true)) {
             // R1644：玩家不参与风眼传送（自身盒）
-            if (e != this && !(e instanceof Player) && e.isAlive() && e.distanceToSqr(this) <= r2) {
+            // R1881：hatmod 生物也不参与
+            if (e != this && !(e instanceof Player) && !AngelHatmod.isHatmodMob(e)
+                    && e.isAlive() && e.distanceToSqr(this) <= r2) {
                 picks.put(e.getId(), e);
             }
         }
         AABB eyeBox = new AABB(ex - r, ey - r, ez - r, ex + r, ey + r, ez + r);
         for (LivingEntity e : server.getEntitiesOfClass(LivingEntity.class, eyeBox, e -> true)) {
             // R1644：玩家不参与风眼传送（风眼盒）
-            if (e != this && !(e instanceof Player) && e.isAlive() && e.distanceToSqr(ex, ey, ez) <= r2) {
+            // R1881：hatmod 生物也不参与
+            if (e != this && !(e instanceof Player) && !AngelHatmod.isHatmodMob(e)
+                    && e.isAlive() && e.distanceToSqr(ex, ey, ez) <= r2) {
                 picks.put(e.getId(), e);
             }
         }
@@ -6235,7 +6481,7 @@ public class EntityBulletAngel extends EntityMaid {
         }
         this.setPhase(AngelPhase.IDLE);
         this.setHealth(this.getMaxHealth());
-        this.setTarget(null);
+        this.setTargetInternal(null);
         this.getNavigation().stop();
         this.idleTicks = 0;
         this.idleReinitTicks = 0;
@@ -6244,6 +6490,10 @@ public class EntityBulletAngel extends EntityMaid {
         this.orbStunTicks = 0;
         // R1660：切磋结束，清掉「第一次压到 1 血留手」的记录
         AngelRules.clearFloorGrace(this.challenger);
+        // R1879：切磋结束拿走补给白心，金苹果/夺器的吸收保留
+        AngelRules.clearDuelAbsorption(this.challengerPlayer());
+        this.shieldBreakStack = null;
+        this.shieldBreakCount = 0;
         this.challenger = null;
         this.totems = 0;
         this.skippedPhase = false;
@@ -6334,7 +6584,7 @@ public class EntityBulletAngel extends EntityMaid {
             this.standFromIdleSit();
         }
         // 目标与脑记忆
-        this.setTarget(null);
+        this.setTargetInternal(null);
         this.setLastHurtMob(null);
         AngelTargeting.clear(this);
         com.maidsmart.combat.FlightTargeting.forgetAndErase(this);
@@ -6355,7 +6605,7 @@ public class EntityBulletAngel extends EntityMaid {
             // R1785：状态包带上新的 animResetSeq，客户端才会重建九层动画
             com.maidsmart.angel.AngelStateNetworking.send(this);
         }
-        this.setTarget(null);
+        this.setTargetInternal(null);
         this.setLastHurtMob(null);
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
         if ((dirty || this.idleReinitLogs == 0) && this.idleReinitLogs++ < 5) {
@@ -6413,13 +6663,13 @@ public class EntityBulletAngel extends EntityMaid {
         if (attr == null) {
             return;
         }
-        if (attr.getBaseValue() == AngelRules.PHASE_HEALTH && attr.getModifiers().isEmpty()) {
+        if (attr.getBaseValue() == AngelRules.phaseHealth() && attr.getModifiers().isEmpty()) {
             return;
         }
         attr.removeModifiers();
-        attr.setBaseValue(AngelRules.PHASE_HEALTH);
-        if (this.getHealth() > AngelRules.PHASE_HEALTH) {
-            this.setHealth(AngelRules.PHASE_HEALTH);
+        attr.setBaseValue(AngelRules.phaseHealth());
+        if (this.getHealth() > AngelRules.phaseHealth()) {
+            this.setHealth(AngelRules.phaseHealth());
         }
     }
 
@@ -6686,7 +6936,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.introTicks = 0;
         this.getNavigation().stop();
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
-        this.setTarget(null);
+        this.setTargetInternal(null);
         this.focusOn(player);
         this.sayPoolForce("chat.maid_smart.angel.farewell", 3); // R1623：送别只此一次
         if (!this.level().isClientSide) {
@@ -6948,17 +7198,10 @@ public class EntityBulletAngel extends EntityMaid {
             }
             return true;
         }
-        float heal = golden ? Math.max(40.0F, this.getMaxHealth() * 0.25F)
-                : 8.0F + nutrition * 3.0F;
+        // R1881：与原版食物同口径——营养值即回血量，金苹果的吸收/再生由 FoodProperties 自带。
+        float heal = Math.max(0, nutrition);
+        this.applyFoodEffects(props);
         this.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + heal));
-        if (golden) {
-            var regen = BuiltInRegistries.MOB_EFFECT.get(
-                    ResourceLocation.fromNamespaceAndPath("minecraft", "regeneration"));
-            if (regen != null) {
-                this.addEffect(new MobEffectInstance(
-                        BuiltInRegistries.MOB_EFFECT.wrapAsHolder(regen), 120, 1, false, true));
-            }
-        }
         if (cake) {
             this.sayPool("chat.maid_smart.angel.foodCake", 2);
             return true;
@@ -7333,7 +7576,9 @@ public class EntityBulletAngel extends EntityMaid {
         // R1455：这里拿到的是护甲/抗性之后的伤害。先做动态限伤，再给最小伤害保底：
         // 只有「限伤前就 >=20」的伤害才吃 20 保底；本来就被防具压到 20 以下的照旧。
         float afterDefense = amount;
-        amount = this.dynamicDamageReduction(source, amount);
+        if (!this.creativeDuelAttacker(source)) {
+            amount = this.dynamicDamageReduction(source, amount);
+        }
         if (afterDefense >= MIN_HIT_DAMAGE && amount < MIN_HIT_DAMAGE
                 && this.getHealth() > MIN_HIT_DAMAGE) {
             amount = MIN_HIT_DAMAGE;
@@ -7348,6 +7593,16 @@ public class EntityBulletAngel extends EntityMaid {
             super.actuallyHurt(source, amount);
         } finally {
             this.lethalHitSource = null;
+        }
+        // R1884：和 hurt-diag 配对打一行「结算后」——一眼看出这一击到底掉了多少血、
+        // 以及当时是不是举着盾（实机排查「创造玩家打不动」用）。
+        if (this.isPlayerDuel() && this.lastDamageLogTick == this.tickCount) {
+            com.maidsmart.tool.PromaidLog.log("天使", "hurt-out phase=" + this.getPhase().index()
+                    + " before=" + before + " amount=" + amount
+                    + " hp=" + this.getHealth()
+                    + " use=" + this.isUsingItem()
+                    + " shield=" + (this.getUseItem().getItem()
+                    instanceof net.minecraft.world.item.ShieldItem));
         }
         // R1558/R1805：实际结算后把无敌帧补到原版 20 拍；破无敌帧的枪械下一发仍受 6 拍闸限制
         if (amount > 0.0F && this.invulnerableTime < 20) {
@@ -7453,13 +7708,22 @@ public class EntityBulletAngel extends EntityMaid {
         // R1507：枪械伤害第一结算——枪械外模 实体来源（子弹/榴弹）先扣 80%，
         // 再走致命判定、护甲、动态限伤等后续流程；受击诊断里看到的就是结算后的值
         if (AngelRules.isGunDamage(source)) {
-            amount *= AngelRules.GUN_DAMAGE_TAKE;
+            amount *= AngelTuning.gunDamageTake();
         }
         // 这一记伤害算谁头上：优先造成者，没有就退回直接实体（箭矢 / 投掷物）
         Entity cause = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
         // R1389：只认**玩家本人**免伤。有主的单位（反叛女仆 / 被策反的宠物 / 召唤物）
         // 打她一律照常掉血——它们已经不是在「帮玩家站场」，而是实打实打她的人。
         boolean byPlayer = cause instanceof Player;
+        // R1883：创造玩家切磋测试——入口留一行，方便分辨「没进 hurt」与「进来后被后续闸吃掉」。
+        if (byPlayer && cause instanceof Player creative && creative.isCreative()
+                && this.isPlayerDuel()
+                && this.tickCount - this.lastCreativeDuelLogTick >= 40) {
+            this.lastCreativeDuelLogTick = this.tickCount;
+            com.maidsmart.tool.PromaidLog.log("创造切磋",
+                    "创造玩家伤害进入 hurt phase=" + this.getPhase().index()
+                            + " amount=" + amount);
+        }
         // R1697：女仆饰品超过 7 件——她挨这名女仆的伤害每多一件少 10%，最多完全免疫
         if (cause instanceof com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid messy
                 && AngelRules.duelProtectionFor(this) && isPlayerSide(messy)) {
@@ -7481,7 +7745,10 @@ public class EntityBulletAngel extends EntityMaid {
                     + " cause=" + (source.getEntity() == null ? "null" : source.getEntity().getName().getString())
                     + " direct=" + (source.getDirectEntity() == null ? "null"
                     : source.getDirectEntity().getName().getString())
-                    + " hp=" + this.getHealth());
+                    + " hp=" + this.getHealth()
+                    + " use=" + this.isUsingItem()
+                    + " shield=" + (this.getUseItem().getItem()
+                    instanceof net.minecraft.world.item.ShieldItem));
         }
 
         if (!this.getPhase().combat()) {
@@ -7556,7 +7823,7 @@ public class EntityBulletAngel extends EntityMaid {
         // 10000 直写进容器）。在 hurt 入口先把非魔法单发压到 50，让容器一开始就是
         // 限伤后的值；魔法仍按原口径不吃这条（动态限伤也跳过魔法）。
         if (!AngelRules.isMagicSource(source)) {
-            amount = Math.min(amount, AngelRules.MAX_HIT_DAMAGE);
+            amount = Math.min(amount, AngelRules.maxHitDamage());
         }
 
         // R1438：连发武器动态减伤 + 单发上限——R1455 改到 actuallyHurt 里做（见 actuallyHurt），
@@ -7624,18 +7891,20 @@ public class EntityBulletAngel extends EntityMaid {
         }
         try {
             long now = this.tickCount;
-            while (!this.recentDamage.isEmpty() && now - this.recentDamage.peekFirst()[0] > 60L) {
+            while (!this.recentDamage.isEmpty()
+                    && now - this.recentDamage.peekFirst()[0] > AngelTuning.dynamicReductionWindowTicks()) {
                 this.recentDamage.pollFirst();
             }
             int hits = this.recentDamage.size();
-            float dr = Math.min(0.99F, hits * 0.15F);
-            float singleCap = AngelRules.MAX_HIT_DAMAGE;
+            float dr = Math.min(AngelTuning.dynamicReductionMax(),
+                    hits * AngelTuning.dynamicReductionPerHit());
+            float singleCap = AngelRules.maxHitDamage();
             float reduced = Math.min(amount, singleCap) * (1.0F - dr);
             this.recentDamage.addLast(new long[]{now, Math.round(amount * 1000.0F)});
             if (this.recentDamage.size() > 64) {
                 this.recentDamage.pollFirst();
             }
-            return Math.max(0.5F, reduced);
+            return Math.max(AngelTuning.dynamicReductionMinDamage(), reduced);
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
             return amount;
@@ -7994,6 +8263,15 @@ public class EntityBulletAngel extends EntityMaid {
     }
 
     /** 终局：夸一句（或调侃），然后直接消失——没有死亡动画、没有掉落 */
+    /** R1881：击败时 50% 掉落战斗 BGM 唱片；终局只结算一次。 */
+    private void maybeDropBgmDisc() {
+        if (this.random.nextFloat() >= 0.5F) {
+            return;
+        }
+        this.spawnAtLocation(new ItemStack(com.maidsmart.ProMaidMod.ANGEL_BGM_DISC.get()));
+        com.maidsmart.tool.PromaidLog.log("天使掉落", "战斗 BGM 唱片 ×1");
+    }
+
     private void defeat(DamageSource source) {
         // R1790：殉道坛天使的终局 = 清空状态回中心；R1791 切磋场次先走正常败北
         if (!this.level().isClientSide && this.isAltarAnchored() && !this.isAltarDuelFlow()) {
@@ -8028,6 +8306,9 @@ public class EntityBulletAngel extends EntityMaid {
             }
             // R1623：击杀/败亡台词不吃 2 秒总闸；R1779：切磋败北台词无条件送达挑战者
             this.voiceNearbyForce(line, 90.0D, this.challengerPlayer());
+        }
+        if (!this.dying) {
+            this.maybeDropBgmDisc();
         }
         this.beginDying();
     }
@@ -8092,7 +8373,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.setNoGravity(true);
         this.setDeltaMovement(0.0D, 0.0D, 0.0D);
         this.getNavigation().stop();
-        this.setTarget(null);
+        this.setTargetInternal(null);
         if (!this.level().isClientSide) {
             AngelStateNetworking.send(this);
         }
@@ -8109,7 +8390,7 @@ public class EntityBulletAngel extends EntityMaid {
             this.setDeltaMovement(0.0D, 0.04D, 0.0D);
         }
         this.getNavigation().stop();
-        this.setTarget(null);
+        this.setTargetInternal(null);
         if (!duelDefeat && this.level() instanceof ServerLevel server) {
             // R1402：升天螺旋（动画负责姿态，粒子负责「被光柱接走」）
             AngelVfx.ascendTick(server, this, this.dyingTicks, AngelRules.DYING_TICKS);
@@ -8257,8 +8538,18 @@ public class EntityBulletAngel extends EntityMaid {
      * 战斗进行中（含开场亮相）；旁观者和非玩家触发的战斗一律不认。
      */
     public boolean canSurrender(Player player) {
-        return !this.dying && this.battleOrigin == 0 && this.isChallenger(player)
-                && (this.intro || this.getPhase().combat());
+        if (this.dying || player == null) {
+            return false;
+        }
+        if (!this.intro && !this.getPhase().combat()) {
+            return false;
+        }
+        // R1858：非玩家挑战（主动索敌 / 被生物开战）也允许在场玩家按 J 叫停；
+        // 重进存档后 battleOrigin 已随 NBT 保留，不会再被误当成 0。
+        if (this.battleOrigin != 0 || this.challenger == null) {
+            return player.level() == this.level() && this.distanceToSqr(player) <= 64.0D * 64.0D;
+        }
+        return this.isChallenger(player);
     }
 
     /** 触发投降：清残留，再按认输收尾（铃 + 台词 + 回 0 态） */
@@ -8269,7 +8560,9 @@ public class EntityBulletAngel extends EntityMaid {
         if (this.level() instanceof ServerLevel server) {
             this.clearDuelHazards(player);
         }
-        this.memoryDuelLoss(player.getUUID());
+        if (this.battleOrigin == 0 && this.challenger != null) {
+            this.memoryDuelLoss(player.getUUID());
+        }
         this.endDuel("chat.maid_smart.angel.duelSurrender");
         // R1730：投降同样吃 30 秒静默期（endDuel → resetToIdle 里统一设置），
         // 「她收手」与「结束战斗」是同一件事，不再给投降开小灶。
@@ -8471,10 +8764,32 @@ public class EntityBulletAngel extends EntityMaid {
 
     /** 同权威血量 Boss：灭掉玩家身上切磋留下的火与负面效果 */
     private void clearDuelHazards(Player player) {
-        player.clearFire();
-        for (MobEffectInstance effect : java.util.List.copyOf(player.getActiveEffects())) {
+        clearHazards(player);
+        // R1884：切磋结束把挑战者一方的女仆/宠物一起清干净——龙卷禁疗、虚弱/反胃/
+        // 缓慢这些是天使给的，收场后不该继续挂着（用户实机反馈：女仆一直保持负面状态）。
+        if (!(this.level() instanceof ServerLevel server)) {
+            return;
+        }
+        double radius = Math.max(64.0D, this.combatArenaRadius());
+        for (LivingEntity ally : server.getEntitiesOfClass(LivingEntity.class,
+                this.getBoundingBox().inflate(radius))) {
+            if (ally == this || ally == player || ally instanceof Player || !ally.isAlive()) {
+                continue;
+            }
+            if (!isChallengerSide(ally)) {
+                continue;
+            }
+            clearHazards(ally);
+        }
+    }
+
+    /** R1884：收场清火 + 摘禁疗 + 清全部负面药水。 */
+    private static void clearHazards(LivingEntity entity) {
+        entity.clearFire();
+        com.maidsmart.combat.TornadoSuppression.clear(entity);
+        for (MobEffectInstance effect : java.util.List.copyOf(entity.getActiveEffects())) {
             if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
-                player.removeEffect(effect.getEffect());
+                entity.removeEffect(effect.getEffect());
             }
         }
     }
@@ -8519,7 +8834,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.freezeAlly(ally);
         this.notifyAllyRetired(ally);
         if (this.getTarget() == ally) {
-            this.setTarget(null);
+            this.setTargetInternal(null);
             // R1521：定住友方后立刻把挑战者捡回来，别留 0.5~1 秒的无目标空档
             AngelTargeting.hurry(this);
             AngelTargeting.resolve(this);
@@ -8766,6 +9081,8 @@ public class EntityBulletAngel extends EntityMaid {
     private java.util.UUID locatorKeptFor;
     /** R1730：一世界一只的裁定已完成（不再反复检查） */
     private boolean oneAngelDecided;
+    /** R1874：首拍把 UUID/维度/坐标登记进 AngelPresence（restore 与补生成都靠它）。 */
+    private boolean presenceTracked;
     /** R1730：拦截提示限频（60 拍内同一条只播一次） */
     private static long spawnBlockedSaidAt = -1000L;
     /** R1519：第 4 段起无目标满这么多拍（20 拍 = 1 秒）才转向风眼。 */
@@ -8878,6 +9195,49 @@ public class EntityBulletAngel extends EntityMaid {
             }
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("EntityBulletAngel", t);
+        }
+    }
+
+    /** R1882：寻回档案是否还指着坛维度里的一只她（只读，不加载区块）。 */
+    static boolean recordedAngelInAltar(net.minecraft.server.MinecraftServer server) {
+        if (server == null) {
+            return false;
+        }
+        try {
+            AngelLocator rec = server.overworld().getDataStorage().computeIfAbsent(
+                    new net.minecraft.world.level.saveddata.SavedData.Factory<>(
+                            AngelLocator::new, AngelLocator::load, null),
+                    AngelLocator.NAME);
+            return rec != null && rec.uuid != null
+                    && AngelAltar.DIMENSION_ID.toString().equals(rec.dim);
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EntityBulletAngel.recordedAngelInAltar", t);
+            return false;
+        }
+    }
+
+    /**
+     * R1882：等待窗口结束后，寻回档案若还指着坛维度里一只已经找不到的她，清掉。
+     * 不清的话，新补生成的那只 {@code noteLocator} 会认为档案属于别人而拒绝登记，
+     * 档案就永远停在失效 UUID 上。只清坛维度，旧主世界天使的档案不动。
+     */
+    static void clearRecordedAngelIfAltar(net.minecraft.server.MinecraftServer server) {
+        if (server == null) {
+            return;
+        }
+        try {
+            AngelLocator rec = server.overworld().getDataStorage().computeIfAbsent(
+                    new net.minecraft.world.level.saveddata.SavedData.Factory<>(
+                            AngelLocator::new, AngelLocator::load, null),
+                    AngelLocator.NAME);
+            if (rec != null && rec.uuid != null
+                    && AngelAltar.DIMENSION_ID.toString().equals(rec.dim)) {
+                rec.dim = null;
+                rec.uuid = null;
+                rec.setDirty();
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EntityBulletAngel.clearRecordedAngelIfAltar", t);
         }
     }
 
@@ -9032,6 +9392,7 @@ public class EntityBulletAngel extends EntityMaid {
     /** R1830：保险恢复专用强制移除——绕过 remove() 的外模拦截与自愈登记。 */
     public void forceRemoveForRestore() {
         this.selfRemoving = true;
+        this.restoreRemoved = true;
         try {
             com.maidsmart.angel.AngelUnwindHeal.forget(this);
             this.clearLocator();
@@ -9041,9 +9402,15 @@ public class EntityBulletAngel extends EntityMaid {
         }
     }
 
+    /** R1858：已由 restore / 生成拦截永久清场——自愈逻辑必须放行，不能再登记回世界。 */
+    public boolean isRestoreRemoved() {
+        return this.restoreRemoved;
+    }
+
     /** R1564：生成拦截专用退场——静默消失，绝不触发 forcedLeave 语音/掉书那条拦截链。 */
     public void discardAsSpawnBlocked() {
         this.selfRemoving = true;
+        this.restoreRemoved = true;
         try {
             this.discard();
         } finally {
@@ -9116,6 +9483,7 @@ public class EntityBulletAngel extends EntityMaid {
             rec.y = this.getY();
             rec.z = this.getZ();
             rec.setDirty();
+            AngelPresence.track(level, this);
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("EntityBulletAngel", t);
         }
@@ -9138,6 +9506,7 @@ public class EntityBulletAngel extends EntityMaid {
             rec.dim = null;
             rec.uuid = null;
             rec.setDirty();
+            AngelPresence.forget(server, this.getUUID());
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("EntityBulletAngel", t);
         }
@@ -9207,14 +9576,20 @@ public class EntityBulletAngel extends EntityMaid {
             if (server == null) {
                 return 0;
             }
+            // R1857：直接扫每个维度的实体表，不再依赖 MaidRoster 的 20 拍缓存——
+            // 同一秒内连续 restore 时，旧缓存看不到刚生成的那只，会留下重复天使。
             for (ServerLevel level : server.getAllLevels()) {
-                for (EntityMaid rosterMaid : com.maidsmart.tool.MaidRoster.in(server, level)) {
-                    if (rosterMaid instanceof EntityBulletAngel angel) {
+                for (EntityBulletAngel angel : level.getEntities(
+                        net.minecraft.world.level.entity.EntityTypeTest.forClass(EntityBulletAngel.class),
+                        e -> true)) {
+                    if (!angel.isRemoved()) {
                         angel.forceRemoveForRestore();
                         removed++;
                     }
                 }
             }
+            // R1874：按在场档案逐条加载区块再摘一次——未加载区块里的重复也能清掉
+            removed += AngelPresence.removeAll(server);
             ServerLevel store = server.overworld();
             if (store != null) {
                 AngelLocator rec = store.getDataStorage().computeIfAbsent(
@@ -9536,6 +9911,25 @@ public class EntityBulletAngel extends EntityMaid {
             if (this.level() instanceof ServerLevel timeServer) {
                 this.tickDuelTime(timeServer);
             }
+            // R1883：玩家阵营单位在场时白心计时暂停；天使同时进入临时霸体。
+            this.tickDuelAllies();
+            this.tickSuperArmor();
+            // R1879：切磋每 10 秒给挑战者补白心（1~3 段 5 颗，4 段 5 颗，5~9 段 10 颗；独立于金苹果/夺器的吸收）
+            if (this.isPlayerDuel()) {
+                Player heartPlayer = this.challengerPlayer();
+                if (heartPlayer != null && !heartPlayer.isSpectator() && !heartPlayer.isCreative()) {
+                    if (this.duelAlliesPresent) {
+                        // R1883：场上有玩家阵营单位 → 计时冻结，本拍不补也不走表。
+                    } else if (this.duelAbsorbCooldown > 0) {
+                        this.duelAbsorbCooldown--;
+                    } else {
+                        AngelRules.grantDuelAbsorption(heartPlayer, this.getPhase().index());
+                        this.duelAbsorbCooldown = AngelTuning.duelAbsorbIntervalTicks();
+                    }
+                }
+            } else if (this.duelAbsorbCooldown != 0) {
+                this.duelAbsorbCooldown = 0;
+            }
             // R1765：出生去重——场上已经有另一只活体天使（刷怪蛋重复召唤 / 存档
             // 重复载入）时，后到的那只自散，同一时刻全场只有一只
             if (!this.spawnDedupChecked) {
@@ -9653,6 +10047,11 @@ public class EntityBulletAngel extends EntityMaid {
             // R1600：寻回档案——每 100 拍把她的位置写进存档，区块卸载了也能按图索骥找回
             if (this.tickCount % 100L == 0L) {
                 this.noteLocator();
+            }
+            // R1874：进入世界首拍登记在场档案；restore/补生成先查这张表
+            if (!this.presenceTracked && this.level() instanceof ServerLevel presenceLevel) {
+                this.presenceTracked = true;
+                AngelPresence.track(presenceLevel, this);
             }
             // R1505：娃娃拖拽写在 LevelTickEvent.END（我们这拍之后）——非 0 段在物理前撤回
             // R1511：判据改成公开的 和平判据，查询有节流（每 10 拍一次）
@@ -10674,6 +11073,16 @@ public class EntityBulletAngel extends EntityMaid {
     }
 
     /**
+     * R1862：索敌用战斗领域半径——按段位取 {@link #arenaRadius(int)}，不要求已有目标。
+     * <p>活动圈在目标为空时会退回常态半径（天使常态 -1 / home 圈），
+     * 而索敌必须先过活动圈——目标空 → 圈失效 → 永远拿不到目标。
+     * @return 战斗段领域半径；非战斗段 -1（调用方退回女仆框架口径）
+     */
+    public double combatArenaRadius() {
+        return this.getPhase().combat() ? arenaRadius(this.getPhase().index()) : -1.0D;
+    }
+
+    /**
      * R1589：领域半径跟段位走——1~3 段 64，第 4 段起 128；
      * 第 3 段复活进第 4 段时，最后 3 秒把球从 64 撑到 128。
      */
@@ -10841,7 +11250,7 @@ public class EntityBulletAngel extends EntityMaid {
         if (this.getTarget() == want) {
             return;
         }
-        this.setTarget(want);
+        this.setTargetInternal(want);
         this.getBrain().setMemory(
                 net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET, want);
     }
@@ -11128,7 +11537,7 @@ public class EntityBulletAngel extends EntityMaid {
                     this.introTarget = null;
                     this.enterPhase(1);
                     if (keep != null && keep.isAlive() && !keep.isSpectator()) {
-                        this.setTarget(keep);
+                        this.setTargetInternal(keep);
                     }
                     this.speakPhaseLine();
                     if (this.level() instanceof ServerLevel server) {
@@ -11194,12 +11603,50 @@ public class EntityBulletAngel extends EntityMaid {
                 }
                 // R1380：每段姿势自检 + 「该飞却站着」的兜底（每 20 拍一次）
                 if (this.tickCount % 20 == 0) {
+                    // R1863：读档时 setPhase 不重发装备——缺件/书单为空就按本段补发一次。
+                    if (this.loadoutPending) {
+                        this.loadoutPending = false;
+                        int loadedPhase = this.getPhase().index();
+                        if (loadedPhase >= 4) {
+                            String missing = com.maidsmart.combat.MaidFlightKit.missingParts(this);
+                            int books = loadedPhase >= 7
+                                    ? com.maidsmart.combat.MaidSpellCastCompat.spellBookCount(this) : -1;
+                            if (missing != null || books == 0) {
+                                AngelLoadout.apply(this, server, loadedPhase);
+                                com.maidsmart.tool.PromaidLog.log("读档补发",
+                                        "phase=" + loadedPhase + " 缺=" + missing + " 书单=" + books);
+                            }
+                        }
+                    }
                     this.tickPhaseIntegrity(server);
                     this.tickFlightRelaunch(server);
+                    // R1864：吟唱看门狗——法术模组偶尔把 isCasting 卡在 true（动画停在
+                    // long_cast、后续 castSpell 全被吞）。超过 10 秒还在吟唱就强制收尾。
+                    if (com.maidsmart.combat.MaidSpellCastCompat.isCasting(this)) {
+                        this.spellCastTicks += 20;
+                        if (this.spellCastTicks >= 200) {
+                            this.spellCastTicks = 0;
+                            String stuckSpell = com.maidsmart.combat.MaidSpellCastCompat
+                                    .castingSpellId(this);
+                            boolean reset = com.maidsmart.combat.MaidSpellCastCompat
+                                    .hardResetCast(this);
+                            boolean still = com.maidsmart.combat.MaidSpellCastCompat.isCasting(this);
+                            com.maidsmart.tool.PromaidLog.log("法术看门狗",
+                                    "吟唱超过 10 秒未结束：法术=" + stuckSpell
+                                            + " 重置=" + (reset ? "是" : "否")
+                                            + " 重置后仍在吟唱=" + (still ? "是" : "否")
+                                            + "（书单=" + com.maidsmart.combat.MaidSpellCastCompat
+                                            .spellBookCount(this) + "）");
+                        }
+                    } else {
+                        this.spellCastTicks = 0;
+                    }
                     // R1444：远程段主手对表——8/9 段的枪被外物换成书时当场换回
                     AngelLoadout.reassertWeapon(this, server);
                     // R1767：战斗中补给——烟花打空她就再也飞不起来
                     AngelLoadout.restockCombatSupplies(this);
+                    // R1860：长期作战不让任何有耐久的装备被打坏
+                    AngelLoadout.sweepUnbreakable(this);
                 }
                 // 第 4 段起：飞高后丢目标不再朝一个方向一直飘
                 this.tickFlightGuard(server);
@@ -11219,6 +11666,12 @@ public class EntityBulletAngel extends EntityMaid {
                 this.tickRangedRepel();
                 // R1767：举盾自保（副手有盾、目标贴身时抬一小会儿）
                 this.tickShieldGuard();
+                // R1854：玩家切磋中赖盾太久 → 强制破当前盾
+                // R1858：第 6 段起让法术模组重扫一次书单（直写 Curios 不触发它的装备事件）
+                if (!this.spellBookSyncDone && this.getPhase().index() >= 6) {
+                    this.spellBookSyncDone = true;
+                    com.maidsmart.combat.MaidSpellCastCompat.refreshSpellBooks(this);
+                }
                 // R1692：非玩家触发的战斗里玩家阵营依旧不许参战（每 10 拍清一次仇恨）
                 if (this.battleOrigin != 0 && this.tickCount % 10 == 0) {
                     this.clearAllyAggro(server);
@@ -11227,11 +11680,6 @@ public class EntityBulletAngel extends EntityMaid {
             // R1383 / R1384：Teto 与 Khragg 的虚影永远不是敌人——真被写成目标也当场甩掉
             if (AngelHatmod.isSpared(this.getTarget())) {
                 AngelTargeting.clear(this);
-            }
-            // R1798：1~3 段格挡奖励只认单独挑战——有其它活体加入就立刻清零连续计数
-            if (this.tickCount % 10 == 0 && this.getPhase().index() >= 1
-                    && this.getPhase().index() <= 3 && !this.duelSoloChallenge()) {
-                this.duelShieldBlocks = 0;
             }
             // R1383：战斗中每 10 拍对齐一次索敌（女仆口径：发现 50 / 维持 128 / 0.5 秒限频）
             if (this.tickCount % 10 == 0) {
@@ -11293,7 +11741,7 @@ public class EntityBulletAngel extends EntityMaid {
                 this.enforceIdleHealth();
             }
             // 0 态完全中立：左键只是打不动她，不会还手、也不会被拖进战斗
-            this.setTarget(null);
+            this.setTargetInternal(null);
             // R1798：鞠躬/复活/送别期间 0 态注视与走动一律让位——否则它们会改头/身体朝向，
             // 看起来就是鞠躬时乱动、不朝玩家。
             boolean posing = this.isIntro() || this.isReviving() || this.dying
@@ -12071,6 +12519,8 @@ public class EntityBulletAngel extends EntityMaid {
         // 女仆框架 读档时若 NBT 里没有 MaidBackpackType 会回落成空背包（只有 6 格），这里补回大背包
         AngelLoadout.ensureBigBackpack(this);
         this.setPhase(AngelPhase.of(tag.getInt("AngelPhase")));
+        // R1863：读档时 setPhase 不重发本段装备——第一拍巡检发现缺件/书单为空就补发一次。
+        this.loadoutPending = true;
         // R1555：心情与回归锚点随身
         this.angelMood = Math.max(0, Math.min(100, tag.getInt("AngelMood")));
         this.moodRegenDay = tag.getLong("AngelMoodDay");
@@ -12079,6 +12529,7 @@ public class EntityBulletAngel extends EntityMaid {
         this.breakout = tag.getBoolean("AngelBreakout");
         String uuid = tag.getString("AngelChallenger");
         this.challenger = uuid.isEmpty() ? null : UUID.fromString(uuid);
+        this.battleOrigin = tag.getInt("AngelBattleOrigin");
         this.domainSet = tag.getBoolean("AngelDomain");
         if (this.domainSet) {
             this.domainX = tag.getDouble("AngelDomainX");
@@ -12130,6 +12581,8 @@ public class EntityBulletAngel extends EntityMaid {
         tag.putBoolean("AngelSkipped", this.skippedPhase);
         tag.putBoolean("AngelBreakout", this.breakout);
         tag.putString("AngelChallenger", this.challenger == null ? "" : this.challenger.toString());
+        // R1858：战斗来源随存档走——否则自动索敌的战斗重进后被当成 0（玩家挑战），J 键失效。
+        tag.putInt("AngelBattleOrigin", this.battleOrigin);
         tag.putBoolean("AngelDomain", this.domainSet);
         if (this.domainSet) {
             tag.putDouble("AngelDomainX", this.domainX);

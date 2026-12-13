@@ -109,7 +109,7 @@ public class SmartAttackTool implements ITool<SmartAttackTool.Result> {
             return callback.addToolResult("Refused: target is owner/ally", toolId);
         }
         maid.m_6274_().m_21879_(MemoryModuleType.f_26372_, target);
-        maid.m_6710_(target);
+        com.maidsmart.angel.AngelRules.setTargetAuthorized(maid, target);
         maid.getChatBubbleManager().addTextChatBubble("明白！我去解决它！");
         return callback.addToolResult("Attacking " + target.m_7755_().getString(), toolId);
     }
