@@ -1,5 +1,6 @@
 package com.maidsmart.client;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -26,6 +27,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 /**
@@ -63,6 +65,8 @@ public final class MartyrAscensionClient {
     private static final List<Vec3> RIGHT = new ArrayList<>();
     private static long leftMove = -1L;
     private static long rightMove = -1L;
+    /** R1968：升空尾迹独立缓冲源，避免与羽翼纹理批次共用 builder。 */
+    private static TrailBufferSource trailSrc;
 
     private MartyrAscensionClient() {
     }
@@ -147,14 +151,17 @@ public final class MartyrAscensionClient {
         try {
             pose.m_85837_(-cam.f_82479_, -cam.f_82480_, -cam.f_82481_);
             MultiBufferSource.BufferSource buffers = mc.m_91269_().m_110104_();
-            VertexConsumer glow = buffers.m_6299_(RenderType.m_269166_());
+            if (trailSrc == null) {
+                trailSrc = new TrailBufferSource();
+            }
+            VertexConsumer glow = trailSrc.m_6299_(RenderType.m_269166_());
             VertexConsumer core = glow;
             Matrix4f mat = pose.m_85850_().m_252922_();
             float unfold = Math.min(1.0F,
                     (unfoldTicks + (flying ? 0.0F : partial)) / (float) UNFOLD_TICKS);
             MartyrWingRenderer.render(pose, p, player.m_146908_(), partial, unfold, ritualTicks, fade, buffers);
             drawTrails(glow, core, mat, cam, level, fade);
-            buffers.m_109912_(RenderType.m_269166_());
+            trailSrc.m_109912_(RenderType.m_269166_());
         } finally {
             pose.m_85849_();
         }
@@ -301,6 +308,12 @@ public final class MartyrAscensionClient {
         int height = mc.m_91268_().m_85446_();
         int x = Math.max(4, (width - mc.f_91062_.m_92895_(text)) / 2);
         graphics.m_280056_(mc.f_91062_, text, x, height - 70, 0xFFFF55, true);
+    }
+
+    private static final class TrailBufferSource extends MultiBufferSource.BufferSource {
+        TrailBufferSource() {
+            super(new BufferBuilder(65536), new HashMap<>());
+        }
     }
 
     /** 把顶点 alpha 乘进玩家模型/图层的所有缓冲。 */

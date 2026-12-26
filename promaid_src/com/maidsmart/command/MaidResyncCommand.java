@@ -483,7 +483,12 @@ public final class MaidResyncCommand {
      */
     private static void resyncTo(ServerPlayer viewer, EntityMaid maid) {
         try {
-            viewer.f_8906_.m_9829_(new ClientboundRemoveEntitiesPacket(maid.m_19879_()));
+            com.maidsmart.angel.AngelGuard.beginRemovalPacketBypass();
+            try {
+                viewer.f_8906_.m_9829_(new ClientboundRemoveEntitiesPacket(maid.m_19879_()));
+            } finally {
+                com.maidsmart.angel.AngelGuard.endRemovalPacketBypass();
+            }
             viewer.f_8906_.m_9829_(new ClientboundAddEntityPacket(maid, 0, maid.m_20183_()));
             // 【早期内部五百七十三：这里必须用 getNonDefaultValues（m_252804_）而不是 packDirty！】
             // AddEntity 在客户端新建的是一只"全新实体"（同步数据全是默认值），所以必须把

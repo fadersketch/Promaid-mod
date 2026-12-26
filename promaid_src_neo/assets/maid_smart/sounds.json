@@ -24,5 +24,77 @@
         "stream": true
       }
     ]
+  },
+  "angel_frostwing_awm": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_awm",
+        "stream": false,
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "angel_frostwing_bolt_leave": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_leave",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "angel_frostwing_bolt_touch": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_touch",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "angel_frostwing_bolt_lift": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_lift",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "angel_frostwing_bolt_back": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_back",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "angel_frostwing_bolt_push": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_push",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "angel_frostwing_bolt_lock": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_lock",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "angel_frostwing_bolt_return": {
+    "sounds": [
+      {
+        "name": "maid_smart:angel_frostwing_bolt_return",
+        "stream": false,
+        "attenuation_distance": 64
+      }
+    ]
   }
 }

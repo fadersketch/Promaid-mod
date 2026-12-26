@@ -35,6 +35,7 @@ public class MaidShieldShareBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        if (maid == null || maid.isSleeping()) { return false; } // R2056：睡眠中不执行被动技能
         // R1636：天使不做支援（与喂食链同一条闸）
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
             return false;
@@ -48,6 +49,7 @@ public class MaidShieldShareBehavior extends Behavior<EntityMaid> {
      */
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.isSleeping()) { return false; } // R2056：睡眠中不执行被动技能
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
             return false;
         }
@@ -56,6 +58,7 @@ public class MaidShieldShareBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.isSleeping()) { return; } // R2056：睡眠中不执行被动技能
         if (!(maid.getOwner() instanceof ServerPlayer owner)) {
             return;
         }

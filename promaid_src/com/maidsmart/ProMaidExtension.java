@@ -203,6 +203,7 @@ public class ProMaidExtension implements ILittleMaid {
         }
         // 全清兜底：static 表不能跨会话残留（世界已重新加载，此刻没有任何女仆在飞）
         com.maidsmart.combat.MaidFlightCombatBehavior.clearAll();
+        com.maidsmart.angel.AngelSpellAnimations.clearAll();          // R2044 空中施法动作状态
         com.maidsmart.combat.MaidMaceSmashBehavior.clearAll();
         com.maidsmart.combat.MaidTridentSpinBehavior.clearAll();
         com.maidsmart.combat.MaidFlightFollowBehavior.clearAll(); // 早期内部六百〇八
@@ -289,6 +290,7 @@ public class ProMaidExtension implements ILittleMaid {
         if (server == null) {
             return;
         }
+        com.maidsmart.angel.AngelLethalArmorGuard.resetThread();
         // R1842：殉道之羽升空/等待/入坛与掉出虚空回收，每 tick 只遍历在线玩家。
         for (net.minecraft.server.level.ServerPlayer player : server.m_6846_().m_11314_()) {
             com.maidsmart.angel.AngelAltarPortal.tick(player);

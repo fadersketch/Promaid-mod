@@ -62,8 +62,8 @@ public final class AngelUnwindHealClient {
             if (angel.level() != level) {
                 continue;
             }
-            // 战斗段 / 开场亮相才补；退场、送别、0 态被处决、复活结束的终局不拦
-            if ((!angel.getPhase().combat() && !angel.isIntro()) || angel.isDying() || angel.isFarewell()) {
+            // R2002：0 态、空闲、开场、战斗、复活都补回客户端副本；只有退场/送别/离场终局不拦。
+            if (angel.isDying() || angel.isFarewell() || angel.isLeaving()) {
                 it.remove();
                 continue;
             }

@@ -134,11 +134,19 @@ public final class AngelRules {
     private static volatile int ADDON_PACK_COUNT;
     /** R1637：上一次探测的时刻（毫秒）——空结果允许 5 秒后重探。 */
     private static volatile long ADDON_PROBED_AT = Long.MIN_VALUE;
+    private static volatile String ADDON_LAST_LOG = "";
 
     /**
      * R1610：探一次附属枪包——TACZ 注册的全部枪里，命名空间不是 tacz 的就是附属包的。
      * 走反射（TACZ 缺席 / 版本差异都吞掉），结果整场缓存；枪包是安装期固定的。
      */
+    /** R2015：服务器启动时记录附属探测画像（缺哪个、走哪套内置替代）。 */
+    @SubscribeEvent
+    public static void onServerStartedAddonProbe(
+            net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        AngelAddonSupport.logProfile();
+    }
+
     public static void probeAddonGuns() {
         String[] cached = ADDON_GUN_IDS;
         // R1637：空结果允许重探（TACZ 的枪械索引在服务端启动早期可能还没加载完）；
@@ -203,12 +211,19 @@ public final class AngelRules {
                     byPack.computeIfAbsent(rl.getNamespace(),
                             k -> new java.util.ArrayList<>()).add(rl.toString());
                 }
-                com.maidsmart.tool.PromaidLog.log("浮游炮", "附属枪包探测：包数=" + packs.size()
+                String probeMsg = "附属枪包探测：包数=" + packs.size()
                         + " 附属枪=" + ids.size() + " 跳过近战=" + skipped
-                        + (packs.isEmpty() ? "" : "（" + String.join(", ", packs) + "）"));
+                        + (packs.isEmpty() ? "" : "（" + String.join(", ", packs) + "）");
+                if (!probeMsg.equals(ADDON_LAST_LOG)) {
+                    ADDON_LAST_LOG = probeMsg;
+                    com.maidsmart.tool.PromaidLog.log("浮游炮", probeMsg);
+                }
             } catch (Throwable t) {
-                com.maidsmart.tool.PromaidLog.log("浮游炮",
-                        "附属枪包探测：未装 TACZ 或反射失败 → 无附属枪：" + t);
+                String probeMsg = "附属枪包探测：未装 TACZ 或反射失败 → 无附属枪：" + t;
+                if (!probeMsg.equals(ADDON_LAST_LOG)) {
+                    ADDON_LAST_LOG = probeMsg;
+                    com.maidsmart.tool.PromaidLog.log("浮游炮", probeMsg);
+                }
             }
             ADDON_PROBED_AT = System.currentTimeMillis();
             ADDON_GUN_IDS = ids.toArray(new String[0]);
@@ -230,70 +245,82 @@ public final class AngelRules {
     }
 
 
-    /** R1651：每次进入 8/9 段都重掷本段主手（复活展示与实拿共用这份缓存）。 */
-    public static void rerollHandGun(java.util.UUID angel, int phase) {
-        if (angel == null) {
-            return;
-        }
-        HAND_GUN_PICKS.remove(String.valueOf(angel) + "#" + phase);
-        if (phase == 8) {
-            HAND_GUN_PICKS.remove(String.valueOf(angel) + "#9");
-        }
-    }
-
     /**
-     * R1502：按实体 UUID 与轮次洗牌取六把；客户端与服务端必须走同一份。
-     * R1647：浮游炮只用内置 tacz 枪包——附属枪全部改去承载她的主手武器。
+     * R1502 / R2029：按实体 UUID 与轮次洗牌取六把浮游炮；客户端与服务端必须走同一份。
+     * <p>R2029 恢复 R1642/R1643 的附属枪包联动：有附属枪包时浮游炮优先用附属枪
+     * （附属枪 ≥ 6 时六把全部来自附属包，每包保底占一位；包数 > 6 按洗牌后包序取前 6 个包），
+     * 附属枪不足 6 把时全部用上再用内置池补齐；无附属枪包时使用内置池。
+     * TACZ 附属枪包只影响这里，主手武器始终是专武霜翼（7 段满配弓）。
      */
     public static String[] haloGuns(java.util.UUID id, int roundPhase) {
-        java.util.List<String> pool = new java.util.ArrayList<>(
-                java.util.Arrays.asList(HALO_GUNS));
+        probeAddonGuns();
         long seed = id.getMostSignificantBits() ^ id.getLeastSignificantBits()
                 ^ (roundPhase * 0x9E3779B97F4A7C15L);
         java.util.Random rng = new java.util.Random(seed);
-        java.util.Collections.shuffle(pool, rng);
-        return pool.subList(0, 6).toArray(new String[0]);
-    }
-
-    /** R1650：每只天使、每个段位首次请求时抽一把；同一场稳定，换一场重抽。 */
-    private static final java.util.Map<String, String> HAND_GUN_PICKS =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** R1647：附属枪包里挑一把给她当主手（没有附属包 / 探不到时返回 null）。 */
-    public static String addonHandGun(int phase, java.util.UUID angel) {
-        probeAddonGuns();
-        String[] ids = ADDON_GUN_IDS;
-        if (ids.length == 0) {
-            return null;
+        java.util.List<String> builtin = new java.util.ArrayList<>(
+                java.util.Arrays.asList(HALO_GUNS));
+        java.util.Collections.shuffle(builtin, rng);
+        String[] addonIds = ADDON_GUN_IDS;
+        if (addonIds == null || addonIds.length == 0) {
+            return builtin.subList(0, 6).toArray(new String[0]);
         }
-        String key = String.valueOf(angel) + "#" + phase;
-        String picked = HAND_GUN_PICKS.get(key);
-        if (picked != null) {
-            for (String id : ids) {
-                if (id.equals(picked)) {
-                    return picked;
+        java.util.List<String> allAddon = new java.util.ArrayList<>(
+                java.util.Arrays.asList(addonIds));
+        java.util.Collections.sort(allAddon);
+        java.util.Collections.shuffle(allAddon, rng);
+        java.util.List<String> picked = new java.util.ArrayList<>();
+        if (allAddon.size() >= 6) {
+            java.util.Map<String, java.util.List<String>> byPack = ADDON_BY_PACK;
+            java.util.List<String> packs = new java.util.ArrayList<>(byPack.keySet());
+            java.util.Collections.sort(packs);
+            java.util.Collections.shuffle(packs, rng);
+            int guaranteed = Math.min(6, packs.size());
+            for (int i = 0; i < guaranteed; i++) {
+                java.util.List<String> guns = new java.util.ArrayList<>(byPack.get(packs.get(i)));
+                java.util.Collections.sort(guns);
+                java.util.Collections.shuffle(guns, rng);
+                for (String gunId : guns) {
+                    if (!picked.contains(gunId)) {
+                        picked.add(gunId);
+                        break;
+                    }
                 }
             }
-            HAND_GUN_PICKS.remove(key); // 枪包换了/枪没了：重抽
-        }
-        java.util.List<String> candidates = new java.util.ArrayList<>(
-                java.util.Arrays.asList(ids));
-        if (phase == 9) {
-            String prev = HAND_GUN_PICKS.get(String.valueOf(angel) + "#8");
-            if (prev != null) {
-                candidates.remove(prev);
+            for (String gunId : allAddon) {
+                if (picked.size() >= 6) {
+                    break;
+                }
+                if (!picked.contains(gunId)) {
+                    picked.add(gunId);
+                }
+            }
+        } else {
+            for (String gunId : allAddon) {
+                if (picked.size() >= 6) {
+                    break;
+                }
+                if (!picked.contains(gunId)) {
+                    picked.add(gunId);
+                }
+            }
+            for (String gunId : builtin) {
+                if (picked.size() >= 6) {
+                    break;
+                }
+                if (!picked.contains(gunId)) {
+                    picked.add(gunId);
+                }
             }
         }
-        if (candidates.isEmpty()) {
-            candidates.addAll(java.util.Arrays.asList(ids));
+        for (String gunId : builtin) {
+            if (picked.size() >= 6) {
+                break;
+            }
+            if (!picked.contains(gunId)) {
+                picked.add(gunId);
+            }
         }
-        long seed = System.nanoTime()
-                ^ (angel == null ? 0L : angel.getMostSignificantBits()
-                ^ angel.getLeastSignificantBits())
-                ^ (phase * 0x9E3779B97F4A7C15L);
-        String chosen = candidates.get(new java.util.Random(seed).nextInt(candidates.size()));
-        HAND_GUN_PICKS.put(key, chosen);
-        return chosen;
+        return picked.subList(0, 6).toArray(new String[0]);
     }
 
     /** 每段基础血量 */
@@ -561,10 +588,34 @@ public final class AngelRules {
                 && projectile.getOwner() instanceof Player;
     }
 
+    /**
+     * R2034：浮游炮的隐形枪架（ArmorStand，带 PromaidAngelFunnel 标记）是她的演出机架，
+     * 不能吃任何伤害。旧版被法术/横扫打掉后整组重建，顺带清空浮游炮冷却与开火节拍。
+     */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onFunnelStandImmune(LivingIncomingDamageEvent event) {
+        try {
+            LivingEntity target = event.getEntity();
+            if (target != null
+                    && ((Entity) target).getPersistentData().getBoolean("PromaidAngelFunnel")) {
+                event.setAmount(0.0F);
+                event.setCanceled(true);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.funnelImmune", t);
+        }
+    }
+
     @SubscribeEvent
     public static void onLivingDamage(LivingIncomingDamageEvent event) {
         LivingEntity target = event.getEntity();
         DamageSource source = event.getSource();
+        // R2084：限伤触发后的 5 秒硬防护窗口——复活期同级，事件层直接取消一切来袭伤害
+        if (target instanceof EntityBulletAngel guardAngel && guardAngel.isCapGuarded()) {
+            event.setAmount(0.0F);
+            event.setCanceled(true);
+            return;
+        }
         // R1821：切磋里无敌单位打她——整条伤害归零并取消，复位链也不接手
         if (target instanceof EntityBulletAngel duelTarget
                 && invincibleDuelSource(duelTarget, source)) {
@@ -632,7 +683,9 @@ public final class AngelRules {
         // R1474：抑回只认挑战者本人——玩家名下的女仆/召唤物打她不再续抑回窗口
         if (target instanceof EntityBulletAngel victim && event.getAmount() > 0.0F) {
             Entity attacker = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
-            if (attacker instanceof Player challenger && victim.isChallenger(challenger)) {
+            if (attacker instanceof Player challenger && victim.isChallenger(challenger)
+                    && !victim.hitCappedThisTick()) {
+                // R1900：这一击触发了单发限伤 → 不给禁疗/抑回（抗性与拉回由天使侧处理）
                 victim.notePlayerHurt();
             }
         }
@@ -740,6 +793,110 @@ public final class AngelRules {
     }
 
     /**
+     * R1969：隐藏机制——玩家当前速度超过该阈值（格/tick）时，可闪避天使枪械/霜翼枪子弹。
+     * 取 0.70：冲刺跳（约 0.50）不触发，鞘翅/激流/高速位移触发；不显示任何 UI 或提示文本。
+     */
+    public static final double BULLET_DODGE_SPEED = 0.70D;
+    private static final java.util.Map<java.util.UUID, Long> DODGE_FX_AT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** R1969：玩家当前速度是否达到隐藏子弹闪避阈值。 */
+    public static boolean bulletDodged(Player player) {
+        if (player == null || player.level().isClientSide() || !player.isAlive()
+                || player.isSpectator()) {
+            return false;
+        }
+        net.minecraft.world.phys.Vec3 v = player.getDeltaMovement();
+        return v.lengthSqr() >= BULLET_DODGE_SPEED * BULLET_DODGE_SPEED;
+    }
+
+    /** R1969：伤害来源是否天使打出的枪械/弹体子弹（箭矢与三叉戟不在此列）。 */
+    private static boolean isAngelBulletDamage(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        net.minecraft.world.entity.Entity direct = source.getDirectEntity();
+        if (direct instanceof net.minecraft.world.entity.projectile.AbstractArrow
+                || direct instanceof net.minecraft.world.entity.projectile.ThrownTrident) {
+            return false;
+        }
+        String path = damagePath(source);
+        String cls = direct != null ? direct.getClass().getName() : "";
+        boolean bullet = path.contains("bullet") || path.contains("gun")
+                || isGunDamage(source)
+                || cls.startsWith("com.tacz.")
+                || cls.startsWith("com.atsuishio.superbwarfare.");
+        if (!bullet) {
+            return false;
+        }
+        if (attributedAngel(source) != null
+                || source.getEntity() instanceof EntityBulletAngel) {
+            return true;
+        }
+        return direct instanceof net.minecraft.world.entity.projectile.Projectile p
+                && p.getOwner() instanceof EntityBulletAngel;
+    }
+
+    /** R1969：子弹被高速闪避的轻量反馈（无文本，节流 2 拍，避免 TACZ 双伤害源重复触发）。 */
+    public static void bulletDodgeFx(Player player) {
+        try {
+            if (player == null || !(player.level() instanceof ServerLevel level)) {
+                return;
+            }
+            long now = level.getGameTime();
+            java.util.UUID id = player.getUUID();
+            Long last = DODGE_FX_AT.get(id);
+            if (last != null && now - last < 2L) {
+                return;
+            }
+            if (DODGE_FX_AT.size() > 128) {
+                DODGE_FX_AT.clear();
+            }
+            DODGE_FX_AT.put(id, now);
+            double x = player.getX();
+            double y = player.getY() + player.getBbHeight() * 0.58D;
+            double z = player.getZ();
+            var cloud = (net.minecraft.core.particles.SimpleParticleType)
+                    net.minecraft.core.registries.BuiltInRegistries.PARTICLE_TYPE
+                            .get(ResourceLocation.fromNamespaceAndPath("minecraft", "cloud"));
+            if (cloud != null) {
+                AngelVfx.send(level, cloud, x, y, z, 4, 0.18D, 0.16D, 0.18D, 0.02D);
+            }
+            var sound = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.get(
+                    ResourceLocation.fromNamespaceAndPath("minecraft", "entity.player.attack.sweep"));
+            if (sound != null) {
+                level.playSound(null, player.blockPosition(), sound,
+                        net.minecraft.sounds.SoundSource.PLAYERS, 0.22F, 1.65F);
+            }
+            com.maidsmart.tool.PromaidLog.log("子弹闪避",
+                    "target=" + player.getUUID()
+                            + " speed=" + String.format(java.util.Locale.ROOT, "%.2f",
+                            player.getDeltaMovement().length()));
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.bulletDodgeFx", t);
+        }
+    }
+
+    /** R1969：高速玩家闪避天使子弹——入口事件整条取消（先于原版无敌帧与护甲结算）。 */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onAngelBulletDodge(LivingIncomingDamageEvent event) {
+        try {
+            if (!(event.getEntity() instanceof Player player)
+                    || player.level().isClientSide() || !player.isAlive()) {
+                return;
+            }
+            if (!isAngelBulletDamage(event.getSource()) || !bulletDodged(player)) {
+                return;
+            }
+            event.setCanceled(true);
+            event.setAmount(0.0F);
+            bulletDodgeFx(player);
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.bulletDodge", t);
+        }
+    }
+
+    /**
      * R1661：连续枪击反馈。弹丸每命中一次都在入口事件里补一次受击动画与轻量受伤音
      * （2 拍节流）——原版 hurt 在 20 拍无敌帧内会吞掉后续子弹，只有第一发有红闪，
      * 速射看起来像「血条自己在掉」。格挡中的命中不补。
@@ -784,6 +941,41 @@ public final class AngelRules {
     }
 
     /**
+     * R1967：机枪箭——非切磋 7 阶段持弓射出的箭每发命中都清空目标无敌帧；
+     * 否则 5 拍一发的箭会被原版 20 拍无敌帧吞掉四分之三。玩家阵营不吃这条
+     * （非切磋对玩家侧伤害本就归零）。
+     */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onMachineGunArrowHit(LivingIncomingDamageEvent event) {
+        try {
+            LivingEntity target = event.getEntity();
+            if (target.level().isClientSide()) {
+                return;
+            }
+            DamageSource source = event.getSource();
+            if (!(source.getDirectEntity()
+                    instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow)) {
+                return;
+            }
+            // R2049：玩家/女仆连射箭（标记）同样每发清无敌帧，避免后续箭被原版无敌帧吞掉。
+            if (com.maidsmart.combat.AngelBowItem.isRapidArrow(arrow)) {
+                target.invulnerableTime = 0;
+                return;
+            }
+            if (target instanceof Player || EntityBulletAngel.isPlayerSide(target)) {
+                return;
+            }
+            EntityBulletAngel angel = attributedAngel(source);
+            if (angel == null || !AngelLoadout.usesMachineGunBow(angel, angel.getPhase().index())) {
+                return;
+            }
+            target.invulnerableTime = 0;
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.machineGunArrowHit", t);
+        }
+    }
+
+    /**
      * R1660：天使→玩家的伤害真正落地后补一次受击动画。
      * 原版只在 hurt 的击退分支里发 ClientboundHurtAnimationPacket；枪械弹体被标记为
      * 无击退、或伤害由结算层补写时，客户端只有血条变化没有红闪——这里按落地伤害统一补。
@@ -813,16 +1005,38 @@ public final class AngelRules {
     @SubscribeEvent
     public static void onChallengerDeath(
             net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof Player player) || player.isCreative()) {
+        // R1958：创造模式 /kill 死亡同样触发挑战者倒下收场，避免战斗段与姿势永久残留。
+        if (!(event.getEntity() instanceof Player player)) {
             return;
         }
         try {
+            // R2105：/kill（genericKill）、虚空/出界等“清除”伤害按逃逸收场（逃逸语音 + 写血回满）。
+            boolean cleared = isClearDamage(event.getSource());
             for (EntityBulletAngel angel : player.level().getEntitiesOfClass(EntityBulletAngel.class,
                     player.getBoundingBox().inflate(256.0D))) {
-                angel.onChallengerFallen(player);
+                if (cleared) {
+                    angel.onChallengerCleared(player);
+                } else {
+                    angel.onChallengerFallen(player);
+                }
             }
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
+        }
+    }
+
+    /** R2105：识别玩家被“清除”的伤害类型（/kill 的 genericKill、虚空 outOfWorld、出界 outsideBorder）。 */
+    private static boolean isClearDamage(net.minecraft.world.damagesource.DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        try {
+            String msg = source.getMsgId();
+            return "genericKill".equals(msg) || "outOfWorld".equals(msg)
+                    || "outsideBorder".equals(msg);
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.clearDamage", t);
+            return false;
         }
     }
 
@@ -921,8 +1135,8 @@ public final class AngelRules {
         return accessoryAttackScale(angel);
     }
 
-    /** R1438 / R1662：魔法类伤害——不吃 7/8/9 段的物理减伤（星之魔女口径），
-     *  单发上限与最低伤害仍按原表走。 */
+    /** R1438 / R1662：魔法类伤害分类——切磋/输出侧仍不吃 7/8/9 段物理减伤（星之魔女口径）；
+     *  R2014 起天使自身受击不再凭此豁免单发上限与动态减伤。 */
     public static boolean isMagicSource(DamageSource source) {
         String path = damagePath(source);
         return path.contains("magic") || path.contains("spell") || path.contains("wither");
@@ -1367,16 +1581,16 @@ public final class AngelRules {
         }
     }
 
-    /** R1879：切磋每 10 秒补白心；R1880 起第 4~9 段加量到 10 颗（20 点）。 */
+    /** R1879：切磋每 10 秒补白心；R1938 起 1~4 段 2.5 颗（5 点）、5~9 段 5 颗（10 点）。 */
     public static final int DUEL_ABSORB_INTERVAL = 200;
-    /** 1~5 段：5 颗白心（10 点）。 */
-    public static final float DUEL_ABSORB_POINTS = 10.0F;
-    /** R1883：5~9 段：10 颗白心（20 点）。 */
-    public static final float DUEL_ABSORB_POINTS_LATE = 20.0F;
-    /** R1883：从第 5 段起白心加量（第 4 段仍 10 点 / 5 颗）。 */
+    /** R1938：1~4 段：2.5 颗白心（5 点）。 */
+    public static final float DUEL_ABSORB_POINTS = 5.0F;
+    /** R1938：5~9 段：5 颗白心（10 点）。 */
+    public static final float DUEL_ABSORB_POINTS_LATE = 10.0F;
+    /** R1883：从第 5 段起白心加量（第 4 段仍 5 点 / 2.5 颗）。 */
     public static final int DUEL_ABSORB_LATE_PHASE = 5;
 
-    /** R1883：这个阶段每轮补到多少点白心：1~4 段 10 点，5~9 段 20 点。 */
+    /** R1938：这个阶段每轮补到多少点白心：1~4 段 5 点，5~9 段 10 点。 */
     public static float duelAbsorbTarget(int phase) {
         return phase >= AngelTuning.duelAbsorbLatePhase()
                 ? AngelTuning.duelAbsorbPointsLate() : AngelTuning.duelAbsorbPoints();
@@ -1457,6 +1671,109 @@ public final class AngelRules {
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
             return "";
+        }
+    }
+
+    /** R2093：枪伤 / 过载走深层写血与清帧，不受星之魔女白名单拦截。 */
+    private static boolean isGunOrOverdriveSource(DamageSource source) {
+        String path = damagePath(source);
+        return "avachiel".equals(path) || "overload_true".equals(path)
+                || "overload".equals(path);
+    }
+
+    public static boolean isAngelDamageSource(DamageSource source) {
+        return attributedAngel(source) != null;
+    }
+
+    /**
+     * R2015：天使来源伤害是否豁免受击者护甲耐久。
+     * <p>只拦护甲栏扣耐久（Forge 在 LivingEntity.getDamageAfterArmorAbsorb 的
+     * hurtArmor 调用点、Neo 在 ArmorHurtEvent），不影响护甲减伤、附魔、伤害事件，
+     * 也不处理盾牌耐久。判断复用 {@link #attributedAngel(DamageSource)}，覆盖本体、
+     * 弹体、TNT 与浮游炮归因；玩家施放的卷轴仍是玩家来源，不在此列。
+     */
+    public static boolean sparesArmorDurability(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        try {
+            return isAngelDamageSource(source);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.sparesArmorDurability", ignored);
+            return false;
+        }
+    }
+
+    /** R2015：NeoForge 护甲耐久事件——天使攻击不扣受击者护甲耐久（盾牌另有独立事件）。 */
+    @SubscribeEvent
+    public static void onArmorHurtByAngel(
+            net.neoforged.neoforge.event.entity.living.ArmorHurtEvent event) {
+        try {
+            if (event != null && !event.isCanceled()
+                    && sparesArmorDurability(event.getDamageSource())) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.onArmorHurtByAngel", ignored);
+        }
+    }
+
+    public static boolean isLethalItem(ItemStack stack) {
+        return isLethalId(lethalItemId(stack));
+    }
+
+    public static boolean isLethalExecutionSource(DamageSource source) {
+        return source != null
+                && source.getClass().getName().startsWith("heckerpowered.lethal.");
+    }
+
+    private static boolean isLethalId(ResourceLocation id) {
+        return id != null && "lethal".equals(id.getNamespace());
+    }
+
+    private static boolean isLethalEntity(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        return isLethalId(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+    }
+
+    private static boolean isLethalHolder(Entity entity) {
+        if (!(entity instanceof Player player)) {
+            return false;
+        }
+        return isLethalId(lethalItemId(player.getMainHandItem()))
+                || isLethalId(lethalItemId(player.getOffhandItem()));
+    }
+
+    private static ResourceLocation lethalItemId(ItemStack stack) {
+        return stack == null || stack.isEmpty() ? null
+                : BuiltInRegistries.ITEM.getKey(stack.getItem());
+    }
+
+    public static boolean isLethalWeaponSource(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        if (isLethalExecutionSource(source)) {
+            return true;
+        }
+        try {
+            if (isLethalEntity(source.getDirectEntity()) || isLethalEntity(source.getEntity())
+                    || isLethalHolder(source.getDirectEntity())
+                    || isLethalHolder(source.getEntity())) {
+                return true;
+            }
+            ResourceLocation typeId = source.typeHolder().unwrapKey()
+                    .map(key -> key.location()).orElse(null);
+            if (isLethalId(typeId)) {
+                return true;
+            }
+            return "outOfWorld".equals(source.getMsgId())
+                    && source.getEntity() instanceof Player;
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
+            return false;
         }
     }
 
@@ -1606,10 +1923,19 @@ public final class AngelRules {
     /** R1470/R1472/R1660：玩家举盾挡住天使的近战——统一由本模组代挡，音效/耐久/反推齐全。 */
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
     public static void onShieldBlockAngelMelee(LivingIncomingDamageEvent event) {
+        if (event.isCanceled()) {
+            return;
+        }
         if (event.getEntity() instanceof Player player
                 && shieldBlocksAngelMelee(player, event.getSource())
                 && manualShieldBlock(player, event.getSource())) {
-            forceShieldBlock(player, shieldAngel(player, event.getSource()), event.getAmount());
+            if (manualShieldBlocksAngelMelee(player, event.getSource())) {
+                forceShieldBlock(player, shieldAngel(player, event.getSource()), event.getAmount());
+            } else {
+                // R2106：携带守望之盾的正面代挡（无需手持举盾）。
+                forceCarriedShieldBlock(player, shieldAngel(player, event.getSource()),
+                        event.getAmount(), false);
+            }
             event.setAmount(0.0F);
             event.setCanceled(true);
         }
@@ -1666,14 +1992,21 @@ public final class AngelRules {
                     || !(hit.getEntity() instanceof Player player)) {
                 return;
             }
+            boolean manual = shieldRaised(player);
+            boolean carried = !manual
+                    && com.maidsmart.combat.AngelShieldItem.hasCarriedAegis(player);
             if (!(trident.getOwner() instanceof EntityBulletAngel angel)
-                    || !shieldRaised(player)
+                    || (!manual && !carried)
                     || !shieldFaces(player, trident.getX(), trident.getY(), trident.getZ())) {
                 return;
             }
             event.setCanceled(true);
             trident.discard();
-            forceShieldBlock(player, angel, 8.0F);
+            if (manual) {
+                forceShieldBlock(player, angel, 8.0F);
+            } else {
+                forceCarriedShieldBlock(player, angel, 8.0F, false);
+            }
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
         }
@@ -1695,6 +2028,10 @@ public final class AngelRules {
                 || !isShield(stack)) {
             return false;
         }
+        // R2106：守望之盾·萨赫利尔永远不会被禁用/破盾。
+        if (stack.getItem() instanceof com.maidsmart.combat.AngelShieldItem) {
+            return false;
+        }
         return player.getCooldowns().isOnCooldown(stack.getItem());
     }
 
@@ -1708,6 +2045,10 @@ public final class AngelRules {
     public static boolean breakPlayerShield(ServerLevel level, Player player, ItemStack shield) {
         if (level == null || player == null || shield == null || shield.isEmpty()
                 || !isShield(shield)) {
+            return false;
+        }
+        // R2106：守望之盾·萨赫利尔不可被禁用/破盾（天使 100 次破盾与卫道士劈盾均无效）。
+        if (shield.getItem() instanceof com.maidsmart.combat.AngelShieldItem) {
             return false;
         }
         player.getCooldowns().addCooldown(shield.getItem(), SHIELD_BROKEN_TICKS);
@@ -1730,8 +2071,166 @@ public final class AngelRules {
                 && !shieldBroken(player, use);
     }
 
+    /**
+     * R1931：霜翼狙击的直伤走 setHealth，不经过原版受击事件；这里给盾牌补一条后门：
+     * 切磋中举着有效盾牌时整发枪击被盾牌吃下，并按切磋格挡计 1 点耐久与格挡次数。
+     */
+    public static boolean blockFrostwingWithShield(Player player, EntityBulletAngel angel, float amount) {
+        if (player == null || angel == null || player.level().isClientSide()) {
+            return false;
+        }
+        if (!angel.isPlayerDuel()) {
+            return false;
+        }
+        if (shieldRaised(player)) {
+            forceShieldBlock(player, angel, amount, true);
+            return true;
+        }
+        // R2106：携带守望之盾的正面代挡（无需手持举盾）。
+        ItemStack carried = com.maidsmart.combat.AngelShieldItem.findCarriedAegis(player);
+        if (carried.isEmpty()) {
+            return false;
+        }
+        if (!shieldFaces(player, angel.getX(),
+                angel.getY() + angel.getBbHeight() * 0.5D, angel.getZ())) {
+            return false;
+        }
+        forceCarriedShieldBlock(player, angel, amount, true);
+        return true;
+    }
+
+    /**
+     * R2106：守望之盾·萨赫利尔「通用被动」——卫道士斧等禁盾手段对这面盾不生效。
+     * 玩家正在举这面盾，或携带处于守望模式（默认）的这面盾时返回 true。
+     */
+    public static boolean shieldDisableImmune(Player player) {
+        if (player == null) {
+            return false;
+        }
+        try {
+            if (player.isUsingItem()) {
+                // 正在举的若是普通盾，原版禁盾照常生效；只保护守望之盾本身。
+                return com.maidsmart.combat.AngelShieldItem
+                        .isAngelShield(player.getUseItem());
+            }
+            return com.maidsmart.combat.AngelShieldItem.hasCarriedAegis(player);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.shieldDisableImmune", ignored);
+            return false;
+        }
+    }
+
+    /**
+     * R2106：守望之盾·萨赫利尔携带守望模式的代挡入口（由 {@code AngelShieldGuard} 调用）。
+     * 规则同原版盾：只挡正面、不挡 {@code bypasses_shield}、不挡穿透箭；手动举盾时交给既有链路。
+     */
+    public static boolean tryBlockWithCarriedShield(Player player, DamageSource source, float amount) {
+        try {
+            if (player == null || source == null || player.level().isClientSide
+                    || amount <= 0.0F || !player.isAlive()) {
+                return false;
+            }
+            if (shieldRaised(player)) {
+                return false;
+            }
+            if (source.is(BYPASSES_SHIELD_TAG) || isPiercingArrow(source)) {
+                return false;
+            }
+            ItemStack carried = com.maidsmart.combat.AngelShieldItem.findCarriedAegis(player);
+            if (carried.isEmpty()) {
+                return false;
+            }
+            net.minecraft.world.phys.Vec3 from = damageSourcePosition(source);
+            if (from == null || !shieldFaces(player, from.x, from.y, from.z)) {
+                return false;
+            }
+            EntityBulletAngel angel = shieldAngel(player, source);
+            boolean duel = angel != null && duelProtectionFor(angel);
+            if (angel != null && !duel) {
+                String path = damagePath(source);
+                if (isMagicSource(source) || isExplosionDamage(path)
+                        || path.contains("bullet") || path.contains("gun") || isProjectile(source)) {
+                    return false;
+                }
+            }
+            Entity attacker = angel != null ? angel : shieldDirect(source);
+            forceCarriedShieldBlock(player, attacker, amount, duel);
+            return true;
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.tryBlockWithCarriedShield", ignored);
+            return false;
+        }
+    }
+
+    /** R2106：携带守望之盾代挡的格挡表现（无耐久/无冷却/不可破）。 */
+    private static void forceCarriedShieldBlock(Player player, Entity attacker, float amount,
+                                                boolean forceDuel) {
+        if (player == null || player.level().isClientSide) {
+            return;
+        }
+        ItemStack carried = com.maidsmart.combat.AngelShieldItem.findCarriedAegis(player);
+        if (carried.isEmpty()) {
+            return;
+        }
+        // 原版格挡广播 entityEvent 29（客户端播 item.shield.block）。
+        player.level().broadcastEntityEvent(player, (byte) 29);
+        if (player.level() instanceof ServerLevel server) {
+            server.sendParticles(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK,
+                    player.getX(), player.getY() + 1.1D, player.getZ(),
+                    8, 0.35D, 0.25D, 0.35D, 0.02D);
+        }
+        boolean duel = forceDuel
+                || (attacker instanceof EntityBulletAngel duelAngel && duelProtectionFor(duelAngel));
+        if (duel) {
+            DUEL_NULLIFIED.put(player.getUUID(), player.level().getGameTime());
+            if (attacker instanceof EntityBulletAngel shieldAngel) {
+                shieldAngel.registerDuelShieldBlock(forceDuel);
+                SHIELD_COUNT_AT.put(player.getUUID(), player.level().getGameTime());
+            }
+        }
+        // 格挡动作可见反馈。
+        player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        com.maidsmart.tool.PromaidLog.log("盾牌", "守望之盾携带代挡 amount=" + amount
+                + " 切磋=" + duel + " 物=angel_shield");
+        if (attacker instanceof LivingEntity living && living.isAlive()) {
+            double dx = living.getX() - player.getX();
+            double dz = living.getZ() - player.getZ();
+            double len = Math.sqrt(dx * dx + dz * dz);
+            if (len > 1.0E-4D) {
+                living.knockback(0.5D, dx / len, dz / len);
+                player.knockback(0.4D, dx / len, dz / len);
+            }
+        }
+    }
+
+    private static final net.minecraft.tags.TagKey<DamageType> BYPASSES_SHIELD_TAG =
+            net.minecraft.tags.TagKey.create(Registries.DAMAGE_TYPE,
+                    ResourceLocation.fromNamespaceAndPath("minecraft", "bypasses_shield"));
+
+    private static boolean isPiercingArrow(DamageSource source) {
+        return source != null
+                && source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow
+                && arrow.getPierceLevel() > 0;
+    }
+
+    private static net.minecraft.world.phys.Vec3 damageSourcePosition(DamageSource source) {
+        if (source == null) {
+            return null;
+        }
+        net.minecraft.world.phys.Vec3 from = source.getSourcePosition();
+        if (from != null) {
+            return from;
+        }
+        Entity e = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
+        return e != null ? e.position() : null;
+    }
+
     /** R1472 / R1658：按原版口径演一次盾牌格挡——客户端音效、耐久、双方反推。 */
     private static void forceShieldBlock(Player player, Entity attacker, float amount) {
+        forceShieldBlock(player, attacker, amount, false);
+    }
+
+    private static void forceShieldBlock(Player player, Entity attacker, float amount, boolean forceDuel) {
         if (player == null || player.level().isClientSide()) {
             return;
         }
@@ -1750,13 +2249,14 @@ public final class AngelRules {
         int before = use.isEmpty() ? 0 : use.getDamageValue();
         int max = use.isEmpty() ? 0 : use.getMaxDamage();
         // R1666：切磋保护——挡下她的任何一击都只扣 1 点耐久（不再按伤害数值扣、也不再要求 >=3）
-        boolean duel = attacker instanceof EntityBulletAngel duelAngel && duelProtectionFor(duelAngel);
+        boolean duel = forceDuel
+                || (attacker instanceof EntityBulletAngel duelAngel && duelProtectionFor(duelAngel));
         if (duel) {
             // R1669：记下这一拍是正面挡下的——settleDuelDamage 不许再按缺口把伤害补写回来
             DUEL_NULLIFIED.put(player.getUUID(), player.level().getGameTime());
             // R1788：1~3 段格挡奖励计数（满 10 次由实体侧停手 5 秒）
             if (attacker instanceof EntityBulletAngel shieldAngel) {
-                shieldAngel.registerDuelShieldBlock();
+                shieldAngel.registerDuelShieldBlock(forceDuel);
                 SHIELD_COUNT_AT.put(player.getUUID(), player.level().getGameTime());
             }
         }
@@ -1832,13 +2332,15 @@ public final class AngelRules {
      * 「伤害事件被盾取消 → 强制补伤又把它打回来」是第 5 段越挡越痛的另一半原因。
      */
     public static boolean shieldBlocksFor(Player player, Entity attacker) {
-        if (player == null || attacker == null || player.level().isClientSide()) {
+        if (player == null || attacker == null || player.level().isClientSide) {
             return false;
         }
         if (!(attacker instanceof EntityBulletAngel angel) || !duelProtectionFor(angel)) {
             return false;
         }
-        return shieldRaised(player)
+        boolean protectedNow = shieldRaised(player)
+                || com.maidsmart.combat.AngelShieldItem.hasCarriedAegis(player);
+        return protectedNow
                 && shieldFaces(player, attacker.getX(),
                 attacker.getY() + attacker.getBbHeight() * 0.5D, attacker.getZ());
     }
@@ -1854,7 +2356,11 @@ public final class AngelRules {
             return;
         }
         SHIELD_FX_AT.put(player.getUUID(), now);
-        forceShieldBlock(player, attacker, 8.0F);
+        if (shieldRaised(player)) {
+            forceShieldBlock(player, attacker, 8.0F);
+        } else if (com.maidsmart.combat.AngelShieldItem.hasCarriedAegis(player)) {
+            forceCarriedShieldBlock(player, attacker, 8.0F, false);
+        }
     }
 
     /** R1664：法术伤害源——优先星之魔女同款 {@code irons_spellbooks:ender_magic}，
@@ -1895,11 +2401,9 @@ public final class AngelRules {
         return angel.damageSources().indirectMagic(angel, angel);
     }
 
-    /** R1762：过载的两半伤害类型——普通半 maid_smart:overload（护甲 / 附魔 / 效果
-     *  照常）与绝对半 maid_smart:overload_true（自家数据包把它挂进原版
-     *  bypasses_armor / bypasses_effects / bypasses_enchantments 标签；受击无敌帧与
-     *  创造保护照常）；两半都走真实 hurt，
-     *  类型缺失时兜底普通攻击伤。 */
+    /** R1762/R2093：过载两半伤害类型——普通半 maid_smart:overload（护甲/附魔/效果照常）
+     *  与绝对半 maid_smart:overload_true（穿过护甲/效果/附魔）；两半都在受击前清目标
+     *  无敌帧并登记 bypasses_cooldown，创造保护照常；类型缺失时兜底普通攻击伤。 */
     public static DamageSource overloadSource(EntityBulletAngel angel, boolean absolute) {
         try {
             var key = net.minecraft.resources.ResourceKey.create(
@@ -1916,6 +2420,81 @@ public final class AngelRules {
             com.maidsmart.diag.Diag.swallow("AngelRules.overloadSource", t);
         }
         return angel.damageSources().mobAttack(angel);
+    }
+
+    /** R2092：阿瓦契尔/霜翼专用最高档伤害源：穿透护甲/抗性/附魔、冷却、无敌帧与护盾。 */
+    public static DamageSource avachielSource(LivingEntity attacker) {
+        if (attacker == null) {
+            return null;
+        }
+        try {
+            var key = net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DAMAGE_TYPE,
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                            "maid_smart", "avachiel"));
+            var holder = attacker.level().registryAccess()
+                    .registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE)
+                    .getHolder(key).orElse(null);
+            if (holder != null) {
+                return new DamageSource(holder, attacker, attacker);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.avachielSource", t);
+        }
+        return attacker.damageSources().mobAttack(attacker);
+    }
+
+    /** R2095：给伤害源换一个临时箭直接来源，让依赖直接实体类型的远程判定走正常受击入口。 */
+    private static DamageSource projectileSource(LivingEntity attacker, LivingEntity target,
+                                                 String typePath) {
+        if (attacker == null) {
+            return null;
+        }
+        try {
+            var key = net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DAMAGE_TYPE,
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                            "maid_smart", typePath));
+            var holder = attacker.level().registryAccess()
+                    .registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE)
+                    .getHolder(key).orElse(null);
+            if (holder != null) {
+                Entity direct = null;
+                try {
+                    direct = net.minecraft.world.entity.EntityType.ARROW.create(attacker.level());
+                    if (direct != null) {
+                        double tx = target == null ? attacker.getX() : target.getX();
+                        double ty = target == null ? attacker.getY()
+                                : target.getY() + target.getBbHeight() * 0.5D;
+                        double tz = target == null ? attacker.getZ() : target.getZ();
+                        direct.setPos(tx, ty, tz);
+                        if (direct instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow) {
+                            arrow.setOwner(attacker);
+                        }
+                    }
+                } catch (Throwable t) {
+                    com.maidsmart.diag.Diag.swallow("AngelRules.projectileDirect", t);
+                }
+                return new DamageSource(holder, direct != null ? direct : attacker, attacker);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.projectileSource", t);
+        }
+        return null;
+    }
+
+    /** R2095：阿瓦契尔枪伤受击管线兜底源（直接来源为临时箭，攻击者仍归天使/玩家）。 */
+    public static DamageSource avachielProjectileSource(LivingEntity attacker, LivingEntity target) {
+        DamageSource source = projectileSource(attacker, target, "avachiel");
+        return source != null ? source : avachielSource(attacker);
+    }
+
+    /** R2095：过载受击管线源（保持 overload/overload_true 类型，仅把直接来源换成临时箭）。 */
+    public static DamageSource overloadProjectileSource(EntityBulletAngel angel, boolean absolute,
+                                                        LivingEntity target) {
+        DamageSource source = projectileSource(angel, target,
+                absolute ? "overload_true" : "overload");
+        return source != null ? source : overloadSource(angel, absolute);
     }
 
     /** R1763：终局死界式随机类型池——普通半每发从原版伤害类型里随机抽一种
@@ -1957,10 +2536,11 @@ public final class AngelRules {
 
     /** R1552/R1586：复活、开场鞠躬期间无敌——在事件层取消一切指向她的受击，
      * 其它模组的监听器也看不到这一次（与复活同一份口径）。 */
-    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGH)
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
     public static void onReviveInvulnerable(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof EntityBulletAngel angel
-                && (angel.isReviving() || angel.isIntro())) {
+                && (angel.isReviving() || angel.isIntro() || angel.isCapGuarded())) {
+            event.setAmount(0.0F);
             event.setCanceled(true);
         }
     }
@@ -2103,7 +2683,8 @@ public final class AngelRules {
     /** R1597/R1598：终段裁决——女仆承伤 ×10；玩家与友方单位 ×0.2；其余生物照旧。 */
     @SubscribeEvent
     public static void onFinalVerdictDamage(LivingIncomingDamageEvent event) {
-        if (!(event.getSource().getDirectEntity() instanceof EntityBulletAngel angel)
+        EntityBulletAngel angel = attributedAngel(event.getSource());
+        if (angel == null
                 || event.getEntity() == angel
                 || !EntityBulletAngel.finalVerdictOf(angel)) {
             return;
@@ -2249,6 +2830,11 @@ public final class AngelRules {
             return;
         }
         LivingEntity victim = event.getEntity();
+        // R2084：5 秒硬防护窗口内不接受任何伤害改写
+        if (victim instanceof EntityBulletAngel guardAngel && guardAngel.isCapGuarded()) {
+            event.setNewDamage(0.0F);
+            return;
+        }
         if (victim instanceof Player) {
             EntityBulletAngel angel = attributedAngel(event.getSource());
             // R1658：切磋伤害已在 incoming 层按段位减伤——这里只补非切磋场次，避免叠乘
@@ -2289,6 +2875,9 @@ public final class AngelRules {
                 }
             }
             if (!playerDealt && !playerExplosion) {
+                if (isLethalWeaponSource(event.getSource())) {
+                    event.setNewDamage(1.0F);
+                }
                 return;
             }
             // R1765：玩家对她的增伤机制全部删除（旧的风灵定身窗口加成 / 夺器叠层 /
@@ -2297,7 +2886,8 @@ public final class AngelRules {
             if (angel.isPlayerDuel()) {
                 // R1677：被玩家打中 → 10 秒无法回血、黄心清空
                 // R1743：鞘翅滑翔玩家的攻击不触发禁疗——滑翔打她已有减半与轻拖两道惩罚
-                if (!playerGliding) {
+                // R1900：触发单发限伤的命中也不给禁疗
+                if (!playerGliding && !angel.hitCappedThisTick()) {
                     angel.markNoHeal();
                 }
             }
@@ -2312,6 +2902,9 @@ public final class AngelRules {
             // R1765：最后阶段不再有 99% 全类型免伤——玩家可以正面打穿
             if (Math.abs(mult - 1.0F) > 1.0E-4F) {
                 event.setNewDamage(event.getNewDamage() * mult);
+            }
+            if (isLethalWeaponSource(event.getSource())) {
+                event.setNewDamage(1.0F);
             }
         }
     }
@@ -2328,6 +2921,11 @@ public final class AngelRules {
             return;
         }
         LivingEntity target = event.getEntity();
+        // R2084：5 秒硬防护窗口内不接受任何伤害改写
+        if (target instanceof EntityBulletAngel guardAngel && guardAngel.isCapGuarded()) {
+            event.setNewDamage(0.0F);
+            return;
+        }
         if (!isProtected(target)) {
             return;
         }
@@ -2378,6 +2976,29 @@ public final class AngelRules {
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof EntityBulletAngel angel) {
+            Entity src = event.getSource() == null ? null
+                    : (event.getSource().getEntity() != null
+                    ? event.getSource().getEntity() : event.getSource().getDirectEntity());
+            if (src instanceof LivingEntity attacker
+                    && !(attacker instanceof net.minecraft.world.entity.player.Player)
+                    && !EntityBulletAngel.isPlayerSide(attacker)) {
+                AngelGuard.noteAggressor(angel, attacker);
+                // R2108：外模会绕过 hurt 直接投递伤害事件并写血；只有非有限/负伤害
+                // 才登记为代码级攻击，普通有限 Boss 伤害照常只记攻击者。
+                float incoming = event.getAmount();
+                if (incoming >= AngelGuard.EXTREME_LETHAL_DAMAGE) {
+                    AngelGuard.noteExtremeAggressor(angel, attacker);
+                }
+                if (!Float.isFinite(incoming) || incoming < 0.0F) {
+                    AngelGuard.noteExternalCodeTamper(angel, "hurt=" + incoming, attacker);
+                }
+            }
+            // R2084：5 秒硬防护 / 复活 / 开场期间直接吞掉伤害事件，第三方也无法补回
+            if (angel.isCapGuarded() || angel.isReviving() || angel.isIntro()) {
+                event.setAmount(0.0F);
+                event.setCanceled(true);
+                return;
+            }
             // R1821：切磋里无敌单位打她——Hurt 入口就归零，不进入后续补伤/留血
             if (invincibleDuelSource(angel, event.getSource())) {
                 BULLET_DAMAGE.remove(angel.getUUID());
@@ -2541,19 +3162,26 @@ public final class AngelRules {
         if (owner instanceof EntityBulletAngel angel) {
             return angel;
         }
-        // R1645f：浮游炮的枪架/弓架打出的伤害归因回天使
+        // R1645f/R2076：浮游炮的枪架/弓架打出的伤害归因回天使
         Entity shooter = source.getEntity() != null ? source.getEntity() : direct;
-        if (shooter != null
-                && shooter.getPersistentData().getBoolean("PromaidAngelFunnelShooter")
-                && shooter.level() instanceof ServerLevel level) {
-            java.util.UUID ownerId = shooter.getPersistentData()
-                    .getUUID("PromaidAngelFunnelOwner");
-            Entity found = ownerId == null ? null : level.getEntity(ownerId);
-            if (found instanceof EntityBulletAngel angel) {
-                return angel;
-            }
+        EntityBulletAngel funnelAngel = funnelOwner(shooter);
+        if (funnelAngel != null) {
+            return funnelAngel;
         }
         return null;
+    }
+
+    /** R2076：浮游炮枪架（ArmorStand）归因到背后的枪弹天使。 */
+    public static EntityBulletAngel funnelOwner(Entity shooter) {
+        if (shooter == null
+                || !shooter.getPersistentData().getBoolean("PromaidAngelFunnelShooter")
+                || !(shooter.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        java.util.UUID ownerId = shooter.getPersistentData()
+                .getUUID("PromaidAngelFunnelOwner");
+        Entity found = ownerId == null ? null : level.getEntity(ownerId);
+        return found instanceof EntityBulletAngel angel ? angel : null;
     }
 
     /**
@@ -2566,7 +3194,8 @@ public final class AngelRules {
     public static void onWitchWhitelist(LivingIncomingDamageEvent event) {
         if (AngelTargeting.isStarWitch(event.getEntity())
                 && !AngelTargeting.duelPatchLoaded()
-                && attributedAngel(event.getSource()) != null) {
+                && attributedAngel(event.getSource()) != null
+                && !isGunOrOverdriveSource(event.getSource())) {
             event.setCanceled(true);
         }
     }
@@ -2591,11 +3220,64 @@ public final class AngelRules {
                     || !isWitchImmune(hit.getEntity())) {
                 return;
             }
-            if (angelProjectile(event.getProjectile())) {
+            if (angelProjectile(event.getProjectile())
+                    && !((net.minecraft.world.entity.Entity) event.getProjectile())
+                    .getPersistentData().getBoolean("PromaidAngelFunnelOverdrive")) {
                 event.setCanceled(true);
             }
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
+        }
+    }
+
+    /**
+     * R1972：天使射出的箭矢命中敌人或方块时，在落点留下白莲。
+     * 箭矢归属取 Owner；三叉戟与其余实体的箭不处理；已取消的命中不补特效。
+     */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void onAngelArrowImpact(
+            net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) {
+        try {
+            // R2049：连射箭撞方块直接收掉，不再插在方块里停留。
+            if (event.getProjectile()
+                    instanceof net.minecraft.world.entity.projectile.AbstractArrow rapid
+                    && com.maidsmart.combat.AngelBowItem.isRapidArrow(rapid)
+                    && event.getRayTraceResult()
+                    instanceof net.minecraft.world.phys.BlockHitResult) {
+                event.setCanceled(true);
+                rapid.discard();
+                return;
+            }
+            if (event.isCanceled()) {
+                return;
+            }
+            if (!(event.getProjectile()
+                    instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow)
+                    || arrow instanceof net.minecraft.world.entity.projectile.ThrownTrident) {
+                return;
+            }
+            if (!(arrow.level() instanceof ServerLevel server)) {
+                return;
+            }
+            if (!(arrow.getOwner() instanceof EntityBulletAngel angel)) {
+                return;
+            }
+            net.minecraft.world.phys.HitResult hit = event.getRayTraceResult();
+            if (hit == null) {
+                return;
+            }
+            net.minecraft.world.phys.Vec3 pos = hit.getLocation();
+            if (pos == null) {
+                return;
+            }
+            double radius = AngelLoadout.usesMachineGunBow(angel, angel.getPhase().index())
+                    ? 0.62D : 0.78D;
+            int seed = arrow.getId() * 31 + (int) (server.getGameTime() & 0xFFFFL);
+            AngelStateNetworking.sendFxImpact(server, AngelStateNetworking.newFxId(),
+                    pos.x, pos.y, pos.z, radius,
+                    AngelStateNetworking.FX_STYLE_ANGEL_ARROW_LOTUS, seed);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.angelArrowImpact", ignored);
         }
     }
 
@@ -2613,8 +3295,39 @@ public final class AngelRules {
                 && owner.getPersistentData().getBoolean("PromaidAngelFunnelShooter");
     }
 
-    /** R1470：玩家举盾正面挡住天使的长矛/三叉戟；R1656：重锤也能挡；R1658：必须面朝来袭方向。 */
+    /** R2106：手动举盾或携带守望之盾（正面）任一成立即视为挡住天使攻击。 */
     private static boolean shieldBlocksAngelMelee(Player player, DamageSource source) {
+        return manualShieldBlocksAngelMelee(player, source)
+                || carriedShieldBlocksAngelMelee(player, source);
+    }
+
+    /** R2106：携带守望之盾·萨赫利尔的正面格挡判定（不改变手动举盾的原有口径）。 */
+    private static boolean carriedShieldBlocksAngelMelee(Player player, DamageSource source) {
+        if (player == null || source == null || player.level().isClientSide) {
+            return false;
+        }
+        ItemStack carried = com.maidsmart.combat.AngelShieldItem.findCarriedAegis(player);
+        if (carried.isEmpty()) {
+            return false;
+        }
+        EntityBulletAngel angel = shieldAngel(player, source);
+        if (angel == null) {
+            return false;
+        }
+        net.minecraft.world.phys.Vec3 from = damageSourcePosition(source);
+        if (from == null || !shieldFaces(player, from.x, from.y, from.z)) {
+            return false;
+        }
+        if (duelProtectionFor(angel)) {
+            return true;
+        }
+        String path = damagePath(source);
+        return !(isMagicSource(source) || isExplosionDamage(path)
+                || path.contains("bullet") || path.contains("gun") || isProjectile(source));
+    }
+
+    /** R1470：玩家举盾正面挡住天使的长矛/三叉戟；R1656：重锤也能挡；R1658：必须面朝来袭方向。 */
+    private static boolean manualShieldBlocksAngelMelee(Player player, DamageSource source) {
         if (player == null || source == null || !player.isUsingItem()) {
             return false;
         }
@@ -2912,6 +3625,17 @@ public final class AngelRules {
             return;
         }
         CompoundTag tag = dataOf(mob);
+        // R1953：风灵/玩家风灵定身持久标签——重载后静态表已清空，按定身前原始状态恢复 AI，防止永久 NoAI。
+        if (tag.getBoolean("PromaidWildPinNoAi")) {
+            mob.setNoAi(tag.getBoolean("PromaidWildPinWasNoAi"));
+            tag.remove("PromaidWildPinNoAi");
+            tag.remove("PromaidWildPinWasNoAi");
+        }
+        if (tag.getBoolean("PromaidSpellPinNoAi")) {
+            mob.setNoAi(tag.getBoolean("PromaidSpellPinWasNoAi"));
+            tag.remove("PromaidSpellPinNoAi");
+            tag.remove("PromaidSpellPinWasNoAi");
+        }
         // R1561：击杀过玩家的标记从持久数据补回内存表
         AngelTargeting.restorePlayerKiller(mob);
         // R1544：重启后没有天使在场就解除上一轮的定身，避免幽灵永远卡住
@@ -3097,9 +3821,13 @@ public final class AngelRules {
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel() instanceof ServerLevel domeLevel) {
+            releaseWildPins(domeLevel.getGameTime()); // R1953：全局释放到期风灵定身，不依赖天使 tick
             EntityBulletAngel.tickHorrorPins(domeLevel);
             EntityBulletAngel.drainDomeCleanup(domeLevel);
             AngelAltar.onLevelTick(domeLevel);
+            AngelPunishment.onLevelTick(domeLevel);
+            AngelPercentLedger.tickServer(domeLevel); // R2105：枪伤百分比账本跨拍补送
+            com.maidsmart.diag.SyncDiag.tickServer(domeLevel); // R2102 诊断：旁观实体/同步血量变化
         }
         if (RETIRED.isEmpty()) {
             return;
@@ -3340,6 +4068,10 @@ public final class AngelRules {
         if (!(event.getTarget() instanceof EntityBulletAngel angel)) {
             return;
         }
+        // R2022：记录本拍玩家左键上下文，供无视 hurt 直写血的神器归回玩家路径。
+        if (!angel.level().isClientSide()) {
+            angel.notePlayerAttackContext(event.getEntity());
+        }
         ResourceLocation id = heldId(event.getEntity());
         if (id == null || !PRANK_NAMESPACES.contains(id.getNamespace())) {
             return;
@@ -3397,6 +4129,58 @@ public final class AngelRules {
     }
 
     private static boolean taczGuardHooked;
+    /** R2076：TACZ 枪伤 Pre 公开 API 反射句柄（只改事件公开字段，不触碰第三方内部状态）。 */
+    private static boolean taczPreResolved;
+    private static java.lang.reflect.Method taczPreGetBase;
+    private static java.lang.reflect.Method taczPreSetBase;
+    private static java.lang.reflect.Method taczPreGetHurt;
+    private static java.lang.reflect.Method taczPreGetAttacker;
+    private static java.lang.reflect.Method taczPreGetBullet;
+    private static java.lang.reflect.Method taczPreSetDamageSource;
+    private static Object taczPartNonAp;
+    private static Object taczPartAp;
+
+    private static boolean resolveTaczPreApi() {
+        if (taczPreResolved) {
+            return taczPreGetBase != null && taczPreSetBase != null
+                    && taczPreGetHurt != null && taczPreGetAttacker != null
+                    && taczPreGetBullet != null && taczPreSetDamageSource != null
+                    && taczPartNonAp != null && taczPartAp != null;
+        }
+        taczPreResolved = true;
+        try {
+            Class<?> pre = Class.forName(
+                    "com.tacz.guns.api.event.common.EntityHurtByGunEvent$Pre");
+            Class<?> part = Class.forName(
+                    "com.tacz.guns.api.event.common.GunDamageSourcePart");
+            taczPreGetBase = taczMethod(pre, "getBaseAmount");
+            taczPreSetBase = taczMethod(pre, "setBaseAmount", float.class);
+            taczPreGetHurt = taczMethod(pre, "getHurtEntity");
+            taczPreGetAttacker = taczMethod(pre, "getAttacker");
+            taczPreGetBullet = taczMethod(pre, "getBullet");
+            taczPreSetDamageSource = taczMethod(pre, "setDamageSource",
+                    part, DamageSource.class);
+            for (Object value : part.getEnumConstants()) {
+                String name = String.valueOf(value);
+                if ("NON_ARMOR_PIERCING".equals(name)) {
+                    taczPartNonAp = value;
+                } else if ("ARMOR_PIERCING".equals(name)) {
+                    taczPartAp = value;
+                }
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.taczPre", ignored);
+        }
+        return taczPreGetBase != null && taczPreSetBase != null
+                && taczPreGetHurt != null && taczPreGetAttacker != null
+                && taczPreGetBullet != null && taczPreSetDamageSource != null
+                && taczPartNonAp != null && taczPartAp != null;
+    }
+
+    private static java.lang.reflect.Method taczMethod(Class<?> owner, String name,
+                                                        Class<?>... args) throws NoSuchMethodException {
+        return owner.getMethod(name, args);
+    }
 
     /**
      * R1565：TACZ（永恒枪械工坊）的 EntityHurtByGunEvent$Pre 守门——装了 TACZ 才挂。
@@ -3434,34 +4218,98 @@ public final class AngelRules {
 
     private static void onTaczPreUncancel(net.neoforged.bus.api.Event event) {
         try {
-            Object hurt = event.getClass().getMethod("getHurtEntity").invoke(event);
-            if (!(hurt instanceof EntityBulletAngel angel)) {
+            if (!resolveTaczPreApi()) {
                 return;
+            }
+            Object hurt = taczPreGetHurt.invoke(event);
+            if (hurt instanceof EntityBulletAngel angel) {
+                if (event instanceof net.neoforged.bus.api.ICancellableEvent cancellable
+                        && cancellable.isCanceled()) {
+                    cancellable.setCanceled(false);
+                }
+                angel.scrubDismemberState();
             }
             if (event instanceof net.neoforged.bus.api.ICancellableEvent cancellable
                     && cancellable.isCanceled()) {
-                cancellable.setCanceled(false);
+                return;
             }
-            angel.scrubDismemberState();
+            applyFunnelOverdrive(event);
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("AngelRules", ignored);
         }
     }
 
-    /** R1612：过载加持她本人手中的枪械——每次枪械命中补一发过载必中直伤（与浮游炮同一段）。
-     *  浮游炮的弹在 fire() 里打了 PromaidAngelFunnelBullet 记号，这里跳过，不重复吃。 */
+    /** R2076：过载浮游炮实弹——提高基础伤害、把伤害源替换为过载类型，并排队一段附加伤害。 */
+    private static void applyFunnelOverdrive(Object event) {
+        if (!resolveTaczPreApi()) {
+            return;
+        }
+        try {
+            Object hurt = taczPreGetHurt.invoke(event);
+            Object attacker = taczPreGetAttacker.invoke(event);
+            if (!(hurt instanceof LivingEntity target)
+                    || !(attacker instanceof Entity attackerEntity)) {
+                return;
+            }
+            if (attackerEntity instanceof EntityBulletAngel own) {
+                if (own.isOverdrive()
+                        && !(target instanceof net.minecraft.world.entity.player.Player)) {
+                    AngelForceHealth.clearDamageFrames(target);
+                    Object bullet = taczPreGetBullet.invoke(event);
+                    if (bullet instanceof Entity b) {
+                        b.getPersistentData().putBoolean("PromaidAngelFunnelOverdrive", true);
+                    }
+                }
+                return;
+            }
+            EntityBulletAngel angel = funnelOwner(attackerEntity);
+            if (angel == null || !angel.isOverdrive()
+                    || target == angel || !target.isAlive()
+                    || !(angel.level() instanceof ServerLevel server)) {
+                return;
+            }
+            AngelForceHealth.clearDamageFrames(target);
+            Object bullet = taczPreGetBullet.invoke(event);
+            if (bullet instanceof Entity b) {
+                CompoundTag pd = b.getPersistentData();
+                pd.putBoolean("PromaidAngelFunnelBullet", true);
+                pd.putBoolean("PromaidAngelFunnelOverdrive", true);
+            }
+            Object baseObj = taczPreGetBase.invoke(event);
+            float base = baseObj instanceof Number n ? n.floatValue() : 0.0F;
+            if (base <= 0.0F || Float.isNaN(base) || Float.isInfinite(base)) {
+                return;
+            }
+            float boosted = base * AngelArsenal.overdriveBulletMultiplier();
+            taczPreSetBase.invoke(event, boosted);
+            DamageSource odSource = AngelTuning.trueDamage()
+                    ? overloadSource(angel, true) : overloadSource(angel, false);
+            taczPreSetDamageSource.invoke(event, taczPartNonAp, odSource);
+            taczPreSetDamageSource.invoke(event, taczPartAp, odSource);
+            AngelArsenal.queueFunnelOverdriveBonus(angel, server, target,
+                    AngelArsenal.overdriveBulletBonus(boosted));
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("AngelRules.funnelOverdrive", ignored);
+        }
+    }
+
+    /** R1612/R2076：过载加持她本人手中的枪械——Post 阶段排队一段附加伤害。
+     *  浮游炮实弹已在 Pre 阶段按枪架归因强化并打 PromaidAngelFunnelBullet 记号，这里跳过。 */
     private static void onTaczPostOverdrive(net.neoforged.bus.api.Event event) {
         try {
-            Object shooter = event.getClass().getMethod("getAttacker").invoke(event);
+            if (!resolveTaczPreApi()) {
+                return;
+            }
+            Object shooter = taczPreGetAttacker.invoke(event);
             if (!(shooter instanceof EntityBulletAngel angel) || !angel.isOverdrive()) {
                 return;
             }
-            Object bullet = event.getClass().getMethod("getBullet").invoke(event);
+            Object bullet = taczPreGetBullet.invoke(event);
             if (bullet instanceof net.minecraft.world.entity.Entity b
                     && b.getPersistentData().getBoolean("PromaidAngelFunnelBullet")) {
                 return;
             }
-            Object victim = event.getClass().getMethod("getHurtEntity").invoke(event);
+            Object victim = taczPreGetHurt.invoke(event);
             if (!(victim instanceof LivingEntity target) || target == angel
                     || !(angel.level() instanceof ServerLevel server)) {
                 return;
@@ -3634,6 +4482,14 @@ public final class AngelRules {
             return;
         }
         long now = server.getGameTime();
+        if (phase >= 6 && phase <= 8) {
+            // R2065：切磋保护开启时，进入 6~8 段立刻把她的全部法术强制推入冷却（不再满额开场）。
+            com.maidsmart.angel.AngelNativeSpells.forceAllOnCooldown(angel);
+            int forced = com.maidsmart.combat.MaidSpellCastCompat.forceAngelSpellsOnCooldown(angel);
+            com.maidsmart.tool.PromaidLog.log("切磋·法术",
+                    com.maidsmart.tool.PromaidLog.nameOf(angel) + " 进入第 " + phase
+                            + " 段：法术全部进入冷却（ISS 写入 " + forced + " 条）");
+        }
         if (phase >= 4) {
             ORB_READY_AT.put(angel.getUUID(), now + 200L);
         }
@@ -3692,6 +4548,9 @@ public final class AngelRules {
     /** R1738：关服 / 换世界时清空登记表。 */
     public static void clearPlayerCastSpirits() {
         PLAYER_CAST_SPIRITS.clear();
+        WILD_PINNED.clear();
+        WILD_ORBS.clear();
+        WILD_READY_AT.clear();
     }
 
     /**
@@ -4778,13 +5637,7 @@ public final class AngelRules {
             foe.hurt(foe.damageSources().magic(),
                     AngelTuning.skill(AngelTuning.wildOrbDamage()));
             if (foe instanceof net.minecraft.world.entity.Mob mob) {
-                PinnedMob pinned = new PinnedMob();
-                pinned.body = mob;
-                pinned.noAi = mob.isNoAi();
-                pinned.until = now + 80L;
-                mob.setNoAi(true);
-                mob.setDeltaMovement(0.0D, 0.0D, 0.0D);
-                WILD_PINNED.put(mob.getUUID(), pinned);
+                pinWildMob(mob, now);
                 // R1861：风灵已经贴脸确认的敌人，直接锁给她——新锁定的视线门不能把
                 // 「风灵能穿墙找到、她隔墙看不见」的目标挡在外面。
                 if (angel.canAttack(foe)) {
@@ -4845,6 +5698,25 @@ public final class AngelRules {
         return best;
     }
 
+    /** R1953：风灵定身——重复命中保留首次进入定身前的 noAi 并按剩余时间叠加，写持久标签供重载恢复。 */
+    private static void pinWildMob(net.minecraft.world.entity.Mob mob, long now) {
+        PinnedMob prev = WILD_PINNED.get(mob.getUUID());
+        boolean originalNoAi = prev != null ? prev.noAi : mob.isNoAi();
+        long until = (prev != null && prev.until > now ? prev.until : now) + 80L;
+        if (prev == null) {
+            CompoundTag tag = dataOf(mob);
+            tag.putBoolean("PromaidWildPinNoAi", true);
+            tag.putBoolean("PromaidWildPinWasNoAi", originalNoAi);
+        }
+        PinnedMob pinned = new PinnedMob();
+        pinned.body = mob;
+        pinned.noAi = originalNoAi;
+        pinned.until = until;
+        WILD_PINNED.put(mob.getUUID(), pinned);
+        mob.setNoAi(true);
+        mob.setDeltaMovement(0.0D, 0.0D, 0.0D);
+    }
+
     private static void releaseWildPins(long now) {
         java.util.Iterator<java.util.Map.Entry<java.util.UUID, PinnedMob>> it =
                 WILD_PINNED.entrySet().iterator();
@@ -4854,9 +5726,13 @@ public final class AngelRules {
             if (!expired) {
                 continue;
             }
-            if (pinned.body != null && pinned.body.isAlive()
-                    && pinned.body instanceof net.minecraft.world.entity.Mob mob) {
-                mob.setNoAi(pinned.noAi);
+            if (pinned.body instanceof net.minecraft.world.entity.Mob mob) {
+                if (mob.isAlive()) {
+                    mob.setNoAi(pinned.noAi);
+                }
+                CompoundTag tag = dataOf(mob);
+                tag.remove("PromaidWildPinNoAi");
+                tag.remove("PromaidWildPinWasNoAi");
             }
             it.remove();
         }
@@ -5643,6 +6519,15 @@ public final class AngelRules {
         return false;
     }
 
+
+    public static boolean directDuelZoneBlocks(EntityBulletAngel angel, Player player) {
+        return angel != null && player != null
+                && duelProtectionFor(angel) && shieldZoneBlocks(angel, player);
+    }
+
+    public static void directDuelFloor(EntityBulletAngel angel, Player player, float hpBefore) {
+        finishIfFloored(angel, player, hpBefore);
+    }
 
     private static Player nearestDuelPlayer(ServerLevel server, EntityBulletAngel angel,
                                             double x, double y, double z, double range) {

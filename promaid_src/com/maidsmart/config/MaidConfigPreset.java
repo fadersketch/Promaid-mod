@@ -117,7 +117,8 @@ public final class MaidConfigPreset {
             "misc.cookSmeltAllow", "misc.cookSmeltAny", "misc.cookSmeltDeny", "misc.cookSmeltOres",
             "misc.cookSmokerBlast", "misc.brewAuto", "misc.brewRadius",
             "misc.angelDuelProtection", "misc.angelDuelDeathStarWitch",
-            "misc.angelNoBlockBreak", "misc.overlayUnderShaderPack");
+            "misc.angelNoBlockBreak", "misc.overlayUnderShaderPack",
+            "angel.spellSchoolEnable");
 
     /** 这个路径是不是「新功能」（新任务 / 新物品）→ DIY 不动它。 */
     static boolean isNewFeature(String path) {

@@ -1,6 +1,7 @@
 package com.maidsmart.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.maidsmart.angel.AngelGuard;
 import com.maidsmart.follow.MaidTeleportRebuild;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -70,14 +71,30 @@ public abstract class EntityMoveToMarkMixin {
             return;
         }
         angel.noteExternalMove();
-        // R1623：她自己发起的传送（召回 / 回风眼 / 复活落位）在放行窗口内不拦；
-        // 外部的大跳（/tp、其它模组的传送）也放行——只拦石磨那种每拍挪一两格的拖拽。
-        double jx = x - self.m_20185_();
-        double jy = y - self.m_20186_();
-        double jz = z - self.m_20189_();
-        boolean bigJump = jx * jx + jy * jy + jz * jz >= 64.0D;
-        if (!self.m_9236_().f_46443_ && angel.getPhase().index() >= 1
-                && !angel.teleportPermitted() && !bigJump) {
+        // R2002：所有未持有传送放行窗口的 m_7678_ 都视为外部传送/拖拽；
+        // 不再只拦战斗段小步拖拽；大跳与 0 态拖拽一并拦下；加载首拍与内部放行窗口照常放行。
+        if (self.f_19797_ > 0 && AngelGuard.blockTeleport(angel, "moveTo("
+                + String.format("%.2f,%.2f,%.2f", x, y, z) + ")")) {
+            ci.cancel();
+        }
+    }
+
+    /**
+     * R2084：原版 3 参 teleportTo(DDD)（SRG m_6021_）是 /tp 与外模瞬移的另一条入口，
+     * 未持有本模组传送放行窗口时在这里直接拦下，避免绕过 moveTo/teleportTo(ServerLevel)。
+     */
+    @Inject(method = "m_6021_(DDD)V", at = @At("HEAD"), cancellable = true,
+            expect = 0, require = 0)
+    private void promaid$angelResistTeleportTo(double x, double y, double z, CallbackInfo ci) {
+        Entity self = (Entity) (Object) this;
+        if (!(self instanceof com.maidsmart.angel.EntityBulletAngel angel)) {
+            return;
+        }
+        if (self.m_9236_() == null || self.m_9236_().f_46443_ || self.f_19797_ <= 0) {
+            return;
+        }
+        if (AngelGuard.blockTeleport(angel, "teleportTo("
+                + String.format("%.2f,%.2f,%.2f", x, y, z) + ")")) {
             ci.cancel();
         }
     }
@@ -96,6 +113,12 @@ public abstract class EntityMoveToMarkMixin {
                                        Set<RelativeMovement> relatives, float yRot, float xRot,
                                        CallbackInfoReturnable<Boolean> cir) {
         Entity self = (Entity) (Object) this;
+        // R2002：服务端存活天使未获本模组放行时，跨维度/跨世界 teleportTo 在创建新实体前拦下。
+        if (self.f_19797_ > 0 && self instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && AngelGuard.blockTeleport(angel, "teleportTo")) {
+            cir.setReturnValue(false);
+            return;
+        }
         if (!(self instanceof EntityMaid maid)) {
             return;
         }
@@ -103,6 +126,26 @@ public abstract class EntityMoveToMarkMixin {
                 maid, level, x, y, z, relatives, yRot, xRot);
         if (handled != null) {
             cir.setReturnValue(handled);
+        }
+    }
+
+    /**
+     * R2002：外部直接 {@code changeDimension} 同样属于传送；未获放行时返回 null
+     * （与原版对已移除/非服务端实体的返回口径一致），避免旧实体被摘掉后新维度多出副本。
+     */
+    @Inject(method = "m_5489_(Lnet/minecraft/server/level/ServerLevel;)"
+            + "Lnet/minecraft/world/entity/Entity;", at = @At("HEAD"), cancellable = true)
+    private void promaid$angelResistDimensionChange(ServerLevel level,
+            CallbackInfoReturnable<Entity> cir) {
+        Entity self = (Entity) (Object) this;
+        if (!(self instanceof com.maidsmart.angel.EntityBulletAngel angel)) {
+            return;
+        }
+        if (self.m_9236_().f_46443_ || self.f_19797_ <= 0) {
+            return;
+        }
+        if (AngelGuard.blockTeleport(angel, "changeDimension")) {
+            cir.setReturnValue(null);
         }
     }
 }

@@ -1,0 +1,245 @@
+{
+  "credit": "Promaid | 守望之盾 · 萨赫利尔 | Sahriel, the Vigil Shield (baked from reference Seraph_Aegis.bbmodel)",
+  "texture_size": [
+    128,
+    128
+  ],
+  "gui_light": "front",
+  "textures": {
+    "0": "maid_smart:item/angel_shield",
+    "particle": "#0"
+  },
+  "elements": [
+    {
+      "name": "Aegis_plate",
+      "from": [
+        -6,
+        -11,
+        1
+      ],
+      "to": [
+        6,
+        11,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.5,
+            0.5,
+            12.5,
+            15.5
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            3.5,
+            0.5,
+            12.5,
+            15.5
+          ],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Aegis_grip",
+      "from": [
+        -1,
+        -3,
+        -5
+      ],
+      "to": [
+        1,
+        3,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.8,
+            4.9,
+            8.2,
+            5.3
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            7.8,
+            4.9,
+            8.2,
+            5.3
+          ],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [
+            7.8,
+            4.9,
+            8.2,
+            5.3
+          ],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [
+            7.8,
+            4.9,
+            8.2,
+            5.3
+          ],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            7.8,
+            4.9,
+            8.2,
+            5.3
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            7.8,
+            4.9,
+            8.2,
+            5.3
+          ],
+          "texture": "#0"
+        }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        10,
+        6,
+        -4
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        10,
+        6,
+        12
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        180,
+        5
+      ],
+      "translation": [
+        -10,
+        2,
+        -10
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        180,
+        5
+      ],
+      "translation": [
+        10,
+        0,
+        -10
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    "gui": {
+      "rotation": [
+        15,
+        -25,
+        -5
+      ],
+      "translation": [
+        2,
+        3,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -4.5,
+        4.5,
+        -5
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        2,
+        4,
+        2
+      ],
+      "scale": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "blocking": 1
+      },
+      "model": "maid_smart:item/angel_shield_blocking"
+    }
+  ]
+}

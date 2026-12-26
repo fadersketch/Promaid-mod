@@ -124,6 +124,15 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
+    /** R2061：客户端动画用——0 未跃起 / 1 上升 / 2 下落。 */
+    public static int leapVisualState(EntityMaid maid) {
+        if (!isLeaping(maid)) {
+            return 0;
+        }
+        return maid.getDeltaMovement().y < 0.0D ? 2 : 1;
+    }
+
+
     /**
      * 早期内部四百四十二：是否处于"重锤空中状态"——跃起期间禁止自动传送 + 禁止通用
      * 落地缓冲（保住 fallDistance 给猛击）。与 isLeaping 同义，语义名更明确。
@@ -293,12 +302,12 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
     }
 
     private static boolean hasMaceSomewhere(EntityMaid maid) {
-        if (maid.getMainHandItem().is(Items.MACE) || maid.getOffhandItem().is(Items.MACE)) {
+        if (isMace(maid.getMainHandItem()) || isMace(maid.getOffhandItem())) {
             return true;
         }
         net.neoforged.neoforge.items.IItemHandler inv = maid.getAvailableBackpackInv();
         for (int i = 0; i < inv.getSlots(); i++) {
-            if (inv.getStackInSlot(i).is(Items.MACE)) {
+            if (isMace(inv.getStackInSlot(i))) {
                 return true;
             }
         }
@@ -307,6 +316,9 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
 
     private static int countWindCharges(EntityMaid maid) {
         int n = 0;
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.getMainHandItem())) {
+            n++;
+        }
         if (maid.getMainHandItem().is(Items.WIND_CHARGE)) {
             n++;
         }
@@ -340,7 +352,7 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         }
         // 只认主手重锤（装备由 MaidToolAutoEquip 按任务选武器；重锤有攻击力属性，
         // 会被当作近战武器选中——只有它时才走本行为）
-        if (!maid.getMainHandItem().is(Items.MACE)) {
+        if (!isMace(maid.getMainHandItem())) {
             noteGate(maid, "主手不是重锤", level.getGameTime());
             return false;
         }
@@ -422,9 +434,11 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
             return;
         }
         // 【R1282】风暴附魔自带弹起：这一档不消耗背包里的风弹（"风暴弹起视为用过风弹"）。
+        // R2052：专武重锤视为有风弹，使用 1.7 高跳且不消耗。
+        boolean builtInWind = com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.getMainHandItem());
         boolean needWind = com.maidsmart.config.MaidSmartConfig.COMBAT_MACE_WIND_CHARGE.get()
                 && windBurstLevel(maid.getMainHandItem()) <= 0;
-        boolean wind = needWind && consumeWindCharge(maid);
+        boolean wind = builtInWind || (needWind && consumeWindCharge(maid));
         if (needWind && !wind) {
             return; // 保险：checkExtraStartConditions 已保证有风弹
         }
@@ -567,7 +581,7 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
             return false;
         }
         ItemStack weapon = maid.getMainHandItem();
-        if (!weapon.is(Items.MACE)) {
+        if (!isMace(weapon)) {
             maid.doHurtTarget(target); // 途中换了武器 → 退回普通近战
             return false;
         }
@@ -575,7 +589,8 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         maid.fallDistance = Math.max(maid.fallDistance, Math.max(0.0F, forcedFall));
         float damage = (float) maid.getAttributeValue(Attributes.ATTACK_DAMAGE);
         DamageSource source = maid.damageSources().mobAttack(maid);
-        damage = EnchantmentHelper.modifyDamage(level, weapon, target, source, damage);
+        damage = EnchantmentHelper.modifyDamage(level, weapon, target, source, damage)
+                + AngelWeaponEnchants.intrinsicDamageBonus(weapon, target);
         float bonus = weapon.getItem().getAttackDamageBonus(target, damage, source);
         // 【R1233】激流推进时没有"自由下落"这个过程：推进剂每 tick 把整个速度矢量钉在视线方向上，
         // fallDistance 平飞时恒为 0，重锤那三段加成因此永远是 0——玩家看到的就是"软趴趴"。
@@ -620,9 +635,11 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
             }
             // 附魔后效（火焰附加等 POST_ATTACK 组件）
             EnchantmentHelper.doPostAttackEffects(level, target, source);
+            AngelWeaponEnchants.applyMissingFireAspect(target, weapon);
             // 附魔【击退】：原版由 Mob.doHurtTarget 计算并施加，我们直接 hurt 会绕过它
             // ——不补这一步，女仆重锤吃了击退附魔也不会击退（反馈："附魔对女仆操作重锤有用吗"）
-            float knockback = EnchantmentHelper.modifyKnockback(level, weapon, target, source, 0.0f);
+            float knockback = EnchantmentHelper.modifyKnockback(level, weapon, target, source, 0.0f)
+                    + AngelWeaponEnchants.missingKnockback(weapon);
             if (knockback > 0.0f) {
                 double kx = net.minecraft.util.Mth.sin(maid.getYRot() * ((float) Math.PI / 180.0F));
                 double kz = -net.minecraft.util.Mth.cos(maid.getYRot() * ((float) Math.PI / 180.0F));
@@ -791,22 +808,18 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         if (stack == null || stack.isEmpty()) {
             return 0;
         }
+        int actual = 0;
         try {
-            for (java.util.Map.Entry<net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment>,
-                    Integer> e : stack.getEnchantments().entrySet()) {
-                java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment>> k =
-                        e.getKey().unwrapKey();
-                if (k.isPresent() && "wind_burst".equals(k.get().location().getPath())) {
-                    return e.getValue();
-                }
-            }
+            actual = AngelWeaponEnchants.level(stack, "wind_burst");
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMaceSmashBehavior", ignored);
         }
-        return 0;
+        return Math.max(actual, AngelWeaponEnchants.effectiveWindBurstLevel(stack));
     }
 
     public static boolean isMace(ItemStack stack) {
-        return stack != null && stack.is(Items.MACE);
+        return stack != null && (stack.is(Items.MACE)
+                || com.maidsmart.angel.AngelAddonSupport.isFallbackMace(stack)
+                || com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(stack));
     }
 
     /**
@@ -857,6 +870,10 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         if (maid == null) {
             return false;
         }
+        // R2052：专武重锤视为自带风弹（不消耗自身）。
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.getMainHandItem())) {
+            return true;
+        }
         if (maid.getOffhandItem().is(Items.WIND_CHARGE)) {
             return true;
         }
@@ -877,6 +894,10 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
      * hasWindCharge=false（根本不触发）或消耗失败（白起跳），都是误判。
      */
     private static boolean consumeWindCharge(EntityMaid maid) {
+        // R2052：专武重锤视为自有风弹，不消耗物品。
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.getMainHandItem())) {
+            return true;
+        }
         // 真取物：先从额外容器搬一件到背包，下面的背包/副手扫描才拿得到。
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 s -> !s.isEmpty() && s.is(Items.WIND_CHARGE), 1);

@@ -23,6 +23,60 @@ public final class AngelRenderer extends GeoReplacedEntityRenderer<EntityBulletA
     private static final String HALO_BONE = "TestHalo";
 
     private final AngelGeoBridge heldItems;
+    // ------------------------------------------------------------------ R1938 body facing while firing
+    private static final java.util.Map<Integer, double[]> BODY_AIM = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static float aimBodyYaw(EntityBulletAngel angel, float fallback) {
+        if (!com.maidsmart.angel.AngelFrostwing.isFiring(angel)) {
+            BODY_AIM.remove(angel.getId());
+            return fallback;
+        }
+        net.minecraft.world.phys.Vec3 target =
+                com.maidsmart.angel.AngelStateNetworking.gunAimTargetOf(angel.getId());
+        if (target == null) {
+            target = com.maidsmart.angel.AngelStateNetworking.shotAimTargetOf(angel.getId());
+        }
+        if (target == null) {
+            BODY_AIM.remove(angel.getId());
+            return fallback;
+        }
+        double dx = target.x - angel.getX();
+        double dz = target.z - angel.getZ();
+        if (dx * dx + dz * dz < 1.0E-4D) {
+            return fallback;
+        }
+        float want = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0F;
+        long now = System.nanoTime();
+        double[] st = BODY_AIM.get(angel.getId());
+        if (st == null) {
+            BODY_AIM.put(angel.getId(), new double[] {want, now});
+            return want;
+        }
+        double dt = Math.min(0.10D, Math.max(0.0D, (now - (long) st[1]) / 1.0E9D));
+        double k = 1.0D - Math.exp(-dt * 18.0D);
+        double diff = want - st[0];
+        while (diff >= 180.0D) {
+            diff -= 360.0D;
+        }
+        while (diff < -180.0D) {
+            diff += 360.0D;
+        }
+        float out = (float) (st[0] + diff * k);
+        st[0] = out;
+        st[1] = now;
+        if (BODY_AIM.size() > 128) {
+            BODY_AIM.clear();
+            BODY_AIM.put(angel.getId(), st);
+        }
+        return out;
+    }
+
+    @Override
+    protected void setupRotations(EntityBulletAngel entity, PoseStack poseStack,
+                                  float ageInTicks, float rotationYaw, float partialTicks, float scale) {
+        rotationYaw = aimBodyYaw(entity, rotationYaw);
+        super.setupRotations(entity, poseStack, ageInTicks, rotationYaw, partialTicks, scale);
+    }
 
     public AngelRenderer(EntityRendererProvider.Context context) {
         super(context);

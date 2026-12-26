@@ -268,40 +268,55 @@ public final class MaidToolAutoEquip {
      *   （最低够用的镐最"贴近"该矿物，最高优先）> 附魔词条数 > 剩余耐久； 即将用坏的镐由黑名单保护直接跳过 - 手 + 背包都没有能挖的镐 → 返回 false（调用方播报"需要更高镐"） 优先于铁镐（tier 2 多出 1 级）；其中附魔的石镐再优先；附魔石镐若只剩 1 点耐久 → 黑名单跳过，换下一把。
      */
     public static boolean ensureForTarget(EntityMaid maid, BlockState target) {
-        IItemHandlerModifiable hands = (IItemHandlerModifiable) maid.getHandsInvWrapper();
-        ItemStack cur = hands.getStackInSlot(0);
-        if (isPickaxe(cur) && canHarvest(cur, target) && !isNearlyBroken(cur)) {
-            return true; // 手中够用且未即将用坏，不换
+        try {
+            if (maid == null) {
+                return false;
+            }
+            IItemHandlerModifiable hands = (IItemHandlerModifiable) maid.getHandsInvWrapper();
+            ItemStack cur = hands.getStackInSlot(0);
+            if (isPickaxe(cur) && canHarvest(cur, target) && !isNearlyBroken(cur)) {
+                return true; // 手中够用且未即将用坏，不换
+            }
+            // 早期内部六百三十九【先判背包，再判精妙背包】：同上——换镐前先问一次精妙背包
+            com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isPickaxe(s) && canHarvest(s, target)
+                    && !isNearlyBroken(s) && !brokeByDurability(maid, s), -1);
+            IItemHandlerModifiable inv = maid.getAvailableBackpackInv();
+            int bestSlot = -1;
+            long bestScore = Long.MIN_VALUE;
+            for (int i = 0; i < inv.getSlots(); i++) {
+                ItemStack stack = inv.getStackInSlot(i);
+                if (stack.isEmpty() || !isPickaxe(stack) || !canHarvest(stack, target)) {
+                    continue;
+                }
+                if (brokeByDurability(maid, stack)) {
+                    continue; // 早期内部九百八十二：刚被耐久用爆过的这一种先不再补给她
+                }
+                if (isNearlyBroken(stack)) {
+                    continue; // 早期内部：黑名单保护——即将用坏的镐不切（耐久恢复自动解除）
+                }
+                long score = targetPickaxeScore(stack);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestSlot = i;
+                }
+            }
+            if (bestSlot < 0) {
+                return isPickaxe(cur) && canHarvest(cur, target); // 没得换：保持现状
+            }
+            // R2056：GUI 关闭后恢复挖矿时槽位可能刚被玩家移动过；先复制再换，
+            // 异常一律吞掉返回 false（最多这一轮不换镐，绝不能把异常抛出实体 tick）。
+            ItemStack picked = inv.getStackInSlot(bestSlot).copy();
+            if (picked.isEmpty()) {
+                return isPickaxe(cur) && canHarvest(cur, target);
+            }
+            ItemStack old = cur == null || cur.isEmpty() ? ItemStack.EMPTY : cur.copy();
+            hands.setStackInSlot(0, picked);
+            inv.setStackInSlot(bestSlot, old);
+            return true;
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidToolAutoEquip.ensureForTarget", ignored);
+            return false;
         }
-        // 早期内部六百三十九【先判背包，再判精妙背包】：同上——换镐前先问一次精妙背包
-        com.maidsmart.tool.MaidExtraContainer.pull(maid, s -> isPickaxe(s) && canHarvest(s, target)
-                && !isNearlyBroken(s) && !brokeByDurability(maid, s), -1);
-        IItemHandlerModifiable inv = maid.getAvailableBackpackInv();
-        int bestSlot = -1;
-        long bestScore = Long.MIN_VALUE;
-        for (int i = 0; i < inv.getSlots(); i++) {
-            ItemStack stack = inv.getStackInSlot(i);
-            if (stack.isEmpty() || !isPickaxe(stack) || !canHarvest(stack, target)) {
-                continue;
-            }
-            if (brokeByDurability(maid, stack)) {
-                continue; // 早期内部九百八十二：刚被耐久用爆过的这一种先不再补给她
-            }
-            if (isNearlyBroken(stack)) {
-                continue; // 早期内部：黑名单保护——即将用坏的镐不切（耐久恢复自动解除）
-            }
-            long score = targetPickaxeScore(stack);
-            if (score > bestScore) {
-                bestScore = score;
-                bestSlot = i;
-            }
-        }
-        if (bestSlot < 0) {
-            return isPickaxe(cur) && canHarvest(cur, target); // 没得换：保持现状
-        }
-        hands.setStackInSlot(0, inv.getStackInSlot(bestSlot));
-        inv.setStackInSlot(bestSlot, cur);
-        return true;
     }
 
     /** 主手或背包中是否有能挖目标矿的镐（findOre 过滤用——手中镐不够但背包有可换镐时不算"挖不动"） */

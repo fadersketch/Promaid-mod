@@ -68,7 +68,7 @@ public final class DuelWhiteHearts {
         float own = amount(server);
         if (own >= target - 0.05F) {
             if (own > target + 0.05F) {
-                // R1881：上一场/上一段遗留超过本轮额度——压回额定值，否则 1~3 段会显示 20 点。
+                // R1881：上一场/上一段遗留超过本轮额度——压回额定值，否则低段位会显示超过本轮额度。
                 set(server, target);
                 com.maidsmart.tool.PromaidLog.log("切磋白心",
                         "第 " + phase + " 段压回 " + target + " 点（"
@@ -80,7 +80,7 @@ public final class DuelWhiteHearts {
             return;
         }
         set(server, target);
-        // R1881：带上段位，实机可直接核对 1~3 段 10 点、4 段起 20 点。
+        // R1881：带上段位，实机可直接核对 1~4 段 5 点、5~9 段 10 点。
         com.maidsmart.tool.PromaidLog.log("切磋白心",
                 "第 " + phase + " 段补到 " + target + " 点（"
                         + (target / POINTS_PER_HEART) + " 颗）");
@@ -118,6 +118,21 @@ public final class DuelWhiteHearts {
         DuelWhiteHeartsNetworking.send(player, value);
     }
 
+    /** R1925：白心次数盾——每次天使攻击只扣 1 颗（2 点），返回本次是否扣到了白心。 */
+    public static boolean absorbOneHeart(Player player) {
+        if (!(player instanceof ServerPlayer server) || server.level().isClientSide()) {
+            return false;
+        }
+        float white = amount(server);
+        if (white <= 0.0F) {
+            return false;
+        }
+        set(server, Math.max(0.0F, white - POINTS_PER_HEART));
+        SUPER_ARMOR_UNTIL.put(server.getUUID(),
+                server.level().getGameTime() + SUPER_ARMOR_GRACE_TICKS);
+        return true;
+    }
+
     /** 用白心挡这一击；{@code damage} 已是护甲后、原版吸收前的数值。 */
     private static float absorb(ServerPlayer player, float damage) {
         float white = amount(player);
@@ -142,6 +157,13 @@ public final class DuelWhiteHearts {
             return; // /kill、虚空等必死伤害不吃白心
         }
         long now = player.level().getGameTime();
+        // R1925：天使来源的攻击改为次数盾——每次命中固定扣 1 颗（2 点），不伤生命。
+        if (AngelRules.isAngelDamageSource(event.getSource())) {
+            SUPER_ARMOR_UNTIL.put(player.getUUID(), now + SUPER_ARMOR_GRACE_TICKS);
+            set(player, Math.max(0.0F, before - POINTS_PER_HEART));
+            event.setNewDamage(0.0F);
+            return;
+        }
         // 命中前就有白心：这一击即使把白心打光，也保留霸体。
         SUPER_ARMOR_UNTIL.put(player.getUUID(), now + SUPER_ARMOR_GRACE_TICKS);
         float remaining = absorb(player, event.getNewDamage());

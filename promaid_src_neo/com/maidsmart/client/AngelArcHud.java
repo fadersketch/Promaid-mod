@@ -29,8 +29,8 @@ public final class AngelArcHud {
     private static final int LINE_TAIL = 20;
     /** 换行滑动的时长（刻） */
     private static final int LINE_TRANSITION = 6;
-    /** R1794：音频起播延迟补偿（刻）——字幕等声音约 0.2 秒，避免 arc 比歌快。 */
-    private static final float ARC_START_LATENCY_TICKS = 4.0F;
+    /** R1939：ARC 只跟音频真实进度走，并固定让 BGM 先手 1 刻（50ms）——字幕永不抢拍。 */
+    private static final float ARC_BEHIND_TICKS = 1.0F;
     private static final int LINE_HEIGHT = 12;
     /** R1802：和 hatmod 歌词同一基线：屏幕底部往上 194 像素。 */
     private static final int LINE_BOTTOM_OFFSET = 194;
@@ -48,9 +48,8 @@ public final class AngelArcHud {
         Font font = Minecraft.getInstance().font;
         int screenW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
         int lineY = Minecraft.getInstance().getWindow().getGuiScaledHeight() - LINE_BOTTOM_OFFSET;
-        float age = AngelBgm.playTicks()
-                + event.getPartialTick().getGameTimeDeltaPartialTick(true)
-                - ARC_START_LATENCY_TICKS;
+        // R1939：不再叠加 tick partialTick；直接读 OpenAL 实际播放位置（先手 BGM、后手 ARC）。
+        float age = (float) AngelBgm.playTicks() - ARC_BEHIND_TICKS;
         int index = AngelArcLyrics.currentIndex((int) age);
         if (index < 0) {
             drawTitle(font, graphics, lineY);

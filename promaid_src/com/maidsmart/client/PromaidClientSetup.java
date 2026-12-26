@@ -324,11 +324,20 @@ public final class PromaidClientSetup {
                     // R1672：幻化风灵（沉睡 / 苏醒 / 追击的 bedrock 模型）
                     e.registerEntityRenderer(com.maidsmart.angel.AngelRegistry.WIND_SPIRIT.get(),
                             com.maidsmart.client.AngelRenderer.SpiritRenderer::new);
+                    // R2052：专武弓自定义箭矢（隐藏物品模型渲染）
+                    e.registerEntityRenderer(com.maidsmart.angel.AngelRegistry.ANGEL_ARROW.get(),
+                            com.maidsmart.client.AngelArrowRenderer::new);
                 });
         // R1315：geo/动画在 女仆框架 资源重载末尾重新塞一遍
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelGeoAssets.class);
         // R1422：攻击/飞行的几何尾迹（细线，不用粒子）
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelTrailClient.class);
+        // R1972：天使箭矢白色拖尾
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelArrowTrailClient.class);
+        // R1920：霜翼开火特效（3D 白莲/白色弹体/枪口焰光/细线/激光/蝴蝶）
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelFrostwingFxClient.class);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelSpellFxClient.class);
+        // R1932：梦幻灯塔龙卷/弹道/风暴领域/近战受击的客户端战斗特效
         // R1844：殉道之羽升空的羽翼/尾迹/龙翼音效（纯客户端演出）
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.MartyrAscensionClient.class);
         // R1424：永爱之刃的客户端登记自愈 + BGM 曲名条（arc）
@@ -336,6 +345,56 @@ public final class PromaidClientSetup {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AngelArcHud.class);
         // R1868：坛维度独立昼时——每拍末尾把服务端的钟写回 ClientLevel
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.client.AltarTimeClient.class);
+    }
+
+    /** R2043：内置弓的三档拉弓模型属性（pull / pulling），对齐原版弓的物品谓词。 */
+    public static void registerAngelWeaponItemProperties() {
+        net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus()
+                .addListener((net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent e) ->
+                        e.enqueueWork(() -> {
+                            registerBowProperty(com.maidsmart.ProMaidMod.ANGEL_BOW.get(), "pull",
+                                    (stack, level, entity, seed) -> {
+                                        if (entity == null) {
+                                            return 0.0F;
+                                        }
+                                        if (entity.m_21211_() != stack) {
+                                            return 0.0F;
+                                        }
+                                        return (float) (stack.m_41779_() - entity.m_21212_()) / 20.0F;
+                                    });
+                            registerBowProperty(com.maidsmart.ProMaidMod.ANGEL_BOW.get(), "pulling",
+                                    (stack, level, entity, seed) -> entity != null
+                                            && entity.m_6117_() && entity.m_21211_() == stack ? 1.0F : 0.0F);
+                            // R2109：守望之盾复用原版盾牌 blocking 谓词，手动举盾切换到原版格挡姿态。
+                            registerBowProperty(com.maidsmart.ProMaidMod.ANGEL_SHIELD.get(), "blocking",
+                                    (stack, level, entity, seed) -> entity != null
+                                            && entity.m_6117_() && entity.m_21211_() == stack ? 1.0F : 0.0F);
+                        }));
+    }
+
+    /**
+     * 1.20.1 的物品属性注册表在公开层只给了补丁重载；原版私有注册口按 SRG 名调用，
+     * 避免在成品 class 里引用只存在于加载器补丁 jar 的方法描述符。
+     */
+    private static void registerBowProperty(net.minecraft.world.item.Item item, String name,
+                                            net.minecraft.client.renderer.item.ClampedItemPropertyFunction fn) {
+        try {
+            for (java.lang.reflect.Method method
+                    : net.minecraft.client.renderer.item.ItemProperties.class.getDeclaredMethods()) {
+                if (!"m_174570_".equals(method.getName()) || method.getParameterCount() != 3) {
+                    continue;
+                }
+                if (method.getParameterTypes()[2]
+                        != net.minecraft.client.renderer.item.ClampedItemPropertyFunction.class) {
+                    continue;
+                }
+                method.setAccessible(true);
+                method.invoke(null, item, new net.minecraft.resources.ResourceLocation(name), fn);
+                return;
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("PromaidClientSetup.bowProperty", ignored);
+        }
     }
 
     /** R1314：枪弹天使的专属血条（客户端自绘，替换原版 BossBar） */

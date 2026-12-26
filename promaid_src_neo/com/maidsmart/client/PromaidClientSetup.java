@@ -274,6 +274,57 @@ public final class PromaidClientSetup {
                         net.minecraft.client.renderer.RenderType.cutout())));
     }
 
+    /** R2043：内置弓的三档拉弓模型属性（pull / pulling），对齐原版弓的物品谓词。 */
+    public static void registerAngelWeaponItemProperties(net.neoforged.bus.api.IEventBus modBus) {
+        modBus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) ->
+                e.enqueueWork(() -> {
+                    registerBowProperty(com.maidsmart.ProMaidMod.ANGEL_BOW.get(), "pull",
+                            (stack, level, entity, seed) -> {
+                                if (entity == null) {
+                                    return 0.0F;
+                                }
+                                if (entity.getUseItem() != stack) {
+                                    return 0.0F;
+                                }
+                                return (float) (stack.getUseDuration(entity)
+                                        - entity.getUseItemRemainingTicks()) / 20.0F;
+                            });
+                    registerBowProperty(com.maidsmart.ProMaidMod.ANGEL_BOW.get(), "pulling",
+                            (stack, level, entity, seed) -> entity != null
+                                    && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F);
+                    // R2109：守望之盾复用原版盾牌 blocking 谓词，手动举盾切换到原版格挡姿态。
+                    registerBowProperty(com.maidsmart.ProMaidMod.ANGEL_SHIELD.get(), "blocking",
+                            (stack, level, entity, seed) -> entity != null
+                                    && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F);
+                }));
+    }
+
+    /**
+     * 1.21.1 的物品属性注册表在公开层只给了补丁重载；原版私有注册口按原版名调用，
+     * 避免在成品 class 里引用只存在于加载器补丁 jar 的方法描述符。
+     */
+    private static void registerBowProperty(net.minecraft.world.item.Item item, String name,
+                                            net.minecraft.client.renderer.item.ClampedItemPropertyFunction fn) {
+        try {
+            for (java.lang.reflect.Method method
+                    : net.minecraft.client.renderer.item.ItemProperties.class.getDeclaredMethods()) {
+                if (!"register".equals(method.getName()) || method.getParameterCount() != 3) {
+                    continue;
+                }
+                if (method.getParameterTypes()[2]
+                        != net.minecraft.client.renderer.item.ClampedItemPropertyFunction.class) {
+                    continue;
+                }
+                method.setAccessible(true);
+                method.invoke(null, item,
+                        net.minecraft.resources.ResourceLocation.withDefaultNamespace(name), fn);
+                return;
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("PromaidClientSetup.bowProperty", ignored);
+        }
+    }
+
     private static void onPlaySound(net.neoforged.neoforge.client.event.sound.PlaySoundEvent event) {
         com.maidsmart.voice.ClientVoicePlayback.onPlaySound(event);
     }

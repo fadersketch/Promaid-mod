@@ -45,6 +45,16 @@ public abstract class ServerEntityRebuildMixin {
     @Final
     private VecDeltaCodec positionCodec;
 
+    @Inject(method = "removePairing(Lnet/minecraft/server/level/ServerPlayer;)V", at = @At("HEAD"))
+    private void promaid$beginRemovalPacketBypass(ServerPlayer player, CallbackInfo ci) {
+        com.maidsmart.angel.AngelGuard.beginRemovalPacketBypass();
+    }
+
+    @Inject(method = "removePairing(Lnet/minecraft/server/level/ServerPlayer;)V", at = @At("RETURN"))
+    private void promaid$endRemovalPacketBypass(ServerPlayer player, CallbackInfo ci) {
+        com.maidsmart.angel.AngelGuard.endRemovalPacketBypass();
+    }
+
     @Inject(method = "sendChanges", at = @At("HEAD"), cancellable = true)
     private void promaid$rebuildOnBigJump(CallbackInfo ci) {
         try {

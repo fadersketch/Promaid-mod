@@ -23,5 +23,8 @@ public final class AngelClientEvents {
         // R1672：幻化风灵（沉睡 / 苏醒 / 追击的 bedrock 模型）
         event.registerEntityRenderer(AngelRegistry.WIND_SPIRIT.get(),
                 AngelRenderer.SpiritRenderer::new);
+        // R2052：专武弓自定义箭矢（隐藏物品模型渲染）
+        event.registerEntityRenderer(AngelRegistry.ANGEL_ARROW.get(),
+                AngelArrowRenderer::new);
     }
 }

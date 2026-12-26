@@ -123,40 +123,43 @@ public final class AngelLoadout {
 
     /** 末段法术书的物品 id：从 饰品栏外模 通用栏收手时只认这两件，别动玩家自己的饰品 */
     private static final Set<String> CURIOS_BOOKS = Set.of(
-            "irons_spellbooks:netherite_spell_book", "irons_spellbooks:iron_spell_book");
+            "irons_spellbooks:netherite_spell_book", "irons_spellbooks:iron_spell_book",
+            "maid_smart:fallback_spell_book");
 
     private AngelLoadout() {
     }
 
-    /** 这一段依赖的模组（null = 原版就能打） */
-    public static String requiredMod(int phase) {
-        return switch (phase) {
-            case 1, 5 -> "spearcore";
-            case 3, 4 -> "trials";
-            // R1455：6~9 段主手都是 枪械外模 枪（6/7 加特林，8/9 附属枪），缺 枪械外模 才走替代套
-            case 6, 7, 8, 9 -> "tacz";
-            default -> null;
-        };
+    public static boolean usesFrostwing(int phase) {
+        // R2029：6~9 段主手永远是专武霜翼（7 段仍按 R1967 优先满配弓）；
+        // TACZ 附属枪包只替换浮游炮池，不再替换主手武器。
+        return phase >= 6 && phase <= 9;
+    }
+
+    /** R1967：7 阶段（禁忌咒言）切磋与非切磋都持满配弓；非切磋箭矢走机枪箭。 */
+    public static boolean usesPhase7Bow(int phase) {
+        return phase == 7;
     }
 
     /**
-     * R1439：这一段是否在用「缺附属时的原版替代套」。
-     * <p>1/5 段缺长矛核心 → 附魔下界合金剑（**保持近战**：长矛是近战武器，
-     * 不能用三叉戟顶替——三叉戟会被远程判定接走，把近战空袭变成远程空袭）；
-     * 6 段缺 枪械外模 → 多重弩；7 段缺 枪械外模 → 多重弩（法术书仍走 饰品栏外模 / 背包）；
-     * 8/9 段缺枪 → 多重弩。段位照常推进，不再整段跳过。
+     * R1967/R1971：机枪箭——7 阶段持弓且不处于受保护的玩家切磋时启用。
+     * 每 1 拍一发（R1970）；切磋保护关闭时按非切磋口径启用，开启时维持普通单发弓。
+     */
+    public static boolean usesMachineGunBow(EntityBulletAngel angel, int phase) {
+        return usesPhase7Bow(phase) && angel != null
+                && !AngelRules.duelProtectionFor(angel);
+    }
+
+    /** R2044：9 段全部使用本模组内置武器与替代品，不再依赖外部附属武器模组。 */
+    public static String requiredMod(int phase) {
+        return null;
+    }
+
+    /**
+     * R2044：默认配装已切换为内置专武（破晓之矛 / 宣判之锤 / 圣咏之弓）与霜翼，
+     * 不再因为缺少外部附属模组而走替代套；保留方法供既有调用与日志口径复用。
      */
     public static boolean isFallback(int phase) {
-        if (phase == 1 || phase == 5) {
-            // 用「注册表里能不能找到长矛」判定，不猜模组 id
-            return SpearCoreCompat.iconStack().m_41619_();
-        }
-        if (phase == 3 || phase == 4) {
-            // 1.20.1 的重锤来自「试炼密室」移植；没有就用下界合金斧替代
-            return !hasMaceItem();
-        }
-        String mod = requiredMod(phase);
-        return mod != null && !ModList.get().isLoaded(mod);
+        return false;
     }
 
     /** 9 段都有可打的套（有附属用附属武器，没附属用原版替代），因此永远不跳段 */
@@ -169,18 +172,30 @@ public final class AngelLoadout {
         ensureBigBackpack(angel);
         clearKits(angel);
         giveKits(angel, level, phase);
-        // R1364：7/8/9 一律主手拿枪（远程空袭「拿枪扫」），法术书走 饰品栏外模 / 背包，绝不占武器位
-        ItemStack main = weapon(level, phase, angel.m_20148_());
-        // R1667：切磋第 7 段（禁忌咒言）改用满配弓 + 箭——这一段拼的是“咒”，不是弹幕
-        if (phase == 7 && AngelRules.duelProtectionFor(angel)) {
-            main = duelBow();
+        boolean phase7Bow = usesPhase7Bow(phase);
+        boolean frostwing = usesFrostwing(phase) && !phase7Bow;
+        ItemStack main;
+        if (frostwing) {
+            main = ItemStack.f_41583_;
+        } else {
+            // R1364：7/8/9 一律主手拿枪（远程空袭「拿枪扫」），法术书走 饰品栏外模 / 背包，绝不占武器位
+            main = weapon(level, phase, angel.m_20148_());
+            // R1667 / R1967：第 7 段（禁忌咒言）不分切磋/非切磋都改用满配弓 + 箭——这一段拼的是“咒”，不是弹幕
+            if (phase7Bow) {
+                main = bowItem();
+            }
         }
         angel.m_21008_(InteractionHand.MAIN_HAND, main);
-        // R1359：掏出枪以后盾牌不再渲染（副手直接空着）；没枪的段照旧给盾
-        angel.m_21008_(InteractionHand.OFF_HAND, isGun(main) ? ItemStack.f_41583_ : shield());
-        // R1667：切磋第 7 段拿弓——副手留空，别挂盾牌抢动作
-        if (phase == 7 && AngelRules.duelProtectionFor(angel)) {
+        AngelFrostwing.setActive(angel, frostwing);
+        if (frostwing) {
             angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);
+        } else {
+            // R1359：掏出枪以后盾牌不再渲染（副手直接空着）；没枪的段照旧给盾
+            angel.m_21008_(InteractionHand.OFF_HAND, isGun(main) ? ItemStack.f_41583_ : shield());
+            // R1667 / R1967：第 7 段拿弓——副手留空，别挂盾牌抢动作
+            if (phase7Bow) {
+                angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);
+            }
         }
         setElytra(angel, phase >= 4);
         setTask(angel, phase);
@@ -192,7 +207,7 @@ public final class AngelLoadout {
         // R1860：换上来的武器/盾/护甲/鞘翅当拍就标不可破坏，不等下一轮 20 拍巡检。
         sweepUnbreakable(angel);
         PromaidLog.log("枪弹天使", "换段 phase=" + phase
-                + " 主手=" + main.m_41720_() + " 任务="
+                + " 主手=" + (frostwing ? AngelFrostwing.WEAPON_NAME : main.m_41720_()) + " 任务="
                 + (angel.getTask() == null ? "无" : angel.getTask().getUid())
                 + " 替代=" + (isFallback(phase) ? "是" : "否")
                 + " 武器认可=" + (weaponAccepted(angel, main) ? "是" : "否")
@@ -215,6 +230,7 @@ public final class AngelLoadout {
         }
         ItemStack main = weapon(level, phase, angel.m_20148_());
         angel.m_21008_(InteractionHand.MAIN_HAND, main);
+        AngelFrostwing.setActive(angel, false);
         angel.m_21008_(InteractionHand.OFF_HAND,
                 isGun(main) ? ItemStack.f_41583_ : shield());
         setTask(angel, phase);
@@ -231,13 +247,16 @@ public final class AngelLoadout {
         if (phase < 1 || phase > AngelRules.LAST_PHASE) {
             return;
         }
-        ItemStack main = weapon(level, phase, angel.m_20148_());
-        if (phase == 7 && AngelRules.duelProtectionFor(angel)) {
-            main = duelBow();
+        boolean phase7Bow = usesPhase7Bow(phase);
+        boolean frostwing = usesFrostwing(phase) && !phase7Bow;
+        ItemStack main = frostwing ? ItemStack.f_41583_ : weapon(level, phase, angel.m_20148_());
+        if (!frostwing && phase7Bow) {
+            main = bowItem();
         }
         angel.m_21008_(InteractionHand.MAIN_HAND, main);
+        AngelFrostwing.setActive(angel, frostwing);
         angel.m_21008_(InteractionHand.OFF_HAND,
-                isGun(main) || (phase == 7 && AngelRules.duelProtectionFor(angel))
+                frostwing || isGun(main) || phase7Bow
                         ? ItemStack.f_41583_ : shield());
         setElytra(angel, phase >= 4);
         setTask(angel, phase);
@@ -263,22 +282,34 @@ public final class AngelLoadout {
         }
         // R1622：女仆框架 会把捡到的经验装成附魔之瓶塞进她背包；绕体/鞠躬里那一瓶毫无信息量
         out.removeIf(AngelLoadout::isDisplayJunk);
-        // R1684：切磋里的绕体展示与实际发放一致——万法皆通只留梦云水晶，弹射物保护不展示
-        if (duelPreview(level, angel)) {
+        // R1974：玩家切磋一律不展示弹射物保护；万法皆通过滤仍按切磋保护开关。
+        EntityBulletAngel holder = duelHolder(level, angel);
+        if (holder != null && holder.isPlayerDuel()) {
+            out.removeIf(AngelLoadout::isProjectileProtect);
+        }
+        if (holder != null && AngelRules.duelProtectionFor(holder)) {
             out.removeIf(AngelLoadout::duelHiddenItem);
         }
         return out;
     }
 
-    /** R1684：这一场的绕体展示是否按切磋过滤（看天使实体当前的场次）。 */
-    private static boolean duelPreview(ServerLevel level, java.util.UUID angel) {
+    /** R1974：这一场的绕体展示按天使实体当前场次过滤。 */
+    private static EntityBulletAngel duelHolder(ServerLevel level, java.util.UUID angel) {
         try {
-            return level.m_8791_(angel) instanceof EntityBulletAngel holder
-                    && AngelRules.duelProtectionFor(holder);
+            return level.m_8791_(angel) instanceof EntityBulletAngel holder ? holder : null;
         } catch (Throwable ignored) {
-            com.maidsmart.diag.Diag.swallow("AngelLoadout.duelPreview", ignored);
+            com.maidsmart.diag.Diag.swallow("AngelLoadout.duelHolder", ignored);
+            return null;
+        }
+    }
+
+    private static boolean isProjectileProtect(ItemStack stack) {
+        if (stack == null || stack.m_41619_()) {
             return false;
         }
+        ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.m_41720_());
+        return id != null && "touhou_little_maid".equals(id.m_135827_())
+                && PROJECTILE_PROTECT.equals(id.m_135815_());
     }
 
     /** R1684：切磋里不展示的饰品（弹射物保护 / 万法皆通除梦云水晶）。 */
@@ -294,8 +325,12 @@ public final class AngelLoadout {
                 && PROJECTILE_PROTECT.equals(id.m_135815_())) {
             return true;
         }
-        return "touhou_little_maid_spell".equals(id.m_135827_())
-                && !"dream_cat_crystal".equals(id.m_135815_());
+        if ("touhou_little_maid_spell".equals(id.m_135827_())) {
+            return !"dream_cat_crystal".equals(id.m_135815_());
+        }
+        return "maid_smart".equals(id.m_135827_())
+                && id.m_135815_().startsWith(AngelAddonSupport.FALLBACK_TRINKET_PREFIX)
+                && !AngelAddonSupport.isFallbackDreamCatCrystal(stack);
     }
 
     /**
@@ -396,9 +431,10 @@ public final class AngelLoadout {
 
     private static void addPhaseItems(ServerLevel level, int phase, List<ItemStack> out,
                                       Set<String> seen, java.util.UUID angel) {
-        ItemStack main = weapon(level, phase, angel);
+        boolean phase7Bow = usesPhase7Bow(phase);
+        ItemStack main = phase7Bow ? bowItem() : weapon(level, phase, angel);
         addUnique(out, seen, main);
-        if (!isGun(main)) {
+        if (!isGun(main) && !usesFrostwing(phase) && !phase7Bow) {
             addUnique(out, seen, shield());
         }
         if (phase >= 2) {
@@ -420,7 +456,7 @@ public final class AngelLoadout {
             }
             if (phase >= 9) {
                 for (String id : MAIDSPELL_TRINKETS) {
-                    addUnique(out, seen, item("touhou_little_maid_spell", id));
+                    addUnique(out, seen, trinketItem(id));
                 }
             }
         }
@@ -461,7 +497,13 @@ public final class AngelLoadout {
             return ItemStack.f_41583_;
         }
         ItemStack book = item("irons_spellbooks", "netherite_spell_book");
-        return book.m_41619_() ? item("irons_spellbooks", "iron_spell_book") : book;
+        if (book.m_41619_()) {
+            book = item("irons_spellbooks", "iron_spell_book");
+        }
+        if (book.m_41619_()) {
+            book = item("maid_smart", AngelAddonSupport.FALLBACK_SPELL_BOOK_PATH);
+        }
+        return book;
     }
 
     /** 按注册名去重：同一件饰品在 TRINKETS 里出现两次也只展示一次。 */
@@ -509,37 +551,19 @@ public final class AngelLoadout {
     }
 
 
-    /**
-     * R1647：浮游炮展开的第 8/9 段，她手里换成附属枪（按段位固定挑一把）；
-     * 没有附属包仍是满配加特林。6/7 段不动，继续拿加特林。
-     */
-    private static ItemStack handGun(ServerLevel level, int phase, java.util.UUID angel) {
-        String addon = com.maidsmart.angel.AngelRules.addonHandGun(phase, angel);
-        return addon == null ? minigun(level) : taczGun(level, addon);
-    }
-
     private static ItemStack weapon(ServerLevel level, int phase,
                                     java.util.UUID angel) {
+        if (usesFrostwing(phase)) {
+            return ItemStack.f_41583_;
+        }
         return switch (phase) {
-            // 1 段的长矛来自 长矛外模 附属；没装时用附魔下界合金剑替代（地面接敌，剑最稳）。
-            case 1 -> isFallback(phase) ? blade(level) : spear(level);
-            // R1631：5 段没装 长矛外模 时换激流三叉戟——激流突进就是这一段的「空中长矛」，
-            // 空袭行为按近战口径认它，起飞也有激流这一条腿；剑没有起飞手段。
-            case 5 -> isFallback(phase) ? riptideTrident(level) : spear(level);
+            // R2015：1/5 段缺长矛核心时用内置替代长矛（同样走长矛蓄力+内置命中），
+            // 不再退化成无蓄力剑或没有长矛行为的三叉戟。
+            case 1, 5 -> spear(level);
             case 2 -> riptideTrident(level);
-            // R1439：6~9 段有附属用原武器，没附属换原版替代套，不再退化成一把长矛。
-            // R1455：6~9 段主手统一是 枪械外模 满配加特林；法术书只进 饰品栏外模 / 背包，
-            // 绝不占武器位（7 段不再把书拿到手上）。缺 枪械外模 时统一退回多重弩。
-            // R1649：6/7 段（含弹雨葬歌）仍拿加特林；浮游炮展开的第 8/9 段
-            // 才把主手换成附属枪包里的枪。
-            case 6, 7 -> {
-                ItemStack gun = minigun(level);
-                yield isGun(gun) ? gun : crossbow(level);
-            }
-            case 8, 9 -> {
-                ItemStack gun = handGun(level, phase, angel);
-                yield isGun(gun) ? gun : crossbow(level);
-            }
+            // R2029：6~9 段主手固定为专武霜翼（7 段由 apply 覆盖为满配弓），
+            // 这里只保留显式空栈，避免任何路径退回附属枪/加特林。
+            case 6, 7, 8, 9 -> ItemStack.f_41583_;
             default -> mace(level);
         };
     }
@@ -661,14 +685,14 @@ public final class AngelLoadout {
                 baubles.setStackInSlot(i, ItemStack.f_41583_);
             }
         }
-        // R1666：切磋保护——身上不带弹射物保护饰品；最终段万法皆通只给梦云水晶
+        // R1974：玩家切磋一律不给弹射物保护（不受切磋保护总开关影响）；万法皆通仍按切磋保护开关。
+        boolean playerDuel = angel.isPlayerDuel();
         boolean duel = AngelRules.duelProtectionFor(angel);
         if (phase < 8) {
             // R1469：第 1~7 段固定 3 件；第 8 段一次补齐全部 7 件。
-            int count = Math.min(3, TRINKETS.length);
             int slot = 0;
-            for (int i = 0; i < count && slot < baubles.getSlots(); i++) {
-                if (duel && PROJECTILE_PROTECT.equals(TRINKETS[i])) {
+            for (int i = 0; i < TRINKETS.length && slot < 3 && slot < baubles.getSlots(); i++) {
+                if (playerDuel && PROJECTILE_PROTECT.equals(TRINKETS[i])) {
                     continue;
                 }
                 ItemStack trinket = item("touhou_little_maid", TRINKETS[i]);
@@ -679,7 +703,7 @@ public final class AngelLoadout {
             return;
         }
         int slot = putAll(baubles, 0, "touhou_little_maid", TLM_TRINKETS,
-                duel ? PROJECTILE_PROTECT : null);
+                playerDuel ? PROJECTILE_PROTECT : null);
         if (phase >= 9) {
             putAll(baubles, slot, "touhou_little_maid_spell",
                     duel ? DUEL_MAIDSPELL_TRINKETS : MAIDSPELL_TRINKETS);
@@ -702,11 +726,21 @@ public final class AngelLoadout {
                 continue;
             }
             ItemStack trinket = item(namespace, id);
+            if (trinket.m_41619_() && "touhou_little_maid_spell".equals(namespace)) {
+                trinket = item("maid_smart", AngelAddonSupport.fallbackTrinketPath(id));
+            }
             if (!trinket.m_41619_()) {
                 baubles.setStackInSlot(slot++, trinket);
             }
         }
         return slot;
+    }
+
+    /** R2017：优先原附属饰品，缺失时用内嵌贴图的同名内置替代品。 */
+    private static ItemStack trinketItem(String id) {
+        ItemStack nativeStack = item("touhou_little_maid_spell", id);
+        return nativeStack.m_41619_()
+                ? item("maid_smart", AngelAddonSupport.fallbackTrinketPath(id)) : nativeStack;
     }
 
     /** 收走她身上全部女仆饰品（收手 / 退场时） */
@@ -716,6 +750,40 @@ public final class AngelLoadout {
             if (!baubles.getStackInSlot(i).m_41619_()) {
                 baubles.setStackInSlot(i, ItemStack.f_41583_);
             }
+        }
+    }
+
+    /** R1974：玩家切磋期间禁止弹射物保护饰品留在饰品栏与背包（不受切磋保护总开关影响）。 */
+    public static void stripDuelProjectileProtect(EntityBulletAngel angel) {
+        if (angel == null) {
+            return;
+        }
+        BaubleItemHandler baubles = angel.getMaidBauble();
+        for (int i = 0; i < baubles.getSlots(); i++) {
+            ItemStack stack = baubles.getStackInSlot(i);
+            if (!stack.m_41619_() && isProjectileProtect(stack)) {
+                baubles.setStackInSlot(i, ItemStack.f_41583_);
+            }
+        }
+        ItemStackHandler bag = angel.getMaidInv();
+        IItemHandlerModifiable mod = bag;
+        int base = bag instanceof CompressionBoxMaidInv box ? box.baseSlots() : bag.getSlots();
+        for (int i = 0; i < base && i < bag.getSlots(); i++) {
+            ItemStack stack = bag.getStackInSlot(i);
+            if (!stack.m_41619_() && isProjectileProtect(stack)) {
+                mod.setStackInSlot(i, ItemStack.f_41583_);
+            }
+        }
+    }
+
+    /** R1974：外模把任务改成 idle/乞求后，战斗段按当前段位恢复应执行的任务。 */
+    public static void restorePhaseTask(EntityBulletAngel angel) {
+        if (angel == null) {
+            return;
+        }
+        int phase = angel.getPhase().index();
+        if (phase >= 1 && phase <= AngelRules.LAST_PHASE) {
+            setTask(angel, phase);
         }
     }
 
@@ -799,19 +867,34 @@ public final class AngelLoadout {
         if (MaidSpellCastCompat.isCasting(angel)) {
             return;
         }
-        // R1667：切磋第 7 段的对表目标也得是弓，否则这里会把她手上的弓换回加特林
-        boolean duelBow = phase == 7 && AngelRules.duelProtectionFor(angel);
-        ItemStack expected = duelBow ? duelBow() : weapon(level, phase, angel.m_20148_());
+        boolean phase7Bow = usesPhase7Bow(phase);
+        if (usesFrostwing(phase) && !phase7Bow) {
+            AngelFrostwing.setActive(angel, true);
+            if (!angel.m_21120_(InteractionHand.MAIN_HAND).m_41619_()) {
+                angel.m_21008_(InteractionHand.MAIN_HAND, ItemStack.f_41583_);
+            }
+            if (!angel.m_21120_(InteractionHand.OFF_HAND).m_41619_()) {
+                angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);
+            }
+            return;
+        }
+        AngelFrostwing.setActive(angel, false);
+        // R1667 / R1967：第 7 段的对表目标也得是弓，否则这里会把她手上的弓换回枪
+        ItemStack expected = phase7Bow ? bowItem() : weapon(level, phase, angel.m_20148_());
         if (expected.m_41619_()) {
             return;
         }
         ItemStack now = angel.m_21120_(InteractionHand.MAIN_HAND);
         if (sameWeapon(now, expected)) {
+            if (phase7Bow && !angel.m_21120_(InteractionHand.OFF_HAND).m_41619_()) {
+                angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);
+            }
             return;
         }
         angel.m_21008_(InteractionHand.MAIN_HAND, expected);
-        // R1768：盾牌全段常备——每个阶段都可能抬盾挡一下
-        angel.m_21008_(InteractionHand.OFF_HAND, shield());
+        // R1768：盾牌全段常备——7 阶段持弓副手留空，避免盾牌抢拉弓动作
+        angel.m_21008_(InteractionHand.OFF_HAND,
+                phase7Bow ? ItemStack.f_41583_ : shield());
         PromaidLog.log("枪弹天使", "主手对表：" + (now.m_41619_() ? "空手" : now.m_41720_())
                 + " → " + expected.m_41720_() + "（phase=" + phase + "）");
     }
@@ -882,6 +965,11 @@ public final class AngelLoadout {
     }
 
     private static ItemStack riptideTrident(ServerLevel level) {
+        // R2065：默认配装优先内置专武三叉戟（逆潮之戟 · 涅瑞尔）。
+        ItemStack custom = item("maid_smart", AngelAddonSupport.CUSTOM_TRIDENT_PATH);
+        if (!custom.m_41619_()) {
+            return enchanted(custom);
+        }
         ItemStack trident = enchanted(item("minecraft", "trident"));
         Enchantment riptide = ForgeRegistries.ENCHANTMENTS.getValue(new ResourceLocation("minecraft", "riptide"));
         if (riptide != null) {
@@ -943,11 +1031,16 @@ public final class AngelLoadout {
             book = item("irons_spellbooks", "iron_spell_book");
         }
         if (book.m_41619_()) {
+            book = item("maid_smart", AngelAddonSupport.FALLBACK_SPELL_BOOK_PATH);
+        }
+        if (book.m_41619_()) {
             return spear(level);
         }
+        boolean fallbackBook = AngelAddonSupport.isFallbackSpellBook(book);
         // R1364：空白书写不了法术——把十二式与对应等级铭刻进去，后段空袭才有法术层
-        int written = com.maidsmart.combat.MaidSpellBookKit.inscribe(book, phase);
-        PromaidLog.log("枪弹天使", "法术书 phase=" + phase + " 铭刻=" + written + " 条（十二式）");
+        int written = fallbackBook ? 0 : com.maidsmart.combat.MaidSpellBookKit.inscribe(book, phase);
+        PromaidLog.log("枪弹天使", "法术书 phase=" + phase
+                + (fallbackBook ? " 使用内置替代法术书+原生施法" : " 铭刻=" + written + " 条（十二式）"));
         return enchanted(book);
     }
 
@@ -1050,16 +1143,32 @@ public final class AngelLoadout {
         }
         try {
             setElytra(angel, phase >= 4);
+            boolean phase7Bow = usesPhase7Bow(phase);
+            if (usesFrostwing(phase) && !phase7Bow) {
+                AngelFrostwing.setActive(angel, true);
+                if (!angel.m_21120_(InteractionHand.MAIN_HAND).m_41619_()) {
+                    angel.m_21008_(InteractionHand.MAIN_HAND, ItemStack.f_41583_);
+                }
+                if (!angel.m_21120_(InteractionHand.OFF_HAND).m_41619_()) {
+                    angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);
+                }
+                return;
+            }
+            AngelFrostwing.setActive(angel, false);
             if (angel.m_21120_(InteractionHand.MAIN_HAND).m_41619_()) {
-                ItemStack main = weapon(level, phase, angel.m_20148_());
+                ItemStack main = phase7Bow ? bowItem() : weapon(level, phase, angel.m_20148_());
                 angel.m_21008_(InteractionHand.MAIN_HAND, main);
-                angel.m_21008_(InteractionHand.OFF_HAND, isGun(main) ? ItemStack.f_41583_ : shield());
+                angel.m_21008_(InteractionHand.OFF_HAND,
+                        phase7Bow || isGun(main) ? ItemStack.f_41583_ : shield());
             } else {
                 // R1753：主手还在但副手盾掉过一次也能单独补回——旧版只修空主手，
-                // 盾掉一次就整场没盾（R1667：第 7 段对表弓副手留空，不补）
+                // 盾掉一次就整场没盾（R1667 / R1967：7 段对表弓副手留空，不补）
                 ItemStack main = angel.m_21120_(InteractionHand.MAIN_HAND);
-                boolean duelBow = phase == 7 && AngelRules.duelProtectionFor(angel);
-                if (!isGun(main) && !duelBow
+                if (phase7Bow) {
+                    if (!angel.m_21120_(InteractionHand.OFF_HAND).m_41619_()) {
+                        angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);
+                    }
+                } else if (!isGun(main)
                         && angel.m_21120_(InteractionHand.OFF_HAND).m_41619_()) {
                     angel.m_21008_(InteractionHand.OFF_HAND, shield());
                 }
@@ -1071,6 +1180,11 @@ public final class AngelLoadout {
     // ---------------------------------------------------------------- 物品
 
     private static ItemStack spear(ServerLevel level) {
+        // R2044：默认配装优先内置移植长矛（破晓之矛 · 赫莱昂）。
+        ItemStack custom = item("maid_smart", AngelAddonSupport.CUSTOM_SPEAR_PATH);
+        if (!custom.m_41619_()) {
+            return enchanted(custom);
+        }
         ItemStack spear = SpearCoreCompat.iconStack();
         return enchanted(spear.m_41619_() ? item("minecraft", "trident") : spear.m_41777_());
     }
@@ -1095,12 +1209,13 @@ public final class AngelLoadout {
         return stack;
     }
 
-    /** R1667：切磋第 7 段的满配弓（力量 V / 冲击 II / 火矢 / 无限 / 耐久 III） */
-    private static ItemStack duelBow() {
-        ItemStack stack = enchanted(item("minecraft", "bow"));
+    /** R1667 / R1967：第 7 段的满配弓（力量 V / 冲击 II / 无限 / 耐久 III；R2059 去火矢） */
+    private static ItemStack bowItem() {
+        // R2044：默认配装使用内置圣咏之弓（瑟弥雅），保留原有满配附魔。
+        ItemStack custom = item("maid_smart", AngelAddonSupport.CUSTOM_BOW_PATH);
+        ItemStack stack = enchanted(custom.m_41619_() ? item("minecraft", "bow") : custom);
         enchantExtra(stack, "power", 5);
         enchantExtra(stack, "punch", 2);
-        enchantExtra(stack, "flame", 1);
         enchantExtra(stack, "infinity", 1);
         enchantExtra(stack, "unbreaking", 3);
         return stack;
@@ -1112,7 +1227,8 @@ public final class AngelLoadout {
         }
         Enchantment enchantment = ForgeRegistries.ENCHANTMENTS.getValue(
                 new ResourceLocation("minecraft", id));
-        if (enchantment != null) {
+        if (enchantment != null
+                && net.minecraft.world.item.enchantment.EnchantmentHelper.m_44843_(enchantment, stack) < level) {
             stack.m_41663_(enchantment, level);
         }
     }
@@ -1122,27 +1238,45 @@ public final class AngelLoadout {
     }
 
     private static ItemStack mace(ServerLevel level) {
+        // R2044：默认配装优先内置移植重锤（宣判之锤 · 迦铎尔）。
+        ItemStack custom = item("maid_smart", AngelAddonSupport.CUSTOM_MACE_PATH);
+        if (!custom.m_41619_()) {
+            custom = enchanted(custom);
+            if (ensureAttackDamage(custom)) {
+                return custom;
+            }
+        }
+        // 内置重锤缺失或属性不可用时，退回既有原版/移植重锤链。
         // R1439：优先原版重锤（1.21），1.20.1 没有时才用「试炼密室」移植版的 trials:mace。
         ItemStack mace = item("minecraft", "mace");
         if (mace.m_41619_()) {
             mace = item("trials", "mace");
         }
         if (mace.m_41619_()) {
-            return enchanted(item("minecraft", "netherite_axe"));
+            // R2017：缺 Trials 时优先用内嵌贴图的内置替代重锤；属性补不上再退标记斧。
+            ItemStack fallback = enchanted(item("maid_smart", AngelAddonSupport.FALLBACK_MACE_PATH));
+            if (!fallback.m_41619_() && ensureAttackDamage(fallback)) {
+                return AngelAddonSupport.markFallbackMace(fallback);
+            }
+            return AngelAddonSupport.markFallbackMace(enchanted(item("minecraft", "netherite_axe")));
         }
         mace = enchanted(mace);
         if (!ensureAttackDamage(mace)) {
-            // 移植重锤连属性都补不上（物品被别的模组换过/覆盖过）→ 用斧，绝不把
+            // 移植重锤连属性都补不上（物品被别的模组换过/覆盖过）→ 用替代重锤/斧，绝不把
             // 「没有攻击力属性」的武器交给她（女仆框架 会判成没拿武器，目标每拍被清空）。
-            PromaidLog.log("枪弹天使", "重锤属性不可用 → 改用下界合金斧");
-            return enchanted(item("minecraft", "netherite_axe"));
+            PromaidLog.log("枪弹天使", "重锤属性不可用 → 改用内置替代重锤");
+            ItemStack fallback = enchanted(item("maid_smart", AngelAddonSupport.FALLBACK_MACE_PATH));
+            if (!fallback.m_41619_() && ensureAttackDamage(fallback)) {
+                return AngelAddonSupport.markFallbackMace(fallback);
+            }
+            return AngelAddonSupport.markFallbackMace(enchanted(item("minecraft", "netherite_axe")));
         }
         return mace;
     }
 
     /** 1.20.1 的重锤来自 trials 移植；两个注册名都查一遍，判断这一段是不是替代套 */
     private static boolean hasMaceItem() {
-        return !item("minecraft", "mace").m_41619_() || !item("trials", "mace").m_41619_();
+        return AngelAddonSupport.hasNativeMace();
     }
 
     /**
@@ -1152,6 +1286,9 @@ public final class AngelLoadout {
      * 不再另写一份「什么算武器」。
      */
     private static boolean weaponAccepted(EntityBulletAngel angel, ItemStack stack) {
+        if (AngelFrostwing.isActive(angel)) {
+            return true;
+        }
         if (stack.m_41619_()) {
             return false;
         }
@@ -1181,7 +1318,19 @@ public final class AngelLoadout {
         if (weaponAccepted(angel, main)) {
             return main;
         }
-        ItemStack rescue = enchanted(item("minecraft", "netherite_axe"));
+        ItemStack rescue = null;
+        if ((phase == 3 || phase == 4) && !AngelAddonSupport.hasNativeMace()) {
+            rescue = enchanted(item("maid_smart", AngelAddonSupport.FALLBACK_MACE_PATH));
+            if (!rescue.m_41619_() && ensureAttackDamage(rescue)) {
+                AngelAddonSupport.markFallbackMace(rescue);
+            } else {
+                rescue = AngelAddonSupport.markFallbackMace(
+                        enchanted(item("minecraft", "netherite_axe")));
+            }
+        }
+        if (rescue == null) {
+            rescue = enchanted(item("minecraft", "netherite_axe"));
+        }
         if (rescue.m_41619_()) {
             return main;
         }
@@ -1227,7 +1376,12 @@ public final class AngelLoadout {
 
     private static ItemStack shield() {
         // R1753：她的盾不可破坏——格挡吃耐久不会把盾吃没（盾丢失的源头之一）
-        return unbreakable(enchanted(item("minecraft", "shield")));
+        // R2106：换成守望之盾·萨赫利尔；注册表缺失时退回原版盾。
+        ItemStack stack = item("maid_smart", "angel_shield");
+        if (stack.m_41619_()) {
+            stack = item("minecraft", "shield");
+        }
+        return unbreakable(enchanted(stack));
     }
 
     private static ItemStack apple() {
@@ -1236,7 +1390,19 @@ public final class AngelLoadout {
 
     private static ItemStack windCharge() {
         ItemStack charge = item("trials", "wind_charge");
-        return charge.m_41619_() ? item("minecraft", "wind_charge") : charge;
+        if (!charge.m_41619_()) {
+            return charge;
+        }
+        charge = item("minecraft", "wind_charge");
+        if (!charge.m_41619_()) {
+            return charge;
+        }
+        // R2017：缺 Trials 时优先用内嵌贴图的内置风弹；缺失再退标记雪球。
+        ItemStack fallback = item("maid_smart", AngelAddonSupport.FALLBACK_WIND_CHARGE_PATH);
+        if (!fallback.m_41619_()) {
+            return AngelAddonSupport.markFallbackWindCharge(fallback);
+        }
+        return AngelAddonSupport.markFallbackWindCharge(item("minecraft", "snowball"));
     }
 
     private static ItemStack firework() {
@@ -1288,6 +1454,10 @@ public final class AngelLoadout {
         net.minecraft.world.item.Item item = stack.m_41720_();
         switch (id) {
             case "riptide", "loyalty", "channeling", "impaling":
+                if ("riptide".equals(id)
+                        && com.maidsmart.combat.SpearCoreCompat.isFallbackSpear(stack)) {
+                    return false;
+                }
                 return item instanceof net.minecraft.world.item.TridentItem
                         || com.maidsmart.combat.SpearCoreCompat.isSpear(stack);
             case "piercing":
@@ -1301,6 +1471,11 @@ public final class AngelLoadout {
     private static ItemStack enchanted(ItemStack stack) {
         if (stack.m_41619_()) {
             return stack;
+        }
+        if (com.maidsmart.combat.AngelWeaponEnchants.isAngelWeapon(stack)
+                || com.maidsmart.combat.AngelWeaponEnchants.isShield(stack)) {
+            com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(stack);
+            return unbreakable(stack);
         }
         for (String[] entry : ENCHANTS) {
             Enchantment enchantment = ForgeRegistries.ENCHANTMENTS.getValue(
@@ -1491,6 +1666,8 @@ public final class AngelLoadout {
 
     /** 收手：清主副手、脱鞘翅、摘饰品、回待命任务；背包交给下一段清空 */
     public static void standDown(EntityBulletAngel angel) {
+        AngelFrostwing.setActive(angel, false);
+        AngelFrostwing.clear(angel);
         setElytra(angel, false);
         angel.m_21008_(InteractionHand.MAIN_HAND, ItemStack.f_41583_);
         angel.m_21008_(InteractionHand.OFF_HAND, ItemStack.f_41583_);

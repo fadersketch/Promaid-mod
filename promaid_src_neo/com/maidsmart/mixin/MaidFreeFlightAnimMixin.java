@@ -28,6 +28,18 @@ public abstract class MaidFreeFlightAnimMixin {
     @Inject(method = "registerAnimationState", at = @At("TAIL"))
     private static void promaid$registerFreeFlightState(CallbackInfo ci) {
         try {
+            // R2056：Boss 7 段飞行射箭两档（winefox / 枪弹天使皮肤 + 远程空袭弓）。
+            // 普通射箭：shot 上升沿播一次 flight_bow_fire，随后回 draw；机枪箭只播 draw。
+            MaidFreeFlightAnimInvoker.promaid$registerStateLoop(
+                    com.maidsmart.flight.MaidCombatAnimState.ANIM_FLIGHT_BOW_FIRE,
+                    com.github.tartaricacid.touhoulittlemaid.geckolib3.core.builder.ILoopType
+                            .EDefaultLoopTypes.PLAY_ONCE,
+                    1, (maid, event) -> com.maidsmart.flight.MaidCombatAnimState
+                            .shouldPlayFlightBowFire(maid));
+            MaidFreeFlightAnimInvoker.promaid$registerState(
+                    com.maidsmart.flight.MaidCombatAnimState.ANIM_FLIGHT_BOW_DRAW, 1,
+                    (maid, event) -> com.maidsmart.flight.MaidCombatAnimState
+                            .shouldPlayFlightBowDraw(maid));
             // 【R1212】战斗动作两档：模型包里做出 chongci / fuchong 的女仆才会播。先注册 =
             // 同优先级 1 里先命中，压过 elytra_fly / fly；模型没这两条动画时谓词恒 false，不占位。
             MaidFreeFlightAnimInvoker.promaid$registerState(

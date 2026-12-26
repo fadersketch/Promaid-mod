@@ -14,6 +14,7 @@ package com.maidsmart.compat;
 public final class SodiumIrisGuard {
 
     private static Boolean blocked;
+    private static Boolean shaderPack;
     private static boolean logged;
 
     private SodiumIrisGuard() {
@@ -37,6 +38,24 @@ public final class SodiumIrisGuard {
             return false;
         }
         return !com.maidsmart.config.MaidSmartConfig.MISC_OVERLAY_UNDER_SHADERS.get();
+    }
+
+    /**
+     * R2031：Iris / Oculus 光影模组在场时，本模组自定义核心 shader（maid_smart:angel_hymn）
+     * 的顶点批次在光影包下可能被替换而不显示；天使法术与霜翼特效改为回退到核心
+     * RenderType（debugQuads + 图集精灵）。只探测模组是否加载，不读写第三方模组内部状态。
+     */
+    public static boolean shaderPackLoaded() {
+        if (shaderPack == null) {
+            try {
+                var mods = net.neoforged.fml.ModList.get();
+                shaderPack = mods.isLoaded("iris") || mods.isLoaded("oculus");
+            } catch (Throwable ignored) {
+                com.maidsmart.diag.Diag.swallow("SodiumIrisGuard", ignored);
+                shaderPack = false;
+            }
+        }
+        return shaderPack;
     }
 
     /** R1479：建造/索引石预览的实心填充是否停画。

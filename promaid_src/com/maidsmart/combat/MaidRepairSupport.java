@@ -107,8 +107,8 @@ public final class MaidRepairSupport {
             if (maid == null || maid.m_9236_() == null || maid.m_9236_().m_5776_()) {
                 return;
             }
-            if (!maid.m_6084_() || !MaidScope.owned(maid)) {
-                return;
+            if (!maid.m_6084_() || !MaidScope.owned(maid) || maid.m_5803_()) {
+                return; // R2056：睡眠中不跑经验修补/修复护符
             }
             int tick = maid.f_19797_ + maid.m_19879_();
             if (Math.floorMod(tick, MENDING_TICKS) == 0) {
@@ -159,8 +159,9 @@ public final class MaidRepairSupport {
         double r2 = radius * radius;
         for (EntityMaid maid : player.m_9236_().m_45976_(
                 EntityMaid.class, player.m_20191_().m_82400_(radius))) {
-            if (maid == null || !maid.m_6084_() || !MaidScope.owned(maid)) {
-                continue;
+            if (maid == null || !maid.m_6084_() || !MaidScope.owned(maid)
+                    || maid.m_5803_()) {
+                continue; // R2056：睡眠中的女仆不参与经验修补分摊
             }
             if (maid.m_269323_() != player || maid.m_20280_(player) > r2) {
                 continue;

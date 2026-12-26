@@ -191,6 +191,7 @@ public class WaterClutchBehavior extends Behavior<EntityMaid> {
      *  早期内部：落地水开关（combat.waterClutch）；早期内部：落地雪开关（combat.snowClutch） */
     @Override
     protected boolean m_6114_(ServerLevel level, EntityMaid maid) {
+        if (maid == null || maid.m_5803_()) { return false; } // R2056：睡眠中不执行被动技能
         // 早期内部四百六十九：飞行作战不再豁免落地水/雪（用户要求"2 个模式下落地水/雪
         // 恢复照常"）。此前为"水雪浇在女仆与怪物之间干扰作战"而屏蔽；现在收翅猛击命中时
         // 已把 fallDistance 清零，落地水/雪只在真坠落时触发，正常作战不会误放。
@@ -200,6 +201,7 @@ public class WaterClutchBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean m_6737_(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.m_5803_()) { return false; } // R2056：睡眠中不执行被动技能
         // TD-10：总开关也在 canStillUse 里问——两个开关都关掉时正在跑的这轮即刻停。
         return com.maidsmart.config.MaidSmartConfig.COMBAT_WATER_CLUTCH.get()
                 || com.maidsmart.config.MaidSmartConfig.COMBAT_SNOW_CLUTCH.get();
@@ -207,6 +209,7 @@ public class WaterClutchBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void m_6725_(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.m_5803_()) { return; } // R2056：睡眠中不执行被动技能
         // 早期内部：传送突变检测（必须放在收水检查【之前】）。
         // 自保传送（teleportHome/末影珍珠）/主人死亡传送/召回：MC 传送不重置
         // fallDistance，且旧位置的水（waterPos）和"本次坠落已用过"标志不跟着走——

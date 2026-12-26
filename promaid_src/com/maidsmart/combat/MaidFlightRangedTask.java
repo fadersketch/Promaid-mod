@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.behavior.StopAttackingIfTargetInvalid;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -78,7 +79,8 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
     /** 武器位 = 任意远程武器（与 MaidFlightKit 同一判据） */
     @Override
     public boolean isWeapon(EntityMaid maid, ItemStack stack) {
-        return MaidFlightKit.isRangedWeapon(stack);
+        return com.maidsmart.angel.AngelFrostwing.isActive(maid)
+                || MaidFlightKit.isRangedWeapon(stack);
     }
 
     @Override
@@ -139,6 +141,9 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
      */
     public static void fireRangedWeapon(EntityMaid shooter, LivingEntity target, float power) {
         try {
+            if (com.maidsmart.angel.AngelFrostwing.isActive(shooter)) {
+                return;
+            }
             ItemStack weapon = shooter.m_21205_();
             // 枪械不走箭矢通道（由 MaidFlightCombatBehavior#tickGunFire 调 女仆框架 枪械接口开火）
             if (GunCompat.isGun(weapon)) {
@@ -168,9 +173,46 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
                 shootCrossbowArrows(shooter, target, weapon, pwi);
                 return;
             }
+            // R1964：模组弓/弹射武器（非 minecraft 命名空间）先走武器自己的玩家 use/releaseUsing 管线，
+            // 让自定义箭矢/特殊效果（天堂陨落长弓、天启长弓、咒魂弓等）无需逐模组适配即可触发；
+            // 没打出弹体时回落手工造箭。
+            if (!isVanillaProjectileWeapon(weapon)
+                    && MaidFlightWeaponProxy.tryFire(shooter, target, weapon)) {
+                shooter.m_6674_(net.minecraft.world.InteractionHand.MAIN_HAND);
+                return;
+            }
             shootArrow(shooter, target, weapon, pwi);
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
         }
+    }
+
+    /** 是否原版命名空间的弹射武器（原版弓保留既有手工造箭路径，避免改变原版手感与开销）。 */
+    private static boolean isVanillaProjectileWeapon(ItemStack stack) {
+        // R2044：内置圣咏之弓沿用原版弓的箭矢管线（机枪箭/附魔/耐久口径不变），不交给假玩家代发。
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(stack)) {
+            return true;
+        }
+        try {
+            net.minecraft.resources.ResourceLocation id =
+                    net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.m_41720_());
+            return id != null && "minecraft".equals(id.m_135827_());
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
+            return true;
+        }
+    }
+
+    /** R1967/R2045：天使 7 段（非切磋保护）或普通女仆远程空袭持圣咏之弓 → 机枪箭（攻速 1 tick、箭速 3.0）。 */
+    public static boolean isMachineGunBow(EntityMaid shooter, ItemStack weapon) {
+        if (!(weapon.m_41720_() instanceof net.minecraft.world.item.BowItem)) {
+            return false;
+        }
+        if (shooter instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+            return com.maidsmart.angel.AngelLoadout.usesMachineGunBow(angel,
+                    angel.getPhase().index());
+        }
+        return MaidFlightKit.isRangedTask(shooter)
+                && com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(weapon)
+                && com.maidsmart.combat.AngelBowItem.isRapid(weapon);
     }
 
     /** 是否 女仆框架 御币（博丽/早苗两种——女仆框架 自带 isGohei 判据） */
@@ -435,21 +477,94 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
      * 【根因·反编译实证】1.20.1 的 `ArrowItem.m_6394_(level, stack, shooter)` **只有三个参数、
      * 不收武器**（反编译：`new Arrow(level, shooter)` 之后只 `m_36878_(stack)` 设了拾取物），
      * 所以"附魔"这件事在原版里是由 **`BowItem.releaseUsing` 手工写上去的**——
-     * 它造完箭后自己读武器附魔、逐条施加（见下）。我们旧版造完箭直接 `m_6686_` 射出去， 这三条**从未被调用** → 飞行远战的箭矢在 1.20.1 上完全没有武器附魔。 【1.21.1 不存在这个问题】那边 `createArrow(level, stack, shooter, weapon)` 多一个武器参数、 存进箭矢的 `firedFromWeapon`，命中时由 `EnchantmentHelper.modifyDamage` / `modifyKnockback` 自行读取（无 `instanceof Player` 门控，实测确认）——本树只补 1.20.1。 【照抄原版 BowItem 的三条】逐条与原版同一算式，不做自创： ``` Power  (f_44988_) → m_36781_(m_36789_() + level * 0.5 + 0.5)   // 伤害 Punch  (f_44989_) → m_36735_(level)                            // 击退 Flame  (f_44990_) → m_20254_(100)                              // 点燃 5 秒 ``` 另按原版同款处理**无限附魔**（`f_44952_`）：有无限则不消耗背包里的箭 （原版是"创造或无限就不吃弹药"，我们照抄无限这一支）。
+     * 它造完箭后自己读武器附魔、逐条施加（见下）。我们旧版造完箭直接 `m_6686_` 射出去， 这三条**从未被调用** → 飞行远战的箭矢在 1.20.1 上完全没有武器附魔。 【1.21.1 不存在这个问题】那边 `createArrow(level, stack, shooter, weapon)` 多一个武器参数、 存进箭矢的 `firedFromWeapon`，命中时由 `EnchantmentHelper.modifyDamage` / `modifyKnockback` 自行读取（无 `instanceof Player` 门控，实测确认）——本树只补 1.20.1。 【照抄原版 BowItem 的伤害/击退两条；R2059 起移除 Flame】逐条与原版同一算式，不做自创： ``` Power  (f_44988_) → m_36781_(m_36789_() + level * 0.5 + 0.5)   // 伤害 Punch  (f_44989_) → m_36735_(level)                            // 击退 （R2059 已去掉 Flame/点燃） ``` 另按原版同款处理**无限附魔**（`f_44952_`）：有无限则不消耗背包里的箭 （原版是"创造或无限就不吃弹药"，我们照抄无限这一支）。
      */
+    private static final java.util.Map<java.util.UUID, long[]> MACHINE_GUN_LOG =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void logMachineGunShot(EntityMaid shooter) {
+        try {
+            long now = shooter.m_9236_().m_46467_();
+            long[] state = MACHINE_GUN_LOG.computeIfAbsent(shooter.m_20148_(),
+                    k -> new long[]{now - 40L, 0L});
+            state[1]++;
+            if (now - state[0] >= 40L) {
+                com.maidsmart.tool.PromaidLog.log("机枪箭",
+                        "40t 内发射 " + state[1] + " 发（" + shooter.m_7755_().getString() + "）");
+                state[0] = now;
+                state[1] = 0L;
+            }
+        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
+        }
+    }
+
     private static void shootArrow(EntityMaid shooter, LivingEntity target, ItemStack weapon,
                                    net.minecraft.world.item.ProjectileWeaponItem pwi) {
+        // R1969：先判机枪箭，弹药缺失时留下可诊断日志。
+        boolean machineGun = isMachineGunBow(shooter, weapon);
+        boolean customBow = com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(weapon);
         ItemStack arrowStack = findArrow(shooter, pwi);
-        if (arrowStack.m_41619_() || !(arrowStack.m_41720_() instanceof ArrowItem arrowItem)) {
+        if (customBow && arrowStack.m_41619_()) {
+            // R2054：专武弓不需要背包备箭，零箭矢也能射击。
+            arrowStack = new ItemStack(Items.f_42412_);
+        }
+        if (!(arrowStack.m_41720_() instanceof ArrowItem arrowItem)) {
+            if (machineGun) {
+                com.maidsmart.tool.PromaidLog.log("机枪箭", "无箭可射（" + shooter.m_7755_().getString() + "）");
+            }
             return;
         }
-        AbstractArrow arrow = arrowItem.m_6394_(shooter.m_9236_(), arrowStack, shooter);
-        double dx = target.m_20185_() - shooter.m_20185_();
-        double dy = target.m_20188_() - shooter.m_20188_();
-        double dz = target.m_20189_() - shooter.m_20189_();
+        if (customBow) {
+            com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(weapon);
+            shootCustomBowArrows(shooter, target, weapon, arrowStack, machineGun);
+            return;
+        }
+        net.minecraft.world.phys.Vec3 bowOrigin = customBow
+                ? com.maidsmart.combat.AngelBowItem.bowOrigin(shooter) : null;
+        double ox = bowOrigin != null ? bowOrigin.f_82479_ : shooter.m_20185_();
+        double oy = bowOrigin != null ? bowOrigin.f_82480_ : shooter.m_20188_();
+        double oz = bowOrigin != null ? bowOrigin.f_82481_ : shooter.m_20189_();
+        AbstractArrow arrow = customBow
+                ? com.maidsmart.angel.AngelArrowEntity.spawn(
+                        (net.minecraft.server.level.ServerLevel) shooter.m_9236_(), shooter,
+                        arrowStack, ox, oy, oz)
+                : arrowItem.m_6394_(shooter.m_9236_(), arrowStack, shooter);
+        // R1970：机枪箭按目标速度预判落点，无重力直线 + 零散布，配合 1 拍间隔连续命中。
+        double leadX = 0.0D;
+        double leadY = 0.0D;
+        double leadZ = 0.0D;
+        if (machineGun) {
+            double dist3 = Math.sqrt(shooter.m_20280_(target));
+            double flight = Math.min(12.0D, dist3 / 3.0D);
+            net.minecraft.world.phys.Vec3 tv = target.m_20184_();
+            leadX = tv.f_82479_ * flight * 0.85D;
+            leadY = tv.f_82480_ * flight * 0.60D;
+            leadZ = tv.f_82481_ * flight * 0.85D;
+            double leadSq = leadX * leadX + leadY * leadY + leadZ * leadZ;
+            if (leadSq > 9.0D) {
+                double scale = 3.0D / Math.sqrt(leadSq);
+                leadX *= scale;
+                leadY *= scale;
+                leadZ *= scale;
+            }
+        }
+        double dx = target.m_20185_() + leadX - ox;
+        double dy = target.m_20188_() + leadY - oy;
+        double dz = target.m_20189_() + leadZ - oz;
         double dist = Math.sqrt(dx * dx + dz * dz);
-        arrow.m_6686_(dx, dy + dist * 0.05, dz, 2.4f, 1.0f);
-        arrow.m_20242_(true);
+        float arrowSpeed = (machineGun ? 3.0f : 2.4f)
+                * (customBow ? com.maidsmart.combat.AngelBowItem.ARROW_SPEED_MULTIPLIER : 1.0f);
+        arrow.m_6686_(dx, machineGun ? dy : dy + dist * 0.05, dz,
+                arrowSpeed, machineGun ? 0.0f : 1.0f);
+        arrow.m_36762_(true);
+        if (machineGun) {
+            // R2054：只有机枪箭无重力；普通模式与玩家普通弓一致走抛物线和自动追踪。
+            arrow.m_20242_(true);
+            com.maidsmart.combat.AngelBowItem.markRapidArrow(arrow);
+        } else if (arrow instanceof com.maidsmart.angel.AngelArrowEntity customArrow) {
+            // R2054：普通模式圣咏之弓的箭矢自动追踪。
+            customArrow.setHoming(true);
+        }
 
         // ↓↓↓ 原版 BowItem.releaseUsing 的附魔段（旧版整段缺失）
         try {
@@ -463,20 +578,18 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
             if (punch > 0) {
                 arrow.m_36735_(punch);
             }
-            if (net.minecraft.world.item.enchantment.EnchantmentHelper.m_44843_(
-                    net.minecraft.world.item.enchantment.Enchantments.f_44990_, weapon) > 0) {
-                arrow.m_20254_(100);
-            }
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
         }
 
         weapon.m_41622_(1, shooter, m -> m.m_21166_(EquipmentSlot.MAINHAND));
-        // 无限附魔：有就不消耗箭（原版同款判据）
-        boolean infinity = false;
-        try {
-            infinity = net.minecraft.world.item.enchantment.EnchantmentHelper.m_44843_(
-                    net.minecraft.world.item.enchantment.Enchantments.f_44952_, weapon) > 0;
-        } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
+        // 无限附魔：有就不消耗箭（原版同款判据）；R2045 起内置圣咏之弓自带无限。
+        boolean infinity = com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(weapon);
+        if (!infinity) {
+            try {
+                infinity = net.minecraft.world.item.enchantment.EnchantmentHelper.m_44843_(
+                        net.minecraft.world.item.enchantment.Enchantments.f_44952_, weapon) > 0;
+            } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
+            }
         }
         if (!infinity) {
             arrowStack.m_41774_(1);
@@ -484,9 +597,19 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
         SoundEvent shoot = ForgeRegistries.SOUND_EVENTS.getValue(
                 new ResourceLocation("minecraft", "entity.arrow.shoot"));
         if (shoot != null) {
-            shooter.m_9236_().m_5594_(null, shooter.m_20183_(), shoot, SoundSource.PLAYERS, 1.0f, 1.0f);
+            // R1967：机枪箭音高抖动（1 / (rand*0.4 + 0.8)）。
+            float pitch = machineGun ? 1.0f / (shooter.m_217043_().m_188501_() * 0.4f + 0.8f) : 1.0f;
+            shooter.m_9236_().m_5594_(null, shooter.m_20183_(), shoot, SoundSource.PLAYERS, 1.0f, pitch);
         }
         shooter.m_9236_().m_7967_(arrow);
+        if (!machineGun && shooter instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(weapon)) {
+            angel.bumpRangedShotSeq();
+            com.maidsmart.angel.AngelStateNetworking.send(angel);
+        }
+        if (machineGun) {
+            logMachineGunShot(shooter);
+        }
         // 早期内部五百六十九：开火瞬间挥臂（旧版弓分支没挥）
         shooter.m_6674_(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
@@ -498,6 +621,89 @@ public class MaidFlightRangedTask implements IRangedAttackTask {
      * 精妙背包/旅行者背包搬进她自己的背包，再扫一遍——与判定侧 {@code MaidFlightKit#hasArrowFor}
      * 的只读探针同一判据（先判背包、再判额外容器；与 findRiptide/fetchRiptide 同构）。
      */
+
+    /** R2074：专武弓普通模式扇形 5 箭；机枪箭单发追踪（含穿透期重复伤害）。 */
+    private static void shootCustomBowArrows(EntityMaid shooter, LivingEntity target,
+                                             ItemStack weapon, ItemStack arrowStack,
+                                             boolean machineGun) {
+        net.minecraft.server.level.ServerLevel server =
+                (net.minecraft.server.level.ServerLevel) shooter.m_9236_();
+        net.minecraft.world.phys.Vec3 origin =
+                com.maidsmart.combat.AngelBowItem.bowOrigin(shooter);
+        double ox = origin.f_82479_, oy = origin.f_82480_, oz = origin.f_82481_;
+        double leadX = 0.0D, leadY = 0.0D, leadZ = 0.0D;
+        if (machineGun) {
+            double dist3 = Math.sqrt(shooter.m_20280_(target));
+            double flight = Math.min(12.0D, dist3 / 3.0D);
+            net.minecraft.world.phys.Vec3 tv = target.m_20184_();
+            leadX = tv.f_82479_ * flight * 0.85D;
+            leadY = tv.f_82480_ * flight * 0.60D;
+            leadZ = tv.f_82481_ * flight * 0.85D;
+            double leadSq = leadX * leadX + leadY * leadY + leadZ * leadZ;
+            if (leadSq > 9.0D) {
+                double scale = 3.0D / Math.sqrt(leadSq);
+                leadX *= scale;
+                leadY *= scale;
+                leadZ *= scale;
+            }
+        }
+        double dx = target.m_20185_() + leadX - ox;
+        double dy = target.m_20188_() + leadY - oy;
+        double dz = target.m_20189_() + leadZ - oz;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        float arrowSpeed = (machineGun ? 3.0f : 2.4f)
+                * com.maidsmart.combat.AngelBowItem.ARROW_SPEED_MULTIPLIER;
+        float[] offsets = machineGun ? new float[]{0.0f}
+                : new float[]{-10.0f, -5.0f, 0.0f, 5.0f, 10.0f};
+        for (float offset : offsets) {
+            double rad = Math.toRadians(offset);
+            double cos = Math.cos(rad), sin = Math.sin(rad);
+            double rx = dx * cos - dz * sin;
+            double rz = dx * sin + dz * cos;
+            AbstractArrow arrow = com.maidsmart.angel.AngelArrowEntity.spawn(
+                    server, shooter, arrowStack, ox, oy, oz);
+            arrow.m_6686_(rx, machineGun ? dy : dy + dist * 0.05, rz,
+                    arrowSpeed, machineGun ? 0.0f : 1.0f);
+            arrow.m_36762_(true);
+            if (machineGun) {
+                arrow.m_20242_(true);
+                com.maidsmart.combat.AngelBowItem.markRapidArrow(arrow);
+            }
+            if (arrow instanceof com.maidsmart.angel.AngelArrowEntity customArrow) {
+                customArrow.setHoming(true);
+            }
+            try {
+                int power = net.minecraft.world.item.enchantment.EnchantmentHelper.m_44843_(
+                        net.minecraft.world.item.enchantment.Enchantments.f_44988_, weapon);
+                if (power > 0) {
+                    arrow.m_36781_(arrow.m_36789_() + (double) power * 0.5 + 0.5);
+                }
+                int punch = net.minecraft.world.item.enchantment.EnchantmentHelper.m_44843_(
+                        net.minecraft.world.item.enchantment.Enchantments.f_44989_, weapon);
+                if (punch > 0) {
+                    arrow.m_36735_(punch);
+                }
+            } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightRangedTask", ignored);
+            }
+            server.m_7967_(arrow);
+        }
+        weapon.m_41622_(1, shooter, m -> m.m_21166_(EquipmentSlot.MAINHAND));
+        SoundEvent shoot = ForgeRegistries.SOUND_EVENTS.getValue(
+                new ResourceLocation("minecraft", "entity.arrow.shoot"));
+        if (shoot != null) {
+            float pitch = machineGun ? 1.0f / (shooter.m_217043_().m_188501_() * 0.4f + 0.8f) : 1.0f;
+            server.m_5594_(null, shooter.m_20183_(), shoot, SoundSource.PLAYERS, 1.0f, pitch);
+        }
+        if (!machineGun && shooter instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+            angel.bumpRangedShotSeq();
+            com.maidsmart.angel.AngelStateNetworking.send(angel);
+        }
+        if (machineGun) {
+            logMachineGunShot(shooter);
+        }
+        shooter.m_6674_(net.minecraft.world.InteractionHand.MAIN_HAND);
+    }
+
     private static ItemStack findArrow(EntityMaid maid, net.minecraft.world.item.ProjectileWeaponItem pwi) {
         try {
             ItemStack off = maid.m_21206_();

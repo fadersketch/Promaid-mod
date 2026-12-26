@@ -1,0 +1,9 @@
+{
+  "name": "avachiel.gun.avachiel.name",
+  "display": "avachiel:avachiel_display",
+  "data": "avachiel:avachiel_data",
+  "tooltip": "avachiel.gun.avachiel.desc",
+  "type": "sniper",
+  "item_type": "modern_kinetic",
+  "sort": 1
+}

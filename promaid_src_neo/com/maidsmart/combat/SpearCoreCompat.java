@@ -1,5 +1,6 @@
 package com.maidsmart.combat;
 
+import com.maidsmart.angel.AngelAddonSupport;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -39,30 +40,65 @@ public final class SpearCoreCompat {
     private SpearCoreCompat() {
     }
 
-    /** 注册表里的第一件长矛，用作「长矛战斗」任务图标；没装长矛核心 → 空栈 */
+    /** 注册表里的第一件长矛，用作「长矛战斗」任务图标；没装长矛核心 → 内置替代长矛 */
     private static boolean iconProbed = false;
     private static ItemStack iconCache = ItemStack.EMPTY;
+    private static boolean nativeProbed = false;
+    private static ItemStack nativeCache = ItemStack.EMPTY;
 
-    public static ItemStack iconStack() {
-        if (iconProbed) {
-            return iconCache;
-        }
-
+    private static ItemStack scanNativeSpear() {
         try {
             int best = -1;
+            ItemStack bestStack = ItemStack.EMPTY;
             for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
                 ItemStack stack = new ItemStack(item);
-                if (!isSpear(stack)) {
+                if (AngelAddonSupport.isFallbackSpear(stack) || AngelAddonSupport.isCustomAngelSpear(stack)
+                        || !isSpear(stack)) {
                     continue;
                 }
                 int tier = spearTier(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item));
                 if (tier > best) {
                     best = tier;
-                    iconCache = stack;
+                    bestStack = stack;
                 }
             }
+            return bestStack;
         } catch (Throwable ignored) {
-            com.maidsmart.diag.Diag.swallow("SpearCoreCompat", ignored);
+            com.maidsmart.diag.Diag.swallow("SpearCoreCompat.scanNative", ignored);
+            return ItemStack.EMPTY;
+        }
+    }
+
+    /** R2015：是否真的装了任何原生长矛（不含内置替代品）。 */
+    public static boolean hasNativeSpear() {
+        if (!nativeProbed) {
+            nativeCache = scanNativeSpear();
+            nativeProbed = true;
+        }
+        return !nativeCache.isEmpty();
+    }
+
+    /** R2015：是否为内置替代长矛。 */
+    public static boolean isFallbackSpear(ItemStack stack) {
+        return AngelAddonSupport.isFallbackSpear(stack);
+    }
+
+    public static ItemStack iconStack() {
+        if (iconProbed) {
+            return iconCache;
+        }
+        if (!nativeProbed) {
+            nativeCache = scanNativeSpear();
+            nativeProbed = true;
+        }
+        if (!nativeCache.isEmpty()) {
+            iconCache = nativeCache.copy();
+        } else {
+            Item fallback = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                    ResourceLocation.fromNamespaceAndPath("maid_smart",
+                            AngelAddonSupport.FALLBACK_SPEAR_PATH));
+            iconCache = fallback == null || fallback == net.minecraft.world.item.Items.AIR
+                    ? ItemStack.EMPTY : new ItemStack(fallback);
         }
         iconProbed = true;
         return iconCache;
@@ -138,6 +174,9 @@ public final class SpearCoreCompat {
     public static boolean isSpear(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
+        }
+        if (AngelAddonSupport.isFallbackSpear(stack) || AngelAddonSupport.isCustomAngelSpear(stack)) {
+            return true;
         }
         try {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
@@ -408,7 +447,8 @@ public final class SpearCoreCompat {
             if (relative <= 0.0) {
                 return 0.0f;
             }
-            float multiplier = damageMultiplier(stack.getItem());
+            float multiplier = AngelAddonSupport.isFallbackSpear(stack)
+                    ? 0.5F : damageMultiplier(stack.getItem());
             return (float) Math.floor(relative * multiplier);
         } catch (Throwable ignored) {
             com.maidsmart.diag.Diag.swallow("SpearCoreCompat", ignored);

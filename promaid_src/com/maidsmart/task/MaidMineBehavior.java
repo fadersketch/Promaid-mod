@@ -856,10 +856,16 @@ public class MaidMineBehavior extends MaidWorkBehavior {
         }
         ItemStack mainHand = maid.m_21205_();
         if (mainHand.m_41619_() || !(mainHand.m_41720_() instanceof PickaxeItem)) {
+            // R2065：先捕获目标与方块状态；旧版在 if 内把 targetPos 置 null 后，traceExit /
+            // 后续结算还会调 level.getBlockState(null)，粉丝崩溃报告即此 NPE。
+            BlockPos mineTarget = this.targetPos;
+            BlockState mineState = mineTarget == null ? null : level.m_8055_(mineTarget);
+            boolean canHarvest = mineState != null
+                    && MaidToolAutoEquip.canHarvestWithHandOrBackpack(maid, mineState);
             // 早期内部（C3）：主手镐没了（碎裂/被换走）且背包也没有能挖的镐 →
             // 立即播报并弃目标（不用等 15 秒超时；有备用镐时 ensureForTarget 已换好）
-            if (!MaidToolAutoEquip.canHarvestWithHandOrBackpack(maid, level.m_8055_(this.targetPos))) {
-                this.recordSkippedOre(maid, this.targetPos, level.m_8055_(this.targetPos));
+            if (mineTarget != null && mineState != null && !canHarvest) {
+                this.recordSkippedOre(maid, mineTarget, mineState);
                 this.reportSkippedOre(maid, gameTime);
                 // 早期内部：主手镐没了且背包装备不上 → 连锁队列一并清空
                 this.chainQueue.clear();
@@ -869,7 +875,7 @@ public class MaidMineBehavior extends MaidWorkBehavior {
                 this.saveProgressNow(maid);
             }
             this.traceExit(maid, "mine 主手不是镐(暂停挖掘)", "hand=" + net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(mainHand.m_41720_())
-                    + " 背包能挖=" + MaidToolAutoEquip.canHarvestWithHandOrBackpack(maid, level.m_8055_(this.targetPos)));
+                    + " 背包能挖=" + canHarvest);
             return; // 镐被换走/碎裂，暂停挖掘
         }
         // 早期内部 渐进挖掘；早期内部 重写——直接公式，不依赖 FakePlayer

@@ -48,9 +48,16 @@ public final class MaidGlideAnimSupport {
     /** 【R1220】mod 内置的战斗动画（随 jar 分发）：模型没做 chongci/fuchong 时补进去。 */
     private static final String COMBAT_ANIM_RESOURCE =
             "/assets/maid_smart/animation/maid_combat.animation.json";
+    /** R2056：Boss 7 段飞行射箭（draw/fire）随 jar 分发，winefox / 枪弹天使皮肤模型按需合并。 */
+    private static final String FLIGHT_BOW_ANIM_RESOURCE =
+            "/assets/maid_smart/animation/maid_flight_bow.animation.json";
 
     /** 已经尝试过合并的模型 id（成功失败都只试一次）。 */
     private static final Set<String> INJECTED =
+            Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private static final Set<String> INJECTED_FLIGHT_BOW =
+            Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private static final Set<String> INJECT_FLIGHT_BOW_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     /** 内置动画是按这套骨架做的：缺任何一根就不补，免得把模型摆成错位姿势。 */
@@ -98,6 +105,12 @@ public final class MaidGlideAnimSupport {
             boolean has = anims != null && anims.containsKey(name);
             if (!has && isCombatAnimation(name) && !INJECT_FAILED.contains(modelId)
                     && injectCombatAnimations(key, modelId, file)) {
+                Map<String, ?> merged = file.animations();
+                has = merged != null && merged.containsKey(name);
+            }
+            if (!has && isFlightBowAnimation(name)
+                    && !INJECT_FLIGHT_BOW_FAILED.contains(modelId)
+                    && injectFlightBowAnimations(key, modelId, file)) {
                 Map<String, ?> merged = file.animations();
                 has = merged != null && merged.containsKey(name);
             }
@@ -182,6 +195,9 @@ public final class MaidGlideAnimSupport {
             }
             // 【R1212】俯冲那一拍让位给模型自己的 fuchong：不让游泳位先命中（priority 0 的
             // swim 一旦命中，fuchong 永远轮不到）。模型没这条动画时照旧游泳。
+            if (com.maidsmart.flight.MaidCombatAnimState.flightBowPoseRequested(maid)) {
+                return false; // R2056：飞行射箭姿势独占主层，别让游泳位先命中
+            }
             if (com.maidsmart.flight.MaidCombatAnimState.diveAnimActive(maid)) {
                 return false;
             }
@@ -232,6 +248,11 @@ public final class MaidGlideAnimSupport {
      * 把这份按 YSM 骨架做的动画补进去之后，女仆框架 模型上反而"姿势没了"。所以内置只补
      * 冲锋这一条——模型自己做了 fuchong 的照旧播它自己的。
      */
+    private static boolean isFlightBowAnimation(String name) {
+        return com.maidsmart.flight.MaidCombatAnimState.ANIM_FLIGHT_BOW_DRAW.equals(name)
+                || com.maidsmart.flight.MaidCombatAnimState.ANIM_FLIGHT_BOW_FIRE.equals(name);
+    }
+
     private static boolean isCombatAnimation(String name) {
         return com.maidsmart.flight.MaidCombatAnimState.ANIM_CHARGE.equals(name)
                 || com.maidsmart.flight.MaidCombatAnimState.ANIM_CHARGE_RIDE.equals(name);
@@ -278,6 +299,51 @@ public final class MaidGlideAnimSupport {
             com.maidsmart.diag.Diag.swallow("MaidGlideAnimSupport", ignored);
             return false;
         }
+    }
+
+    /** R2056：把 Boss 7 段飞行射箭两条动画合并进 winefox / 枪弹天使皮肤模型。 */
+    private static boolean injectFlightBowAnimations(ResourceLocation key, String modelId,
+                                                     AnimationFile file) {
+        if (!INJECTED_FLIGHT_BOW.add(modelId)) {
+            return false;
+        }
+        try {
+            Map<ResourceLocation, com.github.tartaricacid.touhoulittlemaid.geckolib3.geo.render.built.GeoModel>
+                    geos = GeckoLibCache.getInstance().getGeoModels();
+            com.github.tartaricacid.touhoulittlemaid.geckolib3.geo.render.built.GeoModel geo =
+                    geos == null ? null : geos.get(key);
+            if (geo == null || !hasStandardBones(geo)) {
+                noteFlightBowInjectFailed(modelId, "骨架不匹配");
+                return false;
+            }
+            try (java.io.InputStream in =
+                         MaidGlideAnimSupport.class.getResourceAsStream(FLIGHT_BOW_ANIM_RESOURCE)) {
+                if (in == null) {
+                    noteFlightBowInjectFailed(modelId, "jar 里找不到 " + FLIGHT_BOW_ANIM_RESOURCE);
+                    return false;
+                }
+                com.github.tartaricacid.touhoulittlemaid.client.resource.GeckoModelLoader
+                        .mergeAnimationFile(in, file);
+            } catch (Throwable failed) {
+                noteFlightBowInjectFailed(modelId, failed.getClass().getSimpleName()
+                        + " " + failed.getMessage());
+                return false;
+            }
+            com.maidsmart.tool.PromaidLog.log("战斗动画", "模型 " + modelId
+                    + " 没有 flight_bow_draw/fire → 已合并 mod 内置 Boss 7 段飞行射箭动画");
+            return true;
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidGlideAnimSupport", ignored);
+            return false;
+        }
+    }
+
+    private static void noteFlightBowInjectFailed(String modelId, String why) {
+        if (!INJECT_FLIGHT_BOW_FAILED.add(modelId)) {
+            return;
+        }
+        com.maidsmart.tool.PromaidLog.log("战斗动画", "模型 " + modelId
+                + " 的 Boss 7 段飞行射箭动画合并失败：" + why);
     }
 
     /** 模型骨架里是否齐备内置动画要动的那些骨头。 */

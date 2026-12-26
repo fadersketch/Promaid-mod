@@ -1,0 +1,16 @@
+{
+  "namespace": "avachiel",
+  "name": "阿瓦契尔 · Avachiel",
+  "description": "Promaid 枪弹天使专武「阿瓦契尔」TaCZ 狙击枪包：复用 TaCZ 狙击持枪/开镜动作，射击伤害与霜翼特效由 Promaid 接管。",
+  "dependencies": {
+    "minecraft": "[1.20.1],[1.21.1]"
+  },
+  "overlays": {
+    "entries": [
+      {
+        "directory": "compat_1_21_1",
+        "minecraft": "[1.21.1]"
+      }
+    ]
+  }
+}

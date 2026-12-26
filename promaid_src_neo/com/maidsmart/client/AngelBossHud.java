@@ -99,6 +99,27 @@ public final class AngelBossHud {
     private static java.lang.reflect.Field bossEventsField;
     private static boolean bossEventsTried;
     private static boolean registered;
+    /** R1899：只在未暂停时前进的渲染时钟——单机暂停时血条复活进度/呼吸/扫光一起停。 */
+    private static long uiMillis;
+    private static long uiMillisRealAt;
+
+    /**
+     * R1899：渲染用毫秒时钟。暂停（单机菜单/死亡界面）期间不累加真实时间，恢复后接着走，
+     * 否则复活进度条会在暂停界面里自己涨满。
+     */
+    private static long nowMillis() {
+        long real = System.currentTimeMillis();
+        if (uiMillisRealAt == 0L) {
+            uiMillisRealAt = real;
+            uiMillis = real;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || !mc.isPaused()) {
+            uiMillis += Math.max(0L, real - uiMillisRealAt);
+        }
+        uiMillisRealAt = real;
+        return uiMillis;
+    }
 
     private AngelBossHud() {
     }
@@ -119,7 +140,7 @@ public final class AngelBossHud {
         if (mc.level == null || mc.player == null || mc.font == null) {
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = nowMillis();
         // R1505：范围内所有开战中的天使都显示，按距离排；不再只挑最近的一只
         List<EntityBulletAngel> list = mc.level.getEntitiesOfClass(EntityBulletAngel.class,
                 mc.player.getBoundingBox().inflate(72.0D));

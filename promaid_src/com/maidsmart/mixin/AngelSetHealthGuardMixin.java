@@ -17,6 +17,7 @@ public abstract class AngelSetHealthGuardMixin {
     @Inject(method = {"setHealth(F)V", "m_21153_(F)V"},
             at = @At("HEAD"), cancellable = true, expect = 0, require = 0)
     private void promaid$guardAngelHealth(float value, CallbackInfo ci) {
+        com.maidsmart.diag.SyncDiag.onSetHealth((LivingEntity) (Object) this, value);
         if (AngelGuard.blockHealth((LivingEntity) (Object) this, value)) {
             ci.cancel();
         }

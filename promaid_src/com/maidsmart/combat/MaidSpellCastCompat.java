@@ -30,6 +30,9 @@ public final class MaidSpellCastCompat {
     /** 法术模组 modid（mods.toml 实证） */
     public static final String MOD_ID = "touhou_little_maid_spell";
 
+    /** R1961/R2037：切磋中的天使两次施法最小间隔（200 tick = 10 秒），施法后至少等待 10 秒再施下一次。 */
+    public static final long DUEL_ANGEL_SPELL_INTERVAL_TICKS = 200L;
+
     private static final String MANAGER_CLASS =
             "com.github.yimeng261.maidspell.spell.manager.SpellBookManager";
     private static final String PROVIDER_CLASS =
@@ -103,8 +106,25 @@ public final class MaidSpellCastCompat {
      * 需求也是"用默认武器的同时施法"，所以这里只触发**法术**这一半。
      * @return true = 已经向她下达了施法指令（不代表法术一定成立：法术模组会按 "有没有法术书 / 是不是在吟唱 / 冷却 / 黑名单"自己决定收不收）
      */
+    /** R1953：确保女仆 MagicData 的 syncedSpellData 已初始化（否则 maidspell initiateCast 空指针）。 */
+    private static void ensureSyncedSpellData(EntityMaid maid) {
+        if (maid == null || !dashAvailable() || mMagicGetSyncedData == null
+                || mDataGetMagicData == null || mMaidDataGetOrCreate == null) {
+            return;
+        }
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            Object magic = data == null ? null : mDataGetMagicData.invoke(data);
+            if (magic != null) {
+                mMagicGetSyncedData.invoke(magic);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.syncedSpellData", t);
+        }
+    }
+
     public static boolean castSpell(EntityMaid maid, LivingEntity target) {
-        if (maid == null || target == null || !available()) {
+        if (maid == null || target == null) {
             return false;
         }
         // R1793：被玩家法术打中后的 10 秒沉默——所有施法入口统一在这里挡掉
@@ -122,7 +142,17 @@ public final class MaidSpellCastCompat {
                 && com.maidsmart.angel.AngelRules.isWitchImmune(target)) {
             return false;
         }
+        // R2017：万法皆通不可用时，天使改走内置原生施法引擎（同一套 8 式结算）。
+        if (!available()) {
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                    && hasSpellBook(maid)
+                    && angel.m_9236_() instanceof net.minecraft.server.level.ServerLevel server) {
+                return com.maidsmart.angel.AngelNativeSpells.castRandom(server, angel, target);
+            }
+            return false;
+        }
         try {
+            ensureSyncedSpellData(maid);
             Object manager = mGetOrCreateManager.invoke(null, maid);
             if (manager == null) {
                 return false;
@@ -157,8 +187,16 @@ public final class MaidSpellCastCompat {
      * 本来没配法术书，实机就是这样掉的血）。读不到书单时返回 true，保持旧行为。
      */
     public static boolean hasSpellBook(EntityMaid maid) {
+        if (maid == null) {
+            return false;
+        }
+        // R2017：万法皆通缺失时以背包里的内置替代法术书为准。
+        if (!available()) {
+            return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                    && com.maidsmart.angel.AngelAddonSupport.hasFallbackSpellBook(angel);
+        }
         // 书单句柄由位移法术探针一并拿到（不另开新探针）；探针没就绪 → 按旧口径放行
-        if (maid == null || !dashAvailable()) {
+        if (!dashAvailable()) {
             return true;
         }
         try {
@@ -199,7 +237,14 @@ public final class MaidSpellCastCompat {
 
     /** R1858：诊断用——法术书条数；-1 = 位移探针不可用（不能据此判空）。 */
     public static int spellBookCount(EntityMaid maid) {
-        if (maid == null || !dashAvailable()) {
+        if (maid == null) {
+            return -1;
+        }
+        if (!available()) {
+            return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                    ? com.maidsmart.angel.AngelAddonSupport.countFallbackSpellBooks(angel) : 0;
+        }
+        if (!dashAvailable()) {
             return -1;
         }
         try {
@@ -240,6 +285,19 @@ public final class MaidSpellCastCompat {
             return false;
         }
         java.util.UUID id = maid.m_20148_();
+        boolean isAngel = maid instanceof com.maidsmart.angel.EntityBulletAngel;
+        boolean duelAngel = isAngel
+                && com.maidsmart.angel.AngelRules.duelProtectionFor(
+                (com.maidsmart.angel.EntityBulletAngel) maid);
+        long castInterval = duelAngel
+                ? DUEL_ANGEL_SPELL_INTERVAL_TICKS
+                : com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_INTERVAL.get();
+        if (isAngel && isCasting(maid)) {
+            if (duelAngel) {
+                RIDE_NEXT.put(id, gameTime + castInterval);
+            }
+            return false;
+        }
         if (gameTime < RIDE_NEXT.getOrDefault(id, 0L)) {
             return false;
         }
@@ -253,8 +311,7 @@ public final class MaidSpellCastCompat {
         if (!castSpell(maid, target)) {
             return false;
         }
-        RIDE_NEXT.put(id, gameTime
-                + com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_INTERVAL.get());
+        RIDE_NEXT.put(id, gameTime + castInterval);
         if (gameTime - RIDE_LAST_LOG.getOrDefault(id, Long.MIN_VALUE / 2) >= RIDE_LOG_INTERVAL) {
             RIDE_LAST_LOG.put(id, gameTime);
             com.maidsmart.tool.PromaidLog.log("扫帚·法术",
@@ -267,8 +324,12 @@ public final class MaidSpellCastCompat {
 
     /** 她是不是正在吟唱/施法（空袭据此决定"这轮先别俯冲，让她把法术放完"） */
     public static boolean isCasting(EntityMaid maid) {
-        if (maid == null || !available()) {
+        if (maid == null) {
             return false;
+        }
+        if (!available()) {
+            return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                    && com.maidsmart.angel.AngelNativeSpells.isCasting(angel);
         }
         try {
             Object manager = mGetOrCreateManager.invoke(null, maid);
@@ -283,6 +344,78 @@ public final class MaidSpellCastCompat {
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat", ignored);
         }
         return false;
+    }
+
+    /**
+     * R2065：切磋 6~8 段进入阶段时，把她的全部法术强制推入冷却（而不是满额/开局全亮）。
+     * 先枚举她当前书单里的每一个法术并按各自冷却写回；随后用天使圣咏八式兜底，
+     * 保证书单尚未同步时也不会漏掉。
+     * @return 实际写入冷却的条数
+     */
+    public static int forceAngelSpellsOnCooldown(EntityMaid maid) {
+        if (maid == null || !dashAvailable()) {
+            return 0;
+        }
+        int applied = 0;
+        try {
+            Object data = mMaidDataGetOrCreate.invoke(null, maid);
+            if (data == null) {
+                return 0;
+            }
+            java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+            try {
+                Object books = mGetSpellBooks.invoke(data);
+                if (books instanceof java.util.List<?> list) {
+                    for (Object book : list) {
+                        if (!(book instanceof net.minecraft.world.item.ItemStack stack) || stack.m_41619_()) {
+                            continue;
+                        }
+                        Object container = mContainerGet.invoke(null, stack);
+                        Object slots = container == null ? null : mContainerGetActiveSpells.invoke(container);
+                        if (!(slots instanceof java.util.List<?> slotList)) {
+                            continue;
+                        }
+                        for (Object slot : slotList) {
+                            if (slot == null) {
+                                continue;
+                            }
+                            Object spell = mSlotGetSpell.invoke(slot);
+                            if (spell == null) {
+                                continue;
+                            }
+                            Object idObj = mSpellGetId.invoke(spell);
+                            if (idObj instanceof String sid && !sid.isBlank()) {
+                                ids.add(sid);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.forceAngelSpellsOnCooldown.books", ignored);
+            }
+            for (String raw : AngelSpellSchool.spellIds()) {
+                ids.add("maid_smart:" + raw);
+            }
+            for (String id : ids) {
+                int cd = 0;
+                if (id.startsWith("maid_smart:")) {
+                    cd = AngelSpellSchool.cooldownTicks(id.substring("maid_smart:".length()));
+                }
+                if (cd <= 0) {
+                    cd = spellCooldownTicks(id);
+                }
+                cd = Math.max(20, cd);
+                try {
+                    mDataSetSpellCooldown.invoke(data, id, cd, maid);
+                    applied++;
+                } catch (Throwable ignored) {
+                    com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.forceAngelSpellsOnCooldown.set", ignored);
+                }
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.forceAngelSpellsOnCooldown", ignored);
+        }
+        return applied;
     }
 
     // ================= 早期内部五百七十二：位移类法术（冲刺加速 / 平地起飞） =================
@@ -437,6 +570,8 @@ public final class MaidSpellCastCompat {
     private static Method mSpellOnCast;
     private static Method mSpellOnServerCastComplete;
     private static Method mMagicInitiateCast;
+    /** R1953：Iron's MagicData#getSyncedData——确保 maidspell initiateCast 不因 syncedSpellData 为空抛 NPE。 */
+    private static Method mMagicGetSyncedData;
     private static java.lang.reflect.Constructor<?> cSpellData;
     private static java.lang.reflect.Constructor<?> cSpellSlot;
     private static Object oCastSourceCommand;
@@ -512,6 +647,13 @@ public final class MaidSpellCastCompat {
                     net.minecraft.world.level.Level.class, int.class, LivingEntity.class, cMagic, boolean.class);
             mMagicInitiateCast = cMagic.getMethod("initiateCast", cSpell, int.class, int.class, cCastSource,
                     String.class);
+            // R1953：maidspell 的 initiateCast 直接写 syncedSpellData 字段，首次为空会 NPE；
+            // 独立探针，缺失也不拖垮位移链。
+            try {
+                mMagicGetSyncedData = cMagic.getMethod("getSyncedData");
+            } catch (NoSuchMethodException ignored) {
+                mMagicGetSyncedData = null;
+            }
             cSpellData = spellDataCls.getConstructor(cSpell, int.class);
             cSpellSlot = cSlot.getConstructor(spellDataCls, int.class);
             oCastSourceCommand = Enum.valueOf((Class) cCastSource, "COMMAND");
@@ -718,6 +860,9 @@ public final class MaidSpellCastCompat {
                 return false;
             }
             Object magic = mDataGetMagicData.invoke(data);
+            if (magic != null && mMagicGetSyncedData != null) {
+                mMagicGetSyncedData.invoke(magic);
+            }
             Object spell = mSpellRegistryGetSpell.invoke(null, new net.minecraft.resources.ResourceLocation(spellId));
             if (spell == null) {
                 return false;
@@ -819,7 +964,22 @@ public final class MaidSpellCastCompat {
      * 这类需要抢飞行权的场合（见 MaidFlightCombatBehavior 的用法说明）。
      */
     public static void stopCasting(EntityMaid maid) {
-        if (maid == null || !available() || mStopAllCasting == null) {
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+            try {
+                com.maidsmart.angel.AngelSpellAnimations.clear(angel);
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.stopCasting.castAnim", t);
+            }
+        }
+        if (maid == null || !available()) {
+            return;
+        }
+        try {
+            AngelSpellSchool.clearCasterAim(maid.m_20148_());
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.stopCasting.clearAim", ignored);
+        }
+        if (mStopAllCasting == null) {
             return; // 两版签名都没探到 → 该能力不可用（静默降级）
         }
         try {
@@ -844,8 +1004,20 @@ public final class MaidSpellCastCompat {
      * @return true = 确实执行了重置
      */
     public static boolean hardResetCast(EntityMaid maid) {
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+            try {
+                com.maidsmart.angel.AngelSpellAnimations.clear(angel);
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.hardResetCast.castAnim", t);
+            }
+        }
         if (maid == null || !dashAvailable() || mDataResetCastingState == null) {
             return false;
+        }
+        try {
+            AngelSpellSchool.clearCasterAim(maid.m_20148_());
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.hardResetCast.clearAim", ignored);
         }
         try {
             Object data = mMaidDataGetOrCreate.invoke(null, maid);
@@ -894,6 +1066,8 @@ public final class MaidSpellCastCompat {
                 || !(angel.m_9236_() instanceof net.minecraft.server.level.ServerLevel server)) {
             return 0;
         }
+        com.maidsmart.angel.AngelNativeSpells.clearCasting(angel.m_20148_());
+        clearSkillFieldsFor(angel);
         int removed = 0;
         for (net.minecraft.world.entity.Entity entity : server.m_45976_(
                 net.minecraft.world.entity.Entity.class,
@@ -913,6 +1087,31 @@ public final class MaidSpellCastCompat {
             removed++;
         }
         return removed;
+    }
+
+    /** R2017：清掉某个施法者的内置技能场（原生施法被玩家打断 / 收场时）。 */
+    static void clearSkillFieldsFor(net.minecraft.world.entity.Entity caster) {
+        if (caster == null) {
+            return;
+        }
+        for (java.util.Map.Entry<net.minecraft.server.level.ServerLevel,
+                java.util.List<SkillField>> entry : SKILL_FIELDS.entrySet()) {
+            java.util.List<SkillField> fields = entry.getValue();
+            if (fields == null) {
+                continue;
+            }
+            for (SkillField field : new java.util.ArrayList<>(fields)) {
+                if (field.caster == caster) {
+                    field.done = true;
+                    try {
+                        field.end(entry.getKey());
+                    } catch (Throwable t) {
+                        com.maidsmart.diag.Diag.swallow("MaidSpellCastCompat.clearSkillField", t);
+                    }
+                    fields.remove(field);
+                }
+            }
+        }
     }
 
     /** 法术实体的主人判定：Projectile.getOwner / getCaster / 常见字段（含 casterUuid）。 */
@@ -967,7 +1166,21 @@ public final class MaidSpellCastCompat {
      */
     public static void registerIssSpells(net.minecraftforge.eventbus.api.IEventBus bus) {
         IssSpellKit.register(bus);
-        // R1738：玩家放出去的龙卷风 / 天火 / 落雷 / 风灵每拍推进
+        AngelSpellSchool.register(bus);
+        registerSkillTicker();
+    }
+
+    private static boolean skillTickerRegistered;
+
+    /**
+     * R2017：法术场推进与清理始终注册（不再依赖铁魔法/万法皆通在场）——内置原生施法
+     * 同样用 {@link #SKILL_FIELDS} 推进持续型法术。
+     */
+    public static void registerSkillTicker() {
+        if (skillTickerRegistered) {
+            return;
+        }
+        skillTickerRegistered = true;
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
                 (net.minecraftforge.event.TickEvent.LevelTickEvent event) -> {
                     if (event.phase == net.minecraftforge.event.TickEvent.Phase.END
@@ -975,21 +1188,30 @@ public final class MaidSpellCastCompat {
                         tickSkillFields(server);
                     }
                 });
-        // R1738：关服 / 换世界时丢掉场上残留的场，别把旧世界的实体引用留在静态表里
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
-                (net.minecraftforge.event.server.ServerStoppedEvent event) -> {
-                    SKILL_FIELDS.clear();
-                    com.maidsmart.angel.AngelRules.clearPlayerCastSpirits();
-                });
+                (net.minecraftforge.event.server.ServerStoppedEvent event) -> clearAllSkillState());
+    }
+
+    private static void clearAllSkillState() {
+        SKILL_FIELDS.clear();
+        SPELL_PINS.clear();
+        AngelSpellSchool.clearAllCasterAims();
+        com.maidsmart.angel.AngelRules.clearPlayerCastSpirits();
+        com.maidsmart.angel.AngelNativeSpells.clearAll();
     }
 
     /** R1738：四张「她的技能」卷轴（1 级）。调用方必须先用 ModList 判定 ISS 在场。 */
     public static java.util.List<net.minecraft.world.item.ItemStack> issScrolls() {
-        return IssSpellKit.scrolls();
+        java.util.List<net.minecraft.world.item.ItemStack> out =
+                new java.util.ArrayList<>(IssSpellKit.scrolls());
+        if (com.maidsmart.angel.AngelTuning.spellSchoolEnable()) {
+            out.addAll(AngelSpellSchool.scrolls());
+        }
+        return out;
     }
 
     /** R1846：卷轴说明行——照铁魔法 ui.* 的「标签：数值」口径，由各法术按当前等级填值。 */
-    private static net.minecraft.network.chat.MutableComponent info(String key, Object... args) {
+    static net.minecraft.network.chat.MutableComponent info(String key, Object... args) {
         return net.minecraft.network.chat.Component.m_237110_(key, args);
     }
 
@@ -1349,7 +1571,7 @@ public final class MaidSpellCastCompat {
             java.util.List<SkillField>> SKILL_FIELDS = new java.util.IdentityHashMap<>();
 
     /** R1738：一条会自己推进的玩家技能场。 */
-    private abstract static class SkillField {
+    abstract static class SkillField {
         final net.minecraft.server.level.ServerLevel level;
         final net.minecraft.world.entity.LivingEntity caster;
         final int power;
@@ -1371,7 +1593,7 @@ public final class MaidSpellCastCompat {
         }
     }
 
-    private static void addSkillField(SkillField field) {
+    static void addSkillField(SkillField field) {
         SKILL_FIELDS.computeIfAbsent(field.level, key -> new java.util.ArrayList<>()).add(field);
     }
 
@@ -1446,11 +1668,11 @@ public final class MaidSpellCastCompat {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final long FOX_STACK_IDLE_TICKS = 1200L;
 
-    /** 非切磋天使的持久叠层表；玩家施法/切磋返回 null（调用方用单次释放表）。 */
+    /** 非切磋（或关闭切磋保护）天使的持久叠层表；玩家施法/受保护切磋返回 null。 */
     static java.util.Map<java.util.UUID, long[]> foxStacksFor(
             net.minecraft.world.entity.LivingEntity caster, long now) {
         if (!(caster instanceof com.maidsmart.angel.EntityBulletAngel angel)
-                || angel.isPlayerDuel()) {
+                || com.maidsmart.angel.AngelRules.duelProtectionFor(angel)) {
             return null;
         }
         java.util.Map<java.util.UUID, long[]> map = FOX_STACKS.computeIfAbsent(
@@ -1515,6 +1737,21 @@ public final class MaidSpellCastCompat {
         }
     }
 
+    /** R1953：定身持久标签——重载后静态表丢失时，AngelRules 入世界恢复原始 AI。 */
+    private static void markSpellPinTag(net.minecraft.world.entity.Mob mob, boolean originalNoAi) {
+        net.minecraft.nbt.CompoundTag tag =
+                ((net.minecraftforge.common.extensions.IForgeEntity) mob).getPersistentData();
+        tag.m_128379_("PromaidSpellPinNoAi", true);
+        tag.m_128379_("PromaidSpellPinWasNoAi", originalNoAi);
+    }
+
+    private static void clearSpellPinTag(net.minecraft.world.entity.Mob mob) {
+        net.minecraft.nbt.CompoundTag tag =
+                ((net.minecraftforge.common.extensions.IForgeEntity) mob).getPersistentData();
+        tag.m_128473_("PromaidSpellPinNoAi");
+        tag.m_128473_("PromaidSpellPinWasNoAi");
+    }
+
     private static void releaseSpellPins(net.minecraft.server.level.ServerLevel server) {
         long now = server.m_46467_();
         java.util.Iterator<java.util.Map.Entry<java.util.UUID, PinnedMob>> it =
@@ -1524,8 +1761,11 @@ public final class MaidSpellCastCompat {
             if (pin.body != null && pin.body.m_6084_() && now < pin.until) {
                 continue;
             }
-            if (pin.body != null && pin.body.m_6084_()) {
-                pin.body.m_21557_(pin.noAi);
+            if (pin.body != null) {
+                if (pin.body.m_6084_()) {
+                    pin.body.m_21557_(pin.noAi);
+                }
+                clearSpellPinTag(pin.body);
             }
             it.remove();
         }
@@ -2381,7 +2621,7 @@ public final class MaidSpellCastCompat {
                 // R1866：切磋里对玩家不叠层——玩家挑战者只吃固定 2 + 对群加成，
                 // 否则 2→4→8 会在第二、三颗陨石就把挑战者秒了。
                 boolean duelPlayer = this.caster instanceof com.maidsmart.angel.EntityBulletAngel angel
-                        && angel.isPlayerDuel()
+                        && com.maidsmart.angel.AngelRules.duelProtectionFor(angel)
                         && e instanceof net.minecraft.world.entity.player.Player;
                 float magic = duelPlayer
                         ? meteorBase + bonus
@@ -2518,6 +2758,9 @@ public final class MaidSpellCastCompat {
                 boolean originalNoAi = prev != null ? prev.noAi : mob.m_21525_();
                 long now = server.m_46467_();
                 long base = prev != null && prev.until > now ? prev.until : now;
+                if (prev == null) {
+                    markSpellPinTag(mob, originalNoAi);
+                }
                 SPELL_PINS.put(mob.m_20148_(), new PinnedMob(mob, originalNoAi,
                         base + pinTicks));
                 mob.m_21557_(true);

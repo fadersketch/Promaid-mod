@@ -26,4 +26,22 @@ public abstract class AngelSynchedDataGuardMixin {
             ci.cancel();
         }
     }
+
+    /** R2102 诊断：3 参 set（2 参会转发到它），只在服务端记录 FLOAT 同步项的旧值→新值与调用栈。 */
+    @Inject(method = {
+            "set(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;Z)V",
+            "m_276349_(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;Z)V"},
+            at = @At("HEAD"), expect = 0, require = 0)
+    private void promaid$diagSetData(EntityDataAccessor<?> key, Object value, boolean force, CallbackInfo ci) {
+        com.maidsmart.diag.SyncDiag.onSetData((SynchedEntityData) (Object) this, key, value);
+    }
+
+    /** R2102 诊断：批量同步写入入口（village_mod 的 reduceAllFloatData* 走这里）。 */
+    @Inject(method = {
+            "assignValues(Ljava/util/List;)V",
+            "m_135356_(Ljava/util/List;)V"},
+            at = @At("HEAD"), expect = 0, require = 0)
+    private void promaid$diagAssignValues(java.util.List<SynchedEntityData.DataValue<?>> values, CallbackInfo ci) {
+        com.maidsmart.diag.SyncDiag.onAssignValues((SynchedEntityData) (Object) this, values);
+    }
 }

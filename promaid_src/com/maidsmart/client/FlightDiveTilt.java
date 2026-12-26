@@ -46,9 +46,17 @@ public final class FlightDiveTilt {
             if (!MaidFlightKit.isFlightVisual(maid) || maid.m_20096_()) {
                 return;
             }
+            // R2054：枪弹天使的飞行 clip 已经自带水平飞行/俯冲姿态，再叠一层 -pitch
+            // 会围绕根骨原点二次俯仰，导致身体/尾巴与飞行方向错位，故跳过。
+            if (entity instanceof com.maidsmart.angel.EntityBulletAngel) {
+                return;
+            }
             // 【R1212】模型自己在播 fuchong（Root 已转 90°）时不再叠这一层前倾，否则翻过头。
             if (com.maidsmart.flight.MaidCombatAnimState.diveAnimActive(maid)) {
                 return;
+            }
+            if (com.maidsmart.flight.MaidCombatAnimState.flightBowPoseActive(maid)) {
+                return; // R2056：飞行射箭动画自带姿态，不再二次前倾
             }
             float pitch = maid.m_146909_();
             if (pitch == 0.0f) {

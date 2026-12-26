@@ -113,6 +113,26 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     /** R1366：收招动画最多再占的拍数；超时强制停层，避免施法姿势永久压住手臂 */
     private static final int CAST_TAIL_TICKS = 20;
     private int castTailTicks;
+    /** R2044：实际发射序号 / 逐发后坐起点（墙钟拍）与逐拍触发标记。 */
+    private int seenShotSeq = Integer.MIN_VALUE;
+    private int lastShotAtTick = -1000;
+    private boolean shotTriggeredThisTick;
+    /** R2044：主层 / 施法层按服务端视觉拍数对齐的控制状态。 */
+    private static final class PendingAlign {
+        String clip;
+        int offset;
+        int wait;
+    }
+    private final PendingAlign mainAlign = new PendingAlign();
+    private final PendingAlign castAlign = new PendingAlign();
+    private int seenCastSerial = -1;
+    private int castEndAt = -1;
+    /** R2072：坠星落锤（seraph_fall，2.1 秒 = 42 拍）；第四阶段 1.8 倍速并提前起播。 */
+    private static final int MACE_FALL_TICKS = 42;
+    private static final int MACE_FALL_TICKS_P4 = 25;
+    private static final double MACE_FALL_SPEED_P4 = 1.8D;
+    private int lastLeapVisual = -1;
+    private int macePoseEndAt = -1;
     /** R1368：受击姿势连续播放的拍数（自愈上限用） */
     private static final int ATTACKED_MAX_TICKS = 20;
     private int attackedTicks;
@@ -145,6 +165,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     private final AnimationController<AngelAnimatable> swingCtrl;
     private final AnimationController<AngelAnimatable> holdCtrl;
     private final AnimationController<AngelAnimatable> castCtrl;
+    private final AnimationController<AngelAnimatable> maceCtrl;
 
     /**
      * R1368：整体复位——清掉全部控制器的动画缓存、施法阶段与主姿势。
@@ -198,6 +219,9 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         this.mainPose = "idle";
         this.attackedTicks = 0;
         this.staleGlideAt = -1;
+        this.flightStallAt = -1;
+        this.moveWatchAt = -1;
+        this.moveNoAnimChecks = 0;
         this.entity.walkAnimation.setSpeed(0.0F);
         this.resetAllLayers();
         com.maidsmart.tool.PromaidLog.log("动画看门狗", "传送重建 seq=" + seq + " → 九层复位");
@@ -212,12 +236,25 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         }
         this.lastCastingPhase = CastingPhase.NONE;
         this.castTailTicks = 0;
+        this.mainAlign.clip = null;
+        this.castAlign.clip = null;
+        this.seenCastSerial = -1;
+        this.castEndAt = -1;
+        this.lastLeapVisual = -1;
+        this.macePoseEndAt = -1;
+        if (this.maceCtrl != null) {
+            this.maceCtrl.setAnimationSpeed(1.0D);
+        }
+        this.seenShotSeq = Integer.MIN_VALUE;
+        this.lastShotAtTick = -1000;
+        this.shotTriggeredThisTick = false;
         this.mainPose = "idle";
         this.attackedTicks = 0;
         // R1379：传送到位后由下面看门狗触发的复位，顺带把「哈欠」与「胜利」的一次性姿势清掉，
         // 免得起飞/换段时被上一段残留的 clip 顶住（表现就是只摆 pose 不走）。
         this.flourishClip = "";
         this.outcomePose = "";
+        this.outcomeOnce = false;
     }
 
     /**
@@ -298,10 +335,12 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
      */
     private static final String YAWN_CLIP = "extra2";
     private static final int YAWN_TICKS = 40;
+    private static final String BOOK_CLIP = "boss_idle_read_book";
+    private static final int BOOK_TICKS = 92;
     private static final int YAWN_GAP = 600;
     private static final int YAWN_GAP_JITTER = 400;
     /** R1383：入场鞠躬（与 INTRO_TICKS 等长）；R1402 起复活改播 angel_revive */
-    private static final String INTRO_CLIP = "angel_bow";
+    private static final String INTRO_CLIP = "boss_intro_bow";
     /** R1558：停战鞠躬窗口 = 一个 bow 循环（与入场 INTRO_TICKS 同长）；60 拍会显示两次 */
     private static final int OUTCOME_TICKS = 30;
     private String flourishClip = "";
@@ -336,8 +375,13 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
 
     /** 空中姿势：落地后这几个必须立刻让位给走 / 站（女仆落地即回走路，同一条规矩） */
     private static boolean airClip(String name) {
+        if (name != null && name.startsWith("flight_")) {
+            return true;
+        }
         return "swim".equals(name) || "swim_stand".equals(name)
-                || "fuchong".equals(name) || "elytra_fly".equals(name);
+                || "fuchong".equals(name) || "elytra_fly".equals(name)
+                || "boss_elytra_fly_p4".equals(name) || "boss_elytra_fly_p6".equals(name)
+                || "boss_sniper_elytra_reload".equals(name);
     }
 
     /**
@@ -391,14 +435,14 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
      * </ol>
      */
     private void tickPoseWatchdog() {
-        int phase = this.entity.getPhase().index();
+        // R1939：按有效战斗姿态段位（含切磋 6~8 段临时 2 段）比较，切姿态立即清九层。
+        int phase = this.entity.combatStylePhase();
         if (phase != this.lastPosePhase) {
             this.lastPosePhase = phase;
             this.poseOffChecks = 0;
-            if (phase > 0) {
-                this.resetAllLayers();
-                com.maidsmart.tool.PromaidLog.log("姿势看门狗", "换段 " + phase + " → 九层复位");
-            }
+            // R1938：换段（含 9→0 回零）一律复位九层；否则 9 段飞行/持枪层残留会让 0 态走路卡顿。
+            this.resetAllLayers();
+            com.maidsmart.tool.PromaidLog.log("姿势看门狗", "换段 " + phase + " → 九层复位");
             return;
         }
         int tick = this.now();
@@ -528,12 +572,23 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             this.flourishClip = "";
         }
         if (tick >= this.flourishNext) {
-            if (this.getAnimation(YAWN_CLIP) != null) {
-                this.flourishClip = YAWN_CLIP;
-                this.flourishUntil = tick + YAWN_TICKS;
-                this.flourishNext = tick + YAWN_TICKS + YAWN_GAP
+            boolean book = this.getAnimation(BOOK_CLIP) != null;
+            boolean yawn = this.getAnimation(YAWN_CLIP) != null;
+            String pick = null;
+            int duration = 0;
+            if (book && (!yawn || java.util.concurrent.ThreadLocalRandom.current().nextBoolean())) {
+                pick = BOOK_CLIP;
+                duration = BOOK_TICKS;
+            } else if (yawn) {
+                pick = YAWN_CLIP;
+                duration = YAWN_TICKS;
+            }
+            if (pick != null) {
+                this.flourishClip = pick;
+                this.flourishUntil = tick + duration;
+                this.flourishNext = tick + duration + YAWN_GAP
                         + this.entity.level().random.nextInt(YAWN_GAP_JITTER);
-                return YAWN_CLIP;
+                return pick;
             }
             this.flourishNext = tick + YAWN_GAP;
         }
@@ -541,8 +596,18 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     }
 
     /** R1370：切姿势次数过多 = 抖动。压住 20 拍，让当前这条动画真的往下播。 */
+    /**
+     * R2054：R2028 的 flight_* 片段用 MAllbody/AllBody 绕胸口枢轴转身，机身中心留在站立胸口高度
+     * （比旧 swim/fuchong 高约 1 格、前后偏约 0.28 格）；这里用根骨平移对齐两套飞行片段，
+     * 避免状态切换时整只模型（尤其尾骨）上下/前后错位。单位是动画像素。
+     */
+    private static final float FLIGHT_BODY_OFFSET_Y = -16.16F;
+    private static final float FLIGHT_BODY_OFFSET_Z = -4.48F;
+
     private AngelAnimatable(EntityBulletAngel angel) {
         super(angel, 20);
+        // R2054：切主姿势时未写键的根骨/身体骨立刻归零，避免旧 Root 旋转与新身体旋转叠加一瞬。
+        this.getAnimationData().setResetSpeedInTicks(0.01D);
         AngelGeoAssets.ensureLoaded();
         // R1371：女仆的副层（pre_parallel* / parallel*）按 女仆框架 GeckoMaidEntity 的注册方式补齐。
         // 「眨眼 + 尾巴摆动」「长发跟头」「耳朵抖」「眼睛跟随」全写在这些层里，之前一条都没接。
@@ -564,6 +629,8 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         // R1362：施法动作最后加（覆盖最上层）。法术外模 / 权威血量的 provider 链会按
         // 当前施法阶段给出 iss:* 动作；模型包已经补齐了整套 iss:*。
         this.castCtrl = this.addLayer("cast", this::castPredicate);
+        // R2061：第三阶段重锤下砸专用层（后于持物/施法层，盖住挥臂与常驻翼）。
+        this.maceCtrl = this.addLayer("macefall", this::maceFallPredicate);
         // 女仆框架 的 parallel* 排在最末：名字以 parallel_ 开头 → 处理器按「叠加」而不是「覆盖」写骨头
         for (int i = 0; i < 8; i++) {
             this.registerLayer(i, false);
@@ -579,6 +646,11 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
                     // 使用 / 挥击 / 施法姿势转圈（主层自己播 idle / death）
                     if (!"main".equals(name)
                             && (this.entity.isReviving() || this.entity.isDying())) {
+                        event.getController().clearAnimationCache();
+                        return PlayState.STOP;
+                    }
+                    // R2063：切磋保护开启的 8 段圣咏施法期间只保留 cast 层，避免尾巴/身体被其它层改写。
+                    if (!"cast".equals(name) && this.seraphCastActive()) {
                         event.getController().clearAnimationCache();
                         return PlayState.STOP;
                     }
@@ -736,7 +808,8 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         if (!angel.getPhase().combat() || angel.isPassenger() || angel.isInWater()) {
             return false;
         }
-        int phase = angel.getPhase().index();
+        // R1938：切磋 6~8 段临时切 2/3 段姿态时按临时姿态段位选动作，与真实 2/3 段一致。
+        int phase = angel.combatStylePhase();
         if (phase != 1 && phase != 2 && phase != 5) {
             // R1488：chongci 只属于持矛段；3/4 是重锤段，客户端装备同步滞后时
             // 手里可能还留着上一段的三叉戟，不能因此播成长矛奔跑。
@@ -756,12 +829,20 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     }
 
     /**
+     * R2070：当前是否处于需要保留 TLM 原手部姿势的冲锋动作。
+     * R2068 的待机贴地下移只在待机持握生效，不能叠加到 chongci 冲锋上。
+     */
+    public boolean chargingPoseActive() {
+        return "chongci".equals(this.mainPose) || this.chargePose();
+    }
+
+    /**
      * R1774：第 5 段空中全程播鞘翅俯冲 `fuchong`——用户明确要求平飞也用这条，
      * 不再整段空中播 `chongci`。模型没有 `fuchong` 时返回 false，照旧走 swim。
      */
     private boolean airRaidFlightPose() {
         EntityBulletAngel angel = this.entity;
-        if (angel.getPhase().index() != 5 || angel.onGround() || angel.isPassenger()
+        if (angel.combatStylePhase() != 5 || angel.onGround() || angel.isPassenger()
                 || angel.isMaidInSittingPose() || angel.isInWater()) {
             return false;
         }
@@ -779,7 +860,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     /** 第 5 段俯冲：俯角 ≥ 18° 且竖直速度 < −0.05 播 fuchong（女仆同款判据） */
     private boolean divePose() {
         EntityBulletAngel angel = this.entity;
-        if (angel.getPhase().index() != 5 || angel.onGround() || angel.isPassenger()
+        if (angel.combatStylePhase() != 5 || angel.onGround() || angel.isPassenger()
                 || angel.isInWater()) {
             return false;
         }
@@ -810,7 +891,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     /** R1489：天启羽化（第 4 段）离地即展翼飞行，直接播 swim/swim_stand，不看滑翔位。 */
     private boolean wingFlightPose() {
         EntityBulletAngel angel = this.entity;
-        return angel.getPhase().index() == 4 && !angel.onGround() && !angel.isInWater()
+        return angel.combatStylePhase() == 4 && !angel.onGround() && !angel.isInWater()
                 && !angel.isPassenger();
     }
 
@@ -857,7 +938,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
      */
     private boolean flightStalled() {
         EntityBulletAngel angel = this.entity;
-        if (angel.getPhase().index() < 4 || angel.onGround()
+        if (angel.combatStylePhase() < 4 || angel.onGround()
                 || angel.isPassenger() || angel.isInWater()) {
             this.flightStallAt = -1;
             return false;
@@ -907,9 +988,27 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     @Override
     public boolean setCustomAnimations(AnimationContext<?> context, AnimationEvent<?> event) {
         boolean posed = super.setCustomAnimations(context, event);
+        this.applyFlightBodyPlacement();
         this.applyMaidLayers(event, posed);
         this.applyGearVisibility((float) this.getCurrentTick(event));
         return posed;
+    }
+
+    /** R2054：把 R2028 flight_* 的身体绕胸枢轴姿态平移到旧飞行片段同一机身高度。 */
+    private void applyFlightBodyPlacement() {
+        if (this.mainPose == null || !this.mainPose.startsWith("flight_")) {
+            return;
+        }
+        AnimatedGeoModel model = this.getCurrentModel();
+        if (model == null) {
+            return;
+        }
+        AnimatedGeoBone root = model.bones().get("Root");
+        if (root == null) {
+            return;
+        }
+        root.addPositionY(FLIGHT_BODY_OFFSET_Y);
+        root.addPositionZ(FLIGHT_BODY_OFFSET_Z);
     }
 
     /** R1371：把女仆的两段后处理接到天使身上（判据与顺序逐字照 GeckoMaidEntity） */
@@ -952,8 +1051,11 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         if (posed) {
             this.headRot.set(head.getRotationX(), head.getRotationY());
         }
+        // R1938：开火期间模型整体转向目标，头部不再叠加相对服务器体位的偏航修正，避免扭头。
+        float firingHeadYaw = com.maidsmart.angel.AngelFrostwing.isFiring(this.entity)
+                ? 0.0F : data.netHeadYaw;
         head.setRotationX(this.headRot.x + (float) Math.toRadians(data.headPitch));
-        head.setRotationY(this.headRot.y + (float) Math.toRadians(data.netHeadYaw));
+        head.setRotationY(this.headRot.y + (float) Math.toRadians(firingHeadYaw));
     }
 
     private void applyGearVisibility(float time) {
@@ -1123,10 +1225,9 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         }
     }
 
-    /** R1470：羽翼展开后常驻摆动（参考旧模型待机），不再只在滑翔/第 6 段。 */
+    /** R1918：除复活/死亡外不额外管制翅膀，始终由常驻自动扑棱动画接管。 */
     private PlayState wingPredicate(AnimationEvent<AngelAnimatable> event) {
-        if (this.shownPhase() < 4 || this.entity.isReviving()
-                || this.entity.isDying() || this.entity.isFarewell()) {
+        if (this.entity.isReviving() || this.entity.isDying() || this.mainPoseOwnsWings()) {
             return PlayState.STOP;
         }
         event.getController().setAnimation(new AnimationBuilder()
@@ -1168,6 +1269,10 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
     private static String useKind(ItemStack stack) {
         if (stack.isEmpty()) {
             return null;
+        }
+        // R2060：专武长矛恢复 UseAnim.NONE 给玩家端自定义动画，但天使仍按原版长矛使用动作。
+        if (stack.getItem() instanceof com.maidsmart.combat.AngelSpearItem) {
+            return "spear";
         }
         return switch (stack.getItem().getUseAnimation(stack)) {
             case BOW -> "bow";
@@ -1285,7 +1390,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             return PlayState.STOP; // R1403：不可见的盾牌不播挥臂（任一手）
         }
         String kind = holdKind(stack);
-        int posePhase = this.entity.getPhase().index();
+        int posePhase = this.entity.combatStylePhase();
         if (main && (posePhase == 3 || posePhase == 4)) {
             kind = "axe"; // R1488：重锤段固定持锤手型，不吃客户端装备同步滞后
         }
@@ -1314,7 +1419,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             return PlayState.STOP;
         }
         String kind = holdKind(this.entity.getMainHandItem());
-        int posePhase = this.entity.getPhase().index();
+        int posePhase = this.entity.combatStylePhase();
         if (posePhase == 3 || posePhase == 4) {
             kind = "axe"; // R1488：重锤段固定持锤手型，不吃客户端装备同步滞后
         }
@@ -1326,50 +1431,201 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         return this.playLayer(event.getController(), name, ILoopType.EDefaultLoopTypes.LOOP);
     }
 
+    /** R1925：待机翻书小动作是否正在播放（供右手书稿图层判断）。 */
+    public boolean readingBook() {
+        return BOOK_CLIP.equals(this.flourishClip);
+    }
+
+    /**
+     * R2072：第三阶段下落/第四阶段俯冲砸击播放「坠星落锤」。
+     * 第四阶段在俯冲准备状态 1 即提前起播，1.8 倍速并保持到完整 2.1 秒动作结束；
+     * 第三阶段仍为上升让位、下落状态 2 起播 42 拍并在落地后播完收招。
+     */
+    private PlayState maceFallPredicate(AnimationEvent<AngelAnimatable> event) {
+        int leap = com.maidsmart.angel.AngelStateNetworking.leapStateOf(this.entity.getId());
+        int phase = this.entity.combatStylePhase();
+        int tick = this.now();
+        if (phase == 3) {
+            this.maceCtrl.setAnimationSpeed(1.0D);
+            if (leap == 1 && this.lastLeapVisual != 1) {
+                this.lastLeapVisual = 1;
+                this.macePoseEndAt = -1;
+                event.getController().clearAnimationCache();
+                return PlayState.STOP;
+            }
+            if (leap == 2 && this.lastLeapVisual != 2) {
+                this.macePoseEndAt = tick + MACE_FALL_TICKS;
+                event.getController().markNeedsReload();
+            }
+        } else if (phase == 4) {
+            boolean startDive = leap == 1 && this.lastLeapVisual != 1;
+            boolean startSmash = leap == 2 && this.lastLeapVisual != 2;
+            if (this.macePoseEndAt < 0 && (startDive || startSmash)) {
+                this.macePoseEndAt = tick + MACE_FALL_TICKS_P4;
+                this.maceCtrl.setAnimationSpeed(MACE_FALL_SPEED_P4);
+                event.getController().markNeedsReload();
+            }
+        } else {
+            this.lastLeapVisual = leap;
+            this.macePoseEndAt = -1;
+            this.maceCtrl.setAnimationSpeed(1.0D);
+            return PlayState.STOP;
+        }
+        this.lastLeapVisual = leap;
+        if (this.macePoseEndAt < 0 || tick >= this.macePoseEndAt) {
+            this.macePoseEndAt = -1;
+            this.maceCtrl.setAnimationSpeed(1.0D);
+            return PlayState.STOP;
+        }
+        return this.playLayer(event.getController(), "seraph_fall",
+                ILoopType.EDefaultLoopTypes.PLAY_ONCE);
+    }
+
     /**
      * R1362：施法动作。逐字对照 女仆框架 的 {@code predicateMagicCastingAnimation}：
      * 每个 provider 给出当前阶段，拿到 builder 就播；阶段从 START/CASTING 之外进入时
      * 强制重载，让一次新的施法从头播；阶段结束后等收招动作播完再停。
      */
     private PlayState castPredicate(AnimationEvent<AngelAnimatable> event) {
-        AnimationController<AngelAnimatable> controller = event.getController();
-        for (IMagicCastingAnimationProvider provider : MagicCastingAnimationManager.getProviders()) {
-            IMagicCastingState state = provider.getMagicCastingState(this.entity);
-            if (state != null && state.isCancelled()) {
-                state.setCancelled(false);
-                continue;
-            }
-            CastingPhase phase = state == null ? CastingPhase.NONE : state.getCurrentPhase();
-            if (phase != CastingPhase.NONE) {
-                CastingPhase last = this.lastCastingPhase;
-                this.lastCastingPhase = phase;
-                this.castTailTicks = 0;
-                AnimationBuilder builder = provider.getAnimationBuilder(this.entity, state);
-                if (builder != null) {
-                    if (last != CastingPhase.START && last != CastingPhase.CASTING) {
-                        controller.markNeedsReload();
-                    }
-                    controller.setAnimation(builder);
-                    return PlayState.CONTINUE;
-                }
-                if (controller.getAnimationState() != AnimationState.STOPPED) {
-                    return PlayState.CONTINUE;
-                }
-            } else {
-                if ((this.lastCastingPhase == CastingPhase.INSTANT
-                        || this.lastCastingPhase == CastingPhase.END)
-                        && controller.getAnimationState() != AnimationState.STOPPED
-                        && ++this.castTailTicks <= CAST_TAIL_TICKS) {
-                    return PlayState.CONTINUE;
-                }
-                this.lastCastingPhase = CastingPhase.NONE;
-                this.castTailTicks = 0;
+        // R2044：恢复独立施法层，只在 6~9 段空中 / 滑翔时用 R2028 批准的持弓 / 持枪圣咏动作。
+        int id = this.entity.getId();
+        int spell = com.maidsmart.angel.AngelStateNetworking.castSpellOf(id);
+        int serial = com.maidsmart.angel.AngelStateNetworking.castSerialOf(id);
+        if (spell <= 0 || serial <= 0) {
+            this.seenCastSerial = -1;
+            this.castEndAt = -1;
+            this.castAlign.clip = null;
+            return PlayState.STOP;
+        }
+        String clip = this.airCastClip(spell);
+        if (clip == null) {
+            this.castAlign.clip = null;
+            return PlayState.STOP;
+        }
+        int tick = this.now();
+        if (serial != this.seenCastSerial) {
+            this.seenCastSerial = serial;
+            int elapsed = Math.max(0, com.maidsmart.angel.AngelStateNetworking.castElapsedOf(id));
+            int duration = com.maidsmart.angel.AngelSpellAnimations.durationTicks(spell);
+            this.castEndAt = tick + Math.max(1, duration - elapsed);
+            event.getController().markNeedsReload();
+            this.scheduleAlign(this.castAlign, clip, elapsed);
+        }
+        if (this.castEndAt >= 0 && tick > this.castEndAt) {
+            return PlayState.STOP;
+        }
+        PlayState state = this.playLayer(event.getController(), clip,
+                ILoopType.EDefaultLoopTypes.PLAY_ONCE);
+        this.applyAlign(event.getController(), this.castAlign, clip);
+        return state;
+    }
+
+    /** R2044：6~9 段空中施法片段名（持弓 / 持枪按实际主手与霜翼状态选择）。 */
+    private String airCastClip(int spell) {
+        int phase = this.entity.combatStylePhase();
+        if (phase < 6 || phase > 9) {
+            return null;
+        }
+        if (this.entity.onGround() || this.entity.isPassenger() || this.entity.isInWater()) {
+            return null;
+        }
+        int id = this.entity.getId();
+        if (com.maidsmart.angel.AngelStateNetworking.duelOf(id)
+                && com.maidsmart.angel.AngelRules.duelProtection()) {
+            // R2061：切磋保护开启且玩家切磋时，悬空施法改用 R2026 会话的 8 段圣咏动作。
+            String seraph = com.maidsmart.angel.AngelSpellAnimations.seraphClip(spell);
+            if (seraph != null && this.getAnimation(seraph) != null) {
+                return seraph;
             }
         }
-        this.lastCastingPhase = CastingPhase.NONE;
-        this.castTailTicks = 0;
-        controller.clearAnimationCache();
-        return PlayState.STOP;
+        boolean bow = this.entity.getMainHandItem().getItem() instanceof net.minecraft.world.item.BowItem;
+        boolean gun = com.maidsmart.angel.AngelFrostwing.isActive(this.entity);
+        if (!bow && !gun) {
+            return null;
+        }
+        String clip = com.maidsmart.angel.AngelSpellAnimations.flightClip(spell, bow);
+        return clip != null && this.getAnimation(clip) != null ? clip : null;
+    }
+
+    /** R2063：切磋保护且玩家切磋的 8 段圣咏施法窗口内，仅 cast 层可驱动模型。 */
+    private boolean seraphCastActive() {
+        int id = this.entity.getId();
+        int spell = com.maidsmart.angel.AngelStateNetworking.castSpellOf(id);
+        if (spell <= 0 || !com.maidsmart.angel.AngelStateNetworking.duelOf(id)
+                || !com.maidsmart.angel.AngelRules.duelProtection()) {
+            return false;
+        }
+        int phase = this.entity.combatStylePhase();
+        if (phase < 6 || phase > 9) {
+            return false;
+        }
+        if (this.entity.onGround() || this.entity.isPassenger() || this.entity.isInWater()) {
+            return false;
+        }
+        String clip = com.maidsmart.angel.AngelSpellAnimations.seraphClip(spell);
+        return clip != null && this.getAnimation(clip) != null;
+    }
+
+    private void scheduleAlign(PendingAlign pending, String clip, int offset) {
+        pending.clip = clip;
+        pending.offset = Math.max(0, offset);
+        pending.wait = 1;
+    }
+
+    /** 让一段动画从指定拍数开始（服务端给的是已过拍数；下一拍写入 GeckoLib 时钟偏移）。 */
+    private void applyAlign(AnimationController<AngelAnimatable> controller,
+                            PendingAlign pending, String clip) {
+        if (pending.clip == null) {
+            return;
+        }
+        if (!pending.clip.equals(clip)) {
+            pending.clip = null;
+            return;
+        }
+        if (pending.wait > 0) {
+            pending.wait--;
+            return;
+        }
+        if (pending.clip.equals(clipOf(controller))) {
+            controller.tickOffset = (double) this.now() - pending.offset;
+            controller.shouldResetTick = false;
+        }
+        pending.clip = null;
+    }
+
+    private void sampleShotSequence() {
+        int seq = com.maidsmart.angel.AngelStateNetworking.shotSeqOf(this.entity.getId());
+        this.shotTriggeredThisTick = false;
+        if (this.seenShotSeq == Integer.MIN_VALUE) {
+            this.seenShotSeq = seq;
+            return;
+        }
+        if (seq != this.seenShotSeq) {
+            this.seenShotSeq = seq;
+            this.lastShotAtTick = this.now();
+            this.shotTriggeredThisTick = true;
+        }
+    }
+
+    private boolean flightShotActive(int ticks) {
+        return this.lastShotAtTick >= 0 && this.now() - this.lastShotAtTick < ticks;
+    }
+
+    /** 这几条主层片段自带六翼通道，播放时让常驻 wing_flap 让位。 */
+    private boolean mainPoseOwnsWings() {
+        return "flight_gun_fire".equals(this.mainPose)
+                || "flight_bow_fire".equals(this.mainPose)
+                || "flight_cycle".equals(this.mainPose)
+                || "flight_fire".equals(this.mainPose)
+                || "flight_archer".equals(this.mainPose);
+    }
+
+    private int mainAlignOffset(String name) {
+        if ("flight_cycle".equals(name)) {
+            int remaining = com.maidsmart.angel.AngelStateNetworking.frostwingReloadTicksOf(this.entity.getId());
+            return Math.max(0, Math.min(57, 57 - remaining));
+        }
+        return 0;
     }
 
     /**
@@ -1378,25 +1634,107 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
      * 展翼与滑翔（复用女仆基座的 {@code swim}/{@code swim_stand} 迟滞）。
      * 返回 {@code null} = 交回 {@link TlmMaidPose} 基座。
      */
+    private String sniperPose(double speed) {
+        if (this.getAnimation("boss_sniper_fly_idle") == null) {
+            return null;
+        }
+        boolean firing = com.maidsmart.combat.MaidFlightCombatBehavior.gunAiming(this.entity)
+                || com.maidsmart.angel.AngelFrostwing.isFiring(this.entity)
+                || this.entity.isUsingItem() || this.entity.swinging;
+        if (firing && this.getAnimation("boss_sniper_fly_fire") != null) {
+            return "boss_sniper_fly_fire";
+        }
+        boolean moving = "boss_sniper_fly_move".equals(this.mainPose);
+        double threshold = moving ? 0.012D : 0.03D;
+        if (speed > threshold && this.getAnimation("boss_sniper_fly_move") != null) {
+            return "boss_sniper_fly_move";
+        }
+        return "boss_sniper_fly_idle";
+    }
+
+    /** R1967：7 阶段（禁忌咒言）切磋/非切磋都持弓，统一走 4/5 段旧动作；6/8/9 段仍走狙击/鞘翅枪动作。 */
+    private boolean phase7Bow() {
+        return this.entity.combatStylePhase() == 7;
+    }
+
+    /** R1921：仅 p6+ 正式滑翔用专用鞘翅飞行动画；p4/p5 与 7 段持弓回退女仆基座 swim/swim_stand。 */
+    private String elytraFlyPose() {
+        // R1938：按战斗姿态段位选滑翔/持枪姿势；6 段临时切 2 段三叉戟时不走鞘翅枪姿态。
+        int phase = this.entity.combatStylePhase();
+        if (phase >= 6 && !this.phase7Bow() && this.getAnimation("boss_elytra_fly_p6") != null) {
+            return "boss_elytra_fly_p6";
+        }
+        return null;
+    }
+
     private String angelOverlayPose(double speed) {
         if (this.divePose()) {
-            // R1773：真正的俯冲帧优先于整段空袭的 chongci
             return "fuchong";
         }
-        // R1803：撞墙/卡墙后在空中原地不动超过 2 秒——飞行姿势先收回 idle，避免定格；
-        // 重新有位移或落地后，下面的飞行分支会自然接回来。
-        if (this.flightStalled() && this.getAnimation("idle") != null) {
-            return "idle";
-        }
         if (this.airRaidFlightPose()) {
-            // R1774：第 5 段空中全程鞘翅俯冲姿势（平飞也用 fuchong）
             return "fuchong";
         }
         if (this.chargePose()) {
             return "chongci";
         }
+        int phase = this.entity.combatStylePhase();
+        // R2044：6~9 段空中使用 R2028 批准的动作（持枪瞄准/逐发后坐/换弹，7 段持弓）。
+        if (this.gliding()) {
+            int id = this.entity.getId();
+            if (phase >= 6 && phase <= 9 && !this.phase7Bow()) {
+                int reloadTicks = com.maidsmart.angel.AngelStateNetworking.frostwingReloadTicksOf(id);
+                if (reloadTicks > 0 && this.getAnimation("flight_cycle") != null) {
+                    return "flight_cycle";
+                }
+                if (this.flightShotActive(18) && this.getAnimation("flight_gun_fire") != null) {
+                    return "flight_gun_fire";
+                }
+                if (this.getAnimation("flight_gun_aim") != null) {
+                    return "flight_gun_aim";
+                }
+            } else if (phase == 7) {
+                boolean machineGun = !(com.maidsmart.angel.AngelStateNetworking.duelOf(id)
+                        && com.maidsmart.angel.AngelRules.duelProtection());
+                if (!machineGun && this.flightShotActive(19)
+                        && this.getAnimation("flight_bow_fire") != null) {
+                    return "flight_bow_fire";
+                }
+                if (this.getAnimation("flight_bow_draw") != null) {
+                    return "flight_bow_draw";
+                }
+            }
+        }
+        // R1924：p6+ 开火/拉栓/换弹优先于滑翔姿势；滑翔中用专用鞘翅拉栓/换弹动画。
+        if (phase >= 6 && !this.phase7Bow()
+                && com.maidsmart.angel.AngelFrostwing.isFiring(this.entity)) {
+            if (this.gliding() && !this.flightStalled()
+                    && this.getAnimation("boss_sniper_elytra_reload") != null) {
+                return "boss_sniper_elytra_reload";
+            }
+            if (this.getAnimation("boss_sniper_fly_fire") != null) {
+                return "boss_sniper_fly_fire";
+            }
+        }
+        // R1921：p6+ 真滑翔用专用鞘翅飞行动画；p4/p5 恢复女仆基座 swim/swim_stand。
+        if (this.gliding()) {
+            String elytra = this.elytraFlyPose();
+            if (elytra != null) {
+                return elytra;
+            }
+            if (phase >= 4 && (phase < 6 || this.phase7Bow())) {
+                return TlmMaidPose.swimClip(speed, this.mainPose);
+            }
+        }
+        if (phase >= 6 && !this.phase7Bow()) {
+            String sniper = this.sniperPose(speed);
+            if (sniper != null) {
+                return sniper;
+            }
+        }
+        if (this.flightStalled() && this.getAnimation("idle") != null) {
+            return "idle";
+        }
         if (this.wingFlightPose() || this.gliding()) {
-            // R1489 / R1366：展翼与滑翔按速度走 swim / swim_stand
             return TlmMaidPose.swimClip(speed, this.mainPose);
         }
         return null;
@@ -1427,7 +1765,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             boolean witchDeath = com.maidsmart.config.MaidSmartConfig.MISC_ANGEL_DUEL_DEATH_STAR_WITCH.get();
             String deathClip = duelFall
                     ? (witchDeath ? "angel_duel_fall" : "angel_duel_fear_fall")
-                    : "angel_ascend";
+                    : "boss_ascend";
             this.mainPose = deathClip;
             event.getController().setAnimation(new AnimationBuilder()
                     .addAnimation(deathClip, ILoopType.EDefaultLoopTypes.HOLD_ON_LAST_FRAME));
@@ -1477,6 +1815,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             return PlayState.CONTINUE;
         }
         this.sampleMovement();
+        this.sampleShotSequence();
         // R1666：实体不再 tick 时补推行走动画（传送后腿卡死只平移）
         this.driveWalkAnimationIfStalled();
         double speed = this.measuredSpeed;
@@ -1494,7 +1833,7 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
         // R1795：1~3 段地面战若客户端 onGround 失真，会永久播 jump/swim_stand。
         // 非飞行/滑翔且竖直速度接近 0 时按落地处理；4 段起真正飞行仍走原判定。
         boolean combatGrounded = this.entity.getPhase().combat()
-                && this.entity.getPhase().index() <= 3
+                && this.entity.combatStylePhase() <= 3
                 && !this.entity.isReviving()
                 && !com.maidsmart.combat.MaidFlightKit.isFlightVisual(this.entity)
                 && Math.abs(this.entity.getDeltaMovement().y) < 0.08D;
@@ -1528,14 +1867,21 @@ public final class AngelAnimatable extends AnimatableEntity<EntityBulletAngel> {
             }
             name = fallback;
         }
-        if (!name.equals(this.mainPose)) {
+        boolean shotRestart = this.shotTriggeredThisTick
+                && ("flight_gun_fire".equals(name) || "flight_bow_fire".equals(name));
+        if (!name.equals(this.mainPose) || shotRestart) {
             // R1366：换动作时强制从头播，否则循环动作会停在上一段的中途姿势（看起来像卡住）
-            this.mainPose = name;
+            // R2044：逐发后坐片段在每次实际发射时重播；换弹按剩余 57 拍对齐。
+            if (!name.equals(this.mainPose)) {
+                this.mainPose = name;
+            }
             event.getController().markNeedsReload();
+            this.scheduleAlign(this.mainAlign, name, this.mainAlignOffset(name));
         }
         event.getController().setAnimation(new AnimationBuilder().addAnimation(name,
                 this.outcomeOnce ? ILoopType.EDefaultLoopTypes.PLAY_ONCE
                         : ILoopType.EDefaultLoopTypes.LOOP));
+        this.applyAlign(event.getController(), this.mainAlign, name);
         this.probeAndHeal(name);
         return PlayState.CONTINUE;
     }

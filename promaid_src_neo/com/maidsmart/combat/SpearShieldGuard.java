@@ -83,7 +83,7 @@ public final class SpearShieldGuard {
         }
         lastAngelDiagAt = now;
         try {
-            boolean duel = angel.isPlayerDuel();
+            boolean duel = com.maidsmart.angel.AngelRules.duelProtectionFor(angel);
             ShieldMode mode = shieldMode(angel);
             ItemStack off = angel.getOffhandItem();
             boolean canBlock = !off.isEmpty()
@@ -109,7 +109,7 @@ public final class SpearShieldGuard {
      */
     private static ShieldMode shieldMode(EntityMaid maid) {
         if (maid instanceof EntityBulletAngel angel) {
-            boolean duel = angel.isPlayerDuel();
+            boolean duel = com.maidsmart.angel.AngelRules.duelProtectionFor(angel);
             if (!passiveShieldUp(angel, duel)) {
                 return null;
             }
@@ -167,21 +167,27 @@ public final class SpearShieldGuard {
         if (source == null || source.is(BYPASSES_SHIELD)) {
             return false;
         }
+        // R1974：玩家切磋中被动盾不再替她吃弹射物伤害，箭矢/子弹正常命中。
+        if (maid instanceof EntityBulletAngel angel
+                && angel.isPlayerDuel() && isProjectileDamage(source)) {
+            return false;
+        }
         ShieldMode mode = shieldMode(maid);
         if (mode == null) {
             return false;
         }
         ItemStack shield = maid.getOffhandItem();
         if (shield.isEmpty() && maid instanceof EntityBulletAngel) {
-            // R1886b：被动档要盾时副手可能是空的（自食把金苹果吃完，副手留空）——补一面不可破坏的盾
-            ItemStack given = new ItemStack(net.minecraft.world.item.Items.SHIELD);
+            // R1886b：被动档要盾时副手可能是空的（自食把金苹果吃完，副手留空）——补一面不可破坏的守望之盾
+            ItemStack given = new ItemStack(com.maidsmart.ProMaidMod.ANGEL_SHIELD.get());
             com.maidsmart.angel.AngelLoadout.makeUnbreakable(given);
             maid.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, given);
             shield = maid.getOffhandItem();
         }
         if (shield.isEmpty()
                 || !shield.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK)
-                || maid.getCooldowns().isOnCooldown(shield.getItem())) {
+                || (!(shield.getItem() instanceof AngelShieldItem)
+                && maid.getCooldowns().isOnCooldown(shield.getItem()))) {
             return false;
         }
         if (mode.frontOnly && !facesSource(maid, source)) {
@@ -243,6 +249,17 @@ public final class SpearShieldGuard {
             return from;
         }
         return source.getEntity() != null ? source.getEntity().position() : null;
+    }
+
+    /** R1974：弹射物伤害判据（箭矢/三叉戟/模组子弹；与 AngelRules.isProjectile 同口径）。 */
+    private static boolean isProjectileDamage(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        net.minecraft.world.entity.Entity direct = source.getDirectEntity();
+        return direct instanceof net.minecraft.world.entity.projectile.Projectile
+                || (direct != null && !(direct instanceof LivingEntity)
+                && direct.getClass().getSimpleName().contains("Bullet"));
     }
 
     /** 被动举盾口径：{@code frontOnly} 正面判定，{@code mayFail} 1/3 失效。 */

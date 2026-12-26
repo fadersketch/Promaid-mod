@@ -131,6 +131,15 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         return false;
     }
 
+    /** R2061：客户端动画用——0 未跃起 / 1 上升 / 2 下落。 */
+    public static int leapVisualState(EntityMaid maid) {
+        if (!isLeaping(maid)) {
+            return 0;
+        }
+        return maid.m_20184_().f_82480_ < 0.0D ? 2 : 1;
+    }
+
+
     /** 跃起或空袭飞行中：两条链路都靠 fallDistance 吃加成，自动传送/搭方块一律让位 */
     public static boolean isAirborne(EntityMaid maid) {
         return isLeaping(maid) || MaidFlightKit.isFlightAirborne(maid);
@@ -325,7 +334,18 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
         // R1460：1.20.1 的重锤回移植有两套命名——`trials:mace` 与部分整合包直接
         // 注册的 `minecraft:mace`。两棵树的「重锤口径」在这里对齐，否则天使拿着
         // minecraft:mace 时猛击链路整条不认。
-        return key.equals("trials:" + path) || key.equals("minecraft:" + path);
+        if (key.equals("trials:" + path) || key.equals("minecraft:" + path)) {
+            return true;
+        }
+        // R2015：缺 Trials 时的内置标记替代品（标记斧头 = 重锤，标记雪球 = 风弹）。
+        if ("mace".equals(path)) {
+            return com.maidsmart.angel.AngelAddonSupport.isFallbackMace(stack)
+                    || com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(stack);
+        }
+        if ("wind_charge".equals(path)) {
+            return com.maidsmart.angel.AngelAddonSupport.isFallbackWindCharge(stack);
+        }
+        return false;
     }
 
     /** 【R1282】风暴附魔（1.21 原名 minecraft:wind_burst，1.20.1 回移植版叫 trials:wind_burst）。 */
@@ -353,11 +373,10 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
                     }
                 }
             }
-            if (windBurstCache == null) {
-                return 0;
-            }
-            return net.minecraft.world.item.enchantment.EnchantmentHelper
+            int actual = windBurstCache == null ? 0
+                    : net.minecraft.world.item.enchantment.EnchantmentHelper
                     .m_44843_(windBurstCache, stack);
+            return Math.max(actual, AngelWeaponEnchants.effectiveWindBurstLevel(stack));
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidMaceSmashBehavior", ignored);
         }
         return 0;
@@ -445,6 +464,9 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
 
     private static int countWindCharges(EntityMaid maid) {
         int n = 0;
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.m_21205_())) {
+            n++;
+        }
         if (isWindCharge(maid.m_21205_())) {
             n++;
         }
@@ -462,6 +484,10 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
     }
 
     private static boolean hasWindCharge(EntityMaid maid) {
+        // R2052：专武重锤视为自带风弹（不消耗自身）。
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.m_21205_())) {
+            return true;
+        }
         if (isWindCharge(maid.m_21206_())) {
             return true;
         }
@@ -477,6 +503,10 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
     }
 
     private static boolean consumeWindCharge(EntityMaid maid) {
+        // R2052：专武重锤视为自有风弹，不消耗物品。
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.m_21205_())) {
+            return true;
+        }
         // 真取物：先从额外容器搬一件到背包，下面的背包/副手扫描才拿得到。
         com.maidsmart.tool.MaidExtraContainer.pull(maid,
                 MaidMaceSmashBehavior::isWindCharge, 1);
@@ -633,9 +663,11 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
             return false;
         }
         // 【R1282】风暴附魔自带弹起：这一档不消耗背包里的风弹（"风暴弹起视为用过风弹"）。
+        // R2052：专武重锤视为有风弹，使用 1.7 高跳且不消耗。
+        boolean builtInWind = com.maidsmart.angel.AngelAddonSupport.isCustomAngelMace(maid.m_21205_());
         boolean needWind = com.maidsmart.config.MaidSmartConfig.COMBAT_MACE_WIND_CHARGE.get()
                 && windBurstLevel(maid.m_21205_()) <= 0;
-        boolean wind = needWind && consumeWindCharge(maid);
+        boolean wind = builtInWind || (needWind && consumeWindCharge(maid));
         if (needWind && !wind) {
             return false;
         }
@@ -812,10 +844,11 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
             double speed = maid.m_20184_().m_82556_();
             fall = Math.max(fall, (float) Math.min(8.0, speed * 3.5));
         }
-        float bonus = maceFallBonus(fall);
+        float bonus = maceFallBonus(fall) + AngelWeaponEnchants.maceDensityBonus(weapon, fall);
         float damage = (float) maid.m_21133_(Attributes.f_22281_);
         DamageSource source = maid.m_269291_().m_269333_(maid);
-        damage += EnchantmentHelper.m_44833_(weapon, target.m_6336_());
+        damage += EnchantmentHelper.m_44833_(weapon, target.m_6336_())
+                + AngelWeaponEnchants.intrinsicDamageBonus(weapon, target);
         markCustomBonus(maid);
         boolean hit;
         float hpBefore = target.m_21223_();
@@ -888,11 +921,13 @@ public class MaidMaceSmashBehavior extends Behavior<EntityMaid> {
             if (com.maidsmart.combat.MaidRiptideBoost.isThrusting(maid)) {
                 com.maidsmart.combat.MaidTridentSpinBehavior.propellantHit(maid, target);
             }
-            int fireAspect = EnchantmentHelper.m_44914_(maid);
+            int fireAspect = Math.max(EnchantmentHelper.m_44914_(maid),
+                    AngelWeaponEnchants.missingFireAspect(weapon));
             if (fireAspect > 0 && !target.m_6060_()) {
                 target.m_20254_(fireAspect * 4);
             }
-            int knockback = EnchantmentHelper.m_44894_(maid);
+            int knockback = EnchantmentHelper.m_44894_(maid)
+                    + AngelWeaponEnchants.missingKnockback(weapon);
             if (knockback > 0) {
                 double kx = net.minecraft.util.Mth.m_14031_(maid.m_146908_() * ((float) Math.PI / 180.0F));
                 double kz = -net.minecraft.util.Mth.m_14089_(maid.m_146908_() * ((float) Math.PI / 180.0F));

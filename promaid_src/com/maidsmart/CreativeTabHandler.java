@@ -1,70 +1,73 @@
 package com.maidsmart;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.RegistryObject;
 
 /**
- * 创造模式物品栏（早期内部）：把蓝图卷轴加入"建筑方块"与"工具与实用品"标签页，
- * 玩家可以直接从创造物品栏拿取，无需 /give。
- * 早期内部：modid 修复——旧版写 "maid_smart"（物品注册命名空间）≠ modId "promaid"
- * （mods.toml）→ 事件订阅对不存在的 mod 注册，创造栏注入从未生效。
- * 早期内部二十六：排班表也进"工具与实用品"标签页（反馈：创造物品栏直接拿）。
+ * R2014：本模组独立的创造模式物品栏。
+ * 旧版把物品注入原版「建筑方块」「工具与实用品」页；现改为单开一页，原版页不再注入。
+ * 技术物品 spell_icon 不展示；未知的书稿仍按既有获取路径，不占创造页。
  */
-@Mod.EventBusSubscriber(modid = "promaid", bus = Mod.EventBusSubscriber.Bus.MOD)
-public class CreativeTabHandler {
-    private static final ResourceKey<CreativeModeTab> TAB_BUILDING_BLOCKS =
-            ResourceKey.m_135785_(Registries.f_279569_, new ResourceLocation("minecraft", "building_blocks"));
-    private static final ResourceKey<CreativeModeTab> TAB_TOOLS_AND_UTILITIES =
-            ResourceKey.m_135785_(Registries.f_279569_, new ResourceLocation("minecraft", "tools_and_utilities"));
+public final class CreativeTabHandler {
+    public static final DeferredRegister<CreativeModeTab> TABS =
+            DeferredRegister.create(Registries.f_279569_, "maid_smart");
 
-    @SubscribeEvent
-    public static void onBuildContents(BuildCreativeModeTabContentsEvent event) {
-        ResourceKey<CreativeModeTab> key = event.getTabKey();
-        if (!key.equals(TAB_BUILDING_BLOCKS) && !key.equals(TAB_TOOLS_AND_UTILITIES)) {
-            return;
-        }
-        event.accept(ProMaidMod.BLUEPRINT_BOOK);
-        // 早期内部：指标石同时进建材页与工具页（它是"临时蓝图制作器"，两页都好找）
-        event.accept(ProMaidMod.INDEX_STONE);
-        // 早期内部六百一十六：压缩盒是方块也是收纳道具——建材页与工具页都放
-        event.accept(ProMaidMod.COMPRESSION_BOX);
-        // 排班表是管理道具不是建材，只进工具页（早期内部五十五：光效走 m_5812_，
-        // 与手册同源——创造栏拿出来的即带附魔流光）
-        if (key.equals(TAB_TOOLS_AND_UTILITIES)) {
-            event.accept(ProMaidMod.SCHEDULE_BOOK);
-            // 早期内部二百七十七：女仆药剂手册（管理道具，只进工具页）
-            event.accept(ProMaidMod.BREW_MANUAL);
-            // 早期内部六百六十七：武装拴绳（管理道具，只进工具页）
-            event.accept(ProMaidMod.COMBAT_LEASH);
-            // 早期内部：骑乘指挥棒（管理道具，只进工具页）
-            event.accept(ProMaidMod.RIDE_BATON);
-            // 早期内部：巡逻航图（管理道具，只进工具页）
-            event.accept(ProMaidMod.PATROL_CHART);
-            // 早期内部八百零四：饰品「大运」（佩戴用道具，只进工具页）
-            event.accept(ProMaidMod.DA_YUN);
-            // R1313：枪弹天使刷怪蛋（Boss 入口，只进工具页）
-            event.accept(ProMaidMod.BULLET_ANGEL_SPAWN_EGG);
-            // R1842：殉道之羽（彩蛋入口，创造页便于实机测试；生存只走祭坛合成）
-            event.accept(ProMaidMod.MARTYR_FEATHER);
-            // R1881：战斗 BGM 唱片（击败天使 50% 掉落，创造页便于试听）
-            event.accept(ProMaidMod.ANGEL_BGM_DISC);
-            // R1738：她的四门技能卷轴（装了铁魔法才进栏）
-            if (net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks")) {
-                try {
-                    for (net.minecraft.world.item.ItemStack scroll
-                            : com.maidsmart.combat.MaidSpellCastCompat.issScrolls()) {
-                        event.m_246267_(scroll, net.minecraft.world.item.CreativeModeTab
-                                .TabVisibility.PARENT_AND_SEARCH_TABS);
-                    }
-                } catch (Throwable t) {
-                    com.maidsmart.diag.Diag.swallow("ISS卷轴进栏", t);
-                }
-            }
-        }
+    public static final RegistryObject<CreativeModeTab> PROMaid_TAB = TABS.register("main",
+            () -> CreativeModeTab.m_257815_(CreativeModeTab.Row.TOP, 0)
+                    .m_257941_(Component.m_237115_("itemGroup.maid_smart"))
+                    .m_257737_(() -> new ItemStack(ProMaidMod.BLUEPRINT_BOOK.get()))
+                    .m_257501_((parameters, output) -> {
+                        output.m_246326_(ProMaidMod.BLUEPRINT_BOOK.get());
+                        output.m_246326_(ProMaidMod.SCHEDULE_BOOK.get());
+                        output.m_246326_(ProMaidMod.BREW_MANUAL.get());
+                        output.m_246326_(ProMaidMod.INDEX_STONE.get());
+                        output.m_246326_(ProMaidMod.COMPRESSION_BOX.get());
+                        output.m_246326_(ProMaidMod.COMBAT_LEASH.get());
+                        output.m_246326_(ProMaidMod.RIDE_BATON.get());
+                        output.m_246326_(ProMaidMod.PATROL_CHART.get());
+                        output.m_246326_(ProMaidMod.DA_YUN.get());
+                        output.m_246326_(ProMaidMod.BULLET_ANGEL_SPAWN_EGG.get());
+                        output.m_246326_(ProMaidMod.MARTYR_FEATHER.get());
+                        output.m_246326_(ProMaidMod.ANGEL_BGM_DISC.get());
+                        ItemStack spearStack = new ItemStack(ProMaidMod.ANGEL_SPEAR.get());
+                        ItemStack maceStack = new ItemStack(ProMaidMod.ANGEL_MACE.get());
+                        ItemStack bowStack = new ItemStack(ProMaidMod.ANGEL_BOW.get());
+                        ItemStack tridentStack = new ItemStack(ProMaidMod.ANGEL_TRIDENT.get());
+                        ItemStack shieldStack = new ItemStack(ProMaidMod.ANGEL_SHIELD.get());
+                        com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(spearStack);
+                        com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(maceStack);
+                        com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(bowStack);
+                        com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(tridentStack);
+                        com.maidsmart.combat.AngelWeaponEnchants.ensureFullEnchants(shieldStack);
+                        output.m_246267_(spearStack, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+                        output.m_246267_(maceStack, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+                        output.m_246267_(bowStack, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+                        output.m_246267_(tridentStack, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+                        output.m_246267_(shieldStack, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+                        // 她的技能卷轴（装了铁魔法才进栏）
+                        if (net.minecraftforge.fml.ModList.get().isLoaded("irons_spellbooks")) {
+                            try {
+                                for (net.minecraft.world.item.ItemStack scroll
+                                        : com.maidsmart.combat.MaidSpellCastCompat.issScrolls()) {
+                                    output.m_246267_(scroll, CreativeModeTab
+                                            .TabVisibility.PARENT_AND_SEARCH_TABS);
+                                }
+                            } catch (Throwable t) {
+                                com.maidsmart.diag.Diag.swallow("ISS卷轴进栏", t);
+                            }
+                        }
+                    })
+                    .m_257652_());
+
+    private CreativeTabHandler() {
+    }
+
+    public static void register(IEventBus bus) {
+        TABS.register(bus);
     }
 }

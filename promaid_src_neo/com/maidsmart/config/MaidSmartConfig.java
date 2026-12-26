@@ -237,6 +237,8 @@ public static final ModConfigSpec.IntValue BUILD_CHEST_FETCH_COOLDOWN;
     public static final ModConfigSpec.BooleanValue ANGEL_WHITE_HEART_TUNING_MIGRATED;
     /** R1883：第 4 段白心改回 10 点（加量起始段 4→5）的一次性迁移标记（内部）。 */
     public static final ModConfigSpec.BooleanValue ANGEL_DUEL_PHASE4_MIGRATED;
+    /** R1938：默认白心减半（10→5 点、20→10 点）的一次性迁移标记（内部）。 */
+    public static final ModConfigSpec.BooleanValue ANGEL_DUEL_ABSORB_HALVED_MIGRATED;
 
     // ================= 天使数值（R1877） =================
     public static final ModConfigSpec.DoubleValue ANGEL_HEALTH;
@@ -282,6 +284,7 @@ public static final ModConfigSpec.IntValue BUILD_CHEST_FETCH_COOLDOWN;
     public static final ModConfigSpec.IntValue ANGEL_SHIELD_BREAK_BLOCKS;
     public static final ModConfigSpec.IntValue ANGEL_SHIELD_BREAK_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue ANGEL_UNITY_FINALE_TICKS;
+    public static final ModConfigSpec.BooleanValue ANGEL_SPELL_SCHOOL_ENABLE;
 
     // ================= AI 记忆 =================
     public static final ModConfigSpec.BooleanValue MEMORY_ENABLE;
@@ -2160,13 +2163,13 @@ public static final ModConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
                 .defineInRange("spellPlayerWindSpiritDamage", 5.0D, 0.0D, 10000.0D);
         ANGEL_DUEL_ABSORB_ENABLE = BUILDER.comment("切磋白心开关（默认开）：每轮给挑战者补自定义白心；白心存在时为霸体且不附着火焰")
                 .translation("config.promaid.angel.duelAbsorbEnable").define("duelAbsorbEnable", true);
-        ANGEL_DUEL_ABSORB_POINTS = BUILDER.comment("切磋白心：1~3 段每轮补到多少点（默认 10 = 5 颗；1 颗 = 2 点）")
+        ANGEL_DUEL_ABSORB_POINTS = BUILDER.comment("切磋白心：1~4 段每轮补到多少点（默认 5 = 2.5 颗；1 颗 = 2 点）")
                 .translation("config.promaid.angel.duelAbsorbPoints")
-                .defineInRange("duelAbsorbPoints", 10.0D, 0.0D, 100000.0D);
-        ANGEL_DUEL_ABSORB_POINTS_LATE = BUILDER.comment("切磋白心：5~9 段每轮补到多少点（默认 20 = 10 颗；第 4 段仍为 10 点）")
+                .defineInRange("duelAbsorbPoints", 5.0D, 0.0D, 100000.0D);
+        ANGEL_DUEL_ABSORB_POINTS_LATE = BUILDER.comment("切磋白心：5~9 段每轮补到多少点（默认 10 = 5 颗；第 4 段仍为 5 点）")
                 .translation("config.promaid.angel.duelAbsorbPointsLate")
-                .defineInRange("duelAbsorbPointsLate", 20.0D, 0.0D, 100000.0D);
-        ANGEL_DUEL_ABSORB_LATE_PHASE = BUILDER.comment("切磋白心：从第几段开始用加量档（默认 5：前 4 段 10 点，5~9 段 20 点）")
+                .defineInRange("duelAbsorbPointsLate", 10.0D, 0.0D, 100000.0D);
+        ANGEL_DUEL_ABSORB_LATE_PHASE = BUILDER.comment("切磋白心：从第几段开始用加量档（默认 5：前 4 段 5 点，5~9 段 10 点）")
                 .translation("config.promaid.angel.duelAbsorbLatePhase")
                 .defineInRange("duelAbsorbLatePhase", 5, 0, 100000);
         ANGEL_DUEL_ABSORB_INTERVAL_TICKS = BUILDER.comment("切磋白心补给间隔（tick，默认 200 = 10 秒）")
@@ -2176,6 +2179,8 @@ public static final ModConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
                 .translation("config.promaid.angel.whiteHeartTuningMigrated").define("whiteHeartTuningMigrated", false);
         ANGEL_DUEL_PHASE4_MIGRATED = INTERNAL.comment("内部标记：第 4 段白心改回 10 点（加量起始段 4→5）迁移是否已执行；一次性，请勿手动修改")
                 .translation("config.promaid.angel.duelPhase4Migrated").define("duelPhase4Migrated", false);
+        ANGEL_DUEL_ABSORB_HALVED_MIGRATED = INTERNAL.comment("内部标记：默认白心减半迁移（10→5 点、20→10 点）是否已执行；一次性，请勿手动修改")
+                .translation("config.promaid.angel.duelAbsorbHalvedMigrated").define("duelAbsorbHalvedMigrated", false);
         ANGEL_SHIELD_BREAK_ENABLE = BUILDER.comment("切磋破盾开关（默认开）：6~9 段同一面盾挡下额定次数后强制破盾")
                 .translation("config.promaid.angel.shieldBreakEnable").define("shieldBreakEnable", true);
         ANGEL_SHIELD_BREAK_PHASE_MIN = BUILDER.comment("切磋破盾：起始段（默认 6）")
@@ -2193,6 +2198,9 @@ public static final ModConfigSpec.BooleanValue MISC_DIMENSION_FOLLOW;
         ANGEL_UNITY_FINALE_TICKS = BUILDER.comment("第 9 段万法归一终段倒计时（tick，默认 1440 = 72 秒；不扣血，走完判胜）")
                 .translation("config.promaid.angel.unityFinaleTicks")
                 .defineInRange("unityFinaleTicks", 1440, 0, 100000);
+        ANGEL_SPELL_SCHOOL_ENABLE = BUILDER.comment("天使圣咏流派（默认开）：开 = 后段法术书铭刻十二式天使圣咏、创造栏给十二张卷轴；关 = 退回旧十二式借用表")
+                .translation("config.promaid.angel.spellSchoolEnable")
+                .define("spellSchoolEnable", true);
         BUILDER.pop();
 
         // ---- AI 记忆 ----

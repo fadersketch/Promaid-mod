@@ -107,7 +107,11 @@ public final class MaidCuteActivityShield {
                 maxHealth.m_22100_(targetHealth);
             }
             if (maid.m_21223_() > targetHealth) {
-                maid.m_21153_(targetHealth);
+                if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+                    angel.applyAngelCore(targetHealth);
+                } else {
+                    maid.m_21153_(targetHealth);
+                }
             }
         }
         var armor = maid.m_21051_(net.minecraft.world.entity.ai.attributes.Attributes.f_22284_);

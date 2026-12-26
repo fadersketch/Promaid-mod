@@ -1,6 +1,12 @@
 package com.maidsmart.client;
 
 import com.maidsmart.angel.EntityBulletAngel;
+import com.maidsmart.combat.AngelTridentItem;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -43,6 +49,11 @@ public final class AngelTrailClient {
     private static final double WING_UP = 1.45D;
 
     private static final Map<Integer, TrailSet> TRAILS = new HashMap<>();
+    /** R2075：玩家/女仆三叉戟激流突进轨迹（与天使同款几何光带）。 */
+    private static final Map<Integer, Trail> TRIDENT_TRAILS = new HashMap<>();
+    /** R1968：光带四边形与细线各自独立缓冲源，避免共用 builder 时顶点格式互相覆盖。 */
+    private static RibbonBufferSource ribbonSrc;
+    private static LineBufferSource lineSrc;
     /** 九段各一抹颜色（白 + 淡色），老点透明、新点最亮。 */
     private static final float[][] COLORS = {
             {0.92F, 0.96F, 1.00F}, {0.62F, 0.90F, 1.00F}, {0.62F, 1.00F, 0.88F},
@@ -80,11 +91,13 @@ public final class AngelTrailClient {
         }
         List<EntityBulletAngel> angels = level.m_45976_(EntityBulletAngel.class,
                 mc.f_91074_.m_20191_().m_82400_(96.0D));
-        if (angels.isEmpty()) {
+        long now = level.m_46467_();
+        List<LivingEntity> tridentUsers = collectTridentDashes(level, mc.f_91074_);
+        if (angels.isEmpty() && tridentUsers.isEmpty()) {
             TRAILS.clear();
+            TRIDENT_TRAILS.clear();
             return;
         }
-        long now = level.m_46467_();
         Set<Integer> alive = new HashSet<>();
         for (EntityBulletAngel angel : angels) {
             int id = angel.m_20148_().hashCode();
@@ -111,15 +124,28 @@ public final class AngelTrailClient {
             }
         }
         TRAILS.keySet().retainAll(alive);
+        Set<Integer> tridentAlive = new HashSet<>();
+        for (LivingEntity user : tridentUsers) {
+            int id = user.m_19879_();
+            tridentAlive.add(id);
+            Trail trail = TRIDENT_TRAILS.computeIfAbsent(id, k -> new Trail());
+            sampleTrail(trail, new Vec3(user.m_20185_(), user.m_20186_() + 0.9D, user.m_20189_()), now);
+        }
+        TRIDENT_TRAILS.keySet().retainAll(tridentAlive);
 
         Vec3 cam = event.getCamera().m_90583_();
         PoseStack pose = event.getPoseStack();
         pose.m_85836_();
         try {
             pose.m_85837_(-cam.f_82479_, -cam.f_82480_, -cam.f_82481_);
-            MultiBufferSource.BufferSource buffers = mc.m_91269_().m_110104_();
-            VertexConsumer ribbon = buffers.m_6299_(RenderType.m_269166_());
-            VertexConsumer core = buffers.m_6299_(RenderType.m_110504_());
+            if (ribbonSrc == null) {
+                ribbonSrc = new RibbonBufferSource();
+            }
+            if (lineSrc == null) {
+                lineSrc = new LineBufferSource();
+            }
+            VertexConsumer ribbon = ribbonSrc.m_6299_(RenderType.m_269166_());
+            VertexConsumer core = lineSrc.m_6299_(RenderType.m_110504_());
             Matrix4f mat = pose.m_85850_().m_252922_();
             for (EntityBulletAngel angel : angels) {
                 int id = angel.m_20148_().hashCode();
@@ -162,9 +188,10 @@ public final class AngelTrailClient {
                     }
                 }
             }
+            drawTridentTrails(ribbon, core, mat, cam, now);
             drawLaser(level, angels, ribbon, core, mat, cam);
-            buffers.m_109912_(RenderType.m_269166_());
-            buffers.m_109912_(RenderType.m_110504_());
+            ribbonSrc.m_109912_(RenderType.m_269166_());
+            lineSrc.m_109912_(RenderType.m_110504_());
         } finally {
             pose.m_85849_();
         }
@@ -175,6 +202,74 @@ public final class AngelTrailClient {
         double dy = a.f_82480_ - b.f_82480_;
         double dz = a.f_82481_ - b.f_82481_;
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+
+    /** R2075：收集正在用专武三叉戟激流突进/滑翔推进的玩家与女仆。 */
+    private static List<LivingEntity> collectTridentDashes(ClientLevel level, Player viewer) {
+        List<LivingEntity> out = new ArrayList<>();
+        if (viewer == null) {
+            return out;
+        }
+        Set<Integer> seen = new HashSet<>();
+        if (seen.add(viewer.m_19879_()) && isTridentDashing(viewer)) {
+            out.add(viewer);
+        }
+        for (Player p : level.m_45976_(Player.class, viewer.m_20191_().m_82400_(96.0D))) {
+            if (seen.add(p.m_19879_()) && isTridentDashing(p)) {
+                out.add(p);
+            }
+        }
+        for (EntityMaid maid : level.m_45976_(EntityMaid.class,
+                viewer.m_20191_().m_82400_(96.0D))) {
+            if (seen.add(maid.m_19879_()) && isTridentDashing(maid)) {
+                out.add(maid);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isTridentDashing(LivingEntity entity) {
+        if (entity == null || !entity.m_6084_()) {
+            return false;
+        }
+        ItemStack main = entity.m_21205_();
+        ItemStack off = entity.m_21206_();
+        if (!(main.m_41720_() instanceof AngelTridentItem)
+                && !(off.m_41720_() instanceof AngelTridentItem)) {
+            return false;
+        }
+        if (!entity.m_21209_() && !entity.m_21255_()) {
+            return false;
+        }
+        return entity.m_20184_().m_82556_() > 0.04D;
+    }
+
+    /** R2075：三叉戟运动尾迹——白青双色光带 + 亮芯，速度越快带越宽，静止后渐隐。 */
+    private static void drawTridentTrails(VertexConsumer ribbon, VertexConsumer core,
+                                          Matrix4f mat, Vec3 cam, long now) {
+        for (Trail trail : TRIDENT_TRAILS.values()) {
+            if (trail.points.size() < 2) {
+                continue;
+            }
+            float life = 1.0F - Math.min(1.0F,
+                    (now - trail.lastMove) / (float) IDLE_CLEAR_TICKS);
+            if (life <= 0.0F) {
+                continue;
+            }
+            List<Vec3> pts = trail.points;
+            int n = pts.size();
+            for (int i = 1; i < n; i++) {
+                float t = i / (float) (n - 1);
+                float alpha = 0.88F * t * t * life;
+                Vec3 a = pts.get(i - 1);
+                Vec3 b = pts.get(i);
+                ribbon(ribbon, mat, a, b, cam, 0.10F, 0.60F, 0.88F, 1.0F,
+                        alpha * 0.42F, alpha * 0.62F);
+                ribbon(ribbon, mat, a, b, cam, 0.036F, 0.80F, 0.96F, 1.0F, alpha, alpha);
+                core(core, mat, a, b, 0.85F, 0.97F, 1.0F, alpha);
+            }
+        }
     }
 
     /** R1714：按拍采样——位移太小不记点，超过 8 格（传送）直接断带。 */
@@ -311,10 +406,10 @@ public final class AngelTrailClient {
     }
 
     /**
-     * R1514：浮游炮红外弹道线 + 环上光标。
+     * R1514：浮游炮环上光标。
      *
      * <p>枪械的物品模型由 枪械外模 自绘，原版描边通道给不出轮廓，所以光标改由这里画：
-     * 每把枪一个加色圆点（挑战红 / 平常白），开火段再从枪口拉到目标胸口一条红线。
+     * 每把枪一个加色圆点（挑战红 / 平常白）。R1894 起不再画枪口到目标的红色弹道线。
      * 位置直接取客户端的展示实体（CustomData 里有浮游炮标记 + 主人 id），不复制服务端公式。
      */
     private static void drawLaser(ClientLevel level, List<EntityBulletAngel> angels,
@@ -323,10 +418,6 @@ public final class AngelTrailClient {
         for (EntityBulletAngel angel : angels) {
             int id = angel.m_19879_();
             if (!com.maidsmart.angel.AngelStateNetworking.laserOf(id)) {
-                continue;
-            }
-            Vec3 target = com.maidsmart.angel.AngelStateNetworking.laserTargetOf(id);
-            if (target == null) {
                 continue;
             }
             boolean duel = com.maidsmart.angel.AngelStateNetworking.duelOf(id);
@@ -339,9 +430,9 @@ public final class AngelTrailClient {
                 }
                 funnelBeam(ribbon, core, mat,
                         new Vec3(gun.m_20185_(), gun.m_20186_(), gun.m_20189_()),
-                        target, cam, duel);
+                        cam, duel);
             }
-            // R1645：弓弩组的隐形 ArmorStand——同样给环上光标与到目标的红线
+            // R1645：弓弩组的隐形 ArmorStand——同样给环上光标
             List<net.minecraft.world.entity.decoration.ArmorStand> archers = level.m_45976_(
                     net.minecraft.world.entity.decoration.ArmorStand.class,
                     angel.m_20191_().m_82400_(4.0D));
@@ -351,7 +442,7 @@ public final class AngelTrailClient {
                 }
                 funnelBeam(ribbon, core, mat,
                         new Vec3(archer.m_20185_(), archer.m_20186_() + 1.2D, archer.m_20189_()),
-                        target, cam, duel);
+                        cam, duel);
             }
         }
     }
@@ -363,17 +454,14 @@ public final class AngelTrailClient {
                 && shown.m_41783_().m_128448_("PromaidAngelFunnelOwnerId") == ownerId;
     }
 
-    /** R1644：一个浮游炮的环上光标 + 到目标的红线；枪与弓共用。 */
+    /** R1644：一个浮游炮的环上光标；枪与弓共用。 */
     private static void funnelBeam(VertexConsumer ribbon, VertexConsumer core, Matrix4f mat,
-                                   Vec3 pos, Vec3 target, Vec3 cam, boolean duel) {
+                                   Vec3 pos, Vec3 cam, boolean duel) {
         float r = duel ? 1.00F : 0.90F;
         float g = duel ? 0.18F : 0.95F;
         float b = duel ? 0.12F : 1.00F;
         halo(ribbon, core, mat, pos, cam, 0.28F, r, g, b, 0.28F, true);
         halo(ribbon, core, mat, pos, cam, 0.11F, r, g, b, 0.85F, false);
-        // 红外线：细而亮，外圈一层淡光让远处也看得见
-        ribbon(ribbon, mat, pos, target, cam, 0.020F, 1.00F, 0.16F, 0.10F, 0.50F, 0.95F);
-        core(core, mat, pos, target, 1.00F, 0.16F, 0.10F, 0.95F);
     }
 
     /** 朝向相机的加色圆点 +（可选）屏幕方形准星——这就是「光标」，不依赖原版描边。 */
@@ -478,5 +566,17 @@ public final class AngelTrailClient {
         vc.m_252986_(mat, (float) (c.f_82479_ - rx + ux), (float) (c.f_82480_ - ry + uy),
                         (float) (c.f_82481_ - rz + uz))
                 .m_85950_(r, g, bl, alpha).m_5752_();
+    }
+
+    private static final class RibbonBufferSource extends MultiBufferSource.BufferSource {
+        RibbonBufferSource() {
+            super(new BufferBuilder(65536), new HashMap<>());
+        }
+    }
+
+    private static final class LineBufferSource extends MultiBufferSource.BufferSource {
+        LineBufferSource() {
+            super(new BufferBuilder(65536), new HashMap<>());
+        }
     }
 }

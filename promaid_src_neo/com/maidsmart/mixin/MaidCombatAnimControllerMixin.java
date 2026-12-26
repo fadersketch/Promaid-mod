@@ -167,6 +167,11 @@ public abstract class MaidCombatAnimControllerMixin {
             if (maid != null && MaidCombatAnimState.chargeAnimActive(maid)) {
                 return true;
             }
+            if (maid != null && maid.asEntity() instanceof com.github.tartaricacid
+                    .touhoulittlemaid.entity.passive.EntityMaid flightMaid
+                    && MaidCombatAnimState.flightBowPoseActive(flightMaid)) {
+                return true; // R2056：飞行射箭主层已含手臂动作，挡住 use/hold/swing 覆盖层
+            }
             // 【R1612】幻翼态解除后的下落窗：地面口径的长矛姿势（举矛/持矛/挥矛）一并拦下
             return maid != null
                     && maid.asEntity() instanceof com.github.tartaricacid

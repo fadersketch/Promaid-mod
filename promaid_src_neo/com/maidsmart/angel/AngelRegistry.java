@@ -35,6 +35,15 @@ public final class AngelRegistry {
                     .clientTrackingRange(16)
                     .build(NAMESPACE + ":gold_lightning"));
 
+    /** R2052：专武弓射出的自定义箭矢（与普通箭同尺寸伤害，速度 ×2，最多存在 2 秒）。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<AngelArrowEntity>> ANGEL_ARROW =
+            ENTITY_TYPES.register("angel_arrow", () -> EntityType.Builder
+                    .<AngelArrowEntity>of(AngelArrowEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F)
+                    .clientTrackingRange(4)
+                    .updateInterval(20)
+                    .build(NAMESPACE + ":angel_arrow"));
+
     /** R1672：幻化风灵——切磋第 4 段起的沉睡风灵（独立的贴图模型 + 三段动画）。 */
     public static final DeferredHolder<EntityType<?>, EntityType<WindSpirit>> WIND_SPIRIT =
             ENTITY_TYPES.register("wind_spirit", () -> EntityType.Builder

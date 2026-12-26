@@ -89,9 +89,17 @@ public final class MaidRiptideBoost {
     private static final class Thrust {
         final double power0;
         int step;
+        /** R2070：三叉戟推进路径白莲小路上次采样点与大小交错序号。 */
+        double trailLastX;
+        double trailLastY;
+        double trailLastZ;
+        int trailPattern;
 
-        Thrust(double power0) {
+        Thrust(double power0, double x, double y, double z) {
             this.power0 = power0;
+            this.trailLastX = x;
+            this.trailLastY = y;
+            this.trailLastZ = z;
         }
 
         double powerNow() {
@@ -184,7 +192,7 @@ public final class MaidRiptideBoost {
             double power = vanilla * PLAY_SCALE * scale();   // 再 ×1.3（六百四十二 实测调参）、折扣默认 1.0
 
             // ① 记状态并立刻推第一下（step 归 1：同一 tick 的 tick() 不会再推一次）
-            Thrust t = new Thrust(power);
+            Thrust t = new Thrust(power, maid.getX(), maid.getY(), maid.getZ());
             pushOnce(maid, t);
             t.step = 1;
             THRUST.put(maid.getUUID(), t);
@@ -240,6 +248,9 @@ public final class MaidRiptideBoost {
             Thrust t = THRUST.get(id);
             if (t == null) {
                 return;
+            }
+            if (maid.level() instanceof ServerLevel trailLevel) {
+                emitLotusTrail(trailLevel, maid, t);
             }
             if (!enabled() || t.step >= MAX_THRUST_TICKS) {
                 THRUST.remove(id); // 开关被关掉 / 到期 → 交还操纵权
@@ -307,6 +318,24 @@ public final class MaidRiptideBoost {
     }
 
     /* ==================== 内部：矢量 / 朝向 / 数字 ==================== */
+
+    /** R2070：把这一拍三叉戟推进的实际位移采样成白莲小路。 */
+    private static void emitLotusTrail(ServerLevel level, EntityMaid maid, Thrust t) {
+        double x = maid.getX();
+        double y = maid.getY();
+        double z = maid.getZ();
+        double dx = x - t.trailLastX;
+        double dy = y - t.trailLastY;
+        double dz = z - t.trailLastZ;
+        if (dx * dx + dy * dy + dz * dz < 0.02D) {
+            return;
+        }
+        t.trailPattern = AngelWeaponHitEffects.spawnTridentLotusTrail(level,
+                t.trailLastX, t.trailLastY, t.trailLastZ, x, y, z, t.trailPattern);
+        t.trailLastX = x;
+        t.trailLastY = y;
+        t.trailLastZ = z;
+    }
 
     /**
      * 推一下：{@code v ← v×0.5 + 视线×(当前力度/2)}（原版挂载烟花那一条的同一个形状，

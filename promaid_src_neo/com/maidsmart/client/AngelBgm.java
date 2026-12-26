@@ -41,10 +41,6 @@ public final class AngelBgm {
     private static int scanTimer;
     /** R1511：开播淡入进度（刻） */
     private static int fadeTicks;
-    /** 本段开播以来的播放刻（歌词 arc 的时间轴；音源循环时跟着回卷） */
-    private static long playTicks;
-    /** R1824：上一次客户端 tick 的单调时钟（纳秒）——手册等界面暂停 tick 时用来补齐 BGM 时间轴。 */
-    private static long lastTickNanos;
     /** R1578：战斗状态短暂缺失（走远回来重进追踪 / 客户端实体重建）的宽限拍数——
      *  满 3 秒才真的收曲，否则会被当成一场新战斗，音乐从头播。 */
     private static final int STOP_GRACE_TICKS = 60;
@@ -74,16 +70,8 @@ public final class AngelBgm {
             reset(mc);
             return;
         }
-        long nowNanos = System.nanoTime();
-        long deltaNanos = lastTickNanos == 0L ? 0L : nowNanos - lastTickNanos;
-        lastTickNanos = nowNanos;
         if (mc.isPaused()) {
-            // R1824：手册/菜单暂停的是客户端 tick，声音仍在播——把暂停期间漏掉的拍数补上，
-            // 关闭界面后 arc 不会停在开书那一刻。
-            if (state == State.PLAYING && sound != null) {
-                playTicks = advancePlayTicks(deltaNanos);
-            }
-            return; // 暂停：不推进淡出，也不判定是否退场
+            return; // 暂停：不推进淡出，也不判定是否退场；播放刻随声音实例一起停拍
         }
         if (lastLevel != mc.level) {
             reset(mc);
@@ -150,7 +138,6 @@ public final class AngelBgm {
                 } else {
                     wantLostTicks = 0;
                 }
-                playTicks = advancePlayTicks(deltaNanos);
                 // 玩家中途改音乐音量会把 MUSIC 拉回来，每刻再压一次
                 mc.getSoundManager().updateSourceVolume(SoundSource.MUSIC, 0.0F);
                 if (mc.getMusicManager().isPlayingMusic(mc.getSituationalMusic())) {
@@ -178,19 +165,6 @@ public final class AngelBgm {
         if (angelNear || audible) {
             tickGhostGuard(mc);
         }
-    }
-
-    /**
-     * R1824：推进 BGM 时间轴。正常一刻一拍；两次 tick 间隔超过 100 ms（手册暂停 /
-     * 客户端卡顿）时按真实时间补齐，保证 arc 与仍在播放的声音对齐。
-     */
-    private static long advancePlayTicks(long deltaNanos) {
-        long add = 1L;
-        if (deltaNanos > 100_000_000L) {
-            add = Math.max(1L, Math.round(deltaNanos / 50_000_000.0D));
-        }
-        long next = playTicks + add;
-        return AngelArcLyrics.LOOP_TICKS > 0 ? next % AngelArcLyrics.LOOP_TICKS : next;
     }
 
     /** R1511：距离系数 × 开播淡入。追踪不到 = 0；32 格内满，128 格外 0。 */
@@ -259,7 +233,6 @@ public final class AngelBgm {
 
     /** 复活完成那一拍：MUSIC 归零、专属曲以满音量在 RECORDS 声道开播。 */
     private static void beginAtCompletion(Minecraft mc) {
-        playTicks = 0;
         fadeTicks = 0;
         wantLostTicks = 0;
         mc.getSoundManager().updateSourceVolume(SoundSource.MUSIC, 0.0F);
@@ -277,9 +250,7 @@ public final class AngelBgm {
     private static void start(Minecraft mc) {
         sound = new AngelBgmInstance(bgmGain(mc));
         mc.getSoundManager().play(sound);
-        // R1515：声音是被引擎丢掉后重建的（走远/切维度回来）——歌词轴必须跟着从头来，
-        // 否则音乐从头放、字幕还停在上一次的位置。
-        playTicks = 0;
+        // R1925：播放刻活在声音实例内部；重建实例即自动从头开始，arc 与音频共用同一个时钟。
     }
 
     /**
@@ -439,9 +410,9 @@ public final class AngelBgm {
                 && sound != null && sound.currentFade() > 0.02F;
     }
 
-    /** 本段开播以来的播放刻（歌词 arc 的时间轴）。 */
-    public static long playTicks() {
-        return playTicks;
+    /** R1939：歌词 arc 读取当前声音实例的实时音频时钟（OpenAL 采样进度，刻）；不可用时回退 tick 时钟。 */
+    public static double playTicks() {
+        return sound == null ? 0.0D : sound.positionTicksPrecise();
     }
 
     private static void reset(Minecraft mc) {
@@ -458,8 +429,6 @@ public final class AngelBgm {
         }
         state = State.IDLE;
         preLeft = 0;
-        playTicks = 0;
-        lastTickNanos = 0L;
         wantLostTicks = 0;
         fadeTicks = 0;
         ducked = false;

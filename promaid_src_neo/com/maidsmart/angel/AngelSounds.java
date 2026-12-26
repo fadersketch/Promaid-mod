@@ -21,6 +21,19 @@ public final class AngelSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> BGM =
             register("bgm_bullet_angel");
 
+    /** R1921：霜翼狙击开火的内置 AWM 枪声（近距可变距离音效）。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_SHOT =
+            register("angel_frostwing_awm");
+
+    /** R1922：霜翼 AWM 拉栓各阶段音效。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_LEAVE = register("angel_frostwing_bolt_leave");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_TOUCH = register("angel_frostwing_bolt_touch");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_LIFT = register("angel_frostwing_bolt_lift");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_BACK = register("angel_frostwing_bolt_back");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_PUSH = register("angel_frostwing_bolt_push");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_LOCK = register("angel_frostwing_bolt_lock");
+    public static final DeferredHolder<SoundEvent, SoundEvent> FROSTWING_BOLT_RETURN = register("angel_frostwing_bolt_return");
+
     private AngelSounds() {
     }
 
@@ -31,6 +44,39 @@ public final class AngelSounds {
 
     public static SoundEvent bgm() {
         return BGM.get();
+    }
+
+    /** R1921：霜翼狙击开火 AWM 枪声。 */
+    public static SoundEvent frostwingShot() {
+        return FROSTWING_SHOT.get();
+    }
+
+    public static SoundEvent frostwingBoltLeave() {
+        return FROSTWING_BOLT_LEAVE.get();
+    }
+
+    public static SoundEvent frostwingBoltTouch() {
+        return FROSTWING_BOLT_TOUCH.get();
+    }
+
+    public static SoundEvent frostwingBoltLift() {
+        return FROSTWING_BOLT_LIFT.get();
+    }
+
+    public static SoundEvent frostwingBoltBack() {
+        return FROSTWING_BOLT_BACK.get();
+    }
+
+    public static SoundEvent frostwingBoltPush() {
+        return FROSTWING_BOLT_PUSH.get();
+    }
+
+    public static SoundEvent frostwingBoltLock() {
+        return FROSTWING_BOLT_LOCK.get();
+    }
+
+    public static SoundEvent frostwingBoltReturn() {
+        return FROSTWING_BOLT_RETURN.get();
     }
 
     public static void register(IEventBus modBus) {

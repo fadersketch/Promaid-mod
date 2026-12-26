@@ -285,7 +285,7 @@ public final class MaidSpearUseBehavior extends Behavior<EntityMaid> {
             return;
         }
         if (this.phase == 1) {
-            this.tickCharge(maid, target, distSq);
+            this.tickCharge(level, maid, target, distSq);
             return;
         }
         ENGAGED.remove(maid.m_20148_());
@@ -629,7 +629,7 @@ public final class MaidSpearUseBehavior extends Behavior<EntityMaid> {
      * 吊在远处转圈，观感差；这里到 7 格直接把蓄力推到窗口第一拍，冲的每一拍都有速度，
      * 贴身那一下必定结算。
      */
-    private void tickCharge(EntityMaid maid, LivingEntity target, double distSq) {
+    private void tickCharge(ServerLevel level, EntityMaid maid, LivingEntity target, double distSq) {
         this.chargeTicks++;
         boolean hit = target.m_21223_() < this.chargeStartHp;
         if (hit || this.chargeTicks > MAX_CHARGE_TICKS) {
@@ -674,6 +674,15 @@ public final class MaidSpearUseBehavior extends Behavior<EntityMaid> {
         boolean inRange = distSq <= inner * inner || this.chargeTicks >= HOLD_TICKS;
         if (!inRange) {
             this.chase(maid, target);
+            return;
+        }
+        // R2015：内置替代长矛没有 长矛核心 的 onUseTick 伤害，进入矛长后由内置结算补一记。
+        if (SpearCoreCompat.isFallbackSpear(maid.m_21205_()) && distSq <= inner * inner) {
+            MaidFlightCombatBehavior.spearPathHit(level, maid, target);
+            this.applyFireAspect(maid, target);
+            MaidCombatTacticsBehavior.noteSpearHit(maid);
+            this.guardTicks = GUARD_TICKS;
+            this.endCharge(maid, target, distSq);
             return;
         }
         if (distSq < 2.0D && ++this.pressedTicks > PRESSED_MAX_TICKS) {

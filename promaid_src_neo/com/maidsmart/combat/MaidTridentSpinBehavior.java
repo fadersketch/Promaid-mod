@@ -165,6 +165,11 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
         final double startX;
         final double startY;
         final double startZ;
+        /** R2070：路径白莲小路上次采样点与大小交错序号。 */
+        double trailLastX;
+        double trailLastY;
+        double trailLastZ;
+        int trailPattern;
         /**
          * 空中起手（早期内部五百四十四）：只由空袭的收翅俯冲那一记传 true。
          * 影响两处——目标到达判据（空中不提前刹住）与坠落伤害清零，见类文档。
@@ -187,6 +192,9 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
             this.startX = startX;
             this.startY = startY;
             this.startZ = startZ;
+            this.trailLastX = startX;
+            this.trailLastY = startY;
+            this.trailLastZ = startZ;
         }
     }
 
@@ -239,11 +247,18 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
         }
     }
 
-    /** R1773：切磋里的二阶段天使——只有这一种场次吃 3 秒三叉戟硬间隔。 */
+    /** R1773/R1971：受保护的切磋里的二阶段天使——只有这一种场次吃 3 秒三叉戟硬间隔。 */
     private static boolean duelPhase2(EntityMaid maid) {
         return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
-                && angel.isPlayerDuel()
+                && com.maidsmart.angel.AngelRules.duelProtectionFor(angel)
                 && angel.getPhase() == com.maidsmart.angel.AngelPhase.RIPTIDE;
+    }
+
+    /** R2070：非受保护切磋的二阶段天使，三叉戟使用间隔归零。 */
+    private static boolean instantTridentInterval(EntityMaid maid) {
+        return maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && angel.getPhase() == com.maidsmart.angel.AngelPhase.RIPTIDE
+                && !com.maidsmart.angel.AngelRules.duelProtectionFor(angel);
     }
 
     /** R1773：切磋二阶段是否仍在收招后的 3 秒硬间隔内（供其它近战兜底路径查询）。 */
@@ -503,7 +518,8 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
             if (duelCooldownActive(maid)) {
                 return;
             }
-            AERIAL_READY.put(id, level.getGameTime() + AERIAL_GAP);
+            AERIAL_READY.put(id, level.getGameTime()
+                    + (instantTridentInterval(maid) ? 0L : AERIAL_GAP));
             // 【R1397】空中起手也用空中口径（只认"越过"、每拍清坠落距离）：连续突刺时不会在
             // 半空"进 1.5 格就刹住"然后自由落体。地面上那一记仍走地面口径（进 1.5 格收）。
             launch(level, maid, target, spinWeapon(maid), !maid.onGround());
@@ -526,6 +542,8 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
         if (dash == null) {
             return;
         }
+        // R2070：先按上一拍位移铺白莲，收招那一拍也不会漏掉末段路径。
+        emitDashLotusTrail(level, maid, dash);
         // 【起手那一 tick 不判撞墙】`horizontalCollision` 反映的是**上一次移动**的结果：
         // 她贴墙起手时那一 tick 还是"撞墙"状态，判了就会刚起手就被取消。跳过首 tick。
         boolean firstTick = dash.left == SPIN_TICKS;
@@ -754,6 +772,25 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
                                                   : target.getType().toString()) + "）");
     }
 
+    /** R2070：把本次突进这一拍的实际位移采样成白莲小路。 */
+    private static void emitDashLotusTrail(ServerLevel level, EntityMaid maid, Dash dash) {
+        double x = maid.getX();
+        double y = maid.getY();
+        double z = maid.getZ();
+        double dx = x - dash.trailLastX;
+        double dy = y - dash.trailLastY;
+        double dz = z - dash.trailLastZ;
+        if (dx * dx + dy * dy + dz * dz < 0.02D) {
+            return;
+        }
+        dash.trailPattern = AngelWeaponHitEffects.spawnTridentLotusTrail(level,
+                dash.trailLastX, dash.trailLastY, dash.trailLastZ,
+                x, y, z, dash.trailPattern);
+        dash.trailLastX = x;
+        dash.trailLastY = y;
+        dash.trailLastZ = z;
+    }
+
     /**
      * 收招：清状态、留硬直、把旋转计数与标志位一起收掉。
      *
@@ -768,6 +805,10 @@ public class MaidTridentSpinBehavior extends Behavior<EntityMaid> {
         // R1773：切磋二阶段从收招起算 3 秒，下一次起手不早于这个窗口
         if (dash != null && duelPhase2(maid)) {
             DUEL_TRIDENT_READY.put(id, gameTime + DUEL_TRIDENT_GAP);
+        }
+        // R2070：非切磋/切磋保护关闭时三叉戟收招立即可再起手；受保护切磋保持 30 拍硬间隔。
+        if (dash != null && instantTridentInterval(maid)) {
+            AERIAL_READY.put(id, gameTime);
         }
         try {
             LivingEntitySpinAccessor spin = (LivingEntitySpinAccessor) (Object) maid;

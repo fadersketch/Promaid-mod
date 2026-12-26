@@ -273,4 +273,130 @@ public final class MaidCombatAnimState {
         }
     }
 
+
+    /** R2056：winefox 系列 / 枪弹天使皮肤在远程空袭飞行时使用 Boss 7 段射箭姿势。 */
+    public static final String ANIM_FLIGHT_BOW_DRAW = "flight_bow_draw";
+    public static final String ANIM_FLIGHT_BOW_FIRE = "flight_bow_fire";
+
+    private static final java.util.Map<Integer, Long> FLIGHT_BOW_SHOT_UNTIL =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, Boolean> FLIGHT_BOW_SWING_SEEN =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static boolean flightBowModel(EntityMaid maid) {
+        try {
+            if (maid == null) {
+                return false;
+            }
+            String id = maid.getModelId();
+            if (id == null || id.isEmpty()) {
+                return false;
+            }
+            String lower = id.toLowerCase(java.util.Locale.ROOT);
+            return lower.equals("maid_smart:bullet_angel_maid")
+                    || lower.contains("winefox");
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidCombatAnimState", ignored);
+            return false;
+        }
+    }
+
+    /** 只判姿态/装备/模型，不查 GeckoAnim 表——供 glideAsSwim 每帧路径用。 */
+    public static boolean flightBowPoseRequested(EntityMaid m) {
+        try {
+            if (m == null || !m.m_9236_().m_5776_()) {
+                return false;
+            }
+            if (!MaidFlightKit.isRangedTask(m) || !MaidFlightKit.isGliding(m)) {
+                return false;
+            }
+            if (m.m_20096_() || m.m_20159_() || m.isMaidInSittingPose()) {
+                return false;
+            }
+            net.minecraft.world.item.ItemStack stack = m.m_21205_();
+            if (!(stack.m_41720_() instanceof net.minecraft.world.item.BowItem)) {
+                return false;
+            }
+            return flightBowModel(m);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidCombatAnimState", ignored);
+            return false;
+        }
+    }
+
+    /** 飞行射箭姿势真的能播（模型有 draw/fire 两条动画，缺则让位回普通滑翔）。 */
+    public static boolean flightBowPoseActive(EntityMaid m) {
+        try {
+            if (!flightBowPoseRequested(m)) {
+                return false;
+            }
+            return MaidGlideAnimSupport.hasAnimation(m, ANIM_FLIGHT_BOW_DRAW)
+                    && MaidGlideAnimSupport.hasAnimation(m, ANIM_FLIGHT_BOW_FIRE);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidCombatAnimState", ignored);
+            return false;
+        }
+    }
+
+    private static boolean flightBowShotActive(EntityMaid m, boolean swinging) {
+        try {
+            int id = m.m_19879_();
+            long now = m.m_9236_().m_46467_();
+            boolean prev = Boolean.TRUE.equals(FLIGHT_BOW_SWING_SEEN.get(id));
+            if (swinging && !prev) {
+                FLIGHT_BOW_SHOT_UNTIL.put(id, now + 19L);
+            }
+            if (swinging) {
+                FLIGHT_BOW_SWING_SEEN.put(id, Boolean.TRUE);
+            } else {
+                FLIGHT_BOW_SWING_SEEN.remove(id);
+            }
+            Long until = FLIGHT_BOW_SHOT_UNTIL.get(id);
+            if (until == null) {
+                return false;
+            }
+            if (now > until) {
+                FLIGHT_BOW_SHOT_UNTIL.remove(id);
+                return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidCombatAnimState", ignored);
+            return false;
+        }
+    }
+
+    public static boolean shouldPlayFlightBowFire(IMaid maid) {
+        try {
+            if (!(maid != null && maid.asEntity() instanceof EntityMaid m)
+                    || !flightBowPoseActive(m)) {
+                return false;
+            }
+            net.minecraft.world.item.ItemStack stack = m.m_21205_();
+            if (com.maidsmart.combat.MaidFlightRangedTask.isMachineGunBow(m, stack)) {
+                return false; // 机枪箭与 Boss 7 相同：保持拉弓姿势，不播单发后坐
+            }
+            if (!MaidGlideAnimSupport.hasAnimation(m, ANIM_FLIGHT_BOW_FIRE)) {
+                return false;
+            }
+            return flightBowShotActive(m, m.f_20911_);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidCombatAnimState", ignored);
+            return false;
+        }
+    }
+
+    public static boolean shouldPlayFlightBowDraw(IMaid maid) {
+        try {
+            if (!(maid != null && maid.asEntity() instanceof EntityMaid m)
+                    || !flightBowPoseActive(m)) {
+                return false;
+            }
+            return MaidGlideAnimSupport.hasAnimation(m, ANIM_FLIGHT_BOW_DRAW);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidCombatAnimState", ignored);
+            return false;
+        }
+    }
+
 }

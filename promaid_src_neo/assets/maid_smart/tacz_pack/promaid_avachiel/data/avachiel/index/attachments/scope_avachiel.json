@@ -1,0 +1,7 @@
+{
+  "name": "avachiel.attachment.scope_avachiel.name",
+  "display": "avachiel:scope_avachiel_display",
+  "data": "avachiel:scope_avachiel_data",
+  "type": "scope",
+  "sort": 0
+}

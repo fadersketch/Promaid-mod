@@ -72,6 +72,9 @@ public class EntityBulletAngel extends EntityMaid {
 
     /** 相位序号：服务端权威；客户端由 {@link AngelStateNetworking} 同步 */
     private int phaseIndex;
+    private boolean frostwingActive;
+    /** R2044：实际远程发射序号（每次真实射出 +1；未命中同样计数，供逐发后坐动作识别）。 */
+    private int rangedShotSeq;
     /** R1421：换段后的持续演出剩余拍数（80 拍，九段各有不同天象） */
     private int phaseFxTicks;
     private int phaseFxIndex;
@@ -102,11 +105,84 @@ public class EntityBulletAngel extends EntityMaid {
         this.m_21530_();
         // R1357：她不捡地上的东西与经验（女仆框架 的拾取开关关掉，拾取入口也全部重写成空）
         this.setPickup(false);
-        if (this.m_21805_() == null) {
-            this.m_21816_(SENTINEL_OWNER);
-        }
+        super.m_21816_(SENTINEL_OWNER);
+        super.m_7105_(false);
         // 空背包只有 6 格可用：先把大背包装上，后 30 格才对任务侧可见
         AngelLoadout.ensureBigBackpack(this);
+    }
+
+    private long ownerLockLogTick = Long.MIN_VALUE;
+
+    private void enforceOwnerLock() {
+        try {
+            UUID rawOwner = super.m_21805_();
+            boolean rawTame = super.m_21824_();
+            if (SENTINEL_OWNER.equals(rawOwner) && !rawTame) {
+                return;
+            }
+            super.m_21816_(SENTINEL_OWNER);
+            if (rawTame) {
+                super.m_7105_(false);
+            }
+            long now = this.f_19797_;
+            if (!this.m_9236_().f_46443_
+                    && (this.ownerLockLogTick == Long.MIN_VALUE
+                    || now - this.ownerLockLogTick >= 100L)) {
+                this.ownerLockLogTick = now;
+                com.maidsmart.tool.PromaidLog.log("枪弹天使",
+                        "主人锁定 已恢复哨兵 owner=" + rawOwner + " tame=" + rawTame);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EntityBulletAngel.enforceOwnerLock", t);
+        }
+    }
+
+    private void logOwnerLockBlock(String action, UUID attempted) {
+        try {
+            long now = this.f_19797_;
+            if (!this.m_9236_().f_46443_
+                    && (this.ownerLockLogTick == Long.MIN_VALUE
+                    || now - this.ownerLockLogTick >= 100L)) {
+                this.ownerLockLogTick = now;
+                com.maidsmart.tool.PromaidLog.log("枪弹天使",
+                        "主人锁定 拦截 " + action + " attempted=" + attempted);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EntityBulletAngel.ownerLockLog", t);
+        }
+    }
+
+    /** R2091：主人恒为哨兵、永不进入驯服态；外部 setOwner/tame 一律拒绝。 */
+    @Override
+    public UUID m_21805_() {
+        return SENTINEL_OWNER;
+    }
+
+    @Override
+    public boolean m_21824_() {
+        return false;
+    }
+
+    @Override
+    public void m_21816_(UUID owner) {
+        if (owner != null && !SENTINEL_OWNER.equals(owner)) {
+            this.logOwnerLockBlock("setOwnerUUID", owner);
+        }
+        super.m_21816_(SENTINEL_OWNER);
+    }
+
+    @Override
+    public void m_7105_(boolean tame) {
+        if (tame) {
+            this.logOwnerLockBlock("setTame", null);
+        }
+        super.m_7105_(false);
+    }
+
+    @Override
+    public void m_21828_(Player player) {
+        this.logOwnerLockBlock("tame", player == null ? null : player.m_20148_());
+        this.enforceOwnerLock();
     }
 
     /** R1471：战斗段在原碰撞箱外再放宽一圈——打中这圈也算打中她。 */
@@ -191,7 +267,12 @@ public class EntityBulletAngel extends EntityMaid {
      */
     /** R1788：1~3 段格挡奖励——玩家正面挡下 10 次后她停手 5 秒（100 拍）。 */
     public void registerDuelShieldBlock() {
-        if (!AngelRules.duelProtectionFor(this)) {
+        registerDuelShieldBlock(false);
+    }
+
+    /** R1931：forceDuel 供霜翼枪击的盾牌后门使用，即使关闭切磋保护配置也按切磋格挡计数。 */
+    public void registerDuelShieldBlock(boolean forceDuel) {
+        if (!AngelRules.duelProtectionFor(this) && !(forceDuel && this.isPlayerDuel())) {
             this.duelShieldBlocks = 0;
             this.shieldBreakStack = null;
             this.shieldBreakCount = 0;
@@ -235,6 +316,7 @@ public class EntityBulletAngel extends EntityMaid {
         }
         ItemStack use = player.m_21211_();
         if (use.m_41619_() || !(use.m_41720_() instanceof net.minecraft.world.item.ShieldItem)
+                || use.m_41720_() instanceof com.maidsmart.combat.AngelShieldItem
                 || !player.m_6117_() || AngelRules.shieldBroken(player, use)) {
             return;
         }
@@ -289,6 +371,13 @@ public class EntityBulletAngel extends EntityMaid {
 
     /** R1788：6~8 段临时姿态；返回 2~3 时按该段的装备/任务/攻击输出。 */
     public int combatStylePhase() {
+        // R1939：客户端用状态包同步的临时姿态段位；服务端用本地 duelStylePhase。
+        if (this.m_9236_() != null && this.m_9236_().f_46443_) {
+            int synced = AngelStateNetworking.stylePhaseOf(this.m_19879_());
+            if (synced >= 1) {
+                return synced;
+            }
+        }
         return this.duelStylePhase >= 1 ? this.duelStylePhase : this.getPhase().index();
     }
 
@@ -296,8 +385,14 @@ public class EntityBulletAngel extends EntityMaid {
         return this.duelStylePhase >= 1;
     }
 
+    /** R2065：切磋 6~8 段天上飞行 30 秒（600 拍）；三叉戟攻击 10 秒（200 拍）。 */
+    private static final int DUEL_STYLE_AIR_TICKS = 600;
+    private static final int DUEL_STYLE_TRIDENT_TICKS = 200;
+
     /**
-     * R1788：切磋 6~8 段每 20 秒（400 拍）在「正常段位」与「随机 1~3 段姿态」之间切换。
+     * R1788：切磋 6~8 段在「正常段位」与「三叉戟姿态」之间切换。
+     * R2065：飞行 30 秒（600 拍）→ 三叉戟 10 秒（200 拍）；到点时若仍在施法，
+     * 先延后切换，直到当前这次施法（吟唱/前摇/收招）完成。
      * 姿态期间沿用 2~3 段的装备/任务/地面输出；龙卷风、浮游炮、鞘翅惩罚和爆炸物全部停摆。
      */
     private void tickDuelStyle(ServerLevel server) {
@@ -316,17 +411,36 @@ public class EntityBulletAngel extends EntityMaid {
             this.duelStyleTicks = 0;
             return;
         }
-        if (this.duelStylePhase >= 1) {
-            if (++this.duelStyleTicks >= 400) {
+        int limit = this.duelStylePhase >= 1
+                ? DUEL_STYLE_TRIDENT_TICKS : DUEL_STYLE_AIR_TICKS;
+        if (this.duelStyleTicks < Integer.MAX_VALUE) {
+            this.duelStyleTicks++;
+        }
+        if (this.duelStyleTicks >= limit) {
+            if (this.duelStyleCasting()) {
+                if (this.duelStyleTicks == limit) {
+                    com.maidsmart.tool.PromaidLog.log("切磋·姿态",
+                            com.maidsmart.tool.PromaidLog.nameOf(this)
+                                    + " 施法尚未结束，延后三叉戟切换（当前第 "
+                                    + phase + " 段，等待施法完成）");
+                }
+            } else if (this.duelStylePhase >= 1) {
                 this.endDuelStyle(server);
+            } else {
+                this.beginDuelStyle(server);
             }
-        } else if (++this.duelStyleTicks >= 400) {
-            this.beginDuelStyle(server);
         }
         // R1792：没有下地姿态的 6~8 段，永远不许贴到玩家 5 格内
         if (this.duelStylePhase < 1) {
             this.keepDuelDistance();
         }
+    }
+
+    /** R2065：是否处于施法期间（ISS 吟唱 / 技能动作窗口 / 原生施法蓄力）。 */
+    private boolean duelStyleCasting() {
+        return com.maidsmart.combat.MaidSpellCastCompat.isCasting(this)
+                || com.maidsmart.angel.AngelSpellAnimations.isActive(this)
+                || com.maidsmart.angel.AngelNativeSpells.isCasting(this);
     }
 
     /**
@@ -358,7 +472,7 @@ public class EntityBulletAngel extends EntityMaid {
             nz = dz / dist;
         }
         // R1793：反向推开的同时给一点上抬，避免她贴着玩家头顶或地面横着滑走
-        this.m_6034_(this.m_20185_() + nx * 0.45D, this.m_20186_() + 0.25D,
+        this.setPosInternal(this.m_20185_() + nx * 0.45D, this.m_20186_() + 0.25D,
                 this.m_20189_() + nz * 0.45D);
         Vec3 motion = this.m_20184_();
         this.m_20334_(nx * 0.55D, Math.max(motion.f_82480_, 0.35D), nz * 0.55D);
@@ -376,7 +490,9 @@ public class EntityBulletAngel extends EntityMaid {
         AngelTargeting.clear(this);
         com.maidsmart.tool.PromaidLog.log("切磋·姿态",
                 com.maidsmart.tool.PromaidLog.nameOf(this) + " 6~8 段临时切到第 "
-                        + this.duelStylePhase + " 段攻击方式 20 秒（下地，停用爆炸物）");
+                        + this.duelStylePhase + " 段攻击方式 10 秒（下地，停用爆炸物）");
+        // R1939：立即把临时姿态同步给客户端，别等下一轮 20 拍状态包才换姿势。
+        AngelStateNetworking.send(this);
     }
 
     private void endDuelStyle(ServerLevel server) {
@@ -394,6 +510,8 @@ public class EntityBulletAngel extends EntityMaid {
         com.maidsmart.tool.PromaidLog.log("切磋·姿态",
                 com.maidsmart.tool.PromaidLog.nameOf(this) + " 第 " + was
                         + " 段攻击方式结束，恢复第 " + this.getPhase().index() + " 段");
+        // R1939：立即同步恢复后的实际阶段，客户端马上清掉临时姿态姿势。
+        AngelStateNetworking.send(this);
     }
 
     @Override
@@ -611,6 +729,27 @@ public class EntityBulletAngel extends EntityMaid {
         return AngelPhase.of(this.phaseIndex);
     }
 
+    public boolean isFrostwingActive() {
+        if (this.m_9236_().f_46443_) {
+            return AngelStateNetworking.frostwingOf(this.m_19879_());
+        }
+        return this.frostwingActive;
+    }
+
+    public void setFrostwingActive(boolean active) {
+        this.frostwingActive = active;
+    }
+
+    /** R2044：服务端状态包读取的实际远程发射序号。 */
+    public int rangedShotSeq() {
+        return this.rangedShotSeq;
+    }
+
+    /** R2044：每次真实射出（寒霜翼或 7 段弓，不论是否命中）递增一次。 */
+    public void bumpRangedShotSeq() {
+        this.rangedShotSeq++;
+    }
+
     public void setPhase(AngelPhase phase) {
         this.spellBookSyncDone = false;
         this.phaseIndex = phase.index();
@@ -654,7 +793,8 @@ public class EntityBulletAngel extends EntityMaid {
                     net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                     net.minecraft.util.Mth.m_14107_(this.m_20185_()),
                     net.minecraft.util.Mth.m_14107_(this.m_20189_()));
-            this.m_6034_(this.m_20185_(), gy, this.m_20189_());
+            this.setPosInternal(this.m_20185_(), gy, this.m_20189_());
+            this.rememberUnwindAnchor();
         }
         this.m_20124_(net.minecraft.world.entity.Pose.SITTING);
     }
@@ -704,6 +844,59 @@ public class EntityBulletAngel extends EntityMaid {
         return this.noHealTicks > 0;
     }
 
+    /** R1900：本次命中是否被单发限伤（默认 50）削过——伤害事件端据此跳过这一击的禁疗/抑回。 */
+    public boolean hitCappedThisTick() {
+        return this.pendingCapHit;
+    }
+
+    /** R2084：是否处于单发限伤触发后的 5 秒硬防护窗口（复活期同级的代码级免伤）。 */
+    public boolean isCapGuarded() {
+        return this.capGuardUntil > 0 && this.f_19797_ < this.capGuardUntil;
+    }
+
+    /** R2087：当前是否处于战斗态自定义受击无敌帧（0.3 秒独立窗口）。 */
+    public boolean isCustomHitIFrameActive() {
+        return this.customHitIFrameTicks > 0;
+    }
+
+    /**
+     * R2087：放宽自定义受击无敌帧触发——正常结算、代码级攻击、外部写血/处决/移除/传送/
+     * 位置速度篡改等任意战斗态攻击尝试都刷新 0.3 秒独立无敌窗口，并清零原版 20 拍无敌字段。
+     */
+    public void armCustomHitIFrame(String reason) {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_ || !this.getPhase().combat()) {
+            return;
+        }
+        boolean fresh = this.customHitIFrameTicks <= 0;
+        this.customHitIFrameTicks = Math.max(this.customHitIFrameTicks, CUSTOM_HIT_IFRAME_TICKS);
+        this.f_19802_ = 0;
+        if (fresh && this.f_19797_ - this.lastIFrameLogTick >= 20) {
+            this.lastIFrameLogTick = this.f_19797_;
+            com.maidsmart.tool.PromaidLog.log("无敌帧", "触发 原因="
+                    + (reason == null ? "hit" : reason) + " 拍=" + CUSTOM_HIT_IFRAME_TICKS
+                    + " phase=" + this.getPhase().index() + " id=" + this.m_19879_());
+        }
+    }
+
+    private void armIFrameOnExternalHealthWrite(String reason) {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_
+                || AngelGuard.isInternalHealthWrite()
+                || this.inHurtPipeline || this.inActuallyHurt) {
+            return;
+        }
+        this.armCustomHitIFrame(reason);
+    }
+
+    private void logCustomHitIFrameBlock(String reason) {
+        if (this.f_19797_ - this.lastIFrameBlockLogTick < 40) {
+            return;
+        }
+        this.lastIFrameBlockLogTick = this.f_19797_;
+        com.maidsmart.tool.PromaidLog.log("无敌帧", "拒绝 原因="
+                + (reason == null ? "hit" : reason) + " 剩余=" + this.customHitIFrameTicks
+                + " phase=" + this.getPhase().index() + " id=" + this.m_19879_());
+    }
+
     /** R1743：龙卷风拉回的补偿——解除 R1677 的禁疗（回血资格恢复，血量不回滚）。 */
     public void clearNoHeal() {
         if (!this.m_9236_().f_46443_) {
@@ -726,6 +919,69 @@ public class EntityBulletAngel extends EntityMaid {
                     resistance, 100, 4, false, true));
         }
         this.clearNoHeal();
+    }
+
+    /** R2029：上一次限伤拉回的时刻（拍）——高频 10000 连击不再每拍传送/清动画。 */
+    private int capPullAtTick = -1000;
+
+    /**
+     * R1900：单发限伤（默认 50）被触发时的应对——给 5 秒抗性 V；本阶段有龙卷风就
+     * 立刻拉回风眼，没有龙卷风（1~3 段或未生成）只保留抗性效果。这一击的禁疗由
+     * 事件端按 {@link #hitCappedThisTick()} 跳过，这里不处理。
+     * R2029：拉回/动作重建按 40 拍节流，且已在风眼附近时不再传送（防连续限伤每拍
+     * resetPoseAfterTeleport + 全量 resync 把动画状态机反复清空）。
+     */
+    private void onDamageCapTriggered(DamageSource source) {
+        if (this.m_9236_().f_46443_) {
+            return;
+        }
+        if (!this.getPhase().combat() || this.isReviving() || this.dying
+                || this.farewell || this.leaving || this.isIntro()) {
+            return;
+        }
+        // R2084：单发限伤触发后 5 秒进入复活期同级的硬防护窗口（事件/管线/写血/传送全部拒绝）。
+        this.capGuardUntil = this.f_19797_ + 100;
+        // R2065：回退 R2060 的专武豁免——重锤/长矛/专武弓矢命中照样追加并刷新 5 秒抗性 V。
+        this.eyeReliefUntil = this.f_19797_ + 100;
+        var resistance = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS
+                .getValue(new ResourceLocation("minecraft", "resistance"));
+        if (resistance != null) {
+            this.m_7292_(new net.minecraft.world.effect.MobEffectInstance(
+                    resistance, 100, 4, false, true));
+        }
+        // R2072：每次触发都刷新护盾；客户端按位置替换旧罩，时长与 5 秒抗性 V 同步。
+        if (this.m_9236_() instanceof ServerLevel capServer) {
+            AngelStateNetworking.sendFxImpactFollow(capServer, AngelStateNetworking.newFxId(),
+                    this.m_19879_(),
+                    this.m_20185_(), this.m_20186_() + this.m_20206_() * 0.55D,
+                    this.m_20189_(), 1.75D,
+                    AngelStateNetworking.FX_STYLE_ANGEL_SHIELD, 7100 + this.f_19797_);
+        }
+        if (!this.tornadoFxSet || !(this.m_9236_() instanceof ServerLevel server)) {
+            com.maidsmart.tool.PromaidLog.log("限伤",
+                    "单发上限触发 → 5 秒抗性 V（本阶段无龙卷，不传送）");
+            return;
+        }
+        double capDx = this.m_20185_() - this.tornadoFxX;
+        double capDz = this.m_20189_() - this.tornadoFxZ;
+        if (this.f_19797_ - this.capPullAtTick < 40 || capDx * capDx + capDz * capDz <= 4.0D) {
+            return;
+        }
+        this.capPullAtTick = this.f_19797_;
+        this.permitTeleport(10);
+        double trailX = this.m_20185_();
+        double trailY = this.m_20186_() + this.m_20206_() * 0.5D;
+        double trailZ = this.m_20189_();
+        this.m_6021_(this.tornadoFxX, this.tornadoFxY, this.tornadoFxZ);
+        this.drawPullTrail(server, trailX, trailY, trailZ,
+                this.tornadoFxX, this.tornadoFxY + 1.0D, this.tornadoFxZ);
+        this.m_20334_(0.0D, 0.0D, 0.0D);
+        this.m_183634_();
+        this.resetPoseAfterTeleport();
+        this.forceTeleportSync(server);
+        com.maidsmart.command.MaidResyncCommand.scheduleAutoResync(this);
+        com.maidsmart.tool.PromaidLog.log("限伤",
+                "单发上限触发 → 传回龙卷风并获 5 秒抗性 V");
     }
 
     /** R1671：沉默——10 秒内不施法。 */
@@ -762,11 +1018,12 @@ public class EntityBulletAngel extends EntityMaid {
     /** R1829：保险指令——把这只天使收手、回满血并钉回坛心。 */
     public void restoreAtAltar(double x, double y, double z) {
         this.resetToIdle();
-        this.m_6034_(x, y, z);
+        this.setPosInternal(x, y, z);
+        this.rememberUnwindAnchor();
         this.m_20256_(net.minecraft.world.phys.Vec3.f_82478_);
         this.m_20242_(false);
         this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         this.prepareAltarSpawn();
         net.minecraft.nbt.CompoundTag tag = this.getPersistentData();
         tag.m_128379_("PromaidAltarAngel", true);
@@ -810,9 +1067,11 @@ public class EntityBulletAngel extends EntityMaid {
         // R1797：只在明显偏离时整点送回；小幅离地交给物理落地。
         // 每拍钉死 Y 并清零速度会让 onGround 永远为 false，看上去就是卡在半空不动。
         if (dy > 0.5D) {
-            this.m_6034_(ax, ay, az);
+            this.setPosInternal(ax, ay, az);
+            this.rememberUnwindAnchor();
         } else if (dx * dx + dz * dz > 0.25D) {
-            this.m_6034_(ax, this.m_20186_(), az);
+            this.setPosInternal(ax, this.m_20186_(), az);
+            this.rememberUnwindAnchor();
         }
         // 每拍保留一个向下分量：原地站立时也要靠这一步碰撞把 onGround 置真，
         // 否则速度被清零后落地判定一直为假，客户端看上去就是悬在半空。
@@ -923,6 +1182,9 @@ public class EntityBulletAngel extends EntityMaid {
     private static boolean isDreamCatCrystal(ItemStack stack) {
         if (stack == null || stack.m_41619_()) {
             return false;
+        }
+        if (AngelAddonSupport.isFallbackDreamCatCrystal(stack)) {
+            return true;
         }
         net.minecraft.resources.ResourceLocation id =
                 ForgeRegistries.ITEMS.getKey(stack.m_41720_());
@@ -1431,7 +1693,7 @@ private void setReviving(boolean reviving) {
                     AngelStateNetworking.STATE_DYING,
                     AngelStateNetworking.SHOW_DYING_MAX_MS);
         }
-        return this.dying;
+        return this.guardDyingFlag();
     }
 
     /** R1419：正在主动送别（鞠躬）——不算死亡，状态单独一路同步。 */
@@ -1441,12 +1703,92 @@ private void setReviving(boolean reviving) {
                     AngelStateNetworking.STATE_FAREWELL,
                     AngelStateNetworking.SHOW_FAREWELL_MAX_MS);
         }
-        return this.farewell;
+        return this.guardFarewellFlag();
     }
 
     /** R1423：0 态被处决后的强制离场——自愈与送别逻辑看到它要让路。 */
     public boolean isLeaving() {
-        return this.leaving;
+        return this.guardLeavingFlag();
+    }
+
+    /** R2002：本模组自己收尾（升天/送别/强制离场/清场）时置位，守卫据此放行。 */
+    public boolean isSelfRemoving() {
+        return this.guardSelfRemovingFlag();
+    }
+
+    /** R2006/R2024：原始状态位读取（守护/自愈专用；值保存在不可被外部布尔反射翻转的位掩码里）。 */
+    public boolean guardDyingFlag() {
+        return (this.promaidGuardBits & GUARD_DYING) != 0;
+    }
+
+    public boolean guardFarewellFlag() {
+        return (this.promaidGuardBits & GUARD_FAREWELL) != 0;
+    }
+
+    public boolean guardLeavingFlag() {
+        return (this.promaidGuardBits & GUARD_LEAVING) != 0;
+    }
+
+    public boolean guardSelfRemovingFlag() {
+        return (this.promaidGuardBits & GUARD_SELF_REMOVING) != 0;
+    }
+
+    public boolean guardRestoreRemovedFlag() {
+        return (this.promaidGuardBits & GUARD_RESTORE_REMOVED) != 0;
+    }
+
+    private void setGuardSelfRemoving(boolean value) {
+        if (value) {
+            this.promaidGuardBits |= GUARD_SELF_REMOVING;
+        } else {
+            this.promaidGuardBits &= ~GUARD_SELF_REMOVING;
+        }
+    }
+
+    private void setGuardRestoreRemoved(boolean value) {
+        if (value) {
+            this.promaidGuardBits |= GUARD_RESTORE_REMOVED;
+        } else {
+            this.promaidGuardBits &= ~GUARD_RESTORE_REMOVED;
+        }
+    }
+
+    private void setGuardDying(boolean value) {
+        if (value) {
+            this.promaidGuardBits |= GUARD_DYING;
+        } else {
+            this.promaidGuardBits &= ~GUARD_DYING;
+        }
+        this.dying = value;
+    }
+
+    private void setGuardFarewell(boolean value) {
+        if (value) {
+            this.promaidGuardBits |= GUARD_FAREWELL;
+        } else {
+            this.promaidGuardBits &= ~GUARD_FAREWELL;
+        }
+        this.farewell = value;
+    }
+
+    private void setGuardLeaving(boolean value) {
+        if (value) {
+            this.promaidGuardBits |= GUARD_LEAVING;
+        } else {
+            this.promaidGuardBits &= ~GUARD_LEAVING;
+        }
+        this.leaving = value;
+    }
+
+    /** R2024：外部直接改写 removalReason/绕过 setRemoved 时，把被强写的移除标记抹回未移除。 */
+    public void guardClearRemovalReason() {
+        if (this.m_9236_() != null && !this.m_9236_().f_46443_ && this.m_213877_()) {
+            this.m_146912_();
+        }
+    }
+
+    public boolean guardRevivingFlag() {
+        return this.reviving;
     }
 
     /** 给同步包读的状态枚举（服务端权威） */
@@ -1473,6 +1815,16 @@ private void setReviving(boolean reviving) {
         return this.reviving ? this.reviveTicks : 0;
     }
 
+    /** R1938：复活绕体主环槽位数（含专武保留槽）；不在复活返回 0。 */
+    int serverOrbitMainCount() {
+        return this.reviving ? this.orbitMainCount : 0;
+    }
+
+    /** R1938：复活绕体专武槽位；不在复活或无专武槽返回 -1。 */
+    int serverOrbitWeaponIndex() {
+        return this.reviving ? this.orbitWeaponIndex : -1;
+    }
+
     /** R1765：战斗冷却剩余刻——客户端冷却条用。 */
     int serverRestTicks() {
         return Math.max(0, this.combatCooldown);
@@ -1482,7 +1834,6 @@ private void setReviving(boolean reviving) {
     int serverUnityData() {
         return AngelRules.unitySyncData(this);
     }
-
 
     /** 供同步包读取（只服务端有意义） */
     boolean serverReviving() {
@@ -2366,7 +2717,7 @@ private void setReviving(boolean reviving) {
                 && (!this.introTarget.m_6084_() || this.introTarget.m_5833_())) {
             this.introTarget = null;
         }
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         this.m_21573_().m_26573_();
         // R1410：mobStart 池有 4 条（intro 只有 3 条），按池子长度取，第 4 条不再躺尸
         // R1583：开战台词不受 2 秒总闸限制
@@ -2641,8 +2992,16 @@ private void setReviving(boolean reviving) {
     private int farewellTicks;
     /** R1419：0 态被绕过 hurt 的手段强制处决——说完一句直接消失，无动作 */
     private boolean leaving;
-    /** R1428：自己收尾（升天/送别/强制离场）时置位，外模同拍的 remove 才不会被拦 */
-    private boolean selfRemoving;
+    /**
+     * R2024：生命周期守卫状态位（int 掩码；外部按 boolean/remove/dead 名字反射改字段碰不到）。
+     * bit0=selfRemoving，bit1=restoreRemoved，bit2=dying，bit3=farewell，bit4=leaving。
+     */
+    private int promaidGuardBits;
+    private static final int GUARD_SELF_REMOVING = 1;
+    private static final int GUARD_RESTORE_REMOVED = 1 << 1;
+    private static final int GUARD_DYING = 1 << 2;
+    private static final int GUARD_FAREWELL = 1 << 3;
+    private static final int GUARD_LEAVING = 1 << 4;
     /** R1419/R1420：复活绕体的真实物品实体（下一段装备样本；出体→环绕→回体） */
     private final List<UUID> reviveOrbitIds = new java.util.ArrayList<>();
     /** R1440：已经亮过相的物品键。复活绕体只给本次新出现的物品上发光。 */
@@ -2653,8 +3012,12 @@ private void setReviving(boolean reviving) {
     private final List<Double> introShowcaseTargetY = new java.util.ArrayList<>();
     /** R1444：出场动画的剩余拍数（>0 时每拍下沉一格，走完再移除） */
     private int introExitTicks;
-    /** R1431：主环道具数（书/法术图标另计）——主环按这个数均分整圈，不再被外圈数量挤出一段空档 */
+    /** R1938：主环槽位数（含为专武保留的槽；书/法术图标另计）——主环按这个数均分整圈。 */
     private int orbitMainCount;
+    /** R1938：主环实际生成的物品数（书/图标槽位计算用，不受保留槽影响）。 */
+    private int orbitMainItemCount;
+    /** R1938：主环里为阿瓦契尔保留的槽位；-1 = 未保留专武槽。 */
+    private int orbitWeaponIndex = -1;
     /** 读档后第一次服务端 tick 清理上一局遗留的绕体物品 */
     private boolean orbitPurged;
     /** 这一段的「不死图腾」条数：≥2 段每段一条，扣完才走复活换段 */
@@ -2679,9 +3042,16 @@ private void setReviving(boolean reviving) {
     private int duelShieldBlocks;
     private int duelShieldBlockPhase = -1;
     private int duelPauseUntil;
-    /** R1788：6~8 段每 20 秒临时切到 1~3 段随机姿态；-1 = 正常。 */
+    /** R1788/R2065：6~8 段飞行 30 秒 / 三叉戟攻击 10 秒循环；-1 = 正常。 */
     private int duelStylePhase = -1;
     private int duelStyleTicks;
+    /** R2061/R2063：上一拍已同步的坠星落锤视觉状态（0/1/2），进入/离开当拍立即补发状态包。 */
+    private int maceLeapStateSynced;
+    /** R2063：切磋施法期间把实体世界位置钉在进入施法时的锚点。 */
+    private boolean castPositionLocked;
+    private double castAnchorX;
+    private double castAnchorY;
+    private double castAnchorZ;
 
     /** 一块待还原的方块：只记原位置与原状态（R1560 起不再按拍数到期）。 */
     private static final class BrokenBlock {
@@ -2740,18 +3110,30 @@ private void setReviving(boolean reviving) {
     private int wetTicks;
     /** R1677：被玩家打中后的禁疗计时（10 秒）与上一拍血量（用来把回血拍回去）。 */
     private int noHealTicks;
+    /** R1900：当前这次命中是否被单发限伤（默认 50）削过——仅本次伤害事件期间为真。 */
+    private boolean pendingCapHit;
+    private boolean externalZeroPending;
+    private long externalZeroTick = -1L;
     /** R1780：风灵/夺器定身结束后的禁自愈截止拍（60 tick = 3 秒），防止 AI 一恢复就立刻进食喝药。 */
     private int postStunHealLockUntil;
     /** R1780：正在结算的原始伤害源；setHealth 非正数收口时交给 resolveLethal，保留击杀者判定。 */
     private DamageSource lethalHitSource;
     /** R1780：同拍致命结算去重——外模 setHealth(0)+die / hurt+remove 只算一次。 */
     private int lastLethalResolveTick = -1;
+    /** R2022：最近一次玩家左键攻击她（AttackEntityEvent）的玩家与拍，供无来源神器直写血归回玩家路径。 */
+    private UUID recentPlayerAttackId;
+    private int recentPlayerAttackTick = -1;
     /** R1745：被传送回风眼补偿的再触发时刻（100 拍窗口 = 抗性 5 秒）。 */
     private long eyeReliefAt;
     /** R1837：拉回补偿抗性的保护截止拍——窗口内玩家命中不摘抗性，确保 5 秒 V 真正生效。 */
     private int eyeReliefUntil;
+    /** R2084：单发限伤触发后的 5 秒硬防护截止拍（复活期同级的代码级免伤）。 */
+    private int capGuardUntil;
     private float lastHealth;
     private boolean lastHealthSet;
+    /** R2004：待反射的外部代码攻击载荷（原来源与原伤害量；<0 表示致死类代码攻击）。 */
+    private DamageSource codeReflectSource;
+    private float codeReflectAmount;
     /** R1671：沉默剩余拍数（反向符文圈 / 夺器 / 玩家法术命中）——期间不施法。 */
     private int silenceTicks;
     /** R1793：坛前闲聊冷却（10 拍一步；1200 = 60 秒），对齐星之魔女的 ambient 计时。 */
@@ -2828,12 +3210,17 @@ private void setReviving(boolean reviving) {
     private int lastInvincibleBlockLogTick = -100;
     /** R1883：创造玩家在切磋里打她的入口日志限频（40 拍）。 */
     private int lastCreativeDuelLogTick = -100;
-    /** R1804：战斗态受击节流——0.3 秒（6 拍）内最多结算一次伤害。 */
-    private static final int DAMAGE_COOLDOWN_TICKS = 6;
-    /** R1804：上一次实际结算伤害的拍数。 */
-    private int lastDamageTick = -100;
+    /** R2035：自定义受击无敌帧——0.3 秒（6 拍）内的后续伤害直接拒绝，独立于原版无敌字段。 */
+    private static final int CUSTOM_HIT_IFRAME_TICKS = 6;
+    /** R2035：自定义受击无敌帧剩余拍数（服务端权威，逐拍递减）。 */
+    private int customHitIFrameTicks;
+    /** R2087：无敌帧触发/拒绝诊断日志节流拍。 */
+    private int lastIFrameLogTick = -1000;
+    private int lastIFrameBlockLogTick = -1000;
     /** R1805：当前是否在 super.hurt 管线的同步调用里——直调 actuallyHurt 的外模入口不走这条。 */
     private boolean inHurtPipeline;
+    /** R2002：是否在 super.actuallyHurt 同步调用里（外模直调 actuallyHurt 时的内部伤害管线标记）。 */
+    private boolean inActuallyHurt;
     /** R1486：最近一次真正播放受击姿势的拍数（高频伤害霸体窗口）。 */
     private int lastHurtPoseTick = -1000;
     /** R1610：附属枪包台词只说一次（每场）。 */
@@ -2874,7 +3261,8 @@ private void setReviving(boolean reviving) {
         int phase = this.combatStylePhase();
         boolean elytra = phase < AngelRules.GLOW_PHASE
                 || com.maidsmart.combat.MaidFlightKit.hasElytra(this);
-        boolean hand = !this.m_21120_(net.minecraft.world.InteractionHand.MAIN_HAND).m_41619_();
+        boolean hand = !this.m_21120_(net.minecraft.world.InteractionHand.MAIN_HAND).m_41619_()
+                || AngelFrostwing.isActive(this);
         if (elytra && hand) {
             this.integrityFails = 0;
             return;
@@ -3099,6 +3487,8 @@ private void setReviving(boolean reviving) {
     private double anchorY;
     private double anchorZ;
     private boolean anchorSet;
+    /** R2002/R2091：位置锚点判定外部强制位移的阈值；原 8 格过严会误伤合法 Boss 位移，改为 64 格判定恶意。 */
+    private static final double UNWIND_ANCHOR_JUMP_SQR = 64.0D * 64.0D;
 
     /** R1470：最近一次被玩家阵营打中的 tick；5 秒内停止回血。 */
     private int lastPlayerHurtTick = -1000;
@@ -3348,8 +3738,7 @@ private void setReviving(boolean reviving) {
 
     /** 战斗来源：0 = 玩家三次右击；2 = 非玩家（主动索敌敌对 / 被未知生物偷袭） */
     private int battleOrigin;
-    /** R1858：restore/生成拦截清场后永久退场——禁止 AngelUnwindHeal 把同一实体重新登记回来。 */
-    private boolean restoreRemoved;
+    /** R1858/R2024：restore/生成拦截清场状态已并入 promaidGuardBits（GUARD_RESTORE_REMOVED）。 */
     /** R1858：本段是否已让法术模组重扫过书单；换段/读档后重置。 */
     private boolean spellBookSyncDone;
     /** R1863：读档后的第一拍补给检查——只在缺件/书单为空时重发本段装备。 */
@@ -3411,7 +3800,7 @@ private void setReviving(boolean reviving) {
     /** R1423：施法前摇顶掉滑翔时给一点向上托力，使用结束立即停手。 */
     private void tickCastLift() {
         if (this.getPhase().index() < 4 || this.dying || this.isReviving()
-                || !this.m_6117_() || this.m_21255_()) {
+                || !this.m_6117_() || this.m_21255_() || this.holdStillForCast()) {
             return;
         }
         this.m_20334_(this.m_20184_().f_82479_, Math.max(this.m_20184_().f_82480_, 0.18D), this.m_20184_().f_82481_);
@@ -3572,12 +3961,14 @@ private void setReviving(boolean reviving) {
             this.poseDiag("gliding-on-ground");
             com.maidsmart.combat.MaidFlightKit.setGliding(this, false);
         }
-        if (this.m_20096_() && this.m_20089_() == net.minecraft.world.entity.Pose.SWIMMING) {
-            this.poseDiag("swim-on-ground");
+        if (this.m_20096_() && this.m_20089_() != net.minecraft.world.entity.Pose.STANDING
+                && !this.idleSit && this.orbStunTicks <= 0
+                && !this.dying && !this.isReviving() && !this.intro) {
+            this.poseDiag("ground-pose-fix");
             this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
         }
-        // R1407：非战斗态（含 0 段）不允许残留滑翔位 / 反重力 / 游泳姿势——
-        // 滑翔中结束战斗时，任何一条残留都会让客户端一直播 swim。
+        // R1407/R1971：非战斗态（含 0 段）不允许残留滑翔位 / 反重力 / 非站立姿势——
+        // 滑翔中结束战斗时，任何一条残留都会让客户端一直播 swim / 空中姿势。
         if (!this.getPhase().combat() && !this.isReviving() && !this.dying && !this.intro) {
             if (com.maidsmart.combat.MaidFlightKit.isGliding(this)) {
                 com.maidsmart.combat.MaidFlightKit.setGliding(this, false);
@@ -3585,7 +3976,9 @@ private void setReviving(boolean reviving) {
             if (this.m_20161_()) {
                 this.m_20242_(false);
             }
-            if (this.m_20089_() == net.minecraft.world.entity.Pose.SWIMMING) {
+            if (this.m_20089_() != net.minecraft.world.entity.Pose.STANDING && !this.idleSit
+                    && this.orbStunTicks <= 0) {
+                this.poseDiag("phase0-pose-fix");
                 this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
             }
         }
@@ -3598,9 +3991,26 @@ private void setReviving(boolean reviving) {
      */
     private int animResetSeq;
 
+    /** R2029：上一次因外部处决残留而通知客户端重建动作的时刻（拍）。 */
+    private int lastExternalAnimResetTick = -1000;
+    /** R2086：外部强搬位置被锚点拉回后，限频安排客户端实体重建的最后一次 tick。 */
+    private int lastExternalPosResyncTick = -1000;
+
     /** R1663：当前动作重建序号（状态包用）。 */
     public int animResetSeq() {
         return this.animResetSeq;
+    }
+
+    /** R2029：外模处决/移除残留清理后，节流重建客户端九层动作（不传送、不重置位置）。 */
+    private void rebuildClientActionAfterExternalTamper() {
+        int now = this.f_19797_;
+        if (now - this.lastExternalAnimResetTick < 20) {
+            return;
+        }
+        this.lastExternalAnimResetTick = now;
+        this.animResetSeq++;
+        this.resetActionPose();
+        AngelStateNetworking.send(this);
     }
 
     private void resetPoseAfterTeleport() {
@@ -3614,9 +4024,8 @@ private void setReviving(boolean reviving) {
         this.m_21573_().m_26573_();
         if (!this.isReviving() && !this.dying && !this.intro) {
             this.m_20242_(false);
-            if (this.m_20089_() == net.minecraft.world.entity.Pose.SWIMMING) {
-                this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
-            }
+            // R1971：投降/战斗结束或传送时可能残留 SITTING/FALL_FLYING/SWIMMING，统一回正。
+            this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
         }
         this.poseDiag("reset-after");
     }
@@ -3929,7 +4338,7 @@ private void setReviving(boolean reviving) {
         if (!this.isPlayerDuel() || source == null) {
             return false;
         }
-        Entity e = source.m_7639_() != null ? source.m_7639_() : source.m_7640_();
+        Entity e = damageSourceCause(source);
         return e instanceof Player p && p.m_7500_();
     }
 
@@ -4036,7 +4445,8 @@ private void setReviving(boolean reviving) {
                 && this.getPhase().combat()
                 && this.getPhase().index() >= AngelRules.HALO_PHASE
                 && !this.isReviving() && !this.dying
-                && !this.isIntro() && !this.isFarewell();
+                && !this.isIntro() && !this.isFarewell()
+                && !AngelRules.duelProtectionFor(this);
     }
 
     /** R1470：切磋中被玩家阵营打过后 5 秒内只挡小额回血（复活/换段满血照常）。
@@ -4292,10 +4702,6 @@ private void setReviving(boolean reviving) {
         }
         this.resetActionPose();
         this.setPhase(AngelPhase.of(index));
-        // R1651：每次进入 8/9 段都重掷主手附属枪
-        if (index == 8 || index == 9) {
-            AngelRules.rerollHandGun(this.m_20148_(), index);
-        }
         // R1439：这一段的原版替代套也算「行装不全」，终局台词沿用 notFull 口径
         if (AngelLoadout.isFallback(index)) {
             this.skippedPhase = true;
@@ -4309,7 +4715,7 @@ private void setReviving(boolean reviving) {
         if (this.m_5448_() != null) {
             AngelTargeting.record(this, this.m_5448_());
         }
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         this.syncPhaseGlow();
         if (!this.getPhase().combat()) {
             return;
@@ -4648,9 +5054,7 @@ private void setReviving(boolean reviving) {
         this.tickTornadoEmpowerment(phase);
         // R1602：全阶段统一吸附；卷起段（6+）原有卷起/旋转/甩出照旧——吸附只在漏斗外补位
         this.tickTornadoSuction(server, phase);
-        // R1774：鞘翅宽限 / 惩罚移到主 tick（第 4 段起常驻，不依赖龙卷风是否在场）
-        // R1753：飞天续航——低血吃包里的食物回血
-        this.tickAerialEat(server, phase);
+        // R2112：飞天自食移到主 tick（第 4 段起常驻，不依赖龙卷风是否在场）
         if (!isPullOnlyTornadoPhase(phase)) {
             this.tickTornadoLift(server, phase);
         }
@@ -5218,11 +5622,20 @@ private void setReviving(boolean reviving) {
         if (!this.getPhase().combat() || phase < 4
                 || this.isReviving() || this.isIntro() || this.dying
                 || this.farewell || this.leaving || this.m_20096_()
-                || this.m_6117_()) {
+                || this.m_6117_() || this.isHealSuppressed()) {
             return;
         }
+        // R2112：严格以内部权柄血量为准；外部模组可给 getHealth() 注入同步偏移，
+        // 不能拿被污染的返回值当回血基数（否则会被算成 0 血，回血反而把权柄压到 4）。
+        float coreNow = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(coreNow) || coreNow < 0.0F) {
+            coreNow = this.m_21223_();
+        }
+        if (!Float.isFinite(coreNow) || coreNow < 0.0F) {
+            coreNow = 0.0F;
+        }
         if (this.f_19797_ - this.aerialEatAt < 100L
-                || this.m_21223_() > this.m_21233_() * 0.6F) {
+                || coreNow > this.m_21233_() * 0.6F) {
             return;
         }
         net.minecraftforge.items.ItemStackHandler bag = this.getMaidInv();
@@ -5261,17 +5674,28 @@ private void setReviving(boolean reviving) {
         ItemStack taken = stack.m_41777_();
         taken.m_41774_(stack.m_41613_() - 1);
         bag.setStackInSlot(bestSlot, taken.m_41613_() > 0 ? taken : ItemStack.f_41583_);
-        float beforeHeal = this.m_21223_();
+        float beforeHeal = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(beforeHeal) || beforeHeal < 0.0F) {
+            beforeHeal = coreNow;
+        }
         // R1881：原版食物口径——营养值就是回血量，金苹果/附魔金苹果只额外给它们本来的
         // 吸收/再生效果，不再用 40 点自定义治疗。
+        // R2112：只允许把权柄血量抬高，绝不因外部 getHealth 偏移读出的低值反向下调。
         float heal = Math.max(0, bestNutrition);
+        float targetCore = Math.max(beforeHeal, Math.min(this.m_21233_(), beforeHeal + heal));
         this.applyFoodEffects(bestProps);
-        this.m_21153_(Math.min(this.m_21233_(), beforeHeal + heal));
+        this.applyAngelCore(targetCore);
+        AngelGuard.scrubExternalHealthOffset(this);
+        float afterHeal = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(afterHeal)) {
+            afterHeal = targetCore;
+        }
         this.aerialEatAt = this.f_19797_;
         com.maidsmart.tool.PromaidLog.log("飞天自食", "第 " + phase + " 段吃"
                 + (bestGolden ? "金苹果" : "食物") + " 回 "
-                + (this.m_21223_() - beforeHeal) + " 点（营养 " + bestNutrition
-                + "，5 秒一口）");
+                + (afterHeal - beforeHeal) + " 点（营养 " + bestNutrition
+                + "，权柄 " + beforeHeal + "→" + afterHeal
+                + "，返回=" + this.m_21223_() + "，5 秒一口）");
         AngelVfx.send(server, ParticleTypes.f_123767_, this.m_20185_(), this.m_20186_() + 1.2D,
                 this.m_20189_(), 8, 0.45D, 0.4D, 0.45D, 0.02D);
     }
@@ -5609,22 +6033,66 @@ private void setReviving(boolean reviving) {
         }
     }
 
-    /** R1424：每拍维护位置锚点（双端）——正常就记录，被搬到 -999 就按锚点写回。 */
+    /** R2002：把当前位置直接记为锚点（仅本模组内部大位移后使用）。 */
+    private void rememberUnwindAnchor() {
+        this.anchorX = this.m_20185_();
+        this.anchorY = this.m_20186_();
+        this.anchorZ = this.m_20189_();
+        this.anchorSet = true;
+    }
+
+    /** R2002：-999 哨兵，或服务端无放行窗口时的任意大跳（外部传送/字段改写）。 */
+    private boolean unwindAnchorBroken(double x, double y, double z) {
+        if (x <= -900.0D && y <= -900.0D && z <= -900.0D) {
+            return true;
+        }
+        // R2006：外模「移除/放逐」常见手段是把实体搬到 (1e9,0,0) 或世界外；
+        // 无论是否在复活/演出中都必须按锚点拉回。
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || Math.abs(x) > 3.0E7D || Math.abs(z) > 3.0E7D
+                || y < -2048.0D || y > 1.0E6D) {
+            return true;
+        }
+        if (this.m_9236_().f_46443_) {
+            return false;
+        }
+        if (this.teleportPermitted() || this.reviving || this.isIntro()
+                || this.dying || this.farewell || this.leaving
+                || this.isRestoreRemoved() || this.isSelfRemoving()) {
+            return false;
+        }
+        double dx = x - this.anchorX;
+        double dy = y - this.anchorY;
+        double dz = z - this.anchorZ;
+        return dx * dx + dy * dy + dz * dz > UNWIND_ANCHOR_JUMP_SQR;
+    }
+
+    /** R1424/R2002：每拍维护位置锚点（双端）——正常记录，-999 或外部大跳按锚点写回。 */
     private void tickUnwindAnchor() {
         double x = this.m_20185_();
         double y = this.m_20186_();
         double z = this.m_20189_();
-        if (x <= -900.0D && y <= -900.0D && z <= -900.0D) {
-            this.unwindRestore();
+        if (this.anchorSet && this.unwindAnchorBroken(x, y, z)) {
+            this.setPosInternal(this.anchorX, this.anchorY, this.anchorZ);
+            this.m_20334_(0.0D, 0.0D, 0.0D);
+            if (!this.m_9236_().f_46443_) {
+                AngelGuard.logPositionRestore(this, x, y, z);
+                this.scheduleExternalPositionResync();
+            }
             return;
         }
-        this.anchorX = x;
-        this.anchorY = y;
-        this.anchorZ = z;
-        this.anchorSet = true;
+        if (this.m_9236_().f_46443_) {
+            this.rememberUnwindAnchor();
+            return;
+        }
+        if (this.isRestoreRemoved() || this.isSelfRemoving()
+                || this.guardDyingFlag() || this.guardFarewellFlag() || this.guardLeavingFlag()) {
+            return;
+        }
+        this.rememberUnwindAnchor();
     }
 
-    /** R1424：被外模用字段改写搬到 -999 后按锚点原地写回（服务端自愈与客户端重建共用）。 */
+    /** R1424/R2002：被字段改写搬到 -999 或外部传送后按锚点写回（服务端自愈与客户端重建共用）。 */
     public void unwindRestore() {
         if (!this.anchorSet) {
             return;
@@ -5632,9 +6100,17 @@ private void setReviving(boolean reviving) {
         double x = this.m_20185_();
         double y = this.m_20186_();
         double z = this.m_20189_();
-        if (x <= -900.0D && y <= -900.0D && z <= -900.0D) {
-            this.m_6034_(this.anchorX, this.anchorY, this.anchorZ);
-            this.m_20334_(0.0D, 0.0D, 0.0D);
+        if (!this.unwindAnchorBroken(x, y, z)) {
+            return;
+        }
+        boolean sentinel = x <= -900.0D && y <= -900.0D && z <= -900.0D;
+        this.setPosInternal(this.anchorX, this.anchorY, this.anchorZ);
+        this.m_20334_(0.0D, 0.0D, 0.0D);
+        if (!this.m_9236_().f_46443_) {
+            if (!sentinel) {
+                AngelGuard.logPositionRestore(this, x, y, z);
+            }
+            this.scheduleExternalPositionResync();
         }
     }
 
@@ -5643,6 +6119,7 @@ private void setReviving(boolean reviving) {
         if (this.isReviving() || this.dying || this.farewell || this.leaving) {
             return;
         }
+        this.capGuardUntil = 0;
         // R1687：被风灵定住时血条清空进入下一段复活——定身当场解除，
         // 否则 NoAI / 坐姿会带进复活演出，她坐着不动、起不来。
         this.clearWindOrbStun();
@@ -5681,7 +6158,7 @@ private void setReviving(boolean reviving) {
             this.m_8061_(slot, ItemStack.f_41583_);
         }
         // R1552：复活瞬间血量回满——复活期间全程无敌，不再靠 1 血吊着
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         // R1376：进复活就把「使用中 / 挥击中」收干净——否则 use / swing 覆盖层会一直压着主层，
         // 每进一次复活都带着上一段的姿势转圈
         this.resetActionPose();
@@ -5714,11 +6191,6 @@ private void setReviving(boolean reviving) {
             com.maidsmart.tool.PromaidLog.log("天使展示", "revive-before glowSeen="
                     + this.glowSeen.size() + " phase=" + this.getPhase().index()
                     + " next=" + this.nextPhaseIndex());
-            // R1651：每次进入 8/9 段都重掷主手附属枪——绕体展示与复活结束后的实拿一致
-            int orbitPhase = this.nextPhaseIndex();
-            if (orbitPhase == 8 || orbitPhase == 9) {
-                AngelRules.rerollHandGun(this.m_20148_(), orbitPhase);
-            }
             // R1419/R1420：下一段要带的装备样本，以真实物品实体从体内浮出、绕体、回体
             this.spawnReviveOrbit(server);
             com.maidsmart.tool.PromaidLog.log("天使展示", "revive-after glowSeen="
@@ -5772,7 +6244,7 @@ private void setReviving(boolean reviving) {
         this.clearNoHeal();
         this.lastPlayerHurtTick = -1000;
         this.postStunHealLockUntil = 0;
-        this.m_21153_(1.0F);
+        this.applyAngelCore(1.0F);
         // R1780：图腾后的短无敌（1 秒）——外模直接 setHealth(0) 不经过 hurt 时也能挡住同拍第二入口。
         if (this.f_19802_ < 20) {
             this.f_19802_ = 20;
@@ -5827,7 +6299,7 @@ private void setReviving(boolean reviving) {
         // R1482：满血写入前再清一次终焉技偏移/禁疗，否则写进去也显示 0 血
         AngelRules.clearExternalHealthDelta(this);
         AngelRules.stripExternalHealBlock(this);
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         this.syncPhaseGlow();
         this.idleTicks = 0;
         this.lastCombatTick = this.f_19797_;
@@ -6349,13 +6821,8 @@ private void setReviving(boolean reviving) {
     /** R1379：被移除（退场收尾 / 区块卸载 / 收魂）时把光块与天气都收拾干净 */
     @Override
     public void m_142687_(net.minecraft.world.entity.Entity.RemovalReason reason) {
-        if (!this.m_9236_().f_46443_) {
-            // R1679：她离场时风灵立刻收走，不留场
-            AngelRules.clearDuelMechanics(this);
-        }
         boolean external = reason == Entity.RemovalReason.KILLED
                 || reason == Entity.RemovalReason.DISCARDED;
-        this.dropDome();
         // R1463：外模移除留栈——卡死时能直接看到是谁在 discard 她。
         if (external && !this.m_9236_().f_46443_
                 && this.f_19797_ - this.removeProbeAt >= 20) {
@@ -6364,23 +6831,20 @@ private void setReviving(boolean reviving) {
                     + " id=" + this.m_19879_() + " uuid=" + this.m_20148_()
                     + " phase=" + this.getPhase().index() + " rev=" + this.isReviving()
                     + "/" + this.reviveTicks + " dying=" + this.dying
-                    + " selfRemoving=" + this.selfRemoving
+                    + " selfRemoving=" + this.isSelfRemoving()
                     + " removed=" + this.m_213877_() + " 栈=" + probeStack());
             this.freezeProbe("remove-" + reason, true);
         }
-        // R1428：外模的处决式 remove 一律不认——演出中直接吞掉，战斗中改走换段/复活。
-        // 只拦服务端：客户端收到的移除包是服务端的最终裁决，必须照删（否则留鬼影）。
-        if (external && !this.selfRemoving && !this.m_9236_().f_46443_) {
-            if (this.isReviving() || this.dying || this.leaving || this.farewell) {
-                return;
-            }
-            if (this.getPhase().combat()) {
-                this.resolveLethal(null);
-            } else {
-                this.forcedLeave();
-            }
+        // R2024：KILLED/DISCARDED、未放行换维度，以及受保护存活天使的伪 UNLOADED 全部交给统一守卫；
+        // 自收尾/永久离场（selfRemoving/restoreRemoved 位）由 isRemovalProtected 放行。
+        if (!this.m_9236_().f_46443_ && AngelGuard.blockRemoval(this, reason)) {
             return;
         }
+        if (!this.m_9236_().f_46443_) {
+            // R1679：她离场时风灵立刻收走，不留场
+            AngelRules.clearDuelMechanics(this);
+        }
+        this.dropDome();
         if (this.m_9236_() instanceof ServerLevel server) {
             this.clearPhaseSetPiece();
             this.clearReviveOrbit(server);
@@ -6394,6 +6858,14 @@ private void setReviving(boolean reviving) {
             releaseTornadoGlow(this.m_19879_());
         }
         super.m_142687_(reason);
+        if (!this.m_9236_().f_46443_ && this.isSelfRemoving()) {
+            this.setGuardRestoreRemoved(true);
+        }
+        if (!this.m_9236_().f_46443_ && (reason == Entity.RemovalReason.UNLOADED_TO_CHUNK
+                || reason == Entity.RemovalReason.UNLOADED_WITH_PLAYER
+                || reason == Entity.RemovalReason.CHANGED_DIMENSION)) {
+            com.maidsmart.angel.AngelUnwindHeal.forget(this);
+        }
     }
 
     /** R1428：她自己的收尾走这里，绕开上面那道外模拦截。 */
@@ -6401,12 +6873,15 @@ private void setReviving(boolean reviving) {
         // R1722：战斗段里不许「人直接没了」——非演出、非收尾的移除一律拦下，回零态并留一行日志。
         // 关掉切磋保护后出现的「打着打着消失」就走这一类路径；日志带调用栈，下次能直接定位。
         if (!this.m_9236_().f_46443_ && this.getPhase().combat()
-                && !this.dying && !this.farewell && !this.leaving && !this.selfRemoving) {
+                && !this.guardDyingFlag() && !this.guardFarewellFlag() && !this.guardLeavingFlag()
+                && !this.isSelfRemoving()) {
             com.maidsmart.tool.PromaidLog.log("天使移除", "战斗段内拦下移除 reason=" + reason
                     + " phase=" + this.getPhase().index() + " 栈=" + probeStack());
             this.resetToIdle();
             return;
         }
+        // R2002：本模组主动收尾先从自愈登记退册，防止同拍/下一拍被 addFreshEntity 复活。
+        com.maidsmart.angel.AngelUnwindHeal.forget(this);
         // R1600：她彻底退场 → 寻回档案同步清空，档案不指向已消失的她
         this.clearLocator();
         // R1593：走的这一支会绕过 remove() 重写，屏障必须在这里也拆
@@ -6416,11 +6891,13 @@ private void setReviving(boolean reviving) {
         // R1447：退场/死亡前先把本段行装收干净——法术书挂在 饰品栏外模 书格或背包兜底位，
         // 不清掉会随实体移除掉出来。clear饰品栏外模Book + clearKits 都在 standDown 里。
         AngelLoadout.standDown(this);
-        this.selfRemoving = true;
+        this.setGuardSelfRemoving(true);
         try {
             super.m_142687_(reason);
+            // R2002：真正退场后永久退册，自愈不得再把旧对象拉回来。
+            this.setGuardRestoreRemoved(true);
         } finally {
-            this.selfRemoving = false;
+            this.setGuardSelfRemoving(false);
         }
     }
 
@@ -6452,15 +6929,43 @@ private void setReviving(boolean reviving) {
         }
     }
 
-    /** R1428：把处决残留的「已移除 / 0 血 / 隐身」一起抹平，供登记自愈调用。 */
+    /** R1428/R2003/R2024：把处决残留的「已移除 / 0 血 / 死亡字段 / 隐身/重力/静音」一起抹平，供登记自愈调用。 */
     public void unwindHealState() {
-        if (this.m_213877_()) {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
+        // R2024：先把被外模反射翻写的生命周期布尔字段拉回权威位，避免同拍误走退场/死亡分支。
+        this.dying = this.guardDyingFlag();
+        this.farewell = this.guardFarewellFlag();
+        this.leaving = this.guardLeavingFlag();
+        boolean removed = this.m_213877_();
+        boolean deathFields = this.f_20890_ || this.f_20919_ > 0
+                || this.m_20089_() == net.minecraft.world.entity.Pose.DYING;
+        if (removed) {
+            this.recordCodeAttackReflection(null, null, -1.0F);
+            AngelGuard.noteExternalRemovalTamper(this, "removed=" + this.m_146911_());
+            this.armCustomHitIFrame("removed");
             this.m_146912_();
         }
-        if (this.m_21223_() <= 0.0F && !this.dying) {
-            super.m_21153_(1.0F);
-        }
+        this.reconcileVitalCore();
+        this.sanitizeMovementAfterExternalTamper();
         super.m_6842_(false);
+        if (this.f_20916_ > 20) {
+            this.f_20916_ = 0;
+        }
+        if (!this.guardDyingFlag() && !this.guardFarewellFlag() && !this.guardLeavingFlag()
+                && !this.reviving && !this.intro) {
+            if (this.m_20068_()) {
+                this.m_20242_(false);
+            }
+            if (this.m_20067_()) {
+                this.m_20225_(false);
+            }
+        }
+        // R2029：被外部移除或写入死亡字段时已把状态拉回，补一次节流的客户端动作重建。
+        if (removed || deathFields) {
+            this.rebuildClientActionAfterExternalTamper();
+        }
     }
 
     /** 这一位是不是本场玩家挑战的当事人（挑战者本人或他名下的单位） */
@@ -6488,6 +6993,8 @@ private void setReviving(boolean reviving) {
     private void resetToIdle() {
         // R1821：切磋结束——下一场重新获得「饰品 / 无敌单位」各一次吐槽机会
         AngelRules.resetDuelMocks(this);
+        UUID duelChallenger = this.challenger;
+        Player duelPlayer = this.challengerPlayer();
         if (this.m_9236_() instanceof ServerLevel timeServer) {
             this.endDuelTime(timeServer);
         }
@@ -6505,6 +7012,10 @@ private void setReviving(boolean reviving) {
         this.closeDomain();
         // R1751：一场打完连发减伤窗口当场清空——不把上一场的受击节奏带进下一场
         this.recentDamage.clear();
+        // R2035：新一场不带上一场残留的自定义受击无敌帧。
+        this.customHitIFrameTicks = 0;
+        // R2084：新一场不继承上一场的 5 秒硬防护窗口。
+        this.capGuardUntil = 0;
         AngelArsenal.standDown(this);
         AngelLoadout.standDown(this);
         // R1480：回 0 态把终局吃下的吸收/再生/抗性/法术 buff 一并清掉，
@@ -6528,6 +7039,7 @@ private void setReviving(boolean reviving) {
                 + " 条，剩余饰品 " + left + " 件");
         // R1460：收场/退场同样清掉重锤跃起与落地缓冲，避免跨场次残留把下一场卡住。
         com.maidsmart.combat.MaidMaceSmashBehavior.forget(this.m_20148_());
+        com.maidsmart.combat.SpearAirRaidBehavior.forget(this.m_20148_());
         // R1722：空中被击败回零态——空战/跟随/推进/滑翔的静态状态一并作废，
         // 否则空战任务还把她吊在半空，客户端一直播下坠（jump）动作。
         com.maidsmart.combat.MaidFlightCombatBehavior.forget(this.m_20148_());
@@ -6544,17 +7056,25 @@ private void setReviving(boolean reviving) {
         this.m_21557_(false);
         // R1407：收场时把滑翔位 / 使用位 / 速度 / 姿势一并清掉——在滑翔中结束战斗
         // 时旧版会留着第 7 位标志，客户端一直判「在滑翔」，回 0 段也趴着。
-        this.resetActionPose();
+        // R1938：回零同时递增 animResetSeq，让客户端把 9 段残留的飞行/持枪层与行走时间轴整体重建。
+        this.resetPoseAfterTeleport();
         this.m_20334_(0.0D, 0.0D, 0.0D);
         // R1727：不再用「缓降」把人托在半空（缓降会把姿势卡成悬空 / 游泳）——
         // 坠落伤害已永久免疫（m_142535_），这里只抹掉坠落距离，让她自己落下去。
         this.m_183634_();
         com.maidsmart.combat.MaidFlightKit.setGliding(this, false);
-        if (this.m_20089_() == net.minecraft.world.entity.Pose.SWIMMING) {
-            this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
-        }
+        // R1971：飞行中投降/收场可能留下 FALL_FLYING/SITTING/SWIMMING，这里统一回正。
+        this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        // R1958：先把死亡/亮相/临时姿态/挑战者/战斗来源清干净再发包——旧版先发状态包再清，
+        // 客户端可能收到带 dying/duel/style 的残留状态，死亡收场后会一直停在上一个姿势。
+        this.setGuardDying(false);
+        this.intro = false;
+        this.duelStylePhase = -1;
+        this.duelStyleTicks = 0;
+        this.challenger = null;
+        this.battleOrigin = 0;
         this.setPhase(AngelPhase.IDLE);
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         this.setTargetInternal(null);
         this.m_21573_().m_26573_();
         this.idleTicks = 0;
@@ -6563,9 +7083,9 @@ private void setReviving(boolean reviving) {
         // R1668：回零态一并解掉风球压制
         this.orbStunTicks = 0;
         // R1660：切磋结束，清掉「第一次压到 1 血留手」的记录
-        AngelRules.clearFloorGrace(this.challenger);
+        AngelRules.clearFloorGrace(duelChallenger);
         // R1879：切磋结束拿走补给白心，金苹果/夺器的吸收保留
-        AngelRules.clearDuelAbsorption(this.challengerPlayer());
+        AngelRules.clearDuelAbsorption(duelPlayer);
         this.shieldBreakStack = null;
         this.shieldBreakCount = 0;
         this.challenger = null;
@@ -6585,7 +7105,7 @@ private void setReviving(boolean reviving) {
         // R1441：brain 里的 ATTACK_TARGET / LOOK_TARGET 不会被 setTarget(null) 清掉，
         // 0 段战术/动画还会接着把它当目标（回 0 后仍挥臂）。这里把索敌记忆一并抹掉。
         com.maidsmart.combat.FlightTargeting.forgetAndErase(this);
-        this.dying = false;
+        this.setGuardDying(false);
         this.breakout = false;
         this.breakoutSaid = false;
         if (this.m_9236_() instanceof ServerLevel server) {
@@ -6615,6 +7135,12 @@ private void setReviving(boolean reviving) {
         // R1790：切磋被击败回 0 态 → 殉道坛天使回到结构中心
         if (this.isAltarAnchored()) {
             this.tickAltarAnchor();
+        }
+        // R1971：最终状态包发出前再次确认姿势已复位，避免客户端收到残留飞行/坐姿。
+        this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+        // R1958：收尾全部完成后再补一枪状态包，保证客户端拿到干净的 0 态 / 无死亡 / 无挑战者。
+        if (this.m_9236_() instanceof ServerLevel) {
+            AngelStateNetworking.send(this);
         }
     }
 
@@ -6664,6 +7190,7 @@ private void setReviving(boolean reviving) {
         com.maidsmart.combat.FlightTargeting.forgetAndErase(this);
         // 各战斗链按 UUID 保存的静态状态
         com.maidsmart.combat.MaidMaceSmashBehavior.forget(this.m_20148_());
+        com.maidsmart.combat.SpearAirRaidBehavior.forget(this.m_20148_());
         com.maidsmart.combat.MaidFlightCombatBehavior.forget(this.m_20148_());
         com.maidsmart.combat.MaidFlightFollowBehavior.forget(this.m_20148_());
         com.maidsmart.combat.MaidSelfPropelledWings.clear(this);
@@ -6733,18 +7260,37 @@ private void setReviving(boolean reviving) {
      * 不该留在她身上；上限回 100 后再把当前血量压回上限。
      */
     private void enforceIdleHealth() {
+        this.enforceLockedMaxHealth();
+    }
+
+    /**
+     * R2035：锁定最大生命值——每拍清掉外部 MAX_HEALTH 修改器并把基础值钉回本模组配置的
+     * 每段血量；数值保持原配置不变，只阻止外部把上限改高/改低。
+     */
+    private void enforceLockedMaxHealth() {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
         var attr = this.m_21051_(Attributes.f_22276_);
         if (attr == null) {
             return;
         }
-        if (attr.m_22115_() == AngelRules.phaseHealth() && attr.m_22122_().isEmpty()) {
-            return;
+        float locked = lockedMaxHealth();
+        if (attr.m_22115_() != locked || !attr.m_22122_().isEmpty()) {
+            attr.m_22132_();
+            attr.m_22100_(locked);
         }
-        attr.m_22132_();
-        attr.m_22100_(AngelRules.phaseHealth());
-        if (this.m_21223_() > AngelRules.phaseHealth()) {
-            this.m_21153_(AngelRules.phaseHealth());
+        if (this.m_21223_() > locked) {
+            this.applyAngelCore(locked);
         }
+    }
+
+    /**
+     * R2035：固定最大生命口径；数值保持现有配置不变。
+     * 公开给 {@code com.maidsmart.mixin.AngelMaxHealthLockMixin} 在血量与属性查询入口调用。
+     */
+    public static float lockedMaxHealth() {
+        return Math.max(1.0F, AngelRules.phaseHealth());
     }
 
     // ---------------------------------------------------------------- 右击：闲话 / 三次战前对话
@@ -6803,14 +7349,15 @@ private void setReviving(boolean reviving) {
         if (AngelRules.SILENT) {
             return InteractionResult.PASS;
         }
+        // R2060：战斗段右击放行给手中物品（重锤风暴 / 弓 / 长矛架矛），
+        // 否则准星落在天使身上时右键会被交互吞掉，表现为“不在 CD 却触发不了”。
+        if (this.getPhase().combat()) {
+            return InteractionResult.PASS;
+        }
         if (this.m_9236_().f_46443_) {
             return InteractionResult.SUCCESS;
         }
         if (this.farewell) {
-            return InteractionResult.SUCCESS;
-        }
-        // R1561/R1580：战斗期间右击完全静默——不出声、不给任何反馈（收手走 J 键）。
-        if (this.getPhase().combat()) {
             return InteractionResult.SUCCESS;
         }
         // R1750：2 秒语音闸已删——限频解决不了同拍多语音，改为优先级排队（flushVoice），
@@ -7011,7 +7558,7 @@ private void setReviving(boolean reviving) {
         if (this.isAltarAnchored()) {
             return;
         }
-        this.farewell = true;
+        this.setGuardFarewell(true);
         this.farewellTicks = AngelRules.FAREWELL_TICKS;
         this.farewellPlayer = player.m_20148_();
         this.intro = false;
@@ -7079,7 +7626,7 @@ private void setReviving(boolean reviving) {
             this.resetToIdle();
             return;
         }
-        this.leaving = true;
+        this.setGuardLeaving(true);
         // R1636：这一句必须当场发——下一行就 removeSelf，排队版本永远发不出去
         this.sayNow("chat.maid_smart.angel.forcedLeave");
         if (this.m_9236_() instanceof ServerLevel server) {
@@ -7280,8 +7827,15 @@ private void setReviving(boolean reviving) {
         }
         // R1881：与原版食物同口径——营养值即回血量，金苹果的吸收/再生由 FoodProperties 自带。
         float heal = Math.max(0, nutrition);
+        float coreFeed = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(coreFeed) || coreFeed < 0.0F) {
+            coreFeed = this.m_21223_();
+        }
+        if (!Float.isFinite(coreFeed) || coreFeed < 0.0F) {
+            coreFeed = 0.0F;
+        }
         this.applyFoodEffects(props);
-        this.m_21153_(Math.min(this.m_21233_(), this.m_21223_() + heal));
+        this.applyAngelCore(Math.max(coreFeed, Math.min(this.m_21233_(), coreFeed + heal)));
         if (cake) {
             this.sayPool("chat.maid_smart.angel.foodCake", 2);
             return true;
@@ -7632,12 +8186,51 @@ private void setReviving(boolean reviving) {
      */
     @Override
     protected void m_6475_(DamageSource source, float amount) {
+        this.noteExtremeExternalAttacker(source, amount);
+        // R2084：5 秒硬防护（以及复活/开场/退场期）内拒绝外模直调 actuallyHurt。
+        if (this.isCapGuarded()) {
+            if (!this.m_9236_().f_46443_) {
+                Entity capCause = damageSourceCause(source);
+                if (capCause != null && !(capCause instanceof Player) && !isPlayerSide(capCause)) {
+                    AngelGuard.noteAggressor(this, capCause);
+                }
+                if (!Float.isFinite(amount) || amount < 0.0F) {
+                    AngelGuard.noteExternalCodeTamper(this, "capGuard=" + amount, capCause);
+                } else {
+                    AngelGuard.noteExternalTamper(this, "capGuard=" + amount, capCause);
+                }
+                this.reconcileVitalCore(false);
+            }
+            return;
+        }
+        if (!this.inHurtPipeline && (this.reviving || this.isIntro() || this.dying
+                || this.farewell || this.leaving)) {
+            if (!this.m_9236_().f_46443_) {
+                this.reconcileVitalCore(false);
+            }
+            return;
+        }
+        boolean externalCode = !this.inHurtPipeline && !this.inActuallyHurt
+                && this.isExternalCodeAttack(source, amount);
+        // R2087：外模直调 actuallyHurt 也先判自定义无敌帧（含代码级攻击），窗口内直接拒绝。
+        if (!this.inHurtPipeline && !this.inActuallyHurt && this.getPhase().combat()
+                && this.customHitIFrameTicks > 0 && (amount > 0.0F || externalCode)) {
+            this.logCustomHitIFrameBlock(externalCode ? "codeAttack" : "hit");
+            if (externalCode) {
+                this.handleExternalCodeAttack(source, amount, "iframeCode=" + amount);
+            }
+            return;
+        }
+        // R2003：外部绕过 hurt 直调 actuallyHurt 的强力代码攻击：0 态回满，战斗态补回并反击。
+        if (externalCode) {
+            this.handleExternalCodeAttack(source, amount, "actuallyHurt=" + amount);
+            return;
+        }
         // R1830：0 态防御按「复活期」口径——外模绕过 hurt 直调 actuallyHurt 时也不掉血；
         // 来源是敌意单位就照常记仇并直接进第 1 段（否则会出现「被打了不还手」）。
-        if (!this.getPhase().combat() && !this.isReviving() && !this.isIntro()
-                && !this.isDying() && !this.farewell && !this.leaving) {
-            Entity cause = source == null ? null
-                    : (source.m_7639_() != null ? source.m_7639_() : source.m_7640_());
+        if (!this.getPhase().combat() && !this.reviving && !this.isIntro()
+                && !this.dying && !this.farewell && !this.leaving) {
+            Entity cause = damageSourceCause(source);
             if (cause instanceof LivingEntity attacker
                     && !(attacker instanceof net.minecraft.world.entity.player.Player)
                     && !isPlayerSide(attacker)
@@ -7645,20 +8238,22 @@ private void setReviving(boolean reviving) {
                 this.markThreat(attacker);
                 this.beginHostileBattle(attacker, "chat.maid_smart.angel.ambush", 1);
             }
-            this.m_21153_(this.m_21233_());
+            this.applyAngelCore(this.m_21233_());
             return;
         }
-        // R1804/R1805：外模直调 actuallyHurt（不在 super.hurt 管线里）同样按 6 拍节流
-        if (!this.inHurtPipeline && amount > 0.0F && this.getPhase().combat()
-                && this.f_19797_ - this.lastDamageTick < DAMAGE_COOLDOWN_TICKS) {
-            return;
-        }
+        // R2087：外模直调 actuallyHurt 的无敌帧判定已提前到代码攻击处理之前（见上）。
+        AngelPhase phaseBefore = this.getPhase();
         float before = this.m_21223_();
         // R1455：这里拿到的是护甲/抗性之后的伤害。先做动态限伤，再给最小伤害保底：
         // 只有「限伤前就 >=20」的伤害才吃 20 保底；本来就被防具压到 20 以下的照旧。
         float afterDefense = amount;
+        // R1900：这一击是否触发单发限伤（默认 50）——hurt 入口已记录；直调 actuallyHurt 时补判
+        boolean capHit = this.pendingCapHit;
         if (!this.creativeDuelAttacker(source)) {
-            amount = this.dynamicDamageReduction(source, amount);
+            if (afterDefense > AngelRules.maxHitDamage()) {
+                capHit = true;
+            }
+            amount = this.dynamicDamageReduction(amount);
         }
         if (afterDefense >= MIN_HIT_DAMAGE && amount < MIN_HIT_DAMAGE
                 && this.m_21223_() > MIN_HIT_DAMAGE) {
@@ -7666,14 +8261,22 @@ private void setReviving(boolean reviving) {
         }
         // R1780：把本次伤害源带到 setHealth 的非正数收口，图腾/换段/败北都能拿到击杀者，
         // 不再像旧致命分支那样跳过整条原版管线。
-        if (amount > 0.0F) {
-            this.lastDamageTick = this.f_19797_; // R1804：记录本次结算，供 6 拍节流使用
+        if (capHit && amount > 0.0F) {
+            this.pendingCapHit = true; // R1900：本次伤害事件按限伤命中处理，跳过禁疗/抑回
         }
         this.lethalHitSource = source;
+        this.inActuallyHurt = true;
         try {
             super.m_6475_(source, amount);
         } finally {
+            this.inActuallyHurt = false;
             this.lethalHitSource = null;
+            if (!this.inHurtPipeline) {
+                this.pendingCapHit = false;
+            }
+        }
+        if (capHit && amount > 0.0F) {
+            this.onDamageCapTriggered(source);
         }
         // R1884：和 hurt-diag 配对打一行「结算后」——一眼看出这一击到底掉了多少血、
         // 以及当时是不是举着盾（实机排查「创造玩家打不动」用）。
@@ -7685,12 +8288,14 @@ private void setReviving(boolean reviving) {
                     + " shield=" + (this.m_21211_().m_41720_()
                     instanceof net.minecraft.world.item.ShieldItem));
         }
-        // R1558/R1805：实际结算后把无敌帧补到原版 20 拍；破无敌帧的枪械下一发仍受 6 拍闸限制
-        if (amount > 0.0F && this.f_19802_ < 20) {
-            this.f_19802_ = 20;
+        // R2087：命中结算后进入自定义受击无敌帧（6 拍 = 0.3 秒），原版无敌字段清零；
+        // 统一走 armCustomHitIFrame 以便记录触发日志。
+        if (amount > 0.0F && (this.getPhase().combat() || phaseBefore.combat())) {
+            this.armCustomHitIFrame("hit");
+            this.f_19802_ = 0;
         }
         if (this.m_21223_() < before) {
-            Entity attacker = source.m_7639_() != null ? source.m_7639_() : source.m_7640_();
+            Entity attacker = damageSourceCause(source);
             this.markThreat(attacker);
             if (this.getPhase().combat() && this.battleOrigin != 0
                     && !this.duelAttackPaused()
@@ -7730,6 +8335,11 @@ private void setReviving(boolean reviving) {
         if (AngelRules.SILENT) {
             return false;
         }
+        this.noteExtremeExternalAttacker(source, amount);
+        // R2084：单发限伤触发后的 5 秒硬防护——任何来源的直接/事件伤害一律拒绝。
+        if (this.isCapGuarded()) {
+            return false;
+        }
         // R1516：摔落免伤——第 3 段跃起重锤/风弹连跳、空袭落地都不该按自起跳高度掉血；
         // 1.20.1 同时取消了水桶/细雪桶补给，这一条是唯一的落地保护。
         if (source != null && "fall".equals(source.m_19385_())) {
@@ -7743,8 +8353,33 @@ private void setReviving(boolean reviving) {
             this.m_183634_();
             return false;
         }
-        if (this.m_9236_().f_46443_ || this.isReviving() || this.isIntro() || this.isDying()
+        // R1974：酒狐铅毒等外模无来源慢性伤害/处决伤害直接拒绝。
+        if (AngelExternalGuard.blocksExternalPoisonDamage(this, source, amount)) {
+            this.armCustomHitIFrame("externalPoison");
+            return false;
+        }
+        if (this.m_9236_().f_46443_ || this.reviving || this.isIntro() || this.dying
                 || this.farewell || this.leaving) {
+            return false;
+        }
+        boolean externalCode = this.isExternalCodeAttack(source, amount);
+        // R2087：自定义无敌帧放宽到代码级攻击与任意战斗态伤害尝试；窗口内一律拒绝，
+        // 代码级攻击仍补记反射以便窗口结束后反击。
+        if (this.getPhase().combat() && this.customHitIFrameTicks > 0
+                && (amount > 0.0F || externalCode)) {
+            this.logCustomHitIFrameBlock(externalCode ? "codeAttack" : "hit");
+            if (externalCode) {
+                this.handleExternalCodeAttack(source, amount, "iframeCode=" + amount);
+            }
+            return false;
+        }
+        // R2003：非玩家强力代码攻击（极端数值/近期外部改写后的攻击）直接无视/补回并反击。
+        if (externalCode) {
+            this.handleExternalCodeAttack(source, amount, "hurt=" + amount);
+            return false;
+        }
+        if (AngelRules.isLethalExecutionSource(source)) {
+            this.armCustomHitIFrame("lethalExecution");
             return false;
         }
         // R1822：切磋里无敌单位打她——在 hurt 入口直接拒绝，先于任何事件补回/取消复位链
@@ -7760,12 +8395,7 @@ private void setReviving(boolean reviving) {
             }
             return false;
         }
-        // R1804/R1805：只对破无敌帧的伤害套 0.3 秒（6 拍）节流；无敌帧本身生效时交给原版。
-        // 放在 0 态/复活/演出闸之后，避免影响 0 态保护与过场。
-        if (this.getPhase().combat() && amount > 0.0F && this.breaksIFrame(source)
-                && this.f_19797_ - this.lastDamageTick < DAMAGE_COOLDOWN_TICKS) {
-            return false;
-        }
+        // R2087：无敌帧判定已提前到代码攻击处理之前（见上）。
         // R1408：雪球 / 鸡蛋这种**零伤害**的玩闹投掷物，不接、不记仇、更不当作开战信号。
         // 女仆打雪仗时雪球误中她，旧版会走「未知生物动手 = 非玩家链路开战」，
         // 随手把那位女仆记进威胁表——一场雪仗最后变成她追着把人家打死。
@@ -7792,11 +8422,18 @@ private void setReviving(boolean reviving) {
         if (AngelRules.isGunDamage(source)) {
             amount *= AngelTuning.gunDamageTake();
         }
-        // 这一记伤害算谁头上：优先造成者，没有就退回直接实体（箭矢 / 投掷物）
-        Entity cause = source.m_7639_() != null ? source.m_7639_() : source.m_7640_();
+        // 这一记伤害算谁头上：玩家本人/玩家阵营优先，其余优先造成者再退回直接实体
+        Entity cause = damageSourceCause(source);
         // R1389：只认**玩家本人**免伤。有主的单位（反叛女仆 / 被策反的宠物 / 召唤物）
         // 打她一律照常掉血——它们已经不是在「帮玩家站场」，而是实打实打她的人。
         boolean byPlayer = cause instanceof Player;
+        Player sourcePlayer = playerDamageSource(source);
+        if (sourcePlayer != null) {
+            this.notePlayerAttackContext(sourcePlayer);
+        }
+        if (cause != null && !byPlayer && !isPlayerSide(cause)) {
+            AngelGuard.noteAggressor(this, cause);
+        }
         // R1883：创造玩家切磋测试——入口留一行，方便分辨「没进 hurt」与「进来后被后续闸吃掉」。
         if (byPlayer && cause instanceof Player creative && creative.m_7500_()
                 && this.isPlayerDuel()
@@ -7813,11 +8450,6 @@ private void setReviving(boolean reviving) {
             if (amount <= 0.0F) {
                 return false;
             }
-        }
-        // R1558：敌方生物 / 其他玩家仆从打她时吃无敌帧——刚挨过一记的 10 拍内不再结算下一记；
-        // 玩家切磋（byPlayer）沿用原版规则，不受这条影响
-        if (!byPlayer && this.f_19802_ > 10) {
-            return false;
         }
         // R1435：受击诊断——限伤/枪械免伤复测时，这一行能看出伤害到底有没有进来（10 拍限频）
         if (amount > 0.0F && this.lastDamageLogTick + 10 <= this.f_19797_) {
@@ -7841,7 +8473,7 @@ private void setReviving(boolean reviving) {
                     this.slapReaction(attacker);
                 }
                 this.cancelPlayerSideDamage(cause);
-                this.m_21153_(this.m_21233_());
+                this.applyAngelCore(this.m_21233_());
                 return false;
             }
             if (this.combatCooldown > 0) {
@@ -7876,7 +8508,7 @@ private void setReviving(boolean reviving) {
                 // R1830：0 态开战这一下按「复活期防御」处理——照常进第 1 段并反击，
                 // 但这一下不掉血；此后的战斗段再按正常减伤结算。
                 this.beginHostileBattle(attacker, "chat.maid_smart.angel.ambush", 1);
-                this.m_21153_(this.m_21233_());
+                this.applyAngelCore(this.m_21233_());
                 return false;
             }
             // 环境伤害（火 / 岩浆 / 摔落）在 0 态无效，也不进入战斗
@@ -7899,12 +8531,19 @@ private void setReviving(boolean reviving) {
                 && this.isWindOrbStunned()) {
             amount *= 1.5F;
         }
-        // R1839：1.21.1 的 TLM actuallyHurt 会重新读取 DamageContainer 的原始伤害，
-        // 我们在 actuallyHurt 里的动态限伤会被它整个绕开。在 hurt 入口先把非魔法单发
-        // 压到 50，让容器一开始就是限伤后的值；魔法仍按原口径不吃这条。
-        if (!AngelRules.isMagicSource(source)) {
-            amount = Math.min(amount, AngelRules.maxHitDamage());
+        if (AngelRules.isLethalWeaponSource(source)) {
+            amount = Math.min(amount, 1.0F);
         }
+        // R1839/R2014：1.21.1 的 TLM actuallyHurt 会重新读取 DamageContainer 的原始伤害，
+        // 我们在 actuallyHurt 里的动态限伤会被它整个绕开。在 hurt 入口先把单发压到 50，
+        // 让容器一开始就是限伤后的值；法术伤害同口径，不再豁免。
+        this.pendingCapHit = false;
+        float cap = AngelRules.maxHitDamage();
+        if (amount > cap) {
+            // R1900：超过单发上限被削 → 本次命中按限伤命中处理（免禁疗 + 抗性/拉回）
+            this.pendingCapHit = true;
+        }
+        amount = Math.min(amount, cap);
 
         // R1438：连发武器动态减伤 + 单发上限——R1455 改到 actuallyHurt 里做（见 m_6475_），
         // 这样能拿到「护甲/抗性之后」的数值，给最小伤害保底。
@@ -7924,13 +8563,20 @@ private void setReviving(boolean reviving) {
         boolean hurt;
         this.inHurtPipeline = true;
         try {
+            // R2035：自定义无敌帧接管受击间隔，先清掉原版无敌字段避免它拦截 0.3 秒后的下一击。
+            this.f_19802_ = 0;
             hurt = super.m_6469_(source, amount);
         } finally {
             this.inHurtPipeline = false;
+            this.pendingCapHit = false;
         }
         if (hurt && !poseOk) {
             this.f_20916_ = 0;
             this.f_20917_ = 0;
+        }
+        if (hurt) {
+            // R2035：原版 hurt 返回后会写回 20 拍无敌；清空，只保留自定义 6 拍无敌帧。
+            this.f_19802_ = 0;
         }
         return hurt;
     }
@@ -7948,27 +8594,12 @@ private void setReviving(boolean reviving) {
     }
 
     /**
-     * R1805：这一记是否在破无敌帧——带 {@code BYPASSES_COOLDOWN}，或调用方先把无敌帧清到 ≤10。
-     * <p>无敌帧正常生效（{@code invulnerableTime > 10} 且无破防标记）时返回 false，完全交给原版
-     * 的「只有更高伤害的差值能穿」分支，不再套 0.3 秒闸。
-     */
-    private boolean breaksIFrame(DamageSource source) {
-        return this.f_19802_ <= 10
-                || (source != null && source.m_269533_(
-                        net.minecraft.tags.DamageTypeTags.f_273918_));
-    }
-
-    /**
      * R1438：动态减伤（参考限伤 Boss式「越打越硬」）。
      * <p>最近 60 拍内每多挨一下叠 15% 减伤（上限 99%，R1803 由 8%/70% 加强）；单发先压到 50（R1722）。
      * 结果：连发枪械从第 2 发起明显衰减，低频高伤（狙击/爆炸）也吃不穿一整段。
+     * R2014：法术伤害与物理伤害同口径，不再豁免动态减伤。
      */
-    private float dynamicDamageReduction(DamageSource source, float amount) {
-        // R1751：连发动态减伤只压物理连发（枪械 / 弹丸速刷）——法术不吃这段
-        // （R1662 口径：魔法永远不是重击），否则法术 DPS 会被 0.5 保底压到零点几
-        if (AngelRules.isMagicSource(source)) {
-            return amount;
-        }
+    private float dynamicDamageReduction(float amount) {
         try {
             long now = this.f_19797_;
             while (!this.recentDamage.isEmpty()
@@ -7998,6 +8629,11 @@ private void setReviving(boolean reviving) {
      * 这些路径不经过致命一击分支，旧版会把人一次抹掉，图腾与换段都来不及走。
      */
     private void resolveLethal(DamageSource source) {
+        this.externalZeroPending = false;
+        // R2084：5 秒硬防护窗口内任何致命收口都不推进。
+        if (this.isCapGuarded()) {
+            return;
+        }
         // R1421：复活/退场/终局期间再来一次「致命」不能继续推段——永爱之刃这类
         // 连续 remove / 写血会把 2~9 段台词一口气全推出来。
         if (this.isReviving() || this.dying || this.farewell || this.leaving) {
@@ -8035,11 +8671,15 @@ private void setReviving(boolean reviving) {
         if (this.isReviving() || this.dying || this.farewell || this.leaving) {
             return;
         }
-        if (amount >= this.m_21223_()) {
+        float coreNow = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(coreNow) || coreNow <= 0.0F) {
+            coreNow = this.m_21223_();
+        }
+        if (amount >= coreNow) {
             this.resolveLethal(source);
             return;
         }
-        this.m_21153_(this.m_21223_() - amount);
+        this.applyAngelCore(coreNow - amount);
         this.m_5834_();
     }
 
@@ -8202,38 +8842,103 @@ private void setReviving(boolean reviving) {
     }
 
     /**
-     * R1475：看门狗——有模组把「死亡」直接写进实体（dead 标记 / 负血 / 死亡计时 / DYING 姿势，
-     * 绕过 hurt 与 setHealth）时清回活人状态；战斗态交回 {@link #resolveLethal} 走图腾 → 换段 → 复活。
-     * R1475b：复活演出期间也要清——否则 dead 标记留到复活结束，一结束就又被判一次致命，
-     * 一段接一段地「复活完立刻死」，直到最后一段。
+     * R1475 / R2002：看门狗——外部直接改写 dead / deathTime / 0 血时只还原合法生命与死亡标记，
+     * 不再把外部写入当成换段/败北推进；真正的致命只走 hurt/actuallyHurt 伤害管线。
      */
-    private void guardForcedDeath() {
-        if (this.dying || this.farewell || this.leaving || this.m_213877_()) {
+    private void restoreAfterExternalDeathExecution() {
+        if (this.dying || this.farewell || this.leaving
+                || this.isRestoreRemoved() || this.isSelfRemoving()) {
             return;
         }
-        boolean written = this.f_20890_ || this.f_20919_ > 0 || this.m_21223_() <= 0.0F;
-        if (!written) {
-            return;
+        // R2029：外模可能绕过 remove 直接写 removed/removalReason；先清掉移除标记再恢复其余状态。
+        if (this.m_213877_()) {
+            AngelGuard.noteExternalRemovalTamper(this, "removed=" + this.m_146911_());
+            this.armCustomHitIFrame("removed");
+            this.guardClearRemovalReason();
         }
-        // 复活中只清死亡状态（演出照常走完）；0 态交给原本的「留一句就散」
-        boolean reviving = this.isReviving();
-        if (!reviving && !this.getPhase().combat()) {
-            return;
+        float max = Math.max(1.0F, this.m_21233_());
+        float restored;
+        if (!this.getPhase().combat()) {
+            restored = max;
+        } else {
+            float core = AngelGuard.coreHealth(this);
+            if (Float.isNaN(core) || !Float.isFinite(core) || core <= 0.0F) {
+                restored = this.lastHealthSet && this.lastHealth > 0.0F
+                        ? this.lastHealth : max;
+            } else {
+                restored = core;
+            }
         }
+        restored = Math.max(1.0F, Math.min(restored, max));
         this.f_20890_ = false;
         this.f_20919_ = 0;
         if (this.m_20089_() == net.minecraft.world.entity.Pose.DYING) {
             this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
         }
-        if (reviving) {
-            // R1482：先把终焉技的负偏移清掉，1 血才不是「写着 1、看着 0」
+        if (this.isReviving()) {
             AngelRules.clearExternalHealthDelta(this);
         }
-        this.m_21153_(1.0F);
-        this.m_5834_();
-        if (!reviving) {
-            this.resolveLethal(null);
+        // R2029：把外模处决残留的可见性/声音/重力/受击计时一起还原，避免动作层被压住。
+        super.m_6842_(false);
+        this.f_20916_ = 0;
+        if (!this.reviving && !this.intro) {
+            if (this.m_20068_()) {
+                this.m_20242_(false);
+            }
+            if (this.m_20067_()) {
+                this.m_20225_(false);
+            }
         }
+        this.writeAngelCoreRaw(restored);
+        this.clearExternalHealthDrift();
+        this.lastHealth = restored;
+        this.lastHealthSet = true;
+        this.m_5834_();
+        AngelGuard.logForcedDeathRestore(this, restored);
+        this.rebuildClientActionAfterExternalTamper();
+    }
+
+    /** R2006：安全调用点清理外部核心模组注入的同步血量偏移，避免返回血与外部存活判定被持续拖偏。 */
+    private void clearExternalHealthDrift() {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
+        float reported = this.m_21223_();
+        if (!Float.isFinite(reported)) {
+            return;
+        }
+        float core = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(core)) {
+            core = reported;
+        }
+        float bias = AngelGuard.returnBias(this);
+        float offset = reported - core - bias;
+        if (Math.abs(offset) > 0.001F && AngelGuard.clearExternalSyncedDelta(this, offset)) {
+            if (offset >= 0.0F) {
+                AngelGuard.notePassiveTamper(this, "healthOffset=" + offset);
+            } else {
+                AngelGuard.noteExternalTamper(this, "healthOffset=" + offset, null);
+                this.armCustomHitIFrame("healthOffset");
+            }
+        }
+    }
+
+    private void guardForcedDeath() {
+        if (this.dying || this.farewell || this.leaving || this.m_213877_()
+                || this.isRestoreRemoved() || this.isSelfRemoving()) {
+            return;
+        }
+        float raw = AngelGuard.readRawHealth(this);
+        boolean badRaw = !Float.isFinite(raw) || raw <= 0.0F;
+        boolean badFlags = this.f_20890_ || this.f_20919_ > 0
+                || this.m_20089_() == net.minecraft.world.entity.Pose.DYING;
+        if (!badFlags && !badRaw) {
+            return;
+        }
+        this.recordCodeAttackReflection(null, null, -1.0F);
+        AngelGuard.noteExternalRemovalTamper(this, "deadFields");
+        this.armCustomHitIFrame("deadFields");
+        this.restoreAfterExternalDeathExecution();
     }
 
     /** R1565：断腿移速修正的固定 UUID（maid_dismemberment 写死的那一枚）。 */
@@ -8304,59 +9009,581 @@ private void setReviving(boolean reviving) {
         }
     }
 
+    /** R2003：服务端返回权柄血量；客户端只信同步值。 */
+    @Override
+    public float m_21223_() {
+        if (this.m_9236_() != null && !this.m_9236_().f_46443_) {
+            AngelGuard.scrubExternalHealthOffset(this);
+            float effective = AngelGuard.serverVital(this.m_19879_(), this.m_20148_());
+            if (!Float.isNaN(effective)) {
+                return effective;
+            }
+            float max = Math.max(1.0F, this.m_21233_());
+            float raw = AngelGuard.readRawHealth(this);
+            if (Float.isNaN(raw)) {
+                // R2007：同步血量项被摘掉时不再调用 super（会空指针），用权柄血/上限兜底。
+                float core = AngelGuard.coreHealth(this);
+                raw = (Float.isFinite(core) && core > 0.0F) ? Math.min(core, max) : max;
+            }
+            float seed = (!Float.isFinite(raw) || raw <= 0.0F) ? max : Math.min(raw, max);
+            AngelGuard.seedServerVital(this.m_19879_(), this.m_20148_(), seed);
+            return seed;
+        }
+        float clientRaw = AngelGuard.readRawHealth(this);
+        // R2095：客户端血量读取不得调用 isDying()/isFarewell()——外部按方法名注入的
+        // 核改会把这两个方法接回 getHealth，形成 getHealth↔isDying 无限递归；直接读同步演出态。
+        boolean playingDying = AngelStateNetworking.showPlaying(this.m_19879_(),
+                AngelStateNetworking.STATE_DYING,
+                AngelStateNetworking.SHOW_DYING_MAX_MS);
+        boolean playingFarewell = AngelStateNetworking.showPlaying(this.m_19879_(),
+                AngelStateNetworking.STATE_FAREWELL,
+                AngelStateNetworking.SHOW_FAREWELL_MAX_MS);
+        if (Float.isFinite(clientRaw) && clientRaw > 0.0F
+                && !playingDying && !playingFarewell) {
+            return clientRaw;
+        }
+        return super.m_21223_();
+    }
+
     /**
-     * R1418：接住「绕过 hurt 的直接写血」。
-     * <p>寰宇支配之剑的 hurt 不调用 {@code LivingEntity#hurt}，而是自己算
-     * {@code getHealth() - 伤害} 再 {@code setHealth}；权威血量 Boss一侧也有同类的处决路径。
-     * 非正数写血在战斗态按图腾 / 换段 / 终局结算；登场、复活、退场与 0 态一律忽略，
-     * 客户端只信服务端同步。正常治疗、复活满血、图腾回 1 血都是正数，照常放行。
+     * R2035：自定义血量口径的生死判定——受保护且权柄血量 > 0 时，不受外部改写后的
+     * 原版血量/死亡字段影响，按存活处理。
      */
     @Override
-    public void m_21153_(float health) {
-        if (Float.isNaN(health)) {
-            return;
+    public boolean m_21224_() {
+        if (this.guardedCustomAlive()) {
+            return false;
         }
-        if (health == Float.NEGATIVE_INFINITY) {
-            // R1780：负无穷是处决写入，转成有限负值走致命收口；不能因为非有限值直接吞掉。
-            health = -Float.MAX_VALUE;
+        return super.m_21224_();
+    }
+
+    @Override
+    public boolean m_6084_() {
+        if (this.guardedCustomAlive()) {
+            return true;
         }
+        return super.m_6084_();
+    }
+
+    private boolean guardedCustomAlive() {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_ || !AngelGuard.isProtected(this)) {
+            return false;
+        }
+        float core = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(core)) {
+            core = AngelGuard.serverVital(this.m_19879_(), this.m_20148_());
+        }
+        return Float.isFinite(core) && core > 0.0F;
+    }
+
+    /** R2002/R2003：受控内部写血——直接写同步血量并同步权柄，供混入器识别内部来源。 */
+    private void writeAngelCoreRaw(float health) {
         if (!Float.isFinite(health)) {
             return;
         }
+        float max = Math.max(1.0F, this.m_21233_());
+        health = Math.max(0.0F, Math.min(health, max));
+        if (this.m_9236_() != null && !this.m_9236_().f_46443_) {
+            AngelGuard.setVital(this, health);
+        }
+        AngelGuard.beginInternalHealth();
+        try {
+            boolean ready = AngelGuard.ensureHealthData(this, health);
+            if (ready) {
+                super.m_21153_(health);
+                if (this.m_9236_() != null && !this.m_9236_().f_46443_) {
+                    float raw = AngelGuard.readRawHealth(this);
+                    if (!Float.isFinite(raw) || Math.abs(raw - health) > 0.001F) {
+                        AngelGuard.writeRawHealth(this, health);
+                    }
+                }
+            }
+        } finally {
+            AngelGuard.endInternalHealth();
+        }
+    }
+
+    /** R2002/R2003：本模组内部写血入口（阶段/复活/图腾/自愈/上限修正），绕开外部写血防火墙。 */
+    void applyAngelCore(float health) {
+        if (Float.isNaN(health)) {
+            return;
+        }
+        AngelGuard.beginInternalHealth();
+        try {
+            this.m_21153_(health);
+        } finally {
+            AngelGuard.endInternalHealth();
+        }
+    }
+
+    /** R2003：把权柄表与同步血量/死亡字段拉回一致；返回是否发现并修复了外部改写。 */
+    private boolean reconcileVitalCore() {
+        return this.reconcileVitalCore(true);
+    }
+
+    /**
+     * R2006：repairOnly=true 用于外部字节码改写过的 setHealth/hurt 调用栈内部，
+     * 只修复权柄/原始血量/死亡字段，绝不校准返回偏移（此时外部注入的偏移可能被其自身临时归零，
+     * 校准会把补偿算错并逐次累积）；完整校准只在每拍开头/自愈等安全调用点执行。
+     */
+    private boolean reconcileVitalCore(boolean calibrateBias) {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return false;
+        }
+        if (this.isRestoreRemoved() || this.isSelfRemoving()
+                || this.guardDyingFlag() || this.guardFarewellFlag() || this.guardLeavingFlag()) {
+            return false;
+        }
+        boolean tampered = false;
+        float max = Math.max(1.0F, this.m_21233_());
+        float raw = AngelGuard.readRawHealth(this);
+        float core = AngelGuard.coreHealth(this);
+        if (Float.isNaN(core) || !Float.isFinite(core) || core <= 0.0F) {
+            if (!this.getPhase().combat() || !Float.isFinite(raw) || raw <= 0.0F) {
+                core = max;
+            } else {
+                core = Math.min(max, raw);
+            }
+            AngelGuard.setVital(this, core);
+        }
+        if (!this.getPhase().combat() && !this.reviving) {
+            if (core != max) {
+                core = max;
+                AngelGuard.setVital(this, core);
+                tampered = true;
+            }
+        }
+        if (core > max) {
+            core = max;
+            AngelGuard.setVital(this, core);
+            tampered = true;
+        }
+        if (!Float.isFinite(raw) || Math.abs(raw - core) > 0.001F) {
+            if (!Float.isFinite(raw)) {
+                this.recordCodeAttackReflection(null, null, -1.0F);
+            } else if (raw < core - 0.001F) {
+                this.recordCodeAttackReflection(null, null, core - raw);
+            }
+            if (Float.isFinite(raw) && raw > core + 0.001F) {
+                AngelGuard.notePassiveTamper(this, "raw=" + raw + " core=" + core);
+            } else {
+                if (!Float.isFinite(raw) || raw <= 0.0F) {
+                    AngelGuard.noteExternalCodeTamper(this, "raw=" + raw + " core=" + core, null);
+                } else {
+                    AngelGuard.noteExternalTamper(this, "raw=" + raw + " core=" + core, null);
+                }
+                this.armCustomHitIFrame("vitalRaw");
+            }
+            this.writeAngelCoreRaw(core);
+            tampered = true;
+        }
+        if (calibrateBias) {
+            // R2006：外部返回值偏移优先定位并归零同步偏移字段；识别不了再用线性补偿兜底并立刻验证。
+            float reported = this.m_21223_();
+            if (!Float.isFinite(reported) && AngelGuard.sanitizeNonFiniteSyncedData(this)) {
+                this.recordCodeAttackReflection(null, null, -1.0F);
+                AngelGuard.noteExternalCodeTamper(this, "syncedNonFinite", null);
+                this.armCustomHitIFrame("vitalSynced");
+                tampered = true;
+                reported = this.m_21223_();
+            }
+            float beforeBias = AngelGuard.returnBias(this);
+            if (Float.isFinite(reported)) {
+                float offset = reported - core - beforeBias;
+                if (Math.abs(offset) > 0.001F) {
+                    if (AngelGuard.clearExternalSyncedDelta(this, offset)) {
+                        this.recordCodeAttackReflection(null, null, Math.max(0.0F, Math.abs(offset)));
+                        if (offset >= 0.0F) {
+                            AngelGuard.notePassiveTamper(this,
+                                    "healthOffset=" + offset + " core=" + core);
+                        } else {
+                            AngelGuard.noteExternalTamper(this,
+                                    "healthOffset=" + offset + " core=" + core, null);
+                            this.armCustomHitIFrame("vitalOffset");
+                        }
+                        float verified = this.m_21223_();
+                        float currentBias = AngelGuard.returnBias(this);
+                        if (!Float.isFinite(verified) || Math.abs(verified - core) > 0.01F) {
+                            float candidate = currentBias + (core - verified);
+                            if (Float.isFinite(candidate) && Math.abs(candidate) <= 1.0E6F) {
+                                AngelGuard.setReturnBias(this, candidate);
+                                float check = this.m_21223_();
+                                if (!Float.isFinite(check) || Math.abs(check - core) > 0.01F) {
+                                    AngelGuard.setReturnBias(this, currentBias);
+                                }
+                            }
+                        }
+                        tampered = true;
+                    } else {
+                        float candidate = beforeBias + (core - reported);
+                        if (Float.isFinite(candidate) && Math.abs(candidate) <= 1.0E6F) {
+                            AngelGuard.setReturnBias(this, candidate);
+                            float verified = this.m_21223_();
+                            if (!Float.isFinite(verified) || Math.abs(verified - core) > 0.01F) {
+                                AngelGuard.setReturnBias(this, beforeBias);
+                            }
+                        }
+                        if (reported >= core) {
+                            AngelGuard.notePassiveTamper(this,
+                                    "reported=" + reported + " core=" + core);
+                        } else {
+                            AngelGuard.noteExternalTamper(this,
+                                    "reported=" + reported + " core=" + core, null);
+                            this.armCustomHitIFrame("vitalReported");
+                        }
+                        tampered = true;
+                    }
+                } else if (Math.abs(beforeBias) > 0.001F) {
+                    AngelGuard.setReturnBias(this, 0.0F);
+                    float verified = this.m_21223_();
+                    if (!Float.isFinite(verified) || Math.abs(verified - core) > 0.01F) {
+                        float candidate = core - verified;
+                        if (Float.isFinite(candidate) && Math.abs(candidate) <= 1.0E6F) {
+                            AngelGuard.setReturnBias(this, candidate);
+                        } else {
+                            AngelGuard.setReturnBias(this, beforeBias);
+                        }
+                    }
+                }
+            } else {
+                AngelGuard.noteExternalTamper(this, "reported=" + reported + " core=" + core, null);
+                this.armCustomHitIFrame("vitalReported");
+                tampered = true;
+            }
+        }
+        if (this.f_20890_ || this.f_20919_ > 0
+                || this.m_20089_() == net.minecraft.world.entity.Pose.DYING) {
+            this.f_20890_ = false;
+            this.f_20919_ = 0;
+            if (this.m_20089_() == net.minecraft.world.entity.Pose.DYING) {
+                this.m_20124_(net.minecraft.world.entity.Pose.STANDING);
+            }
+            this.recordCodeAttackReflection(null, null, -1.0F);
+            AngelGuard.noteExternalRemovalTamper(this, "deadFields");
+            this.armCustomHitIFrame("deadFields");
+            tampered = true;
+        }
+        if (tampered) {
+            this.lastHealth = core;
+            this.lastHealthSet = true;
+        }
+        return tampered;
+    }
+
+    /**
+     * R2022：记录玩家正在左键攻击她——某些神器绕过 hurt 直接 setHealth / 写同步血量，
+     * 没有 DamageSource 可判玩家；由 AttackEntityEvent 在同一拍留下上下文。
+     */
+    public void notePlayerAttackContext(Player player) {
+        if (player == null || this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
+        this.recentPlayerAttackId = player.m_20148_();
+        this.recentPlayerAttackTick = this.f_19797_;
+    }
+
+    private boolean hasRecentPlayerAttackContext() {
+        if (this.recentPlayerAttackId == null || this.m_9236_() == null
+                || this.m_9236_().f_46443_) {
+            return false;
+        }
+        int age = this.f_19797_ - this.recentPlayerAttackTick;
+        if (age != 0) {
+            this.recentPlayerAttackId = null;
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * R2022：玩家神器绕过 hurt 直接写血时按玩家路径收口——0 态触发特殊离场（逃跑），
+     * 战斗态走图腾 / 换段 / 败北结算。处理后清掉上下文，避免同拍后续写血重复触发。
+     */
+    public boolean handlePlayerArtifactLethalWrite() {
+        // R2084：5 秒硬防护窗口内连玩家神器直写血也按无效处理。
+        if (this.isCapGuarded()) {
+            return true;
+        }
+        if (this.m_9236_() == null || this.m_9236_().f_46443_
+                || !AngelGuard.isProtected(this) || !this.hasRecentPlayerAttackContext()) {
+            return false;
+        }
+        UUID attackerId = this.recentPlayerAttackId;
+        this.recentPlayerAttackId = null;
+        this.recentPlayerAttackTick = -1;
+        Player attacker = this.m_9236_() instanceof ServerLevel server
+                && attackerId != null && server.m_8791_(attackerId) instanceof Player player
+                ? player : null;
+        boolean combat = this.getPhase().combat();
+        com.maidsmart.tool.PromaidLog.log("天使", "玩家神器直写血→"
+                + (combat ? "战斗致命结算" : "0态强制离场")
+                + " phase=" + this.getPhase().index()
+                + (attacker == null ? "" : " player=" + attacker.m_6302_()));
+        if (!combat) {
+            this.forcedLeave();
+            return true;
+        }
+        DamageSource source = attacker == null
+                ? null : attacker.m_269291_().m_269075_(attacker);
+        this.resolveLethal(source);
+        return true;
+    }
+
+    /** R2004：登记一次外部代码攻击的反射载荷（来源可空；amount<=0 或非有限表示致死类攻击）。 */
+    public void recordCodeAttackReflection(Entity attacker, DamageSource source, float amount) {
+        if (attacker != null && !(attacker instanceof Player) && !isPlayerSide(attacker)) {
+            AngelGuard.noteAggressor(this, attacker);
+        }
+        float normalized = (!Float.isFinite(amount) || amount <= 0.0F) ? -1.0F : amount;
+        if (this.codeReflectAmount == 0.0F) {
+            this.codeReflectAmount = normalized;
+            this.codeReflectSource = source;
+        } else if (this.codeReflectAmount > 0.0F) {
+            if (normalized < 0.0F || normalized > this.codeReflectAmount) {
+                this.codeReflectAmount = normalized;
+                if (source != null) {
+                    this.codeReflectSource = source;
+                }
+            }
+        } else if (this.codeReflectSource == null && source != null) {
+            this.codeReflectSource = source;
+        }
+    }
+
+    /** R2004：清空待反射载荷。 */
+    public void clearCodeAttackReflection() {
+        this.codeReflectSource = null;
+        this.codeReflectAmount = 0.0F;
+    }
+
+    /** R2109：记录非玩家极端致死攻击者（≥1e9），仅作后续恶意写血/列表清理的归因线索。 */
+    private void noteExtremeExternalAttacker(DamageSource source, float amount) {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
+        if (amount < AngelGuard.EXTREME_LETHAL_DAMAGE) {
+            return;
+        }
+        Entity cause = damageSourceCause(source);
+        if (cause != null && !(cause instanceof Player) && !isPlayerSide(cause)) {
+            AngelGuard.noteExtremeAggressor(this, cause);
+        }
+    }
+
+    /** R2003：外部强力代码攻击判据（极端数值、非有限值或近期外部改写后的攻击）。 */
+    private boolean isExternalCodeAttack(DamageSource source, float amount) {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return false;
+        }
+        Entity cause = damageSourceCause(source);
+        if (cause instanceof Player || isPlayerSide(cause)) {
+            return false;
+        }
+        // R2105：只把非有限/负数当代码攻击；普通高额有限伤害（如 Boss 的 2.147e9）不再自动反击。
+        return !Float.isFinite(amount) || amount < 0.0F;
+    }
+
+    /** R2003/R2004：外部代码攻击处理：0 态回满；战斗态补回权柄并按原伤害/致死量原路反射。 */
+    private void handleExternalCodeAttack(DamageSource source, float amount, String what) {
+        Entity cause = damageSourceCause(source);
+        if (cause != null && !(cause instanceof Player) && !isPlayerSide(cause)) {
+            AngelGuard.noteAggressor(this, cause);
+        }
+        this.recordCodeAttackReflection(cause, source, amount);
+        AngelGuard.noteExternalCodeTamper(this, what, cause);
+        this.armCustomHitIFrame("codeAttack");
+        this.reconcileVitalCore(false);
+        if (this.getPhase().combat() && this.m_9236_() instanceof ServerLevel server) {
+            this.processExternalRetaliation(server);
+        }
+    }
+
+    /**
+     * R2108：仅处理真正的代码级攻击（非有限/负伤害、致死级外部写血）；普通有限 Boss 攻击、
+     * 传送/位置/移除等被动拦截只清 pending，不自动处决。命中后把记录的攻击者交给
+     * AngelSpellSchool.retaliateCodeAttack，由 AngelPunishment 清血库、强删实体并清理引用目标的静态宿主。
+     */
+    public void processExternalRetaliation(ServerLevel server) {
+        boolean pending = AngelGuard.hasPendingRetaliation(this);
+        boolean codeAttack = pending && AngelGuard.hasPendingCodeAttack(this);
+        String reason = codeAttack ? AngelGuard.codeAttackReason(this) : null;
+        UUID attackerId = codeAttack ? AngelGuard.takePendingRetaliation(this) : null;
+        AngelGuard.clearPendingRetaliation(this);
+        this.clearCodeAttackReflection();
+        if (!codeAttack) {
+            return;
+        }
+        if (!this.getPhase().combat() || server == null || this.m_9236_() != server) {
+            com.maidsmart.tool.PromaidLog.log("天使反击", "忽略：非战斗态或维度不符 原因=" + reason);
+            return;
+        }
+        LivingEntity target = null;
+        boolean fallback = false;
+        if (attackerId != null) {
+            Entity found = server.m_8791_(attackerId);
+            if (found instanceof LivingEntity lv && this.isValidRetaliationTarget(lv)) {
+                target = lv;
+            }
+        }
+        if (target == null) {
+            // R2112：恶意副作用没有直接攻击者时，依次回退最近伤害来源、当前目标、64 格内敌对单位。
+            fallback = true;
+            LivingEntity last = this.m_21188_();
+            if (this.isValidRetaliationTarget(last)) {
+                target = last;
+            } else {
+                LivingEntity current = this.m_5448_();
+                if (this.isValidRetaliationTarget(current)) {
+                    target = current;
+                } else {
+                    target = this.findNearbyExternalAggressor(server);
+                }
+            }
+        }
+        if (target == null) {
+            com.maidsmart.tool.PromaidLog.log("天使反击", "忽略：无有效攻击者 原因=" + reason);
+            return;
+        }
+        UUID claimId = target.m_20148_();
+        if (!AngelGuard.claimRetaliation(this, claimId)) {
+            return;
+        }
+        String why = reason == null || reason.isBlank() ? "外部代码攻击" : reason;
+        com.maidsmart.combat.AngelSpellSchool.retaliateCodeAttack(this, target, why);
+        com.maidsmart.tool.PromaidLog.log("天使反击", "目标=" + target.m_7755_().getString()
+                + "#" + target.m_19879_() + " 处决=致死 原因=" + why
+                + (fallback ? " 归因=回退" : "")
+                + " 结果=hp=" + target.m_21223_() + " alive=" + target.m_6084_()
+                + " removed=" + target.m_213877_());
+    }
+    private boolean isValidRetaliationTarget(LivingEntity target) {
+        return target != null && target != this && target.m_9236_() == this.m_9236_()
+                && target.m_6084_() && !target.m_5833_()
+                && !(target instanceof Player) && !isPlayerSide(target)
+                && !(target instanceof EntityBulletAngel)
+                && !AngelHatmod.isSparedSource(target);
+    }
+
+    private LivingEntity findNearbyExternalAggressor(ServerLevel server) {
+        AABB box = this.m_20191_().m_82400_(64.0D);
+        LivingEntity best = null;
+        double bestSqr = Double.MAX_VALUE;
+        for (LivingEntity candidate : server.m_6443_(LivingEntity.class, box, e -> true)) {
+            if (!this.isValidRetaliationTarget(candidate)) {
+                continue;
+            }
+            boolean hostile = candidate instanceof net.minecraft.world.entity.monster.Enemy
+                    || (candidate instanceof Mob mob && mob.m_5448_() == this);
+            if (!hostile) {
+                continue;
+            }
+            double dist = candidate.m_20275_(this.m_20185_(), this.m_20186_(), this.m_20189_());
+            if (dist < bestSqr) {
+                bestSqr = dist;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    @Override
+    public void m_21153_(float health) {
+        // R2084：5 秒硬防护窗口内拒绝一切外部直接写血（含玩家神器直写）。
+        if (!this.m_9236_().f_46443_ && !AngelGuard.isInternalHealthWrite()
+                && !this.inHurtPipeline && !this.inActuallyHurt && this.isCapGuarded()) {
+            // R2112：硬防护窗口内也记录恶意的非有限/负/零写血；玩家神器走玩家上下文，不计代码攻击。
+            boolean lethal = !Float.isFinite(health) || health <= 0.0F;
+            if (lethal && !this.hasRecentPlayerAttackContext()) {
+                this.recordCodeAttackReflection(null, null, -1.0F);
+                AngelGuard.noteExternalCodeTamper(this, "capGuardSetHealth=" + health, null);
+                if (this.getPhase().combat() && this.m_9236_() instanceof ServerLevel server) {
+                    this.processExternalRetaliation(server);
+                }
+            }
+            this.reconcileVitalCore(false);
+            return;
+        }
+        // R2022：玩家神器（如寰宇支配之剑）绕过 hurt 直写负血/0 血——有本拍玩家攻击上下文时
+        // 不按外部代码拦截，交回玩家路径：0 态特殊离场，战斗态图腾/换段/败北。
+        if (!this.m_9236_().f_46443_ && !AngelGuard.isInternalHealthWrite()
+                && !this.inHurtPipeline && !this.inActuallyHurt
+                && (!Float.isFinite(health) || health <= 0.0F)
+                && this.handlePlayerArtifactLethalWrite()) {
+            return;
+        }
+        if (Float.isNaN(health)) {
+            if (!this.m_9236_().f_46443_ && !AngelGuard.isInternalHealthWrite()) {
+                this.recordCodeAttackReflection(null, null, -1.0F);
+                AngelGuard.noteExternalCodeTamper(this, "setHealth=NaN", null);
+                if (this.getPhase().combat() && this.m_9236_() instanceof ServerLevel server) {
+                    this.processExternalRetaliation(server);
+                }
+            }
+            this.armIFrameOnExternalHealthWrite("healthNonFinite");
+            return;
+        }
+        if (health == Float.NEGATIVE_INFINITY) {
+            health = -Float.MAX_VALUE;
+        }
+        if (!Float.isFinite(health)) {
+            if (!this.m_9236_().f_46443_ && !AngelGuard.isInternalHealthWrite()) {
+                this.recordCodeAttackReflection(null, null, -1.0F);
+                AngelGuard.noteExternalCodeTamper(this, "setHealth=" + health, null);
+                if (this.getPhase().combat() && this.m_9236_() instanceof ServerLevel server) {
+                    this.processExternalRetaliation(server);
+                }
+            }
+            this.armIFrameOnExternalHealthWrite("healthNonFinite");
+            return;
+        }
+        if (!this.m_9236_().f_46443_ && !AngelGuard.isInternalHealthWrite()
+                && !this.inHurtPipeline && !this.inActuallyHurt
+                && AngelGuard.shouldBlockExternalHealthWrite(this, health)) {
+            if (!Float.isFinite(health) || health <= 0.0F) {
+                AngelGuard.noteExternalCodeTamper(this, "setHealth=" + health, null);
+            } else {
+                AngelGuard.noteExternalTamper(this, "setHealth=" + health, null);
+            }
+            this.reconcileVitalCore(false);
+            if (this.getPhase().combat() && this.m_9236_() instanceof ServerLevel server) {
+                this.processExternalRetaliation(server);
+            }
+            return;
+        }
+        if (health <= 0.0F && AngelExternalGuard.blocksExternalPoisonHealth(this)) {
+            return;
+        }
         if (health > 0.0F) {
-            // R1695：第 9 段归一期间，任何写入都不许超过当前生命上限——
-            // 外部治疗/饰品/雷击补回来的溢出部分当场削掉。
             if (this.getPhase().index() >= AngelRules.LAST_PHASE
                     && AngelRules.duelProtectionFor(this)
                     && health > this.m_21233_()) {
                 health = this.m_21233_();
             }
-            // R1470：被玩家连续命中时停止回血（再生/金苹果/自保治疗）；
-            // 复活与换段的满血写入不受影响，玩家仍需把当前段打空。
             boolean phaseHeal = this.f_19797_ - this.lastPhaseChangeTick <= 2;
-            if (!this.isReviving() && !phaseHeal && this.isHealSuppressed()
+            if (!this.reviving && !phaseHeal && this.isHealSuppressed()
                     && health > 1.0F && health > this.m_21223_()
                     && health <= this.m_21233_()) {
                 return;
             }
-            super.m_21153_(health);
+            this.writeAngelCoreRaw(health);
             return;
         }
         if (this.m_9236_().f_46443_) {
             return;
         }
-        // R1460：复活期间一律无视外部写血（神器打复活仍然无效）。只有 kill() 是后门。
-        if (this.isReviving()) {
-            return;
-        }
-        if (this.dying || this.farewell || this.leaving) {
+        if (this.reviving || this.dying || this.farewell || this.leaving) {
             return;
         }
         if (!this.getPhase().combat()) {
-            // R1419：0 态被直接写血抹掉——不走阶段，留下一句就走（不算死亡）
             this.forcedLeave();
             return;
         }
+        if (this.lethalHitSource == null) {
+            this.externalZeroPending = true;
+            this.externalZeroTick = this.f_19797_;
+            return;
+        }
+        this.externalZeroPending = false;
         this.resolveLethal(this.lethalHitSource);
     }
 
@@ -8466,6 +9693,10 @@ private void setReviving(boolean reviving) {
 
     @Override
     public void m_6034_(double x, double y, double z) {
+        if (!this.m_9236_().f_46443_ && !AngelGuard.isInternalPositionWrite()
+                && this.blockMaliciousPosition(x, y, z)) {
+            return;
+        }
         double oldX = this.m_20185_();
         double oldZ = this.m_20189_();
         if ((this.isReviving() || this.getPhase().combat())
@@ -8477,6 +9708,101 @@ private void setReviving(boolean reviving) {
         this.maybeMoveTornadoToAngel(oldX, oldZ);
     }
 
+    /** R2084：拒绝外部非有限/越界/哨兵/超锚点跳变的 setPos，并立即登记篡改与反击。 */
+    private boolean blockMaliciousPosition(double x, double y, double z) {
+        boolean finite = Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z);
+        boolean outOfWorld = !finite
+                || Math.abs(x) > 3.0E7D || Math.abs(z) > 3.0E7D
+                || y < -2048.0D || y > 1.0E6D
+                || (x <= -900.0D && y <= -900.0D && z <= -900.0D);
+        boolean jumped = false;
+        if (!outOfWorld && this.anchorSet && !this.teleportPermitted()
+                && !this.isRestoreRemoved() && !this.isSelfRemoving()) {
+            double dx = x - this.anchorX;
+            double dy = y - this.anchorY;
+            double dz = z - this.anchorZ;
+            jumped = dx * dx + dy * dy + dz * dz > UNWIND_ANCHOR_JUMP_SQR;
+        }
+        if (!outOfWorld && !jumped) {
+            return false;
+        }
+        if (!this.isRestoreRemoved() && !this.isSelfRemoving()) {
+            AngelGuard.logPositionBlocked(this, x, y, z);
+        }
+        return true;
+    }
+
+    /** R2084：本模组内部位置写入——绕开外部 setPos 拦截，只给锚点/演出/传送路径用。 */
+    private void setPosInternal(double x, double y, double z) {
+        AngelGuard.beginInternalPosition();
+        try {
+            this.m_6034_(x, y, z);
+        } finally {
+            AngelGuard.endInternalPosition();
+        }
+    }
+
+    /** R2084：拒绝外部写入非有限/极端速度（外模 Infinity 速度链同样拦下）。 */
+    private boolean blockMaliciousVelocity(Vec3 motion) {
+        if (motion == null) {
+            return true;
+        }
+        return !Double.isFinite(motion.f_82479_) || !Double.isFinite(motion.f_82480_)
+                || !Double.isFinite(motion.f_82481_)
+                || Math.abs(motion.f_82479_) > 1.0E4D
+                || Math.abs(motion.f_82480_) > 1.0E4D
+                || Math.abs(motion.f_82481_) > 1.0E4D;
+    }
+
+    /** R2086：外模直接写 deltaMovement 字段（绕过 setDeltaMovement）时的每拍兜底。 */
+    private void sanitizeMovementAfterExternalTamper() {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
+        Vec3 motion = this.m_20184_();
+        if (motion != null && !this.blockMaliciousVelocity(motion)) {
+            return;
+        }
+        Vec3 bad = motion == null ? Vec3.f_82478_ : motion;
+        this.m_20334_(0.0D, 0.0D, 0.0D);
+        AngelGuard.logVelocityBlocked(this, bad.f_82479_, bad.f_82480_, bad.f_82481_);
+    }
+
+    /** R2086：外部字段搬运被锚点拉回后，限频安排客户端实体重建，避免客户端停在异常坐标。 */
+    private void scheduleExternalPositionResync() {
+        if (this.m_9236_() == null || this.m_9236_().f_46443_) {
+            return;
+        }
+        if (this.f_19797_ - this.lastExternalPosResyncTick < 40) {
+            return;
+        }
+        this.lastExternalPosResyncTick = this.f_19797_;
+        com.maidsmart.command.MaidResyncCommand.scheduleForcedResync(this);
+    }
+
+    @Override
+    public void m_20256_(Vec3 motion) {
+        if (!this.m_9236_().f_46443_ && this.blockMaliciousVelocity(motion)) {
+            AngelGuard.logVelocityBlocked(this,
+                    motion == null ? Double.NaN : motion.f_82479_,
+                    motion == null ? Double.NaN : motion.f_82480_,
+                    motion == null ? Double.NaN : motion.f_82481_);
+            super.m_20256_(Vec3.f_82478_);
+            return;
+        }
+        super.m_20256_(motion);
+    }
+
+    @Override
+    public void m_20334_(double x, double y, double z) {
+        if (!this.m_9236_().f_46443_ && this.blockMaliciousVelocity(new Vec3(x, y, z))) {
+            AngelGuard.logVelocityBlocked(this, x, y, z);
+            super.m_20334_(0.0D, 0.0D, 0.0D);
+            return;
+        }
+        super.m_20334_(x, y, z);
+    }
+
     /**
      * R1376：走原版 {@code die()} 的死亡路径（寰宇支配之剑这类直接把血打到 0 的伤害）也要解锁。
      * 她自己的终局是 {@code beginDying} + {@code DISCARDED}，但绕不过这一条的伤害会进这里；
@@ -8485,16 +9811,102 @@ private void setReviving(boolean reviving) {
      * <p>R1418：战斗态被直接 {@code die()} 仍按图腾 / 换段 / 终局结算，不跳过阶段；
      * 登场、复活、退场与 0 态才走原版。
      */
+    /** R2007：伤害来源中的玩家本人（causing / direct 任一为 Player 都算玩家伤害）。 */
+    private static Player playerDamageSource(DamageSource source) {
+        if (source == null) {
+            return null;
+        }
+        if (source.m_7639_() instanceof Player player) {
+            return player;
+        }
+        if (source.m_7640_() instanceof Player player) {
+            return player;
+        }
+        return null;
+    }
+
+    /**
+     * R2007：玩家神器可能把玩家放在 directEntity、把目标放在 causingEntity（例如永爱之刃），
+     * 必须检查两个字段；玩家本人或玩家阵营来源都按玩家路径放行。
+     */
+    private static boolean isPlayerDamageSource(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        Entity causing = source.m_7639_();
+        Entity direct = source.m_7640_();
+        return causing instanceof Player || direct instanceof Player
+                || isPlayerSide(causing) || isPlayerSide(direct);
+    }
+
+    /** R2007：伤害归因实体——优先玩家本人/玩家阵营，避免反向 DamageSource 把玩家攻击当成外部代码攻击。 */
+    private static Entity damageSourceCause(DamageSource source) {
+        if (source == null) {
+            return null;
+        }
+        Entity causing = source.m_7639_();
+        Entity direct = source.m_7640_();
+        if (causing instanceof Player || isPlayerSide(causing)) {
+            return causing;
+        }
+        if (direct instanceof Player || isPlayerSide(direct)) {
+            return direct;
+        }
+        return causing != null ? causing : direct;
+    }
+
     @Override
     public void m_6667_(DamageSource source) {
+        // R2084：5 秒硬防护窗口内拒绝外部直接 die()。
+        if (!this.m_9236_().f_46443_ && this.isCapGuarded()) {
+            this.reconcileVitalCore(false);
+            return;
+        }
         // R1790：殉道坛天使没有真正的死亡——直接清空状态回中心；R1791 切磋场次放行败北演出
         if (!this.m_9236_().f_46443_ && this.isAltarAnchored() && !this.isAltarDuelFlow()) {
             this.resetToIdle();
             return;
         }
+        // R2002/R2003：非玩家外部直接 die()（绕过伤害管线的处决调用）不再消失或推段——
+        // 0 态回满，非 0 态补回权柄并原路反击；真实伤害管线与玩家来源保留既有结算。
+        boolean noCause = source == null
+                || (source.m_7639_() == null && source.m_7640_() == null);
+        if (!this.m_9236_().f_46443_
+                && AngelGuard.isRemovalProtected(this) && !isPlayerDamageSource(source)
+                && (noCause
+                    || (!this.inHurtPipeline && !this.inActuallyHurt && this.lethalHitSource == null))) {
+            // R2103：不再用 recentTamper 把真实伤害管线里的致命一击误判成外部 die() 处决。
+            Entity src = damageSourceCause(source);
+            if (src != null && !(src instanceof Player) && !isPlayerSide(src)) {
+                AngelGuard.noteAggressor(this, src);
+            }
+            this.recordCodeAttackReflection(src, source, -1.0F);
+            AngelGuard.noteExternalCodeTamper(this, "die", src);
+            AngelGuard.logDeathBlocked(this, src == null ? "无来源" : src.m_20078_());
+            if (!this.dying && !this.farewell && !this.leaving) {
+                this.restoreAfterExternalDeathExecution();
+                // R2029：外部处决链会以 deathTime > 0 作 reallyDead() 短路条件；同一次调用内先置 20，
+                // 阻止其继续 remove/hardKill/广播删除包，下一拍 reconcileVitalCore 再清回 0。
+                if (!this.isRestoreRemoved() && !this.isSelfRemoving()) {
+                    this.f_20919_ = Math.max(this.f_20919_, 20);
+                }
+            } else {
+                // R2086：死亡/送别/离场演出期间也不允许外模用直接 die() 推进或抹掉；只清掉被强写的移除标记。
+                this.guardClearRemovalReason();
+            }
+            if (this.getPhase().combat() && this.m_9236_() instanceof ServerLevel server) {
+                this.processExternalRetaliation(server);
+            }
+            return;
+        }
         // R1565：进门先清女仆肢解痕迹（爆头效果锚 + md_* 标签 + 断腿移速修正）
         this.scrubDismemberState();
         if (!this.m_9236_().f_46443_) {
+            if (this.externalZeroPending && AngelRules.isLethalWeaponSource(source)) {
+                this.externalZeroPending = false;
+                com.maidsmart.tool.PromaidLog.log("限伤", "挡下致命武器处决");
+                return;
+            }
             // R1605：排查"终段突然死亡"——每一次真 die() 的来源与当时状态都留一行
             com.maidsmart.tool.PromaidLog.log("天使die", "类型=" + source.m_19385_()
                     + " 致死者=" + (source.m_7639_() == null ? "无"
@@ -8503,7 +9915,7 @@ private void setReviving(boolean reviving) {
                     + " 段=" + this.getPhase().index() + " 血=" + this.m_21223_()
                     + " dying=" + this.dying + " farewell=" + this.farewell
                     + " leaving=" + this.leaving + " rev=" + this.isReviving()
-                    + " selfRemoving=" + this.selfRemoving);
+                    + " selfRemoving=" + this.isSelfRemoving());
             if (this.leaving || this.farewell) {
                 return;
             }
@@ -8515,7 +9927,7 @@ private void setReviving(boolean reviving) {
                 if (this.getPhase().combat()) {
                     if (this.m_21223_() <= 0.0F) {
                         // 有些处决先写 0 血再调 die：先抬回 1 血，换段 / 终局才有活人可结算
-                        this.m_21153_(1.0F);
+                        this.applyAngelCore(1.0F);
                     }
                     this.resolveLethal(source);
                 } else {
@@ -8553,8 +9965,8 @@ private void setReviving(boolean reviving) {
         AngelArsenal.standDown(this);
         if (this.m_9236_() instanceof ServerLevel server) {
             this.releaseRetiredAllies(server);
-            boolean cheap = source == null
-                    || !(source.m_7639_() instanceof Player killer) || killer.m_7500_();
+            Player killer = playerDamageSource(source);
+            boolean cheap = killer == null || killer.m_7500_();
             // R1406：非玩家开战的终局也有自己的一套，不共用切磋的「夸一句 / 调侃」
             Component line;
             if (this.battleOrigin != 0) {
@@ -8598,12 +10010,13 @@ private void setReviving(boolean reviving) {
         if (this.dying) {
             return;
         }
+        this.capGuardUntil = 0;
         // R1741：倒下 / 退场同样硬停法术，别让她在演出里继续放连发
         com.maidsmart.combat.MaidSpellCastCompat.stopCasting(this);
         // R1687：切磋败北是「向后跌坐 + 挠头」，不再升天——升天特效与上浮全部跳过
         // R1699：整套摔倒→挠头→拍灰→起身动画 5.4 秒，切磋场次单独延长演出时长
         boolean duelDefeat = AngelRules.duelProtectionFor(this);
-        this.dying = true;
+        this.setGuardDying(true);
         this.dyingTicks = duelDefeat ? AngelRules.duelFallTicks() : AngelRules.DYING_TICKS;
         if (this.m_9236_() instanceof ServerLevel timeServer
                 && this.battleOrigin == 0 && this.challenger != null
@@ -8634,7 +10047,7 @@ private void setReviving(boolean reviving) {
                         net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                         net.minecraft.util.Mth.m_14107_(this.m_20185_()),
                         net.minecraft.util.Mth.m_14107_(this.m_20189_()));
-                this.m_6034_(this.m_20185_(), gy, this.m_20189_());
+                this.setPosInternal(this.m_20185_(), gy, this.m_20189_());
             } else {
                 // R1402：升天开始（白闪 + 低吼），不再是倒地
                 AngelVfx.ascendStart(server, this);
@@ -8676,7 +10089,7 @@ private void setReviving(boolean reviving) {
                 // R1730：先**无条件**退出死亡态，再跑收尾——resetToIdle 里任何一步抛异常，
                 // 客户端都会被留在 HOLD 的倒地最后一帧上（「姿势卡死在倒地」的成因）。
                 // 死亡态一退、状态包先行，客户端立刻回 idle；收尾再抛也不影响姿势。
-                this.dying = false;
+                this.setGuardDying(false);
                 this.dyingTicks = 0;
                 this.m_20331_(false);
                 this.m_20242_(false);
@@ -8737,8 +10150,8 @@ private void setReviving(boolean reviving) {
         if (this.dying || this.farewell || this.leaving || this.isReviving()) {
             return;
         }
-        if (this.battleOrigin != 0 || this.challenger == null || !this.isChallenger(player)
-                || player.m_7500_()) {
+        // R1958：创造模式 /kill 等死亡同样必须收场——旧版跳过创造模式会让战斗段永远挂着。
+        if (this.battleOrigin != 0 || this.challenger == null || !this.isChallenger(player)) {
             return;
         }
         if (!this.getPhase().combat() && !this.intro && !this.isReviving()) {
@@ -8746,6 +10159,31 @@ private void setReviving(boolean reviving) {
         }
         this.memoryDuelLoss(player.m_20148_());
         this.endDuel("chat.maid_smart.angel.duelFallen");
+    }
+
+    /**
+     * R2105：挑战者被清除（/kill、虚空/出界、外部移除或离线）——放宽逃逸判定：
+     * 说逃逸语音，并按收场流程写血回满（endBattle → resetToIdle → applyAngelCore(max)）。
+     */
+    public void onChallengerCleared(Player player) {
+        if (this.dying || this.farewell || this.leaving || this.isReviving()) {
+            return;
+        }
+        if (this.battleOrigin != 0 || this.challenger == null) {
+            return;
+        }
+        if (player != null && !this.isChallenger(player)) {
+            return;
+        }
+        if (!this.getPhase().combat() && !this.intro) {
+            return;
+        }
+        this.altarExitSaid = true;
+        this.memoryDuelFlee(this.challenger);
+        this.sayPool("chat.maid_smart.angel.fled", 1);
+        com.maidsmart.tool.PromaidLog.log("切磋", "挑战者被清除 → 逃逸语音并收场"
+                + (player == null ? "" : " player=" + player.m_20149_()));
+        this.endBattle();
     }
 
     /** R1800：切磋中在保护范围遭遇致命坠落——直接按「挑战者倒下」判负收场（复活期间同样收场）。 */
@@ -9624,11 +11062,11 @@ private void setReviving(boolean reviving) {
             if (angel == keeper) {
                 continue;
             }
-            angel.selfRemoving = true;
+            angel.setGuardSelfRemoving(true);
             try {
                 angel.m_146870_();
             } finally {
-                angel.selfRemoving = false;
+                angel.setGuardSelfRemoving(false);
             }
             com.maidsmart.angel.AngelUnwindHeal.forget(angel);
             com.maidsmart.tool.PromaidLog.log("枪弹天使", "多只天使在场 → 收掉重复的一只（保留 id="
@@ -9654,30 +11092,31 @@ private void setReviving(boolean reviving) {
     /** R1561：世界里是否已有更早存在的天使（实体 id 更小）；只用于拦本次新生成。 */
     /** R1830：保险恢复专用强制移除——绕过 remove() 的外模拦截与自愈登记。 */
     public void forceRemoveForRestore() {
-        this.selfRemoving = true;
-        this.restoreRemoved = true;
+        this.setGuardSelfRemoving(true);
+        this.setGuardRestoreRemoved(true);
         try {
             com.maidsmart.angel.AngelUnwindHeal.forget(this);
             this.clearLocator();
             this.m_146870_();
         } finally {
-            this.selfRemoving = false;
+            this.setGuardSelfRemoving(false);
         }
     }
 
     /** R1858：已由 restore / 生成拦截永久清场——自愈逻辑必须放行，不能再登记回世界。 */
     public boolean isRestoreRemoved() {
-        return this.restoreRemoved;
+        return this.guardRestoreRemovedFlag();
     }
 
     /** R1564：生成拦截专用退场——静默消失，绝不触发 forcedLeave 语音/掉书那条拦截链。 */
     public void discardAsSpawnBlocked() {
-        this.selfRemoving = true;
-        this.restoreRemoved = true;
+        this.setGuardSelfRemoving(true);
+        this.setGuardRestoreRemoved(true);
         try {
+            com.maidsmart.angel.AngelUnwindHeal.forget(this);
             this.m_146870_();
         } finally {
-            this.selfRemoving = false;
+            this.setGuardSelfRemoving(false);
         }
     }
 
@@ -10146,12 +11585,61 @@ private void setReviving(boolean reviving) {
         }
     }
 
+    /** R2045：技能动作/施法期间原地停步：不接收位移、不推进导航。 */
+    private boolean holdStillForCast() {
+        return !this.m_9236_().f_46443_
+                && com.maidsmart.angel.AngelRules.duelProtectionFor(this)
+                && com.maidsmart.angel.AngelSpellAnimations.isActive(this);
+    }
+
+    @Override
+    public void m_7023_(net.minecraft.world.phys.Vec3 travelVector) {
+        if (this.holdStillForCast()) {
+            this.m_20334_(0.0D, 0.0D, 0.0D);
+            return;
+        }
+        super.m_7023_(travelVector);
+    }
+
     @Override
     public void m_8119_() {
         if (!this.m_9236_().f_46443_) {
+            this.enforceOwnerLock();
+            if (this.holdStillForCast()) {
+                if (!this.castPositionLocked) {
+                    this.castPositionLocked = true;
+                    this.castAnchorX = this.m_20185_();
+                    this.castAnchorY = this.m_20186_();
+                    this.castAnchorZ = this.m_20189_();
+                }
+                this.m_20334_(0.0D, 0.0D, 0.0D);
+                this.f_19789_ = 0.0F;
+                this.m_21573_().m_26573_();
+            } else {
+                this.castPositionLocked = false;
+            }
+            // R2035：自定义受击无敌帧逐拍递减；锁定最大生命值并清掉外部 MAX_HEALTH 改动。
+            if (this.customHitIFrameTicks > 0) {
+                this.customHitIFrameTicks--;
+            }
+            this.enforceLockedMaxHealth();
+            // R2006：先调和权柄血量并清理外部同步偏移，再恢复位移、报到并保持原区块票。
+            this.reconcileVitalCore();
+            this.unwindRestore();
+            com.maidsmart.angel.AngelUnwindHeal.track(this);
+            if (this.m_9236_() instanceof ServerLevel vitalServer) {
+                this.processExternalRetaliation(vitalServer);
+            }
             // R1807：外模写入屏蔽——必须在 super.tick（女仆 MaidTickEvent）之前清一次
             MaidCuteActivityShield.tick(this);
             ExternalStatShield.tick(this);
+            AngelExternalGuard.tick(this);
+            if (this.isPlayerDuel()) {
+                AngelLoadout.stripDuelProjectileProtect(this);
+            }
+            if (this.isFrostwingActive()) {
+                AngelFrostwing.tick(this, this.m_9236_().m_46467_());
+            }
             // R1812：切磋期间每 5 秒清一次坛内新增方块/液体（不再只在开战与收场）
             if (this.isAltarAnchored() && this.getPhase().combat()
                     && this.m_9236_() instanceof ServerLevel purgeServer
@@ -10171,7 +11659,7 @@ private void setReviving(boolean reviving) {
             // R1883：玩家阵营单位在场时白心计时暂停；天使同时进入临时霸体。
             this.tickDuelAllies();
             this.tickSuperArmor();
-            // R1879：切磋每 10 秒给挑战者补白心（1~3 段 5 颗，4 段 5 颗，5~9 段 10 颗；独立于金苹果/夺器的吸收）
+            // R1938：切磋每 10 秒给挑战者补白心（1~4 段 2.5 颗/5 点，5~9 段 5 颗/10 点；独立于金苹果/夺器的吸收）
             if (this.isPlayerDuel()) {
                 Player heartPlayer = this.challengerPlayer();
                 if (heartPlayer != null && !heartPlayer.m_7500_() && !heartPlayer.m_5833_()) {
@@ -10204,7 +11692,7 @@ private void setReviving(boolean reviving) {
                         && other.m_20148_().compareTo(this.m_20148_()) < 0))) {
                     com.maidsmart.tool.PromaidLog.log("枪弹天使",
                             "场上已有天使，重复召唤的自散");
-                    this.m_146870_();
+                    this.discardAsSpawnBlocked();
                     return;
                 }
             }
@@ -10236,14 +11724,14 @@ private void setReviving(boolean reviving) {
                 this.m_21195_(net.minecraft.world.effect.MobEffects.f_19605_);
                 if (this.lastHealthSet && AngelRules.duelProtectionFor(this)
                         && this.m_21223_() > this.lastHealth + 0.01F) {
-                    this.m_21153_(this.lastHealth);
+                    this.applyAngelCore(this.lastHealth);
                 }
             }
             // R1697：第 9 段时刻监听——任何时刻超过当前上限的血量，每拍削回上限
             if (this.getPhase().index() >= AngelRules.LAST_PHASE
                     && AngelRules.duelProtectionFor(this)
                     && this.m_21223_() > this.m_21233_()) {
-                this.m_21153_(this.m_21233_());
+                this.applyAngelCore(this.m_21233_());
             }
             this.lastHealth = this.m_21223_();
             this.lastHealthSet = true;
@@ -10343,6 +11831,7 @@ private void setReviving(boolean reviving) {
             // R1807：super.tick 里外模刚写完的动画/气泡/状态，再擦一遍
             MaidCuteActivityShield.tick(this);
             ExternalStatShield.tick(this);
+            AngelExternalGuard.tick(this);
         }
         // R1790：殉道坛天使 0 态钉在结构中心
         if (!this.m_9236_().f_46443_ && this.isAltarAnchored()
@@ -10398,7 +11887,16 @@ private void setReviving(boolean reviving) {
             if (this.feedHandUntil > 0 && this.f_19797_ >= this.feedHandUntil) {
                 this.clearFeedHand();
             }
-            // R1475：被外模写死时抬回活人，交回图腾 / 换段 / 复活链
+            if (this.externalZeroPending && this.f_19797_ > this.externalZeroTick) {
+                this.externalZeroPending = false;
+                if (!this.isReviving() && !this.dying && !this.farewell && !this.leaving
+                        && this.getPhase().combat()) {
+                    this.resolveLethal(null);
+                }
+            }
+            // R2002：每拍末尾复核位置锚点（含 AI 未运行的定身态）；再清外部致死字段。
+            this.tickUnwindAnchor();
+            // R1475：被外模写死时抬回活人；R2002 起只还原生命/死亡标记，不推进阶段。
             this.guardForcedDeath();
             // R1565：女仆肢解的爆头/断腿痕迹每拍清空（效果是无限时长挂锚，40 拍擦标签够不着）
             this.scrubDismemberState();
@@ -10429,7 +11927,14 @@ private void setReviving(boolean reviving) {
                 com.maidsmart.combat.MaidMaceSmashBehavior.watchdog(this, now);
             }
             // R1514：红外瞄准线要跟手——有目标时 5 拍推一次，其余仍 20 拍
-            if (this.f_19797_ % (this.laserActive() ? 5 : 20) == 0) {
+            // R1920：霜翼激活且有目标时也按 5 拍刷新瞄准点，枪身能跟上移动目标。
+            // R2061：重锤跃起期间逐拍同步上升/下落状态，进入/离开跃起当拍立即补发。
+            int leapVisual = AngelStateNetworking.leapVisualState(this);
+            boolean leapVisualChanged = leapVisual != this.maceLeapStateSynced;
+            this.maceLeapStateSynced = leapVisual;
+            if (leapVisual > 0 || leapVisualChanged
+                    || this.f_19797_ % ((this.laserActive()
+                    || (this.isFrostwingActive() && this.m_5448_() != null)) ? 5 : 20) == 0) {
                 AngelStateNetworking.send(this);
             }
             // R1505：这一拍自己的末速度先存档，供下拍把娃娃注入的分量撤回去；再走外部拖拽对抗
@@ -10442,6 +11947,16 @@ private void setReviving(boolean reviving) {
             this.tickExternalControl();
             this.flushVoice();
             this.domainMarkTickEnd();
+            if (this.castPositionLocked) {
+                if (this.holdStillForCast()) {
+                    this.setPosInternal(this.castAnchorX, this.castAnchorY, this.castAnchorZ);
+                    this.m_20334_(0.0D, 0.0D, 0.0D);
+                    this.f_19789_ = 0.0F;
+                    this.m_21573_().m_26573_();
+                } else {
+                    this.castPositionLocked = false;
+                }
+            }
             this.freezeProbe("tick-out", false);
         } else {
             // R1483：客户端登记龙卷风柱，粒子取光用
@@ -10658,6 +12173,9 @@ private void setReviving(boolean reviving) {
     static boolean isDreamCrystal(ItemStack stack) {
         if (stack.m_41619_()) {
             return false;
+        }
+        if (AngelAddonSupport.isFallbackDreamCatCrystal(stack)) {
+            return true;
         }
         net.minecraft.resources.ResourceLocation id =
                 net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.m_41720_());
@@ -11605,7 +13123,7 @@ private void setReviving(boolean reviving) {
         // R1445：龙卷风炮台 tick——第 4 段起常驻（读档后按当前段位补召唤）。
         // 水平跟随、齐射、卷人都在实体侧；粒子与炮弹结算在 AngelVfx。
         if (this.m_9236_() instanceof ServerLevel tornadoServer) {
-            // R1788：6~8 段每 20 秒临时切 2~3 段姿态（下地、不用爆炸物）
+            // R1788/R2065：6~8 段每 30 秒切 10 秒三叉戟姿态（下地、不用爆炸物；施法中延后）
             this.tickDuelStyle(tornadoServer);
             if (!this.tornadoFxSet && !this.dying && !this.farewell && !this.leaving
                     && !this.duelAttackPaused() && this.getPhase().index() >= 4) {
@@ -11623,6 +13141,8 @@ private void setReviving(boolean reviving) {
                 this.tickElytraGrace(tornadoServer);
                 this.tickElytraPunish(tornadoServer, elytraPhase);
             }
+            // R2112：飞天续航不再挂在龙卷风场上——4 段起每拍独立检查（离地、低血、5 秒一口）。
+            this.tickAerialEat(tornadoServer, elytraPhase);
         }
         // R1444：开场展示的出场动画（鞠躬结束后逐拍沉回体内再移除）
         if (this.m_9236_() instanceof ServerLevel exitServer && this.introExitTicks > 0) {
@@ -11683,7 +13203,7 @@ private void setReviving(boolean reviving) {
             // R1731：送别链路的异常不许让 farewell 卡死——卡死会连生成闸门一起堵死
             // （退场中的她被「一世界一只」算作在世）。计数走完就强制散场，同倒地口径。
             if (this.farewellTicks <= 0) {
-                this.farewell = false;
+                this.setGuardFarewell(false);
                 try {
                     if (this.m_9236_() instanceof ServerLevel server) {
                         this.releaseRetiredAllies(server);
@@ -11710,6 +13230,14 @@ private void setReviving(boolean reviving) {
             this.syncPhaseName();
         }
         if (this.intro) {
+            // R2105：亮相期间挑战者被清除/移除/离线——按逃逸收场（逃逸语音 + 写血回满）。
+            if (this.battleOrigin == 0 && this.challenger != null) {
+                Player onlineIntro = this.challengerPlayer();
+                if (onlineIntro == null || onlineIntro.m_213877_()) {
+                    this.onChallengerCleared(onlineIntro);
+                    return;
+                }
+            }
             // R1806：亮相期间挑战者跑出结构也立即收场
             if (this.battleOrigin == 0 && this.challengerLeftAltar()) {
                 this.stopDuelForAltarExit();
@@ -11810,11 +13338,12 @@ private void setReviving(boolean reviving) {
                     }
                     this.tickPhaseIntegrity(server);
                     this.tickFlightRelaunch(server);
-                    // R1864：吟唱看门狗——法术模组偶尔把 isCasting 卡在 true（动画停在
-                    // long_cast、后续 castSpell 全被吞）。超过 10 秒还在吟唱就强制收尾。
+                    // R1958：吟唱看门狗——法术模组偶尔把 isCasting 卡在 true（动画停在
+                    // long_cast、后续 castSpell 全被吞）。两个大招蓄力 10 秒（200 tick），
+                    // 看门狗必须高于蓄力时长；超过 20 秒还在吟唱才强制收尾（旧 200 tick 正好打断大招）。
                     if (com.maidsmart.combat.MaidSpellCastCompat.isCasting(this)) {
                         this.spellCastTicks += 20;
-                        if (this.spellCastTicks >= 200) {
+                        if (this.spellCastTicks >= 400) {
                             this.spellCastTicks = 0;
                             String stuckSpell = com.maidsmart.combat.MaidSpellCastCompat
                                     .castingSpellId(this);
@@ -11822,7 +13351,7 @@ private void setReviving(boolean reviving) {
                                     .hardResetCast(this);
                             boolean still = com.maidsmart.combat.MaidSpellCastCompat.isCasting(this);
                             com.maidsmart.tool.PromaidLog.log("法术看门狗",
-                                    "吟唱超过 10 秒未结束：法术=" + stuckSpell
+                                    "吟唱超过 20 秒未结束：法术=" + stuckSpell
                                             + " 重置=" + (reset ? "是" : "否")
                                             + " 重置后仍在吟唱=" + (still ? "是" : "否")
                                             + "（书单=" + com.maidsmart.combat.MaidSpellCastCompat
@@ -11844,6 +13373,8 @@ private void setReviving(boolean reviving) {
                 this.tickDuelKeepMoving(server);
                 // R1423：施法/放置前摇顶掉滑翔时给一点向上托力
                 this.tickCastLift();
+                // R2061：切磋保护开启且玩家切磋时，施法期间持续面向施法方向
+                com.maidsmart.angel.AngelSpellAnimations.applyDuelCastFacing(this);
                 // R1402：段位特效（越往后越华丽：羽翼拖尾 / 龙息环 / 传送门）
                 AngelVfx.tickAura(server, this);
                 // R1422：第 2 段落雷 / 第 5 段陨石在整段内持续，只伤敌对生物
@@ -11893,6 +13424,17 @@ private void setReviving(boolean reviving) {
             // 非玩家触发的这一场只认目标，30 秒没有目标就收手。
             if (this.m_5448_() != null) {
                 this.lastCombatTick = this.f_19797_;
+            }
+            // R1958：挑战者死亡/旁观（含创造模式 /kill）——当拍收场，不让战斗姿势一直挂着。
+            if (this.battleOrigin == 0 && this.challenger != null && !this.dying
+                    && !this.farewell && !this.leaving && !this.isReviving()) {
+                Player online = this.challengerPlayer();
+                if (online == null || online.m_213877_()) {
+                    // R2105：挑战者被清除/移除/离线 → 按逃逸收场（fled 语音 + 写血回满）。
+                    this.onChallengerCleared(online);
+                } else if (!online.m_6084_() || online.m_5833_()) {
+                    this.onChallengerFallen(online);
+                }
             }
             // R1383：玩家挑战里挑战者一直在旁边就不算脱战（任何游戏模式都一样）；
             // 真走了才按 30 秒收手，并留一句「跑了？」。
@@ -12027,12 +13569,19 @@ private void setReviving(boolean reviving) {
             // R1458：升 → 顶点悬停 → 缓落，不再到顶就立刻往下掉
             lift = peak * reviveLift(fly);
         }
-        this.m_6034_(this.reviveBaseX, this.reviveBaseY + lift, this.reviveBaseZ);
+        this.setPosInternal(this.reviveBaseX, this.reviveBaseY + lift, this.reviveBaseZ);
         this.m_21573_().m_26573_();
         // R1402：整段不再原地旋转——姿态交给 angel_revive（蜷身→抬头→展臂→升起）
         float max = this.m_21233_();
-        this.m_21153_(Math.min(max, Math.max(1.0F,
-                this.m_21223_() + max / AngelRules.REVIVE_TICKS)));
+        float coreNow = AngelGuard.coreHealth(this);
+        if (!Float.isFinite(coreNow) || coreNow < 0.0F) {
+            coreNow = this.m_21223_();
+        }
+        if (!Float.isFinite(coreNow) || coreNow < 0.0F) {
+            coreNow = 0.0F;
+        }
+        this.applyAngelCore(Math.min(max, Math.max(1.0F,
+                coreNow + max / AngelRules.REVIVE_TICKS)));
         if (this.m_9236_() instanceof ServerLevel server) {
             // R1403：复活演出也面向挑战者，别背对镜头
             this.facePoseTarget(server, 6.0F);
@@ -12074,7 +13623,9 @@ private void setReviving(boolean reviving) {
                 // R1419：复活期间只保留绕体与光柱；爆炸只在开始 / 结束各一次
             }
             // R1589：领域在复活后期长大——10 拍推一次状态，客户端球面跟着撑开
-            if (this.reviveTicks % 10 == 0 && this.domainRadius() > this.arenaRadius()) {
+            // R1938：5 段起复活绕体含阿瓦契尔，逐拍同步复活刻数/主环槽位给客户端平滑渲染。
+            if (this.getPhase().index() >= 5
+                    || (this.reviveTicks % 10 == 0 && this.domainRadius() > this.arenaRadius())) {
                 AngelStateNetworking.send(this);
             }
             // R1577：之后每拍维持 0.9（带 35% 下限），站在圈边也会被推
@@ -12109,7 +13660,19 @@ private void setReviving(boolean reviving) {
         double cx = this.m_20185_();
         double cy = this.m_20186_() + 1.05D;
         double cz = this.m_20189_();
-        this.orbitMainCount = items.size();
+        // R1938：霜翼专武阿瓦契尔不是物品（不进 preview），在它本该出现的槽位（1~5 段累计物品之后）
+        // 预留一个空槽；主环物品从该槽起顺延一位，客户端按同一槽位/件数渲染阿瓦契尔。
+        int weaponSlot = -1;
+        // R1967：7 阶段（含非切磋）持弓不走霜翼空槽，由 preview 里的弓占位。
+        if (AngelLoadout.usesFrostwing(this.nextPhaseIndex())
+                && !AngelLoadout.usesPhase7Bow(this.nextPhaseIndex())) {
+            List<ItemStack> base = AngelLoadout.preview(server, 5, this.m_20148_());
+            int baseCount = base == null ? 0 : base.size();
+            weaponSlot = Math.max(0, Math.min(items.size(), baseCount));
+        }
+        this.orbitMainItemCount = items.size();
+        this.orbitWeaponIndex = weaponSlot;
+        this.orbitMainCount = items.size() + (weaponSlot >= 0 ? 1 : 0);
         // R1480：固定按“下一段新增”名单点亮，不再依赖上一场鞠躬展示过什么。
         java.util.Set<String> highlights =
                 AngelLoadout.phaseHighlights(server, this.nextPhaseIndex(), this.m_20148_());
@@ -12344,6 +13907,7 @@ private void setReviving(boolean reviving) {
         // R1431：主环只按主环自己的件数均分整圈——书与图标各占自己的环，不再从主环切走
         // 一段角度；半径随件数增长（每件约 0.055 格弧长），后两段几十件也不会挤在一堆。
         int mainCount = this.orbitMainCount > 0 ? this.orbitMainCount : n;
+        int mainItemCount = this.orbitMainItemCount > 0 ? this.orbitMainItemCount : n;
         int iconCount = com.maidsmart.combat.MaidSpellBookKit.LATE_SPELLS.length;
         // R1466：第 9 段多出 21 件万法饰品，环半径随件数放大，避免图标重叠
         double orbitRadius = Math.min(8.0D, 2.50D + mainCount * 0.085D);
@@ -12369,7 +13933,7 @@ private void setReviving(boolean reviving) {
             }
             // R1430/R1431：法术图标环——最内圈、转得更快，按环内序号均分一整圈
             if (item.getPersistentData().m_128448_("PromaidAngelOrbitRing") == 2) {
-                int slot = Math.max(0, i - mainCount - 1);
+                int slot = Math.max(0, i - mainItemCount - 1);
                 double iconAngle = -spin * 2.2D
                         + slot * (Math.PI * 2.0D / Math.max(1, iconCount));
                 double iconRadius = 1.15D * emerge * (1.0D - gather);
@@ -12380,8 +13944,12 @@ private void setReviving(boolean reviving) {
                         cz + Math.sin(iconAngle) * iconRadius);
                 continue;
             }
-            double a = spin + i * (Math.PI * 2.0D / Math.max(1, mainCount));
-            double y = base + Math.sin(p * Math.PI * 2.0D + i * 0.35D)
+            int mainSlot = i;
+            if (this.orbitWeaponIndex >= 0 && i >= this.orbitWeaponIndex) {
+                mainSlot = i + 1;
+            }
+            double a = spin + mainSlot * (Math.PI * 2.0D / Math.max(1, mainCount));
+            double y = base + Math.sin(p * Math.PI * 2.0D + mainSlot * 0.35D)
                     * 0.18D * (1.0D - gather) + gather * 0.20D;
             item.m_6034_(cx + Math.cos(a) * radius, y, cz + Math.sin(a) * radius);
         }
@@ -12401,6 +13969,10 @@ private void setReviving(boolean reviving) {
     }
 
     private void clearReviveOrbit(ServerLevel server) {
+        // R1938：主环槽位数据与实体列表同进同出；即使列表为空也要复位，防止残留旧槽位。
+        this.orbitMainCount = 0;
+        this.orbitMainItemCount = 0;
+        this.orbitWeaponIndex = -1;
         if (this.reviveOrbitIds.isEmpty()) {
             return;
         }
@@ -12413,7 +13985,6 @@ private void setReviving(boolean reviving) {
             }
         }
         this.reviveOrbitIds.clear();
-        this.orbitMainCount = 0;
     }
 
     /** 读档/重进时把上一局没来得及收的绕体物品清掉（只认自己的 UUID）。 */
@@ -12579,7 +14150,7 @@ private void setReviving(boolean reviving) {
         if (this.m_9236_() instanceof ServerLevel spawnLevel) {
             this.settleToGround(spawnLevel);
         }
-        this.m_21153_(this.m_21233_());
+        this.applyAngelCore(this.m_21233_());
         AngelLoadout.ensureBigBackpack(this);
         // R1555：问候按熟度/久别/心情选——就近玩家当「重逢对象」，没人看见才说通用召唤句
         Player greetTarget = null;
@@ -12674,15 +14245,18 @@ private void setReviving(boolean reviving) {
 
     @Override
     public void m_7378_(CompoundTag tag) {
+        if (!this.m_9236_().f_46443_ && this.f_19797_ > 0) {
+            this.skipExternalLiveReload();
+            return;
+        }
         super.m_7378_(tag);
         this.loadedFromDisk = true;
-        // 女仆框架 的 NBT 若把主人读成空，这里补回哨兵，否则全部 promaid 行为会被无主闸门掐掉
-        if (this.m_21805_() == null) {
-            this.m_21816_(SENTINEL_OWNER);
-        }
+        // R2091：读档/外部写入一律锁回哨兵主人与非驯服态，避免鞭子等模组改写主人。
+        this.enforceOwnerLock();
         // 女仆框架 读档时若 NBT 里没有 MaidBackpackType 会回落成空背包（只有 6 格），这里补回大背包
         AngelLoadout.ensureBigBackpack(this);
         this.setPhase(AngelPhase.of(tag.m_128451_("AngelPhase")));
+        this.frostwingActive = tag.m_128471_("AngelFrostwing");
         // R1863：读档时 setPhase 不重发本段装备——第一拍巡检发现缺件/书单为空就补发一次。
         this.loadoutPending = true;
         this.totems = tag.m_128451_("AngelTotems");
@@ -12734,10 +14308,21 @@ private void setReviving(boolean reviving) {
         this.ensureAllDaySchedule();
     }
 
+    /** R2007：外部模组对已存活实体回灌 NBT 时，不覆盖当前战斗/复活/死亡状态，只确保同步血量项可用。 */
+    private void skipExternalLiveReload() {
+        float max = Math.max(1.0F, this.m_21233_());
+        float core = AngelGuard.coreHealth(this);
+        float safe = (Float.isFinite(core) && core > 0.0F) ? Math.min(core, max) : max;
+        if (!AngelGuard.ensureHealthData(this, safe)) {
+            AngelGuard.writeRawHealth(this, safe);
+        }
+    }
+
     @Override
     public void m_7380_(CompoundTag tag) {
         super.m_7380_(tag);
         tag.m_128405_("AngelPhase", this.getPhase().index());
+        tag.m_128379_("AngelFrostwing", this.frostwingActive);
         tag.m_128405_("AngelTotems", this.totems);
         // R1555：心情与回归锚点随身
         tag.m_128405_("AngelMood", this.angelMood);

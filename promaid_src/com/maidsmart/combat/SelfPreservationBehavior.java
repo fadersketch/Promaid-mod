@@ -2266,8 +2266,9 @@ public class SelfPreservationBehavior extends Behavior<EntityMaid> {
         }
         float hp = this.hpRatio(maid);
         if (hp < 0.5f) {
-            if (!this.useHealingPotion(maid)) {
-                this.useGoldenApple(maid);
+            if (!this.useHealingPotion(maid) && !this.useGoldenApple(maid)
+                    && this.healCooldown <= 0 && this.eatHealingFood(maid)) {
+                this.healCooldown = healCooldown();
             }
             return; // 先补血，下一拍再考虑增益
         }

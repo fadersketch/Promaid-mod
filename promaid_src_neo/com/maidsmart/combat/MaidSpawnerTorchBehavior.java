@@ -307,6 +307,7 @@ public class MaidSpawnerTorchBehavior extends Behavior<EntityMaid> {
      */
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        if (maid == null || maid.isSleeping()) { return false; } // R2056：睡眠中不执行被动技能
         if (!enabled()) {
             noteBlocked(level, maid, "总开关关着（spawnerTorch.enable=false）");
             return false;
@@ -359,6 +360,7 @@ public class MaidSpawnerTorchBehavior extends Behavior<EntityMaid> {
      */
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.isSleeping()) { return false; } // R2056：睡眠中不执行被动技能
         if (maid == null || !maid.isAlive()) {
             return false;
         }
@@ -412,6 +414,7 @@ public class MaidSpawnerTorchBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.isSleeping()) { return; } // R2056：睡眠中不执行被动技能
         if (maid == null || !maid.isAlive()) {
             return;
         }

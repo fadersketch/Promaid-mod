@@ -91,7 +91,7 @@ public final class SpearShieldGuard {
         }
         lastAngelDiagAt = now;
         try {
-            boolean duel = angel.isPlayerDuel();
+            boolean duel = com.maidsmart.angel.AngelRules.duelProtectionFor(angel);
             ShieldMode mode = shieldMode(angel);
             ItemStack off = angel.m_21206_();
             boolean canBlock = !off.m_41619_()
@@ -116,7 +116,7 @@ public final class SpearShieldGuard {
      */
     private static ShieldMode shieldMode(EntityMaid maid) {
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel) {
-            boolean duel = angel.isPlayerDuel();
+            boolean duel = com.maidsmart.angel.AngelRules.duelProtectionFor(angel);
             if (!passiveShieldUp(angel, duel)) {
                 return null;
             }
@@ -174,6 +174,11 @@ public final class SpearShieldGuard {
         if (source == null || source.m_269533_(BYPASSES_SHIELD)) {
             return false;
         }
+        // R1974：玩家切磋中被动盾不再替她吃弹射物伤害，箭矢/子弹正常命中。
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel
+                && angel.isPlayerDuel() && isProjectileDamage(source)) {
+            return false;
+        }
         ShieldMode mode = shieldMode(maid);
         if (mode == null) {
             return false;
@@ -182,7 +187,10 @@ public final class SpearShieldGuard {
         if (shield.m_41619_() && maid instanceof com.maidsmart.angel.EntityBulletAngel) {
             // R1886b：被动档要盾时副手可能是空的（自食把金苹果吃完，副手留空）——补一面不可破坏的盾
             net.minecraft.world.item.Item shieldItem =
-                    ForgeRegistries.ITEMS.getValue(new ResourceLocation("minecraft", "shield"));
+                    ForgeRegistries.ITEMS.getValue(new ResourceLocation("maid_smart", "angel_shield"));
+            if (shieldItem == null) {
+                shieldItem = ForgeRegistries.ITEMS.getValue(new ResourceLocation("minecraft", "shield"));
+            }
             if (shieldItem != null) {
                 ItemStack given = new ItemStack(shieldItem);
                 com.maidsmart.angel.AngelLoadout.makeUnbreakable(given);
@@ -218,6 +226,17 @@ public final class SpearShieldGuard {
                 com.maidsmart.tool.PromaidLog.nameOf(maid) + " 被动盾挡下 "
                         + String.format("%.1f", amount) + " 点伤害");
         return true;
+    }
+
+    /** R1974：弹射物伤害判据（箭矢/三叉戟/模组子弹；与 AngelRules.isProjectile 同口径）。 */
+    private static boolean isProjectileDamage(DamageSource source) {
+        if (source == null) {
+            return false;
+        }
+        net.minecraft.world.entity.Entity direct = source.m_7640_();
+        return direct instanceof net.minecraft.world.entity.projectile.Projectile
+                || (direct != null && !(direct instanceof LivingEntity)
+                && direct.getClass().getSimpleName().contains("Bullet"));
     }
 
     /** 被动举盾口径：{@code frontOnly} 正面判定，{@code mayFail} 1/3 失效。 */

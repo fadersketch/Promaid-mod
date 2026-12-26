@@ -18,8 +18,25 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class MaidSpellBookKit {
 
-    /** 后段空袭的十二式（完整 id；等级见 {@link #LATE_LEVELS}，一一对应） */
-    public static final String[] LATE_SPELLS = {
+    /**
+     * R1939：天使圣咏十二式（完整 id；等级见 {@link #ANGELIC_LEVELS}）。
+     * 旧版借用的十二式保留为关闭「天使圣咏流派」开关时的回退表。
+     */
+    public static final String[] ANGELIC_SPELLS = {
+            "maid_smart:lotus_bloom",
+            "maid_smart:lens_volley",
+            "maid_smart:lotus_pillar",
+            "maid_smart:starlens_rain",
+            "maid_smart:mirror_orbit",
+            "maid_smart:lens_lance",
+            "maid_smart:star_lotus_verdict",
+            "maid_smart:lotus_sea"
+    };
+
+    /** 与 {@link #ANGELIC_SPELLS} 一一对应的铭刻等级 */
+    public static final int[] ANGELIC_LEVELS = {5, 5, 5, 5, 5, 5, 5, 5};
+
+    public static final String[] LEGACY_SPELLS = {
             "irons_spellbooks:evasion",
             "irons_spellbooks:acupuncture",
             "touhou_little_maid_spell:seven_star_guidance",
@@ -34,8 +51,13 @@ public final class MaidSpellBookKit {
             "irons_spellbooks:sonic_boom"
     };
 
+    public static final int[] LEGACY_LEVELS = {5, 10, 10, 10, 8, 10, 5, 5, 4, 3, 3, 3};
+
+    /** 后段空袭的十二式（完整 id；等级见 {@link #LATE_LEVELS}，一一对应） */
+    public static final String[] LATE_SPELLS = ANGELIC_SPELLS;
+
     /** 与 {@link #LATE_SPELLS} 一一对应的铭刻等级 */
-    public static final int[] LATE_LEVELS = {5, 10, 10, 10, 8, 10, 5, 5, 4, 3, 3, 3};
+    public static final int[] LATE_LEVELS = ANGELIC_LEVELS;
 
     private MaidSpellBookKit() {
     }
@@ -65,10 +87,13 @@ public final class MaidSpellBookKit {
             Class<?> cRegistry = Class.forName("io.redspace.ironsspellbooks.api.registry.SpellRegistry");
             java.lang.reflect.Method getSpell = cRegistry.getMethod("getSpell", ResourceLocation.class);
             java.lang.reflect.Method getSpellId = cSpell.getMethod("getSpellId");
+            boolean angelic = com.maidsmart.angel.AngelTuning.spellSchoolEnable();
+            String[] ids = angelic ? ANGELIC_SPELLS : LEGACY_SPELLS;
+            int[] levels = angelic ? ANGELIC_LEVELS : LEGACY_LEVELS;
             int added = 0;
-            int count = Math.min(LATE_SPELLS.length, LATE_LEVELS.length);
+            int count = Math.min(ids.length, levels.length);
             for (int i = 0; i < count; i++) {
-                String id = LATE_SPELLS[i];
+                String id = ids[i];
                 Object spell = getSpell.invoke(null, new ResourceLocation(id));
                 if (spell == null) {
                     continue;
@@ -77,7 +102,7 @@ public final class MaidSpellBookKit {
                 if (!id.equals(getSpellId.invoke(spell))) {
                     continue;
                 }
-                if (Boolean.TRUE.equals(addSpell.invoke(mutable, spell, LATE_LEVELS[i], false))) {
+                if (Boolean.TRUE.equals(addSpell.invoke(mutable, spell, levels[i], false))) {
                     added++;
                 }
             }

@@ -81,6 +81,54 @@ public class ProMaidMod {
     public static final RegistryObject<Item> ANGEL_BGM_DISC = ITEMS.register("angel_bgm_disc",
             () -> new com.maidsmart.angel.AngelBgmDiscItem());
 
+    /** R2043：内置移植长矛（破晓之矛 · 赫莱昂）——直接携带长矛蓄力/戳刺行为。R2045：专武不可破坏。 */
+    public static final RegistryObject<Item> ANGEL_SPEAR = ITEMS.register("angel_spear",
+            () -> new com.maidsmart.combat.AngelSpearItem(new Item.Properties()
+                    .m_41487_(1)
+                    .m_41497_(net.minecraft.world.item.Rarity.EPIC).m_41486_()));
+
+    /** R2043：内置移植重锤（宣判之锤 · 迦铎尔）——携带 1.21.1 重锤下落猛击行为。R2045：专武不可破坏。 */
+    public static final RegistryObject<Item> ANGEL_MACE = ITEMS.register("angel_mace",
+            () -> new com.maidsmart.combat.AngelMaceItem(new Item.Properties()
+                    .m_41487_(1).m_41497_(net.minecraft.world.item.Rarity.EPIC).m_41486_()));
+
+    /** R2043：内置移植弓（圣咏之弓 · 瑟弥雅）——原版弓的完整蓄力/射击/附魔行为。R2045：不可破坏且自带无限。 */
+    public static final RegistryObject<Item> ANGEL_BOW = ITEMS.register("angel_bow",
+            () -> new com.maidsmart.combat.AngelBowItem(new Item.Properties()
+                    .m_41487_(1).m_41486_()));
+
+    /** R2065：内置专武三叉戟（逆潮之戟 · 涅瑞尔）——激流三叉戟底子，无冷却突进且无需雨天。 */
+    public static final RegistryObject<Item> ANGEL_TRIDENT = ITEMS.register("angel_trident",
+            () -> new com.maidsmart.combat.AngelTridentItem(new Item.Properties()
+                    .m_41487_(1).m_41497_(net.minecraft.world.item.Rarity.EPIC).m_41486_()));
+
+    /** R2106：内置专武盾牌（守望之盾 · 萨赫利尔）——盾牌底子；守望模式下携带即正面持续举盾。 */
+    public static final RegistryObject<Item> ANGEL_SHIELD = ITEMS.register("angel_shield",
+            () -> new com.maidsmart.combat.AngelShieldItem(new Item.Properties()
+                    .m_41487_(1).m_41497_(net.minecraft.world.item.Rarity.EPIC).m_41486_()));
+
+    /** R2052：隐藏物品——仅作为自定义天使箭矢的渲染模型载体，不进入创造栏。 */
+    public static final RegistryObject<Item> ANGEL_ARROW = ITEMS.register("angel_arrow",
+            () -> new Item(new Item.Properties()));
+
+    /** R2015：未装长矛核心时的内置替代长矛（隐藏物品，供天使 1/5 段使用）。 */
+    public static final RegistryObject<Item> FALLBACK_SPEAR = ITEMS.register("fallback_spear",
+            () -> new com.maidsmart.combat.FallbackSpearItem(new Item.Properties().m_41503_(1)));
+
+    /** R2017：缺 Trials / 铁魔法 / 万法皆通时替代同名附属物品（隐藏，贴图来自对应附属）。 */
+    public static final RegistryObject<Item> FALLBACK_MACE = ITEMS.register("fallback_mace",
+            () -> new Item(new Item.Properties().m_41503_(1)));
+    public static final RegistryObject<Item> FALLBACK_WIND_CHARGE = ITEMS.register("fallback_wind_charge",
+            () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> FALLBACK_SPELL_BOOK = ITEMS.register("fallback_spell_book",
+            () -> new Item(new Item.Properties().m_41503_(1)));
+    static {
+        for (String id : com.maidsmart.angel.AngelAddonSupport.FALLBACK_TRINKET_IDS) {
+            ITEMS.register(com.maidsmart.angel.AngelAddonSupport.fallbackTrinketPath(id),
+                    () -> new Item(new Item.Properties().m_41503_(1)));
+        }
+    }
+
     /** R1430：复活绕体内圈的法术图标——隐藏物品，只靠 CustomModelData 切 12 张法术贴图。 */
     public static final RegistryObject<Item> SPELL_ICON = ITEMS.register("spell_icon",
             () -> new Item(new Item.Properties()));
@@ -136,6 +184,8 @@ public class ProMaidMod {
         com.maidsmart.diag.Diag.touch();
         ITEMS.register(FMLJavaModLoadingContext.get().getModEventBus());
         RECIPE_SERIALIZERS.register(FMLJavaModLoadingContext.get().getModEventBus());
+        // R2014：本模组独立创造模式物品栏；原版建筑/工具页不再注入
+        CreativeTabHandler.register(FMLJavaModLoadingContext.get().getModEventBus());
         // R1313：枪弹天使实体类型 + 属性；「玩家留一滴血」的伤害闸门挂在 Forge 总线
         com.maidsmart.angel.AngelRegistry.register(FMLJavaModLoadingContext.get().getModEventBus());
         // R1483：风暴粒子类型（maid_smart:gust，1.21.1 贴图/帧动画移植）
@@ -149,9 +199,17 @@ public class ProMaidMod {
                 com.maidsmart.diag.Diag.swallow("ISS专属法术注册", t);
             }
         }
+        // R2017：内置法术场推进不依赖铁魔法/万法皆通，始终注册。
+        com.maidsmart.combat.MaidSpellCastCompat.registerSkillTicker();
         // R1409：把枪弹天使模型包落到 游戏目录/tlm_custom_pack/（女仆框架 只认这个文件夹）
         com.maidsmart.angel.AngelPackInstaller.install();
+        // R2078：把内置阿瓦契尔 TaCZ 枪包落到 游戏目录/tacz/promaid_avachiel（GunPackLoader 只认这里）
+        com.maidsmart.angel.AvachielPackInstaller.install();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.angel.AngelRules.class);
+        // R2078：玩家手持 TaCZ 阿瓦契尔——真实扣弹触发原版命中/特效，并取消 TaCZ 实体弹丸
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.angel.AvachielPlayerGun.class);
+        // R2103：枪伤第二次尝试——百分比账本受击监听（账本未登记目标直接放行）
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.maidsmart.angel.AngelPercentLedger.class);
         // R1474：终焉类外模（终焉类外模）绕开 hurt 直接写血——补一层致命拦截
         com.maidsmart.angel.AngelRules.registerExternalLethalCompat();
         // R1528：未知的书稿的图书管理员交易——VillagerTradesEvent 走游戏总线（反编译实证）
@@ -209,6 +267,8 @@ public class ProMaidMod {
         com.maidsmart.bd.MaidBdNetworking.register();
         // R1342：枪弹天使的相位/复活状态（S2C，独立小包，不占女仆同步槽）
         com.maidsmart.angel.AngelStateNetworking.register();
+        // R2052：专武长矛左键戳刺请求（C2S）
+        com.maidsmart.combat.AngelSpearNetworking.register();
         // R1868：殉道坛维度的独立昼时（S2C，每拍一条；客户端在 tick 末尾写回 dayTime）
         com.maidsmart.angel.AltarTimeNetworking.register();
         // R1879：切磋白心数值（S2C，只在变化时推；客户端画独立白色心形 HUD）
@@ -317,6 +377,8 @@ public class ProMaidMod {
             com.maidsmart.client.PromaidClientSetup.registerAngelBgmHooks();
             // R1483：风暴粒子帧表注册（gust_0..11）
             com.maidsmart.client.PromaidClientSetup.registerAngelParticles();
+            // R2043：内置弓的三档拉弓物品模型属性（pull / pulling）
+            com.maidsmart.client.PromaidClientSetup.registerAngelWeaponItemProperties();
         }
     }
 
@@ -642,6 +704,7 @@ public class ProMaidMod {
             changed |= migrateAiEnableOff();
             changed |= migrateWhiteHeartTuning();
             changed |= migrateDuelPhase4();
+            changed |= migrateDuelAbsorbHalved();
             changed |= migrateDangerCampfire();
             changed |= migrateCookCampfire();
             changed |= migrateOreTable();
@@ -790,6 +853,31 @@ public class ProMaidMod {
             com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.set(5);
             com.maidsmart.tool.PromaidLog.log("配置迁移",
                     "白心调整：第 4 段改为 10 点（5 颗），加量起始段 4→5");
+        }
+        return true;
+    }
+
+    /**
+     * R1938：默认白心减半——1~4 段 10→5 点（2.5 颗）、5~9 段 20→10 点（5 颗）。
+     * <p>只搬还停在旧默认 10/20 的配置；玩家自己改过的其它值不动；标记落盘后不再反复覆盖。
+     */
+    private static boolean migrateDuelAbsorbHalved() {
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_HALVED_MIGRATED.get()) {
+            return false;
+        }
+        com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_HALVED_MIGRATED.set(true);
+        boolean changed = false;
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.get() == 10.0D) {
+            com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.set(5.0D);
+            changed = true;
+        }
+        if (com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.get() == 20.0D) {
+            com.maidsmart.config.MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.set(10.0D);
+            changed = true;
+        }
+        if (changed) {
+            com.maidsmart.tool.PromaidLog.log("配置迁移",
+                    "白心默认数值减半：1~4 段 5 点（2.5 颗）、5~9 段 10 点（5 颗）");
         }
         return true;
     }

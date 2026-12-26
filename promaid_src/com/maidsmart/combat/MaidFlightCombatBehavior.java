@@ -436,6 +436,32 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /**
+     * R2072：第四阶段俯冲准备返回 1（客户端提前起播 seraph_fall），进入收翅猛击返回 2；
+     * 其余 0。仅当目标在俯冲距离内且确实在下压/下降时给 1，避免平时盘旋误播。
+     */
+    public static int smashVisualState(EntityMaid maid) {
+        if (!(maid instanceof com.maidsmart.angel.EntityBulletAngel angel)
+                || angel.getPhase() != com.maidsmart.angel.AngelPhase.WINGS) {
+            return 0;
+        }
+        UUID id = maid.m_20148_();
+        if (SMASH.contains(id)) {
+            return 2;
+        }
+        LivingEntity target = currentTarget(maid);
+        if (target == null || !target.m_6084_() || maid.m_20096_()
+                || WAIT_LAUNCH.contains(id)) {
+            return 0;
+        }
+        double trigger = Math.max(smashRange() * 3.0D, 10.0D);
+        if (maid.m_20270_(target) <= trigger * trigger
+                && (maid.m_20184_().f_82480_ < -0.05D || maid.m_146909_() >= 12.0F)) {
+            return 1;
+        }
+        return 0;
+    }
+
+    /**
      * R1507：俯冲诊断——每 20 拍一条「这一拍的分叉快照」+ 目标切换留痕。
      * 风里人多时「头压不下去」的对照数据：目标是否在换人、是否被拉开/爬升分支截胡。
      */
@@ -664,6 +690,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
      * {@link #pauseRound}（只清本轮动作、留瞄准与冷却），不走 forget（理由见 pauseRound）。
      */
     private static void endFlightSafely(EntityMaid maid, UUID id) {
+        cancelAngelBowCharge(maid);
         pauseRound(id);
         // 早期内部六百四十（六百四十一 起口径不变）：这一轮既然收了，激流推进剂窗口也一起
         // 摘掉（它只在 m_6725_ 里被驱动，链路走不到这里就没人再推）——留着只是表里的陈旧项。
@@ -689,10 +716,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     protected void m_6725_(ServerLevel level, EntityMaid maid, long gameTime) {
         // 长矛空袭独立链路（SpearAirRaidBehavior）在 core 更高优先级先跑；它接管时通用空袭一字不动
         if (SpearAirRaidBehavior.isActive(maid)) {
+            cancelAngelBowCharge(maid);
             return;
         }
         UUID id = maid.m_20148_();
         if (angelBusy(maid)) {
+            cancelAngelBowCharge(maid);
             return; // R1464：复活/演出期间空战不驱动，状态由 beginRevive 的 forget 清掉
         }
         // 【早期内部七百一十一】烫伤脱困：空袭途中她真泡进岩浆/着火了 → 立刻传送出去，本 tick 就此
@@ -990,6 +1019,10 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             }
             SMASH.add(id);
             SMASH_TICKS.put(id, 0);
+            // R2065：第四阶段收翅俯冲很短，状态包每 20 拍才发一次会错过 leapState=2；进猛击立刻同步。
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel smashAngel) {
+                com.maidsmart.angel.AngelStateNetworking.send(smashAngel);
+            }
             if (angelWings(maid)) {
                 com.maidsmart.tool.PromaidLog.log("空袭猛击", com.maidsmart.tool.PromaidLog.nameOf(maid)
                         + " 进入 tick=" + gameTime + " dist="
@@ -1315,6 +1348,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (angelBusy(maid)) {
             SMASH.remove(id);
             SMASH_TICKS.remove(id);
+            if (maid instanceof com.maidsmart.angel.EntityBulletAngel angel) {
+                com.maidsmart.angel.AngelStateNetworking.send(angel);
+            }
             return;
         }
         int t = SMASH_TICKS.getOrDefault(id, 0) + 1;
@@ -1401,6 +1437,9 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private void endSmash(EntityMaid maid, UUID id, long gameTime) {
         SMASH.remove(id);
         SMASH_TICKS.remove(id);
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel smashAngel) {
+            com.maidsmart.angel.AngelStateNetworking.send(smashAngel);
+        }
         if (angelBusy(maid)) {
             // R1464：复活/演出期间不排下一轮起飞，也不再切滑翔
             STANDOFF_DONE.remove(id);
@@ -1718,10 +1757,12 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         try {
             float base = (float) maid.m_21133_(Attributes.f_22281_);
-            float ench = EnchantmentHelper.m_44833_(weapon, victim.m_6336_());
+            float ench = EnchantmentHelper.m_44833_(weapon, victim.m_6336_())
+                    + AngelWeaponEnchants.intrinsicDamageBonus(weapon, victim);
             float dmg = base + ench;
             if (maceSmash) {
-                dmg += MaidMaceSmashBehavior.maceFallBonus(forcedFall);
+                dmg += MaidMaceSmashBehavior.maceFallBonus(forcedFall)
+                        + AngelWeaponEnchants.maceDensityBonus(weapon, forcedFall);
             } else if (critical) {
                 dmg *= 1.5F;
             }
@@ -1807,9 +1848,11 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
                         knockback += (float) EnchantmentHelper.m_44894_(maid);
                     } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
                     }
+                    knockback += AngelWeaponEnchants.missingKnockback(weapon);
                     victim.m_147240_(knockback * 0.5, dx / len, dz / len);
                 }
-                int fireAspect = EnchantmentHelper.m_44914_(maid);
+                int fireAspect = Math.max(EnchantmentHelper.m_44914_(maid),
+                        AngelWeaponEnchants.missingFireAspect(weapon));
                 if (fireAspect > 0 && !victim.m_6060_()) {
                     victim.m_20254_(fireAspect * 4);
                 }
@@ -2434,12 +2477,21 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     private static final Map<UUID, Long> RANGED_NEXT_BOOST = new HashMap<>();
     private static final Map<UUID, Long> RANGED_NEXT_SHOT = new HashMap<>();
 
+    /** R1970：机枪箭攻速——每 1 拍一发（20 发/秒）。 */
+    private static final int MACHINE_GUN_BOW_COOLDOWN = 1;
+
     /**
      * 本次开火后的间隔（tick）。飞行时没有蓄力动作，就把原版弩蓄力时长 {@code 25 - 5×快速装填等级} 的
      * 相对幅度搬到开火间隔上：{@code 间隔 = 20 × (25-5L)/25}（III 级 20→8 tick，与"25→10"同为 2.5 倍）。
-     * 下限 4 tick，避免高等级叠出荒谬射速；弓无射速类附魔，一律走基础间隔。
+     * 下限 4 tick，避免高等级叠出荒谬射速；普通弓无射速类附魔，一律走基础间隔；
+     * 非切磋 7 阶段持弓或普通女仆远程空袭持圣咏之弓走 R1970/R2045 机枪箭（固定 1 拍一发）。
      */
-    private static int rangedShotCooldown(ItemStack weapon) {
+    private static int rangedShotCooldown(EntityMaid maid, ItemStack weapon) {
+        // R1970/R2045：天使 7 段或普通女仆远程空袭持圣咏之弓 → 机枪箭，1 拍一发。
+        if (weapon.m_41720_() instanceof net.minecraft.world.item.BowItem
+                && MaidFlightRangedTask.isMachineGunBow(maid, weapon)) {
+            return Math.max(1, Math.min(MACHINE_GUN_BOW_COOLDOWN, rangedShotCooldown()));
+        }
         if (!(weapon.m_41720_() instanceof net.minecraft.world.item.CrossbowItem)) {
             return rangedShotCooldown();
         }
@@ -2796,6 +2848,20 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             spellGate(maid, id, gameTime, "总开关关闭");
             return false;
         }
+        // R2074：所有天使都走施法间隔与吟唱门禁——受保护切磋 10 秒，其余按配置默认 1 秒；
+        // 非切磋天使不再绕过 SPELL_NEXT_CAST/isCasting 导致每拍连续施法。
+        boolean duelAngel = maid instanceof com.maidsmart.angel.EntityBulletAngel duelCheck
+                && com.maidsmart.angel.AngelRules.duelProtectionFor(duelCheck);
+        long castInterval = duelAngel
+                ? MaidSpellCastCompat.DUEL_ANGEL_SPELL_INTERVAL_TICKS
+                : com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_INTERVAL.get();
+        if (maid instanceof com.maidsmart.angel.EntityBulletAngel
+                && MaidSpellCastCompat.isCasting(maid)) {
+            if (duelAngel) {
+                SPELL_NEXT_CAST.put(id, gameTime + castInterval);
+            }
+            return false;
+        }
         if (gameTime < SPELL_NEXT_CAST.getOrDefault(id, 0L)) {
             return false; // 间隔未到属于正常节奏，不刷诊断
         }
@@ -2830,8 +2896,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         }
         // R1729：不再另造伤害——法术模组自己结算多少就是多少（对玩家的锁定已在
         // MaidSpellCastCompat.allowPlayerTarget 里放开）。
-        SPELL_NEXT_CAST.put(id, gameTime
-                + com.maidsmart.config.MaidSmartConfig.COMBAT_FLIGHT_SPELL_CAST_INTERVAL.get());
+        SPELL_NEXT_CAST.put(id, gameTime + castInterval);
         // 限频日志：确认"她在空中确实把法术交出去了"（法术成不成立由法术模组决定——
         // 没带法术书 / 全在冷却时它会静默收下这条指令，这是它的口径，不是我们的 bug）
         if (gameTime - SPELL_LAST_LOG.getOrDefault(id, Long.MIN_VALUE / 2) >= SPELL_LOG_INTERVAL) {
@@ -3042,6 +3107,61 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         return true;
     }
 
+    /** R2059：专武弓在飞行远程开火前需先拉弓蓄满 20 拍（与蓄力动画同长）。 */
+    private static void tickAngelBowCharge(EntityMaid maid, LivingEntity target, UUID id,
+                                           long gameTime, ItemStack bow, double dist) {
+        boolean usingBow = maid.m_6117_()
+                && maid.m_7655_() == InteractionHand.MAIN_HAND
+                && maid.m_21211_().m_41720_() instanceof com.maidsmart.combat.AngelBowItem;
+        if (!usingBow) {
+            if (maid.m_6117_()) {
+                return;
+            }
+            if (gameTime < RANGED_NEXT_SHOT.getOrDefault(id, 0L)) {
+                return;
+            }
+            maid.m_6672_(InteractionHand.MAIN_HAND);
+            logFireThrottled(maid, id, gameTime, "主手=" + itemName(bow) + " 距敌 "
+                    + fmt2(dist) + " 格 → 蓄力");
+            return;
+        }
+        int usedTicks = maid.m_21252_();
+        if (usedTicks < com.maidsmart.combat.AngelBowItem.CHARGE_TICKS
+                || net.minecraft.world.item.BowItem.m_40661_(usedTicks) < 1.0F) {
+            return;
+        }
+        boolean rapid = com.maidsmart.combat.MaidFlightRangedTask.isMachineGunBow(maid, bow);
+        if (rapid) {
+            if (gameTime < RANGED_NEXT_SHOT.getOrDefault(id, 0L)) {
+                return;
+            }
+            maid.m_6504_(target, 1.0F);
+            RANGED_NEXT_SHOT.put(id, gameTime + 1L);
+            logFireThrottled(maid, id, gameTime, "主手=" + itemName(bow) + " 距敌 "
+                    + fmt2(dist) + " 格 → 机枪开火");
+            return;
+        }
+        maid.m_6504_(target, 1.0F);
+        int cooldown = rangedShotCooldown(maid, bow);
+        RANGED_NEXT_SHOT.put(id, gameTime + Math.max(1, cooldown
+                - com.maidsmart.combat.AngelBowItem.CHARGE_TICKS));
+        maid.m_5810_();
+        logFireThrottled(maid, id, gameTime, "主手=" + itemName(bow) + " 距敌 "
+                + fmt2(dist) + " 格 → 蓄满开火");
+    }
+
+    private static void cancelAngelBowCharge(EntityMaid maid) {
+        try {
+            if (maid != null && maid.m_6117_()
+                    && maid.m_7655_() == InteractionHand.MAIN_HAND
+                    && maid.m_21211_().m_41720_() instanceof com.maidsmart.combat.AngelBowItem) {
+                maid.m_5810_();
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior.cancelAngelBowCharge", ignored);
+        }
+    }
+
     /**
      * 远战开火：主手是枪械（枪械外模 / 载具外模）→ 走 女仆框架 自己的枪械通道；否则走本任务实现的
      * {@code performRangedAttack}（箭矢通道）。射程分口径：枪械用 女仆框架 的 {@code GunCompat.gunMaxRange}，
@@ -3053,7 +3173,32 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     public static void fireRanged(EntityMaid maid, LivingEntity target, UUID id, long gameTime) {
         // R1714：受潮（雨幕 / 碰水 / 药水箭）——远程武器全线哑火，枪与弓弩都打不响
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel wetAngel && wetAngel.isWet()) {
+            cancelAngelBowCharge(maid);
             logFireThrottled(maid, id, gameTime, "受潮 → 不打响远程武器");
+            return;
+        }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            cancelAngelBowCharge(maid);
+            if (!(maid instanceof com.maidsmart.angel.EntityBulletAngel fpAngel)) {
+                return;
+            }
+            com.maidsmart.angel.AngelFrostwing.tick(fpAngel, gameTime);
+            double dist = Math.sqrt(maid.m_20270_(target));
+            if (dist > com.maidsmart.angel.AngelFrostwing.RANGE) {
+                logFireThrottled(maid, id, gameTime, "主手=阿瓦契尔 距敌 "
+                        + fmt2(dist) + " 格 > " + com.maidsmart.angel.AngelFrostwing.RANGE
+                        + " 格 → 不出手");
+                return;
+            }
+            if (!SelfPreservationBehavior.hasSight(maid, target)) {
+                logFireThrottled(maid, id, gameTime, "主手=阿瓦契尔 距敌 "
+                        + fmt2(dist) + " 格 但视线被挡 → 不出手");
+                return;
+            }
+            if (com.maidsmart.angel.AngelFrostwing.tryFire(fpAngel, target, gameTime)) {
+                logFireThrottled(maid, id, gameTime, "主手=阿瓦契尔 距敌 "
+                        + fmt2(dist) + " 格 → 开火");
+            }
             return;
         }
         ItemStack main = maid.m_21205_();
@@ -3080,6 +3225,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         if (dist > range) {
             // 早期内部六百四十三：不出手的每一档都留一行（节流 2 秒）。
             // 以前"她拿着枪为什么不射"在日志里完全查不到，现场只能靠猜。
+            cancelAngelBowCharge(maid);
             logFireThrottled(maid, id, gameTime, "主手=" + itemName(main) + " 距敌 "
                     + fmt2(dist) + " 格 > " + (cappedByFireRange ? "有效开火距离 " : "射程 ")
                     + fmt2(range) + " 格 → 不出手"
@@ -3091,6 +3237,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
         // 早期内部六百四十三：枪械那一路原先另有一道"枪口口径"判据（canSeeGunTarget），
         // 现按 女仆框架 自家 GunShootTargetTask 的口径统一成**这一条视线**——理由见 tickGunFire。
         if (!SelfPreservationBehavior.hasSight(maid, target)) {
+            cancelAngelBowCharge(maid);
             logFireThrottled(maid, id, gameTime, "主手=" + itemName(main) + " 距敌 "
                     + fmt2(dist) + " 格 但视线被挡 → 不出手");
             return;
@@ -3099,10 +3246,18 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
             tickGunFire(maid, target, id, gameTime);
             return;
         }
+        if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(main)) {
+            try {
+                tickAngelBowCharge(maid, target, id, gameTime, main, dist);
+            } catch (Throwable ignored) {
+                com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior.angelBowCharge", ignored);
+            }
+            return;
+        }
         if (gameTime >= RANGED_NEXT_SHOT.getOrDefault(id, 0L)) {
             try {
                 maid.m_6504_(target, 1.0f);
-                RANGED_NEXT_SHOT.put(id, gameTime + rangedShotCooldown(main));
+                RANGED_NEXT_SHOT.put(id, gameTime + rangedShotCooldown(maid, main));
                 logFireThrottled(maid, id, gameTime, "主手=" + itemName(main) + " 距敌 "
                         + fmt2(dist) + " 格 → 开火");
             } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("MaidFlightCombatBehavior", ignored);
@@ -3258,7 +3413,7 @@ public class MaidFlightCombatBehavior extends Behavior<EntityMaid> {
     }
 
     /** 枪械外模 此刻是否"已开镜"（只读，日志用；枪械外模 不在场或读失败一律 false） */
-    private static boolean gunAiming(EntityMaid maid) {
+    public static boolean gunAiming(EntityMaid maid) {
         try {
             Object[] api = taczOpApi();
             if (api.length == 0) {

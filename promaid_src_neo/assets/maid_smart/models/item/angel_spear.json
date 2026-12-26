@@ -1,0 +1,4335 @@
+{
+  "credit": "Promaid | 破晓之矛 · 赫莱昂 | Helaion",
+  "texture_size": [
+    128,
+    128
+  ],
+  "gui_light": "front",
+  "textures": {
+    "0": "maid_smart:item/angel_spear",
+    "crest": "maid_smart:item/angel_sigil",
+    "particle": "#0"
+  },
+  "elements": [
+    {
+      "name": "Handle · tang",
+      "from": [7.53, -11.85, 7.53],
+      "to": [8.47, 5.22, 8.47],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · midnight braid",
+      "from": [7.4875, -11.58, 7.4875],
+      "to": [8.5125, 4.92, 8.5125],
+      "faces": {
+        "north": {
+          "uv": [0, 4, 2, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 4, 2, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 4, 2, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 4, 2, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · guard",
+      "from": [7.38, -11.725, 7.38],
+      "to": [8.62, -11.435, 8.62],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · gold piping",
+      "from": [7.455, -11.3025, 7.455],
+      "to": [8.545, -11.1775, 8.545],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · guard",
+      "from": [7.38, 4.775, 7.38],
+      "to": [8.62, 5.065, 8.62],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · gold piping",
+      "from": [7.455, 4.5175, 7.455],
+      "to": [8.545, 4.6425, 8.545],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · grip seam",
+      "from": [7.476, -2.0375, 7.476],
+      "to": [8.524, -1.9625, 8.524],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · grip seam",
+      "from": [7.476, -0.5375, 7.476],
+      "to": [8.524, -0.4625, 8.524],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · grip seam",
+      "from": [7.476, 0.9625, 7.476],
+      "to": [8.524, 1.0375, 8.524],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · cuff",
+      "from": [7.32, 5.025, 7.32],
+      "to": [8.68, 5.935, 8.68],
+      "faces": {
+        "north": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · carmine stitch",
+      "from": [7.31, 5.2075, 7.31],
+      "to": [8.69, 5.2925, 8.69],
+      "faces": {
+        "north": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · carmine stitch",
+      "from": [7.31, 5.4275, 7.31],
+      "to": [8.69, 5.5125, 8.69],
+      "faces": {
+        "north": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [10, 0, 12, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Handle · ferrule",
+      "from": [7.26, 5.865, 7.26],
+      "to": [8.74, 6.055, 8.74],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Counterweight · core",
+      "from": [7.3375, -13.09, 7.3375],
+      "to": [8.6625, -11.66, 8.6625],
+      "faces": {
+        "north": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 4, 14, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 4, 14, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Counterweight · collar",
+      "from": [7.205, -12.945, 7.205],
+      "to": [8.795, -12.675, 8.795],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Counterweight · pommel",
+      "from": [7.29, -13.385, 7.29],
+      "to": [8.71, -12.915, 8.71],
+      "faces": {
+        "north": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Counterweight · setting",
+      "from": [7.45, -13.525, 7.45],
+      "to": [8.55, -13.335, 8.55],
+      "faces": {
+        "north": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Counterweight · crystal",
+      "from": [7.575, -14.01, 7.575],
+      "to": [8.425, -13.49, 8.425],
+      "faces": {
+        "north": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Counterweight · point",
+      "from": [7.765, -14.32, 7.765],
+      "to": [8.235, -13.98, 8.235],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Heel · small vanes",
+      "from": [7.1175, -14.05, 7.705],
+      "to": [7.4425, -12.67, 8.295],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [7.28, -13.36, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Heel · small vanes",
+      "from": [8.5575, -14.05, 7.705],
+      "to": [8.8825, -12.67, 8.295],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [8.72, -13.36, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Heel · sapphire spike",
+      "from": [7.82, -14.98, 7.82],
+      "to": [8.18, -14.18, 8.18],
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Heel · tip",
+      "from": [7.905, -15.46, 7.905],
+      "to": [8.095, -14.94, 8.095],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Haft · porcelain",
+      "from": [7.4475, 14.43, 7.4475],
+      "to": [8.5525, 18.4, 8.5525],
+      "faces": {
+        "north": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 4, 16, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 4, 16, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Haft · seam",
+      "from": [7.415, 16.069, 7.415],
+      "to": [8.585, 16.231, 8.585],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Haft · upper band",
+      "from": [7.375, 17.8, 7.375],
+      "to": [8.625, 17.98, 8.625],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · spine",
+      "from": [7.31, 18.13, 7.4],
+      "to": [8.69, 23.72, 8.6],
+      "faces": {
+        "north": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · socket",
+      "from": [7.255, 18.21, 7.255],
+      "to": [8.745, 18.63, 8.745],
+      "faces": {
+        "north": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · hilt",
+      "from": [7.165, 18.633, 7.165],
+      "to": [8.835, 18.947, 8.835],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · nimbus 0",
+      "from": [10.362, 20.2729, 7.83],
+      "to": [10.558, 22.4071, 8.17],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · nimbus 1",
+      "from": [9.6415, 22.0124, 7.826],
+      "to": [9.8375, 24.1466, 8.174],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [9.7395, 23.0795, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · nimbus 2",
+      "from": [6.9329, 23.702, 7.824],
+      "to": [9.0671, 23.898, 8.176],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · nimbus 3",
+      "from": [6.1625, 22.0124, 7.826],
+      "to": [6.3585, 24.1466, 8.174],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [6.2605, 23.0795, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · nimbus 4",
+      "from": [5.442, 20.2729, 7.83],
+      "to": [5.638, 22.4071, 8.17],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · nimbus 5",
+      "from": [6.1625, 18.5334, 7.826],
+      "to": [6.3585, 20.6676, 8.174],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [6.2605, 19.6005, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · nimbus 6",
+      "from": [6.9329, 18.782, 7.824],
+      "to": [9.0671, 18.978, 8.176],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Guard · nimbus 7",
+      "from": [9.6415, 18.5334, 7.826],
+      "to": [9.8375, 20.6676, 8.174],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [9.7395, 19.6005, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · spur",
+      "from": [6.69, 20.39, 7.635],
+      "to": [7.29, 23.11, 8.365],
+      "faces": {
+        "north": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [6.99, 21.75, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · pauldron",
+      "from": [5.73, 21.31, 7.5075],
+      "to": [6.57, 23.01, 8.4925],
+      "faces": {
+        "north": {
+          "uv": [6, 8, 8, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 8, 8, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [6.15, 22.16, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing I · vane",
+      "from": [4.61, 17.39, 7.7025],
+      "to": [5.43, 22.43, 8.2975],
+      "faces": {
+        "north": {
+          "uv": [0, 8, 2, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 8, 4, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [5.02, 19.91, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing I · pinion",
+      "from": [3.7205, 17.1963, 7.765],
+      "to": [4.2453, 17.6163, 8.235],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [3.9829, 17.4063, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing I · pinion",
+      "from": [3.7252, 16.9406, 7.8364],
+      "to": [3.9958, 17.2806, 8.1636],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [3.8605, 17.1106, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing II · vane",
+      "from": [5.615, 17.98, 7.65],
+      "to": [6.365, 21.7, 8.35],
+      "faces": {
+        "north": {
+          "uv": [0, 8, 2, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 8, 4, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [5.99, 19.84, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing II · pinion",
+      "from": [4.9655, 17.736, 7.7235],
+      "to": [5.4455, 18.156, 8.2765],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [5.2055, 17.946, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing II · pinion",
+      "from": [4.9593, 17.4804, 7.8075],
+      "to": [5.2068, 17.8204, 8.1925],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [5.083, 17.6504, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing III · vane",
+      "from": [6.4925, 18.55, 7.59],
+      "to": [7.1275, 20.91, 8.41],
+      "faces": {
+        "north": {
+          "uv": [0, 8, 2, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 8, 4, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [6.81, 19.73, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing III · pinion",
+      "from": [6.0825, 18.2543, 7.6761],
+      "to": [6.4889, 18.6743, 8.3239],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [6.2857, 18.4643, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · hinge",
+      "from": [5.61, 21.325, 7.475],
+      "to": [6.25, 22.495, 8.525],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [5.93, 21.91, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · sapphire stud",
+      "from": [5.7175, 21.7375, 7.419],
+      "to": [6.1425, 22.1625, 8.581],
+      "faces": {
+        "north": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [5.93, 21.95, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · outer gilt",
+      "from": [6.707, 22.5, 7.6325],
+      "to": [7.017, 24.94, 8.3675],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [6.862, 23.72, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · outer enamel",
+      "from": [6.623, 22.93, 7.6875],
+      "to": [7.063, 25.57, 8.3125],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [6.843, 24.25, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · side light",
+      "from": [7.0425, 23.685, 7.675],
+      "to": [7.2375, 25.595, 8.325],
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [7.14, 24.64, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · spur",
+      "from": [8.71, 20.39, 7.625],
+      "to": [9.31, 23.11, 8.375],
+      "faces": {
+        "north": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [9.01, 21.75, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · pauldron",
+      "from": [9.43, 21.31, 7.5075],
+      "to": [10.27, 23.01, 8.4925],
+      "faces": {
+        "north": {
+          "uv": [6, 8, 8, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 8, 8, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [9.85, 22.16, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing I · vane",
+      "from": [10.57, 17.39, 7.7025],
+      "to": [11.39, 22.43, 8.2975],
+      "faces": {
+        "north": {
+          "uv": [2, 8, 4, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 8, 2, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [10.98, 19.91, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing I · pinion",
+      "from": [11.7547, 17.1963, 7.765],
+      "to": [12.2795, 17.6163, 8.235],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [12.0171, 17.4063, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing I · pinion",
+      "from": [12.0042, 16.9406, 7.8364],
+      "to": [12.2748, 17.2806, 8.1636],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [12.1395, 17.1106, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing II · vane",
+      "from": [9.635, 17.98, 7.65],
+      "to": [10.385, 21.7, 8.35],
+      "faces": {
+        "north": {
+          "uv": [2, 8, 4, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 8, 2, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [10.01, 19.84, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing II · pinion",
+      "from": [10.5545, 17.736, 7.7235],
+      "to": [11.0345, 18.156, 8.2765],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [10.7945, 17.946, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing II · pinion",
+      "from": [10.7933, 17.4804, 7.8075],
+      "to": [11.0407, 17.8204, 8.1925],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [10.917, 17.6504, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing III · vane",
+      "from": [8.8725, 18.55, 7.59],
+      "to": [9.5075, 20.91, 8.41],
+      "faces": {
+        "north": {
+          "uv": [2, 8, 4, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 8, 2, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [9.19, 19.73, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Wing III · pinion",
+      "from": [9.5111, 18.2543, 7.6761],
+      "to": [9.9175, 18.6743, 8.3239],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [9.7143, 18.4643, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · hinge",
+      "from": [9.75, 21.325, 7.475],
+      "to": [10.39, 22.495, 8.525],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [10.07, 21.91, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · sapphire stud",
+      "from": [9.8575, 21.7375, 7.419],
+      "to": [10.2825, 22.1625, 8.581],
+      "faces": {
+        "north": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [10.07, 21.95, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · outer gilt",
+      "from": [8.983, 22.5, 7.6325],
+      "to": [9.293, 24.94, 8.3675],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [9.138, 23.72, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · outer enamel",
+      "from": [8.937, 22.93, 7.6875],
+      "to": [9.377, 25.57, 8.3125],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [9.157, 24.25, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · side light",
+      "from": [8.7625, 23.685, 7.675],
+      "to": [8.9575, 25.595, 8.325],
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [8.86, 24.64, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Guard · base",
+      "from": [6.955, 20.295, 7.28],
+      "to": [9.045, 22.385, 8.72],
+      "faces": {
+        "north": {
+          "uv": [0, 12, 4, 16],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 12, 4, 16],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Aureole · undercut",
+      "from": [6.9085, 20.2485, 7.1058],
+      "to": [9.0915, 22.4315, 7.3648],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 7.2353],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Aureole · gilt rim",
+      "from": [6.9964, 20.3364, 7.0004],
+      "to": [9.0036, 22.3436, 7.1669],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 7.0836],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Aureole · midnight bezel",
+      "from": [7.1065, 20.4465, 6.9319],
+      "to": [8.8936, 22.2336, 7.0392],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 6.9855],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Polaris · enamel",
+      "from": [7.2461, 20.5861, 6.8403],
+      "to": [8.7539, 22.0939, 6.9753],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#crest"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Aureole · undercut",
+      "from": [6.9085, 20.2485, 8.6353],
+      "to": [9.0915, 22.4315, 8.8943],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [14, 8, 16, 12],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 8.7648],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Aureole · gilt rim",
+      "from": [6.9964, 20.3364, 8.8333],
+      "to": [9.0036, 22.3436, 8.9997],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 8, 10, 12],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 8.9165],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Aureole · midnight bezel",
+      "from": [7.1065, 20.4465, 8.9609],
+      "to": [8.8936, 22.2336, 9.0681],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 21.34, 9.0145],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Polaris · enamel",
+      "from": [7.2461, 20.5861, 9.0247],
+      "to": [8.7539, 22.0939, 9.1597],
+      "faces": {
+        "north": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 16, 16],
+          "texture": "#crest"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · fuller",
+      "from": [7.435, 22.3, 7.539],
+      "to": [8.565, 26.68, 8.461],
+      "faces": {
+        "north": {
+          "uv": [12, 4, 14, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 4, 14, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · crystal ridge",
+      "from": [7.77, 23.225, 7.516],
+      "to": [8.23, 27.51, 8.484],
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · knuckle",
+      "from": [6.881, 24.85, 7.655],
+      "to": [7.291, 27.23, 8.345],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [7.086, 26.04, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · flare",
+      "from": [7.255, 24.555, 7.665],
+      "to": [7.605, 25.725, 8.335],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [7.43, 25.14, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · knuckle",
+      "from": [8.709, 24.85, 7.655],
+      "to": [9.119, 27.23, 8.345],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [8.914, 26.04, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Blade · flare",
+      "from": [8.395, 24.555, 7.665],
+      "to": [8.745, 25.725, 8.335],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [8.57, 25.14, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Lance · 1",
+      "from": [7.37, 26.56, 7.66],
+      "to": [8.63, 27.82, 8.34],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Lance · 2",
+      "from": [7.48, 27.8, 7.715],
+      "to": [8.52, 28.86, 8.285],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Lance · 3",
+      "from": [7.5955, 28.84, 7.765],
+      "to": [8.4045, 29.72, 8.235],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Lance · 4",
+      "from": [7.705, 29.7, 7.81],
+      "to": [8.295, 30.51, 8.19],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Lance · 5",
+      "from": [7.805, 30.495, 7.8625],
+      "to": [8.195, 31.13, 8.1375],
+      "faces": {
+        "north": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 4, 12, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Lance · 6",
+      "from": [7.9025, 31.11, 7.91],
+      "to": [8.0975, 31.73, 8.09],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [14, 0, 16, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Lance · apex",
+      "from": [7.923, 31.643, 7.9235],
+      "to": [8.077, 31.797, 8.0765],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      },
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 31.72, 8],
+        "rescale": false
+      }
+    },
+    {
+      "name": "Grip · fine binding",
+      "from": [7.468, -3.0465, 7.468],
+      "to": [8.532, -2.9335, 8.532],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Grip · centre wrap",
+      "from": [7.4695, -3.243, 7.4695],
+      "to": [8.5305, -3.137, 8.5305],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Grip · fine binding",
+      "from": [7.468, 1.9335, 7.468],
+      "to": [8.532, 2.0465, 8.532],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Grip · centre wrap",
+      "from": [7.4695, 2.137, 7.4695],
+      "to": [8.5305, 2.243, 8.5305],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Grip · scabbard",
+      "from": [7.444, -11.42, 7.444],
+      "to": [8.556, -9.27, 8.556],
+      "faces": {
+        "north": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Grip · end",
+      "from": [7.4365, -9.3045, 7.4365],
+      "to": [8.5635, -9.1755, 8.5635],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · sapphire quill",
+      "from": [4.546, 17.875, 7.726],
+      "to": [4.694, 22.105, 8.274],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [4.62, 19.99, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · gold leading edge",
+      "from": [4.6005, 19.34, 7.715],
+      "to": [4.7955, 22.22, 8.285],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [4.698, 20.78, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · hinge boss",
+      "from": [4.95, 21.596, 7.69],
+      "to": [5.358, 22.004, 8.31],
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [5.154, 21.8, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · ice pin",
+      "from": [5.0245, 21.6705, 7.661],
+      "to": [5.2835, 21.9295, 8.339],
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [5.154, 21.8, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · transverse catch",
+      "from": [7.14, 25.439, 7.6335],
+      "to": [7.37, 27.165, 8.3665],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [7.255, 26.302, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · inner fillet",
+      "from": [7.5395, 22.8655, 7.528],
+      "to": [7.6285, 26.3865, 8.472],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Socket · locking flange",
+      "from": [7.2215, 17.85, 7.544],
+      "to": [7.4145, 19.142, 8.456],
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [7.318, 18.496, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · sapphire quill",
+      "from": [11.306, 17.875, 7.726],
+      "to": [11.454, 22.105, 8.274],
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [11.38, 19.99, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · gold leading edge",
+      "from": [11.2045, 19.34, 7.715],
+      "to": [11.3995, 22.22, 8.285],
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [11.302, 20.78, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · hinge boss",
+      "from": [10.642, 21.596, 7.69],
+      "to": [11.05, 22.004, 8.31],
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [10.846, 21.8, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Wing · ice pin",
+      "from": [10.7165, 21.6705, 7.661],
+      "to": [10.9755, 21.9295, 8.339],
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [10.846, 21.8, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 4, 10, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · transverse catch",
+      "from": [8.63, 25.439, 7.6335],
+      "to": [8.86, 27.165, 8.3665],
+      "rotation": {
+        "angle": 22.5,
+        "axis": "z",
+        "origin": [8.745, 26.302, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · inner fillet",
+      "from": [8.3715, 22.8655, 7.528],
+      "to": [8.4605, 26.3865, 8.472],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 0, 8, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Socket · locking flange",
+      "from": [8.5855, 17.85, 7.544],
+      "to": [8.7785, 19.142, 8.456],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [8.682, 18.496, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Haft · star setting",
+      "from": [7.745, 15.901, 7.3995],
+      "to": [8.255, 16.411, 8.6005],
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 16.156, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Haft · star window",
+      "from": [7.814, 15.97, 7.3775],
+      "to": [8.186, 16.342, 8.6225],
+      "rotation": {
+        "angle": 45,
+        "axis": "z",
+        "origin": [8, 16.156, 8],
+        "rescale": false
+      },
+      "faces": {
+        "north": {
+          "uv": [4, 12, 8, 16],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 12, 8, 16],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 12, 8, 16],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 12, 8, 16],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 12, 8, 16],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 12, 8, 16],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · ridge tip",
+      "from": [7.897, 27.253, 7.6515],
+      "to": [8.103, 28.319, 8.3485],
+      "faces": {
+        "north": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [8, 0, 10, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Blade · ridge glint",
+      "from": [7.9515, 28.225, 7.7045],
+      "to": [8.0485, 28.853, 8.2955],
+      "faces": {
+        "north": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [12, 0, 14, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · midnight",
+      "from": [7.508, 5.8, 7.508],
+      "to": [8.492, 14.52, 8.492],
+      "faces": {
+        "north": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [2, 4, 4, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · light",
+      "from": [7.4845, 7.19, 7.4845],
+      "to": [8.5155, 13.21, 8.5155],
+      "faces": {
+        "north": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [10, 8, 12, 12],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · guard",
+      "from": [7.447, 6.103, 7.447],
+      "to": [8.553, 7.287, 8.553],
+      "faces": {
+        "north": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · binding",
+      "from": [7.4195, 7.152, 7.4195],
+      "to": [8.5805, 7.334, 8.5805],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · fillet",
+      "from": [7.4375, 6.8185, 7.4375],
+      "to": [8.5625, 6.9015, 8.5625],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · grip",
+      "from": [7.4605, -7.748, 7.4605],
+      "to": [8.5395, -7.612, 8.5395],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · guard",
+      "from": [7.447, 13.113, 7.447],
+      "to": [8.553, 14.297, 8.553],
+      "faces": {
+        "north": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [2, 0, 4, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · binding",
+      "from": [7.4195, 13.066, 7.4195],
+      "to": [8.5805, 13.248, 8.5805],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · fillet",
+      "from": [7.4375, 13.4985, 7.4375],
+      "to": [8.5625, 13.5815, 8.5625],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · grip",
+      "from": [7.4605, -5.668, 7.4605],
+      "to": [8.5395, -5.532, 8.5395],
+      "faces": {
+        "north": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [6, 4, 8, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · enamel",
+      "from": [7.476, -7.6215, 7.476],
+      "to": [8.524, -5.6585, 8.524],
+      "faces": {
+        "north": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 4, 6, 8],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · joint",
+      "from": [7.453, 9.9295, 7.453],
+      "to": [8.547, 10.4705, 8.547],
+      "faces": {
+        "north": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [0, 0, 2, 4],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "Shaft · lock",
+      "from": [7.434, 10.115, 7.434],
+      "to": [8.566, 10.285, 8.566],
+      "faces": {
+        "north": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [4, 0, 6, 4],
+          "texture": "#0"
+        }
+      }
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [11, -18, -43],
+      "translation": [-0.0394, -0.0413, 0],
+      "scale": [0.4497, 0.4497, 0.4497]
+    },
+    "ground": {
+      "rotation": [0, 0, -85],
+      "translation": [0, 3, 0],
+      "scale": [0.27, 0.27, 0.27]
+    },
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.31, 0.31, 0.31]
+    },
+    "head": {
+      "rotation": [0, 0, -40],
+      "translation": [0, 10, 6.5],
+      "scale": [0.59, 0.59, 0.59]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0, -90, 0],
+      "translation": [0, 8.5, 0],
+      "scale": [1, 1, 1]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, -76, 18],
+      "translation": [-0.8, 4.1, -1.15],
+      "scale": [0.72, 0.72, 0.72]
+    },
+    "thirdperson_righthand": {
+      "rotation": [0, -90, 0],
+      "translation": [0, 8.5, 0],
+      "scale": [1, 1, 1]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, -76, 18],
+      "translation": [-0.8, 4.1, -1.15],
+      "scale": [0.72, 0.72, 0.72]
+    }
+  }
+}

@@ -5488,21 +5488,24 @@ public class PromaidConfigScreen extends Screen {
                 String.valueOf(MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE.get()),
                 s -> setDouble(MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE, s),
                 "默认 5；再加卷轴等级（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE.getPath()) + "）"));
+        this.rows.add(new BoolRow("天使圣咏流派（默认开）", MaidSmartConfig.ANGEL_SPELL_SCHOOL_ENABLE.get(),
+                v -> MaidSmartConfig.ANGEL_SPELL_SCHOOL_ENABLE.set(v),
+                "默认开：后段法术书铭刻十二式天使圣咏、创造栏给十二张卷轴；关 = 退回旧十二式借用表（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_SPELL_SCHOOL_ENABLE.getPath()) + "）"));
                 this.rows.add(new BoolRow("切磋白心（默认开）", MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE.get(),
                 v -> MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE.set(v),
                 "默认开：每轮给挑战者补自定义白心；白心存在时为霸体且不附着火焰（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE.getPath()) + "）"));
-        this.rows.add(new NumRow("切磋白心：1~3 段点数",
+        this.rows.add(new NumRow("切磋白心：1~4 段点数",
                 String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.get()),
                 s -> setDouble(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS, s),
-                "默认 10（5 颗；1 颗 = 2 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.getPath()) + "）"));
+                "默认 5（2.5 颗；1 颗 = 2 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS.getPath()) + "）"));
         this.rows.add(new NumRow("切磋白心：5~9 段点数",
                 String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.get()),
                 s -> setDouble(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE, s),
-                "默认 20（10 颗）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.getPath()) + "）"));
+                "默认 10（5 颗）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE.getPath()) + "）"));
         this.rows.add(new NumRow("切磋白心：加量起始段",
                 String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.get()),
                 s -> setInt(MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE, s),
-                "默认 5（前 4 段 10 点，5~9 段 20 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.getPath()) + "）"));
+                "默认 5（前 4 段 5 点，5~9 段 10 点）（toml 键 " + String.join(".", MaidSmartConfig.ANGEL_DUEL_ABSORB_LATE_PHASE.getPath()) + "）"));
         this.rows.add(new NumRow("切磋白心补给间隔（tick）",
                 String.valueOf(MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS.get()),
                 s -> setInt(MaidSmartConfig.ANGEL_DUEL_ABSORB_INTERVAL_TICKS, s),

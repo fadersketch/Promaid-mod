@@ -551,15 +551,12 @@ public final class AngelVfx {
     }
 
     /**
-     * R1455：金色闪电——生成真正的原版 {@link net.minecraft.world.entity.LightningBolt}
-     * （纯视觉子类），外形完全走原版折线渲染；客户端染金、雷声由 Mixin 静音。
-     * 落点只保留一圈金尘，不再用粒子拼折线。
+     * 专属实体保留原落雷时机与静音逻辑，折线和金尘均由客户端绘制。
      */
     public static void harmlessBoltAt(ServerLevel level, double x, double y, double z) {
         AngelLightningBolt bolt = new AngelLightningBolt(AngelRegistry.GOLD_LIGHTNING.get(), level);
         bolt.m_6034_(x, y, z);
         level.m_7967_(bolt);
-        send(level, P_GOLD, x, y + 0.2D, z, 24, 0.7D, 0.10D, 0.7D, 0.03D);
     }
 
     /** R1765：鞘翅惩罚——落雷劈到目标当前脚下（飞行目标按它的高度），他本人也吃一口。 */

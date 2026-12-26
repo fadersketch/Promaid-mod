@@ -483,7 +483,12 @@ public final class MaidResyncCommand {
      */
     private static void resyncTo(ServerPlayer viewer, EntityMaid maid) {
         try {
-            viewer.connection.send(new ClientboundRemoveEntitiesPacket(maid.getId()));
+            com.maidsmart.angel.AngelGuard.beginRemovalPacketBypass();
+            try {
+                viewer.connection.send(new ClientboundRemoveEntitiesPacket(maid.getId()));
+            } finally {
+                com.maidsmart.angel.AngelGuard.endRemovalPacketBypass();
+            }
             viewer.connection.send(new ClientboundAddEntityPacket(maid, 0, maid.blockPosition()));
             viewer.connection.send(new ClientboundSetEntityDataPacket(maid.getId(),
                     maid.getEntityData().getNonDefaultValues()));

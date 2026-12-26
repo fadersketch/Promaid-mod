@@ -1,0 +1,7 @@
+{
+  "pack.avachiel.avachiel_gun.name": "Avachiel · Promaid Gun Angel",
+  "pack.avachiel.avachiel_gun.desc": "TaCZ addon pack for Promaid's Gun Angel weapon Avachiel: TaCZ sniper rig and animations, with Promaid taking over the gun model, 19.2% max-health damage and Frostwing effects.",
+  "avachiel.gun.avachiel.name": "Avachiel",
+  "avachiel.gun.avachiel.desc": "§bThe Gun Angel's signature rifle, held and aimed with TaCZ sniper animations.§r\n§7Damage (19.2% max health), piercing and Frostwing lotus effects are handled by Promaid.§r\n§7Integrated 8x Radiant scope; no attachments can be installed.",
+  "avachiel.attachment.scope_avachiel.name": "Radiant 8x Scope"
+}

@@ -114,8 +114,8 @@ public final class MaidRepairSupport {
             if (maid == null || maid.level() == null || maid.level().isClientSide()) {
                 return;
             }
-            if (!maid.isAlive() || !MaidScope.owned(maid)) {
-                return;
+            if (!maid.isAlive() || !MaidScope.owned(maid) || maid.isSleeping()) {
+                return; // R2056：睡眠中不跑经验修补/修复护符
             }
             int tick = maid.tickCount + maid.getId();
             if (Math.floorMod(tick, MENDING_TICKS) == 0) {
@@ -166,8 +166,9 @@ public final class MaidRepairSupport {
         double r2 = radius * radius;
         for (EntityMaid maid : player.level().getEntitiesOfClass(
                 EntityMaid.class, player.getBoundingBox().inflate(radius))) {
-            if (maid == null || !maid.isAlive() || !MaidScope.owned(maid)) {
-                continue;
+            if (maid == null || !maid.isAlive() || !MaidScope.owned(maid)
+                    || maid.isSleeping()) {
+                continue; // R2056：睡眠中的女仆不参与经验修补分摊
             }
             if (maid.getOwner() != player || maid.distanceToSqr(player) > r2) {
                 continue;

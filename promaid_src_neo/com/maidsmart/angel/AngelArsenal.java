@@ -709,9 +709,13 @@ public final class AngelArsenal {
         return enchanted(mace.isEmpty() ? stackOf("minecraft", "netherite_axe") : mace, server);
     }
 
-    /** 每个阶段副手都带盾（满附魔：耐久/经验修补/荆棘） */
+    /** 每个阶段副手都带盾（R2106：换成守望之盾·萨赫利尔，满附魔：耐久/经验修补/荆棘） */
     private static ItemStack shieldStack(ServerLevel server) {
-        return enchanted(stackOf("minecraft", "shield"), server);
+        ItemStack shield = stackOf("maid_smart", "angel_shield");
+        if (shield.isEmpty()) {
+            shield = stackOf("minecraft", "shield");
+        }
+        return enchanted(shield, server);
     }
 
     /** 满附魔表：按注册名取，哪个版本有就加哪个（没有的自动跳过） */
@@ -1311,6 +1315,7 @@ public final class AngelArsenal {
     public static void clearAll() {
         STATES.clear();
         HALO.clear();
+        HaloGuns.OD_QUEUE.clear();
     }
 
     /** R1502：枪环外挂枪——六把满配枪、每 20 拍齐射一轮，子弹走 枪械外模 自身的弹道。 */
@@ -1322,6 +1327,22 @@ public final class AngelArsenal {
         } catch (Throwable t) {
             com.maidsmart.diag.Diag.swallow("AngelArsenal.overdriveGun", t);
         }
+    }
+
+    /** R2076：过载实弹强化倍率（AngelRules 的 TACZ Pre 监听读取）。 */
+    public static float overdriveBulletMultiplier() {
+        return HaloGuns.OVERDRIVE_BULLET_MULT;
+    }
+
+    /** R2076：过载实弹附加伤害（按强化后的单发基础伤害折算，带单发上限）。 */
+    public static float overdriveBulletBonus(float boostedBase) {
+        return HaloGuns.overdriveBulletBonus(boostedBase);
+    }
+
+    /** R2076：浮游炮实弹过载命中——附加伤害入队，由逐拍队列可靠补发。 */
+    public static void queueFunnelOverdriveBonus(EntityBulletAngel angel, ServerLevel server,
+                                                 LivingEntity target, float amount) {
+        HaloGuns.queueOverdriveBonus(angel, server, target, amount);
     }
 
     private static final class HaloGuns {
@@ -1348,31 +1369,23 @@ public final class AngelArsenal {
         private static java.lang.reflect.Method getAmmoId;
         private static java.lang.reflect.Method getDisplayId;
         private static java.lang.reflect.Method getSpeed;
-        /** R1645e：这把枪一次击发的弹丸数，以及霰弹伤害分摊入口。 */
+        /** R1645e：这把枪一次击发的弹丸数。 */
         private static java.lang.reflect.Method getBulletAmount;
-        private static java.lang.reflect.Method shotgunSpread;
-        /** R1645f：首弹实测伤害（EntityKineticBullet.getDamage(Vec3)）。 */
-        private static java.lang.reflect.Method getDamage;
         /** R1647：枪自己的射速（GunData.getRoundsPerMinute）——决定浮游炮击发间隔。 */
         private static java.lang.reflect.Method getRpm;
-        /** R1645f：枪架自己走 TACZ 开火管线——IGunOperator.shoot + 数据持有者。 */
-        private static java.lang.reflect.Method opShoot;
-        private static java.lang.reflect.Method opGetData;
-        private static java.lang.reflect.Field holderBase;
-        private static java.lang.reflect.Field holderShoot;
-        private static java.lang.reflect.Field holderDraw;
-        private static java.lang.reflect.Field holderCache;
-        private static java.lang.reflect.Field holderGun;
-        private static java.lang.reflect.Field holderReload;
-        private static java.lang.reflect.Field holderBolting;
-        private static java.lang.reflect.Field holderSprint;
-        /** R1648：GunScriptGuard 要求 currentGunId 非空，否则直接 UNKNOWN_FAIL。 */
-        private static java.lang.reflect.Field holderGunId;
-        private static java.lang.reflect.Field holderFailed;
-        /** R1645：射手缓存桥——构造子弹时临时换上这把枪自己的 AttachmentCacheProperty。 */
+        /** R2076：枪架通过公开 IGunOperator API 开火（与女仆枪械 API 同一套调用）。 */
         private static java.lang.reflect.Method opFrom;
-        private static java.lang.reflect.Method opGetCache;
         private static java.lang.reflect.Method opSetCache;
+        private static java.lang.reflect.Method opInitial;
+        private static java.lang.reflect.Method opAim;
+        private static java.lang.reflect.Method opShoot;
+        private static java.lang.reflect.Method opDraw;
+        private static java.lang.reflect.Method opBolt;
+        private static java.lang.reflect.Method opGetSynAim;
+        private static java.lang.reflect.Method opGetSynBolting;
+        private static java.lang.reflect.Method getAmmoAmount;
+        private static java.lang.reflect.Method getFireModeSet;
+        /** R1645/R2076：枪自己的附件缓存（公开构造+eval），初始化枪架时交给 updateCacheProperty。 */
         private static java.lang.reflect.Constructor<?> cacheCtor;
         private static java.lang.reflect.Method cacheEval;
         private static java.lang.reflect.Method igunOrNull;
@@ -1382,8 +1395,6 @@ public final class AngelArsenal {
         private static boolean installNeedsProvider;
         private static java.lang.reflect.Method iattOrNull;
         private static java.lang.reflect.Method setAttachmentId;
-        private static java.lang.reflect.Method shoot;
-        private static java.lang.reflect.Constructor<?> bulletCtor;
 
         /** R1632：缺 枪械外模 时的替代炮种——弓用拉弓、弩用装填，各按自己的间隔射箭。 */
         private static final int KIND_GUN = 0;
@@ -1393,7 +1404,8 @@ public final class AngelArsenal {
         private static final class HaloGun {
             final String id;
             final int slot;
-            final ItemStack stack;
+            /** R2076：与枪架主手同一份 ItemStack（含枪架标记与完整弹药/开火模式 NBT）。 */
+            ItemStack stack;
             final Object gunData;
             final Object bulletData;
             final ResourceLocation ammoId;
@@ -1406,10 +1418,15 @@ public final class AngelArsenal {
             final int pellets;
             /** R1647：按这把枪的射速算出的击发间隔（拍，至少 3）。 */
             final int fireInterval;
-            /** R1645f：首弹伤害 / 实弹管线结果只记一次。 */
-            boolean damageLogged;
+            /** R2076：实弹管线日志只记一次。 */
             boolean realShotLogged;
             boolean realFailLogged;
+            boolean realBoltLogged;
+            boolean realAmmoLogged;
+            boolean realDrawLogged;
+            /** R2076：枪自身弹匣上限与开火模式（取自 GunData）。 */
+            int maxAmmo = 30;
+            String fireMode = "AUTO";
             final int kind;
 
             HaloGun(String id, int slot, ItemStack stack, Object gunData, Object bulletData,
@@ -1446,6 +1463,8 @@ public final class AngelArsenal {
             long spawnTick;
             /** R1632：这一组是弓/弩替代（缺 枪械外模）。 */
             boolean bowMode;
+            /** R2076：过载进场/退场闪光边沿。 */
+            boolean odVisualOn;
             /** R1632：每把弓弩的下一次发射时刻（下标对齐 guns）。 */
             long[] shotNext = new long[0];
             /** R1632：每把弓弩拉满弓的时刻（0 = 没在拉）。 */
@@ -1469,47 +1488,29 @@ public final class AngelArsenal {
                 getSpeed = bulletDataCls.getMethod("getSpeed");
                 getRpm = gunDataCls.getMethod("getRoundsPerMinute");
                 getBulletAmount = bulletDataCls.getMethod("getBulletAmount");
-                // R1645：子弹伤害/穿甲/爆头倍率取自射手的附件缓存——她不持那把枪时
-                // 是 null 或别人的枪。给每把浮游炮建自己的缓存，发射时临时换上。
+                getAmmoAmount = gunDataCls.getMethod("getAmmoAmount");
+                getFireModeSet = gunDataCls.getMethod("getFireModeSet");
+                // R2076：枪架以公开 IGunOperator API（initialData/aim/shoot/draw/bolt）驱动，
+                // 不再读写 TACZ 内部 ShooterDataHolder 字段。
                 try {
                     Class<?> opCls = Class.forName("com.tacz.guns.api.entity.IGunOperator");
                     Class<?> cacheCls = Class.forName(
                             "com.tacz.guns.resource.modifier.AttachmentCacheProperty");
                     opFrom = opCls.getMethod("fromLivingEntity", LivingEntity.class);
-                    opGetCache = opCls.getMethod("getCacheProperty");
                     opSetCache = opCls.getMethod("updateCacheProperty", cacheCls);
                     cacheCtor = cacheCls.getConstructor();
                     cacheEval = cacheCls.getMethod("eval", ItemStack.class, gunDataCls);
-                    // R1645f：枪架就是「另一个射手」——让它走 IGunOperator.shoot 的
-                    // 完整管线（枪口焰/音效/散射/弹丸数），而不是只从它旁边手搓子弹。
+                    opInitial = opCls.getMethod("initialData");
+                    opAim = opCls.getMethod("aim", boolean.class);
                     opShoot = opCls.getMethod("shoot",
                             java.util.function.Supplier.class, java.util.function.Supplier.class);
-                    opGetData = opCls.getMethod("getDataHolder");
-                    Class<?> holderCls = Class.forName(
-                            "com.tacz.guns.entity.shooter.ShooterDataHolder");
-                    holderBase = holderCls.getField("baseTimestamp");
-                    holderShoot = holderCls.getField("shootTimestamp");
-                    holderDraw = holderCls.getField("drawTimestamp");
-                    holderCache = holderCls.getField("cacheProperty");
-                    holderGun = holderCls.getField("currentGunItem");
-                    holderReload = holderCls.getField("reloadStateType");
-                    holderBolting = holderCls.getField("isBolting");
-                    holderSprint = holderCls.getField("sprintTimeS");
-                    holderGunId = holderCls.getField("currentGunId");
-                    holderFailed = holderCls.getField("gunScriptFailed");
+                    opDraw = opCls.getMethod("draw", java.util.function.Supplier.class);
+                    opBolt = opCls.getMethod("bolt");
+                    opGetSynAim = opCls.getMethod("getSynAimingProgress");
+                    opGetSynBolting = opCls.getMethod("getSynIsBolting");
                 } catch (Throwable ignored) {
                     com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.cacheApi", ignored);
                 }
-                Class<?> bulletCls = Class.forName("com.tacz.guns.entity.EntityKineticBullet");
-                shoot = bulletCls.getMethod("shoot", double.class, double.class,
-                        float.class, Vector2d.class);
-                // R1645e：弹丸数按枪自己的 bullet_amount 复刻；霰弹伤害按弹丸数摊开。
-                shotgunSpread = bulletCls.getMethod("applyShotgunDamageSpread", int.class);
-                // R1645f：首弹实测伤害（验收「浮游炮是否真的在打伤害」）。
-                getDamage = bulletCls.getMethod("getDamage", Vec3.class);
-                bulletCtor = bulletCls.getConstructor(Level.class, LivingEntity.class,
-                        ItemStack.class, ResourceLocation.class, ResourceLocation.class,
-                        ResourceLocation.class, boolean.class, gunDataCls, bulletDataCls);
                 Class<?> igunCls = Class.forName("com.tacz.guns.api.item.IGun");
                 igunOrNull = igunCls.getMethod("getIGunOrNull", ItemStack.class);
                 // R1645：子弹实体的展示 id 必须走枪自己的（皮肤/展示包），不能拿 GunId 顶。
@@ -1554,16 +1555,12 @@ public final class AngelArsenal {
         }
 
         static void tick(EntityBulletAngel angel, ServerLevel server) {
-            // R1632：没装 枪械外模 不再整组消失——改用她手上/背包里的弓弩当浮游炮
             boolean tacz = ensure();
-            // R1666：切磋保护——装了枪械外模时整组浮游炮不出场（没装时弓弩替代保留）
-            if (tacz && AngelRules.duelProtectionFor(angel)) {
+            if (AngelRules.duelProtectionFor(angel)) {
                 clear(angel, server);
                 return;
             }
             int round = AngelRules.haloRoundPhase(angel);
-            // R1510：只在「百器共鸣」阶段出场（第 8 段起，终段万法归一也保留）；
-            // 复活进入第 8 段时按 next 段算，从背后浮出、复活结束正好到位（见 position）。
             if (round < AngelRules.HALO_PHASE
                     || angel.isDying() || angel.isFarewell() || angel.isIntro()) {
                 clear(angel, server);
@@ -1588,51 +1585,43 @@ public final class AngelArsenal {
             }
             position(server, angel, state);
             if (angel.isReviving()) {
-                // 复活一结束立刻补上第一轮
-                java.util.Arrays.fill(state.gunNext, 0L);
                 return;
             }
             LivingEntity target = angel.getTarget();
             long now = server.getGameTime();
             if (target == null || !target.isAlive()) {
+                processOverdriveQueue(angel, server, now);
                 return;
             }
-            // R1671：受潮——枪还挂在身侧，但打不响
             if (angel.isWet()) {
                 return;
             }
-            // R1674：被圣火压落 / 风灵压制的定身期间同样打不响
             if (angel.isStunned()) {
                 return;
             }
-            // R1798：格挡奖励停手窗口——浮游炮也停火，但枪仍跟着她移动
             if (angel.duelAttackPaused()) {
                 return;
             }
-            // R1632：弓弩替代组按各自的拉弓/装填间隔射箭，不过载（过载只属于枪械）
             if (state.bowMode) {
                 tickBows(angel, server, target, state, now);
                 return;
             }
-            // R1529：过载——每把枪按自己的节奏额外发射高频破甲弹（真弹 + 直伤），与齐射节拍无关
-            if (angel.isOverdrive() && state.odNext.length < state.guns.size()) {
-                state.odNext = new long[Math.max(FUNNEL_COUNT, state.guns.size())];
-            }
-            if (angel.isOverdrive()) {
-                for (int i = 0; i < state.guns.size() && i < state.displays.size()
-                        && i < state.odNext.length; i++) {
-                    if (state.odNext[i] == 0L) {
-                        state.odNext[i] = now + 2L + i * 2L;
-                    } else if (now >= state.odNext[i]) {
-                        state.odNext[i] = now + OD_GUN_INTERVAL + (i % 3) * 2L;
-                        // R1647：过载只保留每把枪的必中破甲直伤——额外泼真弹是卡顿主因，
-                        // 普通弹幕交给每把枪自己的射速排程。
-                        overdriveShot(angel, server, target);
+            boolean od = angel.isOverdrive();
+            if (od != state.odVisualOn) {
+                state.odVisualOn = od;
+                if (od) {
+                    for (int i = 0; i < state.displays.size(); i++) {
+                        net.minecraft.world.entity.decoration.ArmorStand mount =
+                                display(server, state, i);
+                        if (mount != null) {
+                            AngelVfx.send(server, OVERDRIVE_FLASH, mount.getX(),
+                                    mount.getEyeY() - 0.1D, mount.getZ(), 14,
+                                    0.14D, 0.14D, 0.14D, 0.45D);
+                        }
                     }
                 }
             }
-            // R1527：过载点火脉冲——每 5 秒整点给六把枪一记红色爆闪
-            if (angel.isOverdrive() && now % 100L == 0L) {
+            if (od && now % 100L == 0L) {
                 for (int i = 0; i < state.displays.size(); i++) {
                     net.minecraft.world.entity.decoration.ArmorStand item =
                             display(server, state, i);
@@ -1643,30 +1632,8 @@ public final class AngelArsenal {
                     }
                 }
             }
-            if (state.gunNext.length < state.guns.size()) {
-                state.gunNext = new long[state.guns.size()];
-            }
-            // R1647：每把枪按自己的射速单独击发——一次一下扳机，间隔取自枪的 RPM。
-            for (int i = 0; i < state.guns.size() && i < state.displays.size()
-                    && i < state.gunNext.length; i++) {
-                if (now < state.gunNext[i]) {
-                    continue;
-                }
-                net.minecraft.world.entity.decoration.ArmorStand mount =
-                        display(server, state, i);
-                if (mount == null) {
-                    continue;
-                }
-                HaloGun gun = state.guns.get(i);
-                int shot = realFire(mount, gun, target, state.gunNext[i] == 0L);
-                if (shot == 2) {
-                    continue; // TACZ 还在冷却：下一拍再看，不算失败
-                }
-                if (shot == 0) {
-                    fire(angel, server, target, gun, mount, i, 1);
-                }
-                state.gunNext[i] = now + Math.max(2L, gun.fireInterval);
-            }
+            processOverdriveQueue(angel, server, now);
+            tickGuns(angel, server, target, state, od);
         }
 
         private static final int FUNNEL_COUNT = 6;
@@ -1748,8 +1715,15 @@ public final class AngelArsenal {
                     stand.discard();
                     return null;
                 }
-                // 装备在入服后再写一次：首次同步可能覆盖 load() 里的手部
+                // R2076：枪架主手与 HaloGun.stack 共用同一份 ItemStack，装备后走公开 API 初始化射手。
                 stand.setItemSlot(EquipmentSlot.MAINHAND, funnelShown(angel, gun.stack));
+                if (gun.kind == KIND_GUN) {
+                    ItemStack held = stand.getMainHandItem();
+                    if (held != null && !held.isEmpty()) {
+                        gun.stack = held;
+                    }
+                    initShooter(stand, gun);
+                }
                 com.maidsmart.tool.PromaidLog.log("浮游炮",
                         (gun.kind == KIND_GUN ? "枪架生成 slot=" : "弓架生成 slot=") + slot
                                 + " 枪=" + gun.id + " uuid=" + stand.getUUID());
@@ -1924,21 +1898,40 @@ public final class AngelArsenal {
                 if (!(ammo.getItem() instanceof net.minecraft.world.item.ArrowItem arrowItem)) {
                     return;
                 }
-                net.minecraft.world.entity.projectile.AbstractArrow arrow =
-                        arrowItem.createArrow(server, ammo, angel, gun.stack);
-                double mx = archer.getX();
-                double my = archer.getY() + 1.45D;
-                double mz = archer.getZ();
+                boolean customBow = com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(gun.stack);
+                double mx;
+                double my;
+                double mz;
+                if (customBow) {
+                    // R2056：专武弓从弓/手定位出膛，而不是固定在高处的架子中心
+                    net.minecraft.world.phys.Vec3 origin =
+                            com.maidsmart.combat.AngelBowItem.bowOrigin(archer);
+                    mx = origin.x;
+                    my = origin.y;
+                    mz = origin.z;
+                } else {
+                    mx = archer.getX();
+                    my = archer.getY() + 1.45D;
+                    mz = archer.getZ();
+                }
                 double dx = target.getX() - mx;
                 double dy = target.getY() + target.getEyeHeight() * 0.6D - my;
                 double dz = target.getZ() - mz;
                 double horiz = Math.sqrt(dx * dx + dz * dz);
+                net.minecraft.world.entity.projectile.AbstractArrow arrow = customBow
+                        ? com.maidsmart.angel.AngelArrowEntity.spawn(server, angel, ammo, gun.stack)
+                        : arrowItem.createArrow(server, ammo, angel, gun.stack);
                 arrow.setPos(mx, my, mz);
                 arrow.setBaseDamage(4.0D);
                 arrow.setCritArrow(true);
                 arrow.pickup =
                         net.minecraft.world.entity.projectile.AbstractArrow.Pickup.DISALLOWED;
-                arrow.shoot(dx, dy + horiz * 0.05D, dz, 2.6F, 0.6F);
+                arrow.shoot(dx, dy + horiz * 0.05D, dz,
+                        customBow ? 2.6F * com.maidsmart.combat.AngelBowItem.ARROW_SPEED_MULTIPLIER : 2.6F,
+                        0.6F);
+                if (customBow && arrow instanceof com.maidsmart.angel.AngelArrowEntity customArrow) {
+                    customArrow.setHoming(true);
+                }
                 server.addFreshEntity(arrow);
             } catch (Throwable t) {
                 com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.shootArrow", t);
@@ -2056,6 +2049,7 @@ public final class AngelArsenal {
         /** 战斗结束 / 退场 / 回 0 态：六把展示枪一并收掉。 */
         public static void clear(EntityBulletAngel angel, ServerLevel server) {
             HaloState state = HALO.remove(angel.getUUID());
+            OD_QUEUE.remove(angel.getUUID());
             if (state != null) {
                 discard(state, server);
             }
@@ -2108,10 +2102,35 @@ public final class AngelArsenal {
                             + " 弹药=" + ammoId + " 初速=" + speed);
                     return null;
                 }
+                String fireMode = "AUTO";
+                if (getFireModeSet != null) {
+                    try {
+                        Object setObj = getFireModeSet.invoke(gunData);
+                        if (setObj instanceof java.util.List<?> modes && !modes.isEmpty()) {
+                            String first = String.valueOf(modes.get(0));
+                            if (!"UNKNOWN".equals(first)) {
+                                fireMode = first;
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.fireMode", ignored);
+                    }
+                }
+                int maxAmmo = 30;
+                if (getAmmoAmount != null) {
+                    try {
+                        maxAmmo = Math.max(1,
+                                ((Number) getAmmoAmount.invoke(gunData)).intValue());
+                    } catch (Throwable ignored) {
+                        com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.ammoAmount", ignored);
+                    }
+                }
                 ItemStack stack = new ItemStack(gunItem);
                 CompoundTag tag = new CompoundTag();
                 tag.putString("GunId", gunId.toString());
+                tag.putString("GunFireMode", fireMode);
                 tag.putBoolean("HasBulletInBarrel", true);
+                tag.putInt("GunCurrentAmmoCount", maxAmmo);
                 tag.putInt("DummyAmmo", 9999);
                 tag.putInt("MaxDummyAmmo", 9999);
                 stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
@@ -2172,10 +2191,14 @@ public final class AngelArsenal {
                 int fireInterval = Math.max(2, (int) Math.round(1200.0D / rpm));
                 com.maidsmart.tool.PromaidLog.log("浮游炮", "枪=" + id + " 弹药=" + ammoId
                         + " 展示=" + displayId + " 初速=" + speed + " 弹丸=" + pellets
+                        + " 模式=" + fireMode + " 弹匣=" + maxAmmo
                         + " 射速≈" + rpm + "/分 间隔=" + fireInterval + "拍"
                         + " 缓存=" + (cache != null));
-                return new HaloGun(id, slot, stack, gunData, bulletData, ammoId, displayId, speed,
-                        cache, pellets, fireInterval, KIND_GUN);
+                HaloGun built = new HaloGun(id, slot, stack, gunData, bulletData, ammoId,
+                        displayId, speed, cache, pellets, fireInterval, KIND_GUN);
+                built.fireMode = fireMode;
+                built.maxAmmo = maxAmmo;
+                return built;
             } catch (Throwable t) {
                 // R1507：建栈失败详情（枪 id + 异常），别让 Diag 静默吞掉定位线索
                 com.maidsmart.tool.PromaidLog.log("浮游炮",
@@ -2185,35 +2208,56 @@ public final class AngelArsenal {
             }
         }
 
-        /** R1527：过载单发直伤与射程——过载期每轮齐射对目标追加一发必中弹。
-         *  R1616：基础 10 点，再乘她的饰品 / 装备攻击力加成（上限 3×）。 */
-        private static final float OVERDRIVE_HIT = 10.0F;
+        /** R2076：过载实弹——伤害×1.5、真伤类型，并按强化后基础伤害 25% 追加过载伤害（单发上限 30）。 */
+        private static final float OVERDRIVE_BULLET_MULT = 1.5F;
+        private static final float OVERDRIVE_BULLET_BONUS_FRACTION = 0.25F;
+        private static final float OVERDRIVE_BONUS_CAP = 30.0F;
+        private static final long OVERDRIVE_QUEUE_TICKS = 40L;
+        private static final java.util.Map<UUID, java.util.List<OverdriveHit>> OD_QUEUE =
+                new java.util.HashMap<>();
+
+        private static final class OverdriveHit {
+            final LivingEntity target;
+            final UUID targetId;
+            float remaining;
+            long expireTick;
+
+            OverdriveHit(LivingEntity target, float remaining, long expireTick) {
+                this.target = target;
+                this.targetId = target.getUUID();
+                this.remaining = remaining;
+                this.expireTick = expireTick;
+            }
+        }
+
+        private static float overdriveBulletBonus(float boostedBase) {
+            if (boostedBase <= 0.0F) {
+                return 0.0F;
+            }
+            return Math.min(OVERDRIVE_BONUS_CAP,
+                    boostedBase * OVERDRIVE_BULLET_BONUS_FRACTION);
+        }
+
+        /** R1527：过载附加伤害射程（格）。 */
         private static final double OVERDRIVE_RANGE = 64.0D;
         private static final DustParticleOptions OVERDRIVE_FLASH =
                 new DustParticleOptions(new Vector3f(1.0F, 0.2F, 0.2F), 2.2F);
-        private static final DustParticleOptions OVERDRIVE_TRACER =
-                new DustParticleOptions(new Vector3f(1.0F, 0.2F, 0.2F), 1.0F);
 
-        /** R1529：破甲弹节拍基准（拍）——按枪位错开成 6/8/10 三种节奏，起手再错 2 拍。 */
-        private static final long OD_GUN_INTERVAL = 6L;
+        /** R1616：附伤证据日志节流（每只天使 5 秒最多一条）。 */
+        private static final java.util.Map<UUID, Long> OD_LOG_AT = new java.util.HashMap<>();
 
-        /** R1616：破甲证据日志节流（每只天使 5 秒最多一条）。 */
-        private static final java.util.Map<java.util.UUID, Long> OD_LOG_AT =
-                new java.util.HashMap<>();
-
-        /** R1616：破甲生效证据——写清这条路、目标、扣除前后血量。 */
         private static void logOverdriveBreak(ServerLevel server, EntityBulletAngel angel,
                                               LivingEntity target, float amount,
                                               float before, String path) {
             try {
-                java.util.UUID id = angel.getUUID();
+                UUID id = angel.getUUID();
                 long now = server.getGameTime();
                 Long last = OD_LOG_AT.get(id);
                 if (last != null && now - last < 100L) {
                     return;
                 }
                 OD_LOG_AT.put(id, now);
-                com.maidsmart.tool.PromaidLog.log("过载破甲",
+                com.maidsmart.tool.PromaidLog.log("过载附伤",
                         "target=" + target.getType() + " amount=" + amount
                                 + " before=" + before + " after=" + target.getHealth()
                                 + " path=" + path);
@@ -2223,302 +2267,290 @@ public final class AngelArsenal {
         }
 
         /**
-         * R1529：过载破甲弹的直伤段——R1763 起按终局死界的真实结构：每发一半
-         * 随机原版类型（走 hurt）、一半 maid_smart:overload_true（bypasses_cooldown +
-         * 三张 bypass 标签，等价于结界里的直调 actuallyHurt）；伤害吃她的
-         * 饰品 / 装备加成（上限 3×）。
+         * R2076：过载附加伤害不再直接连打两次 hurt（会被限伤/受击窗口吞掉），
+         * 统一入队由 processOverdriveQueue 逐拍补发。保留 R1527/R1616 的基础值与饰品加成口径。
          */
         private static void overdriveShot(EntityBulletAngel angel, ServerLevel server,
                                           LivingEntity target) {
-            if (target == null || !target.isAlive() || target.isRemoved()
+            if (target == null || !target.isAlive()
+                    || target.isRemoved()
                     || angel.distanceTo(target) > OVERDRIVE_RANGE
                     || !angel.hasLineOfSight(target)) {
                 return;
             }
-            if (AngelRules.isWitchImmune(target)) {
-                return; // R1618：决斗补丁之外，过载也不碰星之魔女
-            }
-            float amount = AngelTuning.skill(AngelTuning.overdriveDamage()) * AngelRules.overdriveScale(angel);
-            // R1763：按终局死界的通用结构重做——
-            // 原版每拍遍历一整套伤害类型：一半走 hurt、一半直接 actuallyHurt 无视
-            // 无敌帧；这里对应为两半各半伤害：普通半随机抽一种原版类型走 hurt，
-            // 绝对半 maid_smart:overload_true 挂 bypasses_cooldown + 三张 bypass 标签
-            // （等价于直调 actuallyHurt），每发必落；创造与无敌保护照常
-            DamageSource normalSrc = AngelRules.overloadRandomSource(angel);
-            DamageSource trueSrc = AngelTuning.trueDamage()
-                    ? AngelRules.overloadSource(angel, true) : normalSrc;
-            float half = amount * 0.5F;
-            float before = target.getHealth();
-            boolean normalLanded = target.hurt(normalSrc, half);
-            boolean trueLanded = target.hurt(trueSrc, half);
-            String path = (normalLanded ? "normal" : "") + (trueLanded ? "+true" : "");
-            logOverdriveBreak(server, angel, target, amount, before,
-                    path.isEmpty() ? "none" : path);
-            if (before - target.getHealth() <= 0.01F) {
-                return;
-            }
-            AngelVfx.send(server, ParticleTypes.CRIT, target.getX(),
-                    target.getY() + target.getBbHeight() * 0.5D, target.getZ(),
-                    6, 0.2D, 0.2D, 0.2D, 0.9D);
+            float amount = AngelTuning.skill(AngelTuning.overdriveDamage())
+                    * AngelRules.overdriveScale(angel);
+            queueOverdriveBonus(angel, server, target, amount);
         }
 
-        /** R1645f：枪架的弹仓每发补满——浮游炮不需要装填。 */
+        static void queueOverdriveBonus(EntityBulletAngel angel, ServerLevel server,
+                                        LivingEntity target, float amount) {
+            if (angel == null || server == null || target == null
+                    || !target.isAlive() || amount <= 0.01F
+                    || target == angel) {
+                return;
+            }
+            long now = server.getGameTime();
+            UUID id = angel.getUUID();
+            UUID targetId = target.getUUID();
+            java.util.List<OverdriveHit> queue = OD_QUEUE.computeIfAbsent(id,
+                    k -> new java.util.ArrayList<>());
+            for (OverdriveHit hit : queue) {
+                if (targetId.equals(hit.targetId)) {
+                    hit.remaining += amount;
+                    hit.expireTick = Math.max(hit.expireTick, now + OVERDRIVE_QUEUE_TICKS);
+                    return;
+                }
+            }
+            queue.add(new OverdriveHit(target, amount, now + OVERDRIVE_QUEUE_TICKS));
+        }
+
+        /** R2076：逐拍补发过载附加伤害；遇限伤/受击窗口挡住时下一拍重试，直到补完或超时。 */
+        private static void processOverdriveQueue(EntityBulletAngel angel, ServerLevel server,
+                                                  long now) {
+            UUID angelId = angel.getUUID();
+            java.util.List<OverdriveHit> queue = OD_QUEUE.get(angelId);
+            if (queue == null || queue.isEmpty()) {
+                return;
+            }
+            java.util.Iterator<OverdriveHit> it = queue.iterator();
+            while (it.hasNext()) {
+                OverdriveHit hit = it.next();
+                LivingEntity target = hit.target;
+                if (target == null || !target.isAlive()
+                        || target.isSpectator()
+                        || target.level() != angel.level() || now > hit.expireTick) {
+                    it.remove();
+                    continue;
+                }
+                float before = target.getHealth();
+                if (before <= 0.0F) {
+                    it.remove();
+                    continue;
+                }
+                final float remaining = hit.remaining;
+                final DamageSource source;
+                if (target instanceof net.minecraft.world.entity.player.Player) {
+                    source = AngelTuning.trueDamage()
+                            ? AngelRules.overloadSource(angel, true)
+                            : AngelRules.overloadSource(angel, false);
+                } else {
+                    source = AngelTuning.trueDamage()
+                            ? AngelRules.overloadProjectileSource(angel, true, target)
+                            : AngelRules.overloadProjectileSource(angel, false, target);
+                }
+                final float[] lostHolder = {0.0F};
+                com.maidsmart.combat.AngelWeaponHitEffects.withSuppressed(() -> {
+                    float b0 = target.getHealth();
+                    Object probe0 = AngelForceHealth.pipelineProbe(target);
+                    AngelForceHealth.clearDamageFrames(target);
+                    try {
+                        target.hurt(source, remaining);
+                    } catch (Throwable t) {
+                        com.maidsmart.diag.Diag.swallow(
+                                "AngelArsenal.HaloGuns.overdriveHurt", t);
+                    }
+                    float healthLost = Math.max(0.0F, b0 - target.getHealth());
+                    lostHolder[0] = Math.max(healthLost,
+                            AngelForceHealth.pipelineProbeLoss(target, probe0));
+                });
+                float lost = lostHolder[0];
+                if (lost > 0.001F) {
+                    hit.remaining -= lost;
+                    logOverdriveBreak(server, angel, target, remaining, before, "queued_true");
+                    AngelVfx.send(server, ParticleTypes.CRIT, target.getX(),
+                            target.getY() + target.getBbHeight() * 0.5D, target.getZ(),
+                            6, 0.2D, 0.2D, 0.2D, 0.9D);
+                    if (hit.remaining <= 0.01F || !target.isAlive()) {
+                        it.remove();
+                    }
+                }
+            }
+            if (queue.isEmpty()) {
+                OD_QUEUE.remove(angelId);
+            }
+        }
+
+        /** R2076：枪架无限弹——持续补满弹匣与背包弹；弹膛/拉栓交给 TACZ 自己管。 */
         private static void refill(HaloGun gun) {
+            if (gun == null || gun.stack == null || gun.stack.isEmpty()) {
+                return;
+            }
             CustomData data = gun.stack.get(DataComponents.CUSTOM_DATA);
             CompoundTag tag = data == null ? new CompoundTag() : data.copyTag();
-            tag.putBoolean("HasBulletInBarrel", true);
+            tag.putInt("GunCurrentAmmoCount", Math.max(1, gun.maxAmmo));
             tag.putInt("DummyAmmo", 9999);
             tag.putInt("MaxDummyAmmo", 9999);
+            if (!tag.contains("GunFireMode", 8)) {
+                tag.putString("GunFireMode", gun.fireMode);
+            }
             gun.stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         }
 
-        /**
-         * R1645f：枪架自己走 TACZ 的 IGunOperator.shoot——和女仆/玩家同一条管线，
-         * 枪口焰、音效、弹丸数、散射全部由枪包决定；失败才退回手搓弹体。
-         */
-        private static int realFire(net.minecraft.world.entity.decoration.ArmorStand mount,
-                                    HaloGun gun, LivingEntity target, boolean resetCooldown) {
-            if (opShoot == null || opFrom == null || opGetData == null) {
-                return 0;
+        /** R2076：用公开 IGunOperator API 初始化枪架射手（currentGunItem/currentGunId/附件缓存）。 */
+        private static void initShooter(net.minecraft.world.entity.decoration.ArmorStand mount,
+                                        HaloGun gun) {
+            if (opFrom == null || opInitial == null || mount == null || gun == null
+                    || gun.kind != KIND_GUN) {
+                return;
             }
             try {
-                double dx = target.getX() - mount.getX();
-                double dz = target.getZ() - mount.getZ();
-                double dy = target.getY() + target.getBbHeight() * 0.55D
-                        - (mount.getY() + 1.2D);
-                final float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0F;
-                final float pitch = (float) (-Math.toDegrees(Math.atan2(dy,
+                Object op = opFrom.invoke(null, mount);
+                if (op == null) {
+                    return;
+                }
+                opInitial.invoke(op);
+                if (gun.cache != null && opSetCache != null) {
+                    opSetCache.invoke(op, gun.cache);
+                }
+                if (opAim != null) {
+                    opAim.invoke(op, true);
+                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.initShooter", t);
+            }
+        }
+
+        /** R2076：六把枪架各自按自身 RPM/开火模式/弹丸数走 TACZ 真实开火管线。 */
+        private static void tickGuns(EntityBulletAngel angel, ServerLevel server,
+                                     LivingEntity target, HaloState state, boolean od) {
+            for (int i = 0; i < state.guns.size() && i < state.displays.size(); i++) {
+                net.minecraft.world.entity.decoration.ArmorStand mount =
+                        display(server, state, i);
+                if (mount == null) {
+                    continue;
+                }
+                tickGun(angel, server, target, state.guns.get(i), mount, od);
+            }
+        }
+
+        private static void tickGun(EntityBulletAngel angel, ServerLevel server,
+                                    LivingEntity target, HaloGun gun,
+                                    net.minecraft.world.entity.decoration.ArmorStand mount,
+                                    boolean od) {
+            if (opFrom == null || opShoot == null || opAim == null) {
+                return;
+            }
+            try {
+                ItemStack held = mount.getMainHandItem();
+                if (held == null || held.isEmpty()) {
+                    mount.setItemSlot(EquipmentSlot.MAINHAND,
+                            funnelShown(angel, gun.stack));
+                    held = mount.getMainHandItem();
+                    if (held == null || held.isEmpty()) {
+                        return;
+                    }
+                    gun.stack = held;
+                    initShooter(mount, gun);
+                } else if (gun.stack != held) {
+                    gun.stack = held;
+                }
+                refill(gun);
+                Object op = opFrom.invoke(null, mount);
+                if (op == null) {
+                    return;
+                }
+                opAim.invoke(op, true);
+                double ox = mount.getX();
+                double oy = mount.getEyeY() - 0.1D;
+                double oz = mount.getZ();
+                double ax = target.getX();
+                double ay = target.getY() + target.getBbHeight() * (od ? 0.90D : 0.55D);
+                double az = target.getZ();
+                double speed = gun.speed > 0.0F ? gun.speed / 20.0D : 1.0D;
+                double rawDist = Math.sqrt((ax - ox) * (ax - ox)
+                        + (ay - oy) * (ay - oy) + (az - oz) * (az - oz));
+                double flight = Math.min(20.0D, rawDist / Math.max(0.5D, speed));
+                Vec3 tv = target.getDeltaMovement();
+                double leadX = tv.x * flight * 0.90D;
+                double leadY = tv.y * flight * 0.55D;
+                double leadZ = tv.z * flight * 0.90D;
+                double leadSq = leadX * leadX + leadY * leadY + leadZ * leadZ;
+                if (leadSq > 16.0D) {
+                    double sc = 4.0D / Math.sqrt(leadSq);
+                    leadX *= sc;
+                    leadY *= sc;
+                    leadZ *= sc;
+                }
+                ax += leadX;
+                ay += leadY;
+                az += leadZ;
+                double dx = ax - ox;
+                double dy = ay - oy;
+                double dz = az - oz;
+                float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0F;
+                float pitch = (float) (-Math.toDegrees(Math.atan2(dy,
                         Math.sqrt(dx * dx + dz * dz))));
                 mount.setYRot(yaw);
                 mount.setXRot(pitch);
-                mount.setYBodyRot(yaw);
-                Object operator = opFrom.invoke(null, mount);
-                Object holder = opGetData.invoke(operator);
-                if (holderBase != null) {
-                    holderBase.setLong(holder, System.nanoTime() / 1_000_000L);
-                }
-                if (holderDraw != null) {
-                    holderDraw.setLong(holder, -1L);
-                }
-                if (holderCache != null && gun.cache != null) {
-                    holderCache.set(holder, gun.cache);
-                }
-                if (holderReload != null) {
-                    try {
-                        for (Object state : holderReload.getType().getEnumConstants()) {
-                            if ("NOT_RELOADING".equals(String.valueOf(state))) {
-                                holderReload.set(holder, state);
-                                break;
-                            }
-                        }
-                    } catch (Throwable ignored) {
-                        com.maidsmart.diag.Diag.swallow(
-                                "AngelArsenal.HaloGuns.realFire.reload", ignored);
-                    }
-                }
-                if (holderBolting != null) {
-                    holderBolting.setBoolean(holder, false);
-                }
-                if (holderSprint != null) {
-                    holderSprint.setFloat(holder, 0.0F);
-                }
-                if (holderGunId != null) {
-                    // R1648：TACZ 的 GunScriptGuard 先看 currentGunId 是否为 null，
-                    // 为空就直接返回 UNKNOWN_FAIL——上一版所有枪都卡在这一步。
-                    holderGunId.set(holder, fullGunId(gun.id));
-                }
-                if (resetCooldown && holderFailed != null) {
-                    holderFailed.setBoolean(holder, false);
-                }
-                java.util.function.Supplier<Float> pitchSup = () -> pitch;
-                java.util.function.Supplier<Float> yawSup = () -> yaw;
-                refill(gun);
-                mount.setItemSlot(EquipmentSlot.MAINHAND, gun.stack);
-                if (holderGun != null) {
-                    holderGun.set(holder,
-                            (java.util.function.Supplier<ItemStack>) mount::getMainHandItem);
-                }
-                if (resetCooldown && holderShoot != null) {
-                    // 只在本枪第一次开火时清冷却；之后由 TACZ 自己记射速
-                    holderShoot.setLong(holder, -1L);
-                }
-                Object result = opShoot.invoke(operator, pitchSup, yawSup);
+                mount.setYHeadRot(yaw);
+                final float aimYaw = yaw;
+                final float aimPitch = pitch;
+                java.util.function.Supplier<Float> pitchSup = () -> aimPitch;
+                java.util.function.Supplier<Float> yawSup = () -> aimYaw;
+                Object result = opShoot.invoke(op, pitchSup, yawSup);
                 String name = String.valueOf(result);
                 if ("SUCCESS".equals(name)) {
                     if (!gun.realShotLogged) {
                         gun.realShotLogged = true;
-                        com.maidsmart.tool.PromaidLog.log("浮游炮", "实弹管线 枪=" + gun.id
-                                + " 结果=" + name + " 弹丸=" + gun.pellets);
+                        com.maidsmart.tool.PromaidLog.log("浮游炮",
+                                "实弹开火 枪=" + gun.id + " 模式=" + gun.fireMode
+                                        + " 弹丸=" + gun.pellets + " 弹匣=" + gun.maxAmmo
+                                        + " 结果=" + name);
                     }
-                    return 1;
+                    if (od) {
+                        AngelVfx.send(server, OVERDRIVE_FLASH, ox, oy, oz,
+                                3, 0.05D, 0.05D, 0.05D, 0.25D);
+                    }
+                } else if ("NEED_BOLT".equals(name)) {
+                    if (opBolt != null) {
+                        opBolt.invoke(op);
+                    }
+                    if (!gun.realBoltLogged) {
+                        gun.realBoltLogged = true;
+                        com.maidsmart.tool.PromaidLog.log("浮游炮",
+                                "实弹拉栓 枪=" + gun.id + " 结果=" + name);
+                    }
+                } else if ("NO_AMMO".equals(name)) {
+                    refill(gun);
+                    if (!gun.realAmmoLogged) {
+                        gun.realAmmoLogged = true;
+                        com.maidsmart.tool.PromaidLog.log("浮游炮",
+                                "实弹缺弹 枪=" + gun.id + " 结果=" + name
+                                        + " 弹量=" + gun.maxAmmo);
+                    }
+                } else if ("NOT_DRAW".equals(name) || "NOT_GUN".equals(name)
+                        || "ID_NOT_EXIST".equals(name)) {
+                    if (opInitial != null) {
+                        opInitial.invoke(op);
+                    }
+                    if (opDraw != null) {
+                        java.util.function.Supplier<ItemStack> supply = mount::getMainHandItem;
+                        opDraw.invoke(op, supply);
+                    }
+                    if (!gun.realDrawLogged) {
+                        gun.realDrawLogged = true;
+                        com.maidsmart.tool.PromaidLog.log("浮游炮",
+                                "实弹未就绪 枪=" + gun.id + " 结果=" + name);
+                    }
+                } else if ("COOL_DOWN".equals(name) || "IS_BOLTING".equals(name)
+                        || "IS_DRAWING".equals(name) || "IS_RELOADING".equals(name)
+                        || "IS_MELEE".equals(name) || "IS_SPRINTING".equals(name)
+                        || "OVERHEATED".equals(name) || "NETWORK_FAIL".equals(name)
+                        || "FORGE_EVENT_CANCEL".equals(name)) {
+                    // 冷却/拉栓/抽枪等状态机门禁，下一拍继续
+                } else if (!gun.realFailLogged) {
+                    gun.realFailLogged = true;
+                    com.maidsmart.tool.PromaidLog.log("浮游炮",
+                            "实弹未开火 枪=" + gun.id + " 结果=" + name);
                 }
-                if ("COOL_DOWN".equals(name)) {
-                    return 2;
-                }
+            } catch (Throwable t) {
+                com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.tickGun", t);
                 if (!gun.realFailLogged) {
                     gun.realFailLogged = true;
                     com.maidsmart.tool.PromaidLog.log("浮游炮",
-                            "实弹管线未开火 枪=" + gun.id + " 结果=" + name
-                                    + " → 手搓弹体");
+                            "实弹异常 枪=" + gun.id + "：" + t);
                 }
-                return 0;
-            } catch (Throwable t) {
-                com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.realFire", t);
-                if (!gun.realFailLogged) {
-                    gun.realFailLogged = true;
-                    com.maidsmart.tool.PromaidLog.log("浮游炮",
-                            "实弹管线异常 枪=" + gun.id + "：" + t);
-                }
-                return 0;
-            }
-        }
-
-        /** R1510：一次出膛 {@code shots} 发（三连发带散布），枪口只闪一次。 */
-        private static void fire(EntityBulletAngel angel, ServerLevel server,
-                                 LivingEntity target, HaloGun gun,
-                                 net.minecraft.world.entity.decoration.ArmorStand item,
-                                 int index, int shots) {
-            try {
-                ResourceLocation gunId = fullGunId(gun.id);
-                Object gunData = gun.gunData;
-                Object bulletData = gun.bulletData;
-                ResourceLocation ammoId = gun.ammoId;
-                float speed = gun.speed;
-                double mx;
-                double my;
-                double mz;
-                if (item != null) {
-                    // 展示实体就在场上：直接从枪的当前位置出弹
-                    mx = item.getX();
-                    my = item.getY();
-                    mz = item.getZ();
-                } else {
-                    double yawRad = Math.toRadians(angel.getYRot());
-                    double rx = -Math.cos(yawRad);
-                    double rz = -Math.sin(yawRad);
-                    double bx = Math.sin(yawRad);
-                    double bz = -Math.cos(yawRad);
-                    int slot = Math.max(0, Math.min(AngelRules.FUNNEL_X.length - 1, index));
-                    double sx = AngelRules.FUNNEL_X[slot] * AngelRules.FUNNEL_SCALE;
-                    double sy = AngelRules.FUNNEL_Y[slot] * AngelRules.FUNNEL_SCALE;
-                    double sz = AngelRules.FUNNEL_Z[slot] * AngelRules.FUNNEL_SCALE;
-                    mx = angel.getX() + rx * sx + bx * sz;
-                    my = angel.getY() + sy;
-                    mz = angel.getZ() + rz * sx + bz * sz;
-                }
-                boolean od = angel.isOverdrive();
-                AngelVfx.send(server, od ? OVERDRIVE_FLASH : ParticleTypes.FLASH,
-                        mx, my, mz, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-                double ax = target.getX();
-                // R1549：过载弹道直接锁头——瞄准点从胸口提到头部（眼高）
-                double ay = target.getY() + target.getEyeHeight() * (od ? 1.0D : 0.55D);
-                double az = target.getZ();
-                double dx = ax - mx;
-                double dy = ay - my;
-                double dz = az - mz;
-                // R1513：枪口焰 + 朝目标方向的曳光——远看也能看出六把枪在泼弹雨
-                double len = Math.max(0.001D, Math.sqrt(dx * dx + dy * dy + dz * dz));
-                double ux = dx / len;
-                double uy = dy / len;
-                double uz = dz / len;
-                if (od) {
-                    // R1527：过载——枪口焰与曳光全转红
-                    AngelVfx.send(server, OVERDRIVE_TRACER, mx, my, mz,
-                            6, ux * 0.26D, uy * 0.26D, uz * 0.26D, 1.3D);
-                    AngelVfx.send(server, OVERDRIVE_TRACER, mx, my, mz,
-                            4, ux * 0.18D, uy * 0.18D, uz * 0.18D, 0.8D);
-                    AngelVfx.send(server, OVERDRIVE_TRACER, mx + ux * 1.7D,
-                            my + uy * 1.7D, mz + uz * 1.7D,
-                            4, ux * 0.34D, uy * 0.34D, uz * 0.34D, 1.8D);
-                } else {
-                // R1645：普通子弹交给枪包自己的弹体，只留一小簇枪口火星——白色长曳光
-                // 会被玩家当成「不是这把枪的子弹」。
-                // R1645f：多弹丸枪的枪口焰按弹丸数放大，散射一眼看得出来
-                double flash = gun.pellets > 1 ? 0.2D : 0.08D;
-                AngelVfx.send(server, ParticleTypes.END_ROD, mx, my, mz,
-                        gun.pellets > 1 ? 6 : 2, ux * flash, uy * flash, uz * flash, 0.4D);
-                }
-                double horiz = Math.sqrt(dx * dx + dz * dz);
-                float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90.0F;
-                float pitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
-                // R1645：构造这几发子弹时临时换上这把枪自己的缓存——
-                // 伤害表、穿甲、爆头倍率、击退都从它取；构造完立刻还原，避免污染她手上的枪。
-                Object operator = null;
-                Object previousCache = null;
-                boolean cacheSwapped = false;
-                if (gun.cache != null && opFrom != null && opGetCache != null
-                        && opSetCache != null) {
-                    try {
-                        operator = opFrom.invoke(null, angel);
-                        previousCache = opGetCache.invoke(operator);
-                        opSetCache.invoke(operator, gun.cache);
-                        cacheSwapped = true;
-                    } catch (Throwable ignored) {
-                        com.maidsmart.diag.Diag.swallow(
-                                "AngelArsenal.HaloGuns.cacheSwap", ignored);
-                    }
-                }
-                try {
-                // R1645e：每次击发按这把枪自己的弹丸数复刻；浮游炮的三连发节奏由 shots 保留。
-                int count = Math.max(1, shots) * Math.max(1, gun.pellets);
-                for (int n = 0; n < count; n++) {
-                    // 散布：偏航 ±0.9°、俯仰 ±0.7°，速度 ±3%——弹道散开，才有弹雨观感
-                    // R1645f：多弹丸枪（未照耀的荣光 40 发等）不再挤在 ±0.9° 里——
-                    // 按弹丸数把散布开成扇面，远看才认得出是散射武器。
-                    float spreadDeg = gun.pellets > 1
-                            ? Math.min(14.0F, 2.0F + gun.pellets * 0.28F) : 0.9F;
-                    float jitterYaw = (angel.getRandom().nextFloat() - 0.5F)
-                            * 2.0F * spreadDeg;
-                    float jitterPitch = (angel.getRandom().nextFloat() - 0.5F)
-                            * (gun.pellets > 1 ? spreadDeg * 1.4F : 1.4F);
-                    float v = speed * (0.97F + angel.getRandom().nextFloat() * 0.06F);
-                    // R1645：展示 id 用枪自己的；不再把所有子弹标成曳光（TACZ 的通用曳光
-                    // 模型会盖掉枪包自己的弹体，看着就像"不是这把枪的子弹"）。
-                    Object bullet = bulletCtor.newInstance(server, angel, gun.stack, ammoId,
-                            gunId, gun.displayId, false, gunData, bulletData);
-                    if (bullet instanceof Entity entity) {
-                        // R1645e：霰弹分摊——每发伤害 × 1/pellets，总伤害仍是一次击发的量
-                        if (gun.pellets > 1 && shotgunSpread != null) {
-                            try {
-                                shotgunSpread.invoke(bullet, gun.pellets);
-                            } catch (Throwable ignored) {
-                                com.maidsmart.diag.Diag.swallow(
-                                        "AngelArsenal.HaloGuns.pelletSpread", ignored);
-                            }
-                        }
-                        entity.moveTo(mx, my, mz);
-                        // R1645f：首弹实测伤害——验收「浮游炮是否真的打出了伤害」
-                        if (!gun.damageLogged && getDamage != null) {
-                            try {
-                                Object dealt = getDamage.invoke(bullet, new Vec3(mx, my, mz));
-                                gun.damageLogged = true;
-                                com.maidsmart.tool.PromaidLog.log("浮游炮",
-                                        "首弹伤害 枪=" + gun.id + " 弹丸=" + gun.pellets
-                                                + " 单发=" + dealt + " 目标=" + target.getUUID());
-                            } catch (Throwable ignored) {
-                                com.maidsmart.diag.Diag.swallow(
-                                        "AngelArsenal.HaloGuns.getDamage", ignored);
-                            }
-                        }
-                        // R1612：给浮游炮的弹做记号——过载枪械加成（TACZ Post）不重复吃这一份
-                        entity.getPersistentData().putBoolean("PromaidAngelFunnelBullet", true);
-                        shoot.invoke(bullet, pitch + jitterPitch, yaw + jitterYaw, v,
-                                new Vector2d(0.0D, 0.0D));
-                        server.addFreshEntity(entity);
-                    }
-                }
-                } finally {
-                    if (cacheSwapped) {
-                        try {
-                            opSetCache.invoke(operator, previousCache);
-                        } catch (Throwable ignored) {
-                            com.maidsmart.diag.Diag.swallow(
-                                    "AngelArsenal.HaloGuns.cacheRestore", ignored);
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                com.maidsmart.diag.Diag.swallow("AngelArsenal.HaloGuns.fire", t);
             }
         }
     }

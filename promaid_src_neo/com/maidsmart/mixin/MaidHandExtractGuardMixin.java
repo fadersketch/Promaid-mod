@@ -36,24 +36,32 @@ public abstract class MaidHandExtractGuardMixin {
     @Inject(method = "extractItem", at = @At("HEAD"))
     private void promaid$stopSpearUseBeforeExtract(int slot, int amount, boolean simulate,
                                                    CallbackInfoReturnable<ItemStack> cir) {
-        if (simulate || amount <= 0 || slot != 0
-                || !((Object) this instanceof MaidHandsInvWrapper)
-                || !(entity instanceof EntityMaid maid)) {
-            return;
+        try {
+            if (simulate || amount <= 0 || slot != 0
+                    || !((Object) this instanceof MaidHandsInvWrapper)
+                    || !(entity instanceof EntityMaid maid)) {
+                return;
+            }
+            SpearCoreCompat.stopCharge(maid);
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidHandExtractGuardMixin.stopUse", ignored);
         }
-        SpearCoreCompat.stopCharge(maid);
     }
 
     @Inject(method = "extractItem", at = @At("RETURN"), cancellable = true)
     private void promaid$handOutCopy(int slot, int amount, boolean simulate,
                                      CallbackInfoReturnable<ItemStack> cir) {
-        if (simulate || amount <= 0 || slot != 0
-                || !((Object) this instanceof MaidHandsInvWrapper)) {
-            return;
-        }
-        ItemStack out = cir.getReturnValue();
-        if (out != null && !out.isEmpty()) {
-            cir.setReturnValue(out.copy());
+        try {
+            if (simulate || amount <= 0 || slot != 0
+                    || !((Object) this instanceof MaidHandsInvWrapper)) {
+                return;
+            }
+            ItemStack out = cir.getReturnValue();
+            if (out != null && !out.isEmpty()) {
+                cir.setReturnValue(out.copy());
+            }
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidHandExtractGuardMixin.handOutCopy", ignored);
         }
     }
 
@@ -65,14 +73,18 @@ public abstract class MaidHandExtractGuardMixin {
      */
     @Inject(method = "setStackInSlot", at = @At("HEAD"), cancellable = true)
     private void promaid$forceMaidHandWrite(int slot, ItemStack stack, CallbackInfo ci) {
-        if (slot != 0 || stack == null || !((Object) this instanceof MaidHandsInvWrapper)) {
-            return;
+        try {
+            if (slot != 0 || stack == null || !((Object) this instanceof MaidHandsInvWrapper)) {
+                return;
+            }
+            ItemStack current = entity.getItemBySlot(EquipmentSlot.MAINHAND);
+            if (current == stack || !ItemStack.matches(current, stack)) {
+                return;
+            }
+            entity.setItemSlot(EquipmentSlot.MAINHAND, stack);
+            ci.cancel();
+        } catch (Throwable ignored) {
+            com.maidsmart.diag.Diag.swallow("MaidHandExtractGuardMixin.forceWrite", ignored);
         }
-        ItemStack current = entity.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (current == stack || !ItemStack.matches(current, stack)) {
-            return;
-        }
-        entity.setItemSlot(EquipmentSlot.MAINHAND, stack);
-        ci.cancel();
     }
 }

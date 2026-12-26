@@ -210,6 +210,72 @@ public final class EmotionalActionExecutor {
         return true;
     }
 
+    /** R1952：饰品栏门禁——仅当女仆饰品栏实际装备 touhou_little_maid_spell:fragrant_ingenuity
+     *  时才允许触发「馥郁巧思」；背包/主人背包里未装备的饰品不算。 */
+    private static boolean maidHasFragrantIngenuity(EntityMaid maid) {
+        try {
+            var baubles = maid.getMaidBauble();
+            for (int i = 0; i < baubles.getSlots(); i++) {
+                ItemStack s = baubles.getStackInSlot(i);
+                if (s.isEmpty()) {
+                    continue;
+                }
+                net.minecraft.resources.ResourceLocation id =
+                        net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem());
+                if (id != null && "touhou_little_maid_spell".equals(id.getNamespace())
+                        && "fragrant_ingenuity".equals(id.getPath())) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EmotionalActionExecutor.fragrantBauble", t);
+        }
+        return false;
+    }
+
+    /** R1951：联动万法皆通「馥郁巧思」——女仆喂食/支援主人成功时调用 maidspell 的
+     *  {@code FragrantIngenuityBauble.applyOwnerFeedBuff(EntityMaid, Player)}。
+     *  全部走反射：未安装万法皆通/版本不符时安全跳过，不增加编译期依赖。 */
+    public static void notifyOwnerFed(EntityMaid maid, ServerPlayer owner) {
+        if (maid == null || owner == null) {
+            return;
+        }
+        if (!maidHasFragrantIngenuity(maid)) {
+            return;
+        }
+        try {
+            java.lang.reflect.Method m = FRAGRANT_METHOD;
+            if (m == null && !FRAGRANT_TRIED) {
+                synchronized (EmotionalActionExecutor.class) {
+                    m = FRAGRANT_METHOD;
+                    if (m == null && !FRAGRANT_TRIED) {
+                        FRAGRANT_TRIED = true;
+                        try {
+                            Class<?> cls = Class.forName(
+                                    "com.github.yimeng261.maidspell.item.bauble.fragrantIngenuity.FragrantIngenuityBauble",
+                                    false, EmotionalActionExecutor.class.getClassLoader());
+                            m = cls.getMethod("applyOwnerFeedBuff",
+                                    EntityMaid.class,
+                                    net.minecraft.world.entity.player.Player.class);
+                            m.setAccessible(true);
+                            FRAGRANT_METHOD = m;
+                        } catch (Throwable missing) {
+                            FRAGRANT_METHOD = null;
+                        }
+                    }
+                }
+            }
+            if (m != null) {
+                m.invoke(null, maid, owner);
+            }
+        } catch (Throwable t) {
+            com.maidsmart.diag.Diag.swallow("EmotionalActionExecutor.fragrantIngenuity", t);
+        }
+    }
+
+    private static volatile boolean FRAGRANT_TRIED;
+    private static volatile java.lang.reflect.Method FRAGRANT_METHOD;
+
     /** 早期内部：直接喂食（原版喂食语义）——饱食度直接加到主人（FoodData.eat），
      *  特殊效果照原版食物属性生效：蜂蜜瓶额外解中毒 + 返还玻璃瓶；牛奶（无食物
      *  属性）由 MaidAidOwnerBehavior 负面解除分支单独处理（清全部效果 + 空桶）。
@@ -255,6 +321,7 @@ public final class EmotionalActionExecutor {
                     ItemHandlerHelper.insertItemStacked(maid.getAvailableBackpackInv(), new ItemStack(bottle), false);
                 }
             }
+            notifyOwnerFed(maid, owner);
             return true;
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("EmotionalActionExecutor", ignored);
             return false;

@@ -42,6 +42,7 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean m_6114_(ServerLevel level, EntityMaid maid) {
+        if (maid == null || maid.m_5803_()) { return false; } // R2056：睡眠中不执行被动技能
         // 早期内部 诊断：canUse 被 Brain 调用过一次后不再刷（只打第一条）
         if (!this.canUseLogged) {
             this.canUseLogged = true;
@@ -58,12 +59,14 @@ public class MaidTorchPlacerBehavior extends Behavior<EntityMaid> {
      */
     @Override
     protected boolean m_6737_(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.m_5803_()) { return false; } // R2056：睡眠中不执行被动技能
         // 重写为 true 的原因见上；TD-10：总开关也在 canStillUse 里问——关掉即刻停，不用等跑完。
         return com.maidsmart.config.MaidSmartConfig.TORCH_PLACER_ENABLE.get();
     }
 
     @Override
     protected void m_6725_(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.m_5803_()) { return; } // R2056：睡眠中不执行被动技能
         if (this.torchCooldown > 0) {
             this.torchCooldown--;
             return;

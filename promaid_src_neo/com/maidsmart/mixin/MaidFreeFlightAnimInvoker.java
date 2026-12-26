@@ -3,6 +3,7 @@ package com.maidsmart.mixin;
 import com.github.tartaricacid.touhoulittlemaid.api.entity.IMaid;
 import com.github.tartaricacid.touhoulittlemaid.client.animation.gecko.AnimationRegister;
 import com.github.tartaricacid.touhoulittlemaid.geckolib3.core.event.predicate.AnimationEvent;
+import com.github.tartaricacid.touhoulittlemaid.geckolib3.core.builder.ILoopType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
@@ -28,6 +29,13 @@ public interface MaidFreeFlightAnimInvoker {
     /** 暴露 女仆框架 的 private static register(String, int, BiPredicate) */
     @Invoker("register")
     static void promaid$registerState(String name, int priority,
+            BiPredicate<IMaid, AnimationEvent<?>> predicate) {
+        throw new AssertionError();
+    }
+
+    /** R2056：带 loopType 的注册入口，用于一次性播放的单发后坐动画。 */
+    @Invoker("register")
+    static void promaid$registerStateLoop(String name, ILoopType loopType, int priority,
             BiPredicate<IMaid, AnimationEvent<?>> predicate) {
         throw new AssertionError();
     }

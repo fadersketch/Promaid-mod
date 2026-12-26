@@ -1,6 +1,11 @@
 package com.maidsmart.client;
 
 import com.maidsmart.angel.EntityBulletAngel;
+import com.maidsmart.combat.AngelTridentItem;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -43,6 +48,8 @@ public final class AngelTrailClient {
     private static final double WING_UP = 1.45D;
 
     private static final Map<Integer, TrailSet> TRAILS = new HashMap<>();
+    /** R2075：玩家/女仆三叉戟激流突进轨迹（与天使同款几何光带）。 */
+    private static final Map<Integer, Trail> TRIDENT_TRAILS = new HashMap<>();
     /** 九段各一抹颜色（白 + 淡色），老点透明、新点最亮。 */
     private static final float[][] COLORS = {
             {0.92F, 0.96F, 1.00F}, {0.62F, 0.90F, 1.00F}, {0.62F, 1.00F, 0.88F},
@@ -91,11 +98,13 @@ public final class AngelTrailClient {
         }
         List<EntityBulletAngel> angels = level.getEntitiesOfClass(EntityBulletAngel.class,
                 mc.player.getBoundingBox().inflate(96.0D));
-        if (angels.isEmpty()) {
+        long now = level.getGameTime();
+        List<LivingEntity> tridentUsers = collectTridentDashes(level, mc.player);
+        if (angels.isEmpty() && tridentUsers.isEmpty()) {
             TRAILS.clear();
+            TRIDENT_TRAILS.clear();
             return;
         }
-        long now = level.getGameTime();
         Set<Integer> alive = new HashSet<>();
         for (EntityBulletAngel angel : angels) {
             int id = angel.getUUID().hashCode();
@@ -122,6 +131,14 @@ public final class AngelTrailClient {
             }
         }
         TRAILS.keySet().retainAll(alive);
+        Set<Integer> tridentAlive = new HashSet<>();
+        for (LivingEntity user : tridentUsers) {
+            int id = user.getId();
+            tridentAlive.add(id);
+            Trail trail = TRIDENT_TRAILS.computeIfAbsent(id, k -> new Trail());
+            sampleTrail(trail, new Vec3(user.getX(), user.getY() + 0.9D, user.getZ()), now);
+        }
+        TRIDENT_TRAILS.keySet().retainAll(tridentAlive);
 
         Vec3 cam = event.getCamera().getPosition();
         PoseStack pose = event.getPoseStack();
@@ -176,12 +193,78 @@ public final class AngelTrailClient {
                     }
                 }
             }
+            drawTridentTrails(ribbon, core, mat, cam, now);
             drawLaser(level, angels, ribbon, core, mat, cam);
         } finally {
             // R1711：无论画没画完都把两批刷掉——异常时残留的顶点会跨帧堆在缓冲里
             buffers.endBatch(RenderType.debugQuads());
             lineSource().endBatch(RenderType.lines());
             pose.popPose();
+        }
+    }
+
+
+    /** R2075：收集正在用专武三叉戟激流突进/滑翔推进的玩家与女仆。 */
+    private static List<LivingEntity> collectTridentDashes(ClientLevel level, Player viewer) {
+        List<LivingEntity> out = new ArrayList<>();
+        if (viewer == null) {
+            return out;
+        }
+        Set<Integer> seen = new HashSet<>();
+        for (Player p : level.players()) {
+            if (seen.add(p.getId()) && isTridentDashing(p)) {
+                out.add(p);
+            }
+        }
+        for (EntityMaid maid : level.getEntitiesOfClass(EntityMaid.class,
+                viewer.getBoundingBox().inflate(96.0D))) {
+            if (seen.add(maid.getId()) && isTridentDashing(maid)) {
+                out.add(maid);
+            }
+        }
+        return out;
+    }
+
+    private static boolean isTridentDashing(LivingEntity entity) {
+        if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        ItemStack main = entity.getMainHandItem();
+        ItemStack off = entity.getOffhandItem();
+        if (!(main.getItem() instanceof AngelTridentItem)
+                && !(off.getItem() instanceof AngelTridentItem)) {
+            return false;
+        }
+        if (!entity.isAutoSpinAttack() && !entity.isFallFlying()) {
+            return false;
+        }
+        return entity.getDeltaMovement().lengthSqr() > 0.04D;
+    }
+
+    /** R2075：三叉戟运动尾迹——白青双色光带 + 亮芯，速度越快带越宽，静止后渐隐。 */
+    private static void drawTridentTrails(VertexConsumer ribbon, VertexConsumer core,
+                                          Matrix4f mat, Vec3 cam, long now) {
+        for (Trail trail : TRIDENT_TRAILS.values()) {
+            if (trail.points.size() < 2) {
+                continue;
+            }
+            float life = 1.0F - Math.min(1.0F,
+                    (now - trail.lastMove) / (float) IDLE_CLEAR_TICKS);
+            if (life <= 0.0F) {
+                continue;
+            }
+            List<Vec3> pts = trail.points;
+            int n = pts.size();
+            for (int i = 1; i < n; i++) {
+                float t = i / (float) (n - 1);
+                float alpha = 0.88F * t * t * life;
+                Vec3 a = pts.get(i - 1);
+                Vec3 b = pts.get(i);
+                ribbon(ribbon, mat, a, b, cam, 0.10F, 0.60F, 0.88F, 1.0F,
+                        alpha * 0.42F, alpha * 0.62F);
+                ribbon(ribbon, mat, a, b, cam, 0.036F, 0.80F, 0.96F, 1.0F, alpha, alpha);
+                core(core, mat, a, b, 0.85F, 0.97F, 1.0F, alpha);
+            }
         }
     }
 
@@ -319,10 +402,10 @@ public final class AngelTrailClient {
     }
 
     /**
-     * R1514：浮游炮红外弹道线 + 环上光标。
+     * R1514：浮游炮环上光标。
      *
      * <p>枪械的物品模型由 枪械外模 自绘，原版描边通道给不出轮廓，所以光标改由这里画：
-     * 每把枪一个加色圆点（挑战红 / 平常白），开火段再从枪口拉到目标胸口一条红线。
+     * 每把枪一个加色圆点（挑战红 / 平常白）。R1894 起不再画枪口到目标的红色弹道线。
      * 位置直接取客户端的展示实体（CustomData 里有浮游炮标记 + 主人 id），不复制服务端公式。
      */
     private static void drawLaser(ClientLevel level, List<EntityBulletAngel> angels,
@@ -331,10 +414,6 @@ public final class AngelTrailClient {
         for (EntityBulletAngel angel : angels) {
             int id = angel.getId();
             if (!com.maidsmart.angel.AngelStateNetworking.laserOf(id)) {
-                continue;
-            }
-            Vec3 target = com.maidsmart.angel.AngelStateNetworking.laserTargetOf(id);
-            if (target == null) {
                 continue;
             }
             boolean duel = com.maidsmart.angel.AngelStateNetworking.duelOf(id);
@@ -347,9 +426,9 @@ public final class AngelTrailClient {
                 }
                 funnelBeam(ribbon, core, mat,
                         new Vec3(gun.getX(), gun.getY(), gun.getZ()),
-                        target, cam, duel);
+                        cam, duel);
             }
-            // R1645：弓弩组的隐形 ArmorStand——同样给环上光标与到目标的红线
+            // R1645：弓弩组的隐形 ArmorStand——同样给环上光标
             List<net.minecraft.world.entity.decoration.ArmorStand> archers =
                     level.getEntitiesOfClass(
                             net.minecraft.world.entity.decoration.ArmorStand.class,
@@ -360,7 +439,7 @@ public final class AngelTrailClient {
                 }
                 funnelBeam(ribbon, core, mat,
                         new Vec3(archer.getX(), archer.getY() + 1.2D, archer.getZ()),
-                        target, cam, duel);
+                        cam, duel);
             }
         }
     }
@@ -376,17 +455,14 @@ public final class AngelTrailClient {
                 && data.copyTag().getInt("PromaidAngelFunnelOwnerId") == ownerId;
     }
 
-    /** R1644：一个浮游炮的环上光标 + 到目标的红线；枪与弓共用。 */
+    /** R1644：一个浮游炮的环上光标；枪与弓共用。 */
     private static void funnelBeam(VertexConsumer ribbon, VertexConsumer core, Matrix4f mat,
-                                   Vec3 pos, Vec3 target, Vec3 cam, boolean duel) {
+                                   Vec3 pos, Vec3 cam, boolean duel) {
         float r = duel ? 1.00F : 0.90F;
         float g = duel ? 0.18F : 0.95F;
         float b = duel ? 0.12F : 1.00F;
         halo(ribbon, core, mat, pos, cam, 0.28F, r, g, b, 0.28F, true);
         halo(ribbon, core, mat, pos, cam, 0.11F, r, g, b, 0.85F, false);
-        // 红外线：细而亮，外圈一层淡光让远处也看得见
-        ribbon(ribbon, mat, pos, target, cam, 0.020F, 1.00F, 0.16F, 0.10F, 0.50F, 0.95F);
-        core(core, mat, pos, target, 1.00F, 0.16F, 0.10F, 0.95F);
     }
 
     /** 朝向相机的加色圆点 +（可选）屏幕方形准星——这就是「光标」，不依赖原版描边。 */

@@ -282,7 +282,7 @@ public final class MaidSpellCompat {
 
     /** R1633：万法皆通的「法术射表」——附属口径里"坐下/骑乘也能施法"的唯一饰品。 */
     public static boolean hasRideCastBauble(EntityMaid maid) {
-        if (maid == null || !isLoaded()) {
+        if (maid == null) {
             return false;
         }
         try {
@@ -291,6 +291,9 @@ public final class MaidSpellCompat {
                 ItemStack s = baubles.getStackInSlot(i);
                 if (s.isEmpty()) {
                     continue;
+                }
+                if (com.maidsmart.angel.AngelAddonSupport.isFallbackTrinket(s, "spell_range_table")) {
+                    return true;
                 }
                 net.minecraft.resources.ResourceLocation id =
                         net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem());

@@ -150,16 +150,20 @@ public final class AngelTuning {
         return f(MaidSmartConfig.ANGEL_SPELL_PLAYER_WIND_SPIRIT_DAMAGE, 5.0D);
     }
 
+    public static boolean spellSchoolEnable() {
+        return b(MaidSmartConfig.ANGEL_SPELL_SCHOOL_ENABLE, true);
+    }
+
     public static boolean duelAbsorbEnable() {
         return b(MaidSmartConfig.ANGEL_DUEL_ABSORB_ENABLE, true);
     }
 
     public static float duelAbsorbPoints() {
-        return f(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS, 10.0);
+        return f(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS, 5.0);
     }
 
     public static float duelAbsorbPointsLate() {
-        return f(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE, 20.0);
+        return f(MaidSmartConfig.ANGEL_DUEL_ABSORB_POINTS_LATE, 10.0);
     }
 
     public static int duelAbsorbLatePhase() {

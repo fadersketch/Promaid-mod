@@ -1,0 +1,11 @@
+{
+  "version": "1.0.3",
+  "name": "pack.avachiel.avachiel_gun.name",
+  "desc": "pack.avachiel.avachiel_gun.desc",
+  "license": "Fan addon for Promaid - personal / non-commercial use",
+  "authors": [
+    "Promaid"
+  ],
+  "date": "2026-12-25",
+  "logo": "avachiel:textures/pack.png"
+}

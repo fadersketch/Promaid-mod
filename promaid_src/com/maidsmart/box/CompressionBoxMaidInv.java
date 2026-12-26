@@ -199,6 +199,9 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
 
     @Override
     public ItemStack getStackInSlot(int slot) {
+        if (slot < 0) {
+            return ItemStack.f_41583_;
+        }
         int n = maidSlots();
         if (slot < n) {
             return this.backing.getStackInSlot(slot);
@@ -227,6 +230,9 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
 
     @Override
     public void setStackInSlot(int slot, ItemStack stack) {
+        if (slot < 0 || stack == null) {
+            return;
+        }
         int n = maidSlots();
         if (slot < n) {
             this.backing.setStackInSlot(slot, stack);
@@ -257,6 +263,9 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
 
     @Override
     public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+        if (slot < 0) {
+            return stack;
+        }
         int n = maidSlots();
         if (slot < n) {
             return this.backing.insertItem(slot, stack, simulate);
@@ -278,6 +287,9 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
 
     @Override
     public ItemStack extractItem(int slot, int amount, boolean simulate) {
+        if (slot < 0) {
+            return ItemStack.f_41583_;
+        }
         int n = maidSlots();
         if (slot < n) {
             return this.backing.extractItem(slot, amount, simulate);
@@ -298,12 +310,18 @@ public final class CompressionBoxMaidInv extends ItemStackHandler {
 
     @Override
     public int getSlotLimit(int slot) {
+        if (slot < 0) {
+            return 0;
+        }
         int n = maidSlots();
         return slot < n ? this.backing.getSlotLimit(slot) : capacity();
     }
 
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
+        if (slot < 0) {
+            return false;
+        }
         int n = maidSlots();
         if (slot < n) {
             return this.backing.isItemValid(slot, stack);

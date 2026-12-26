@@ -170,6 +170,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        if (maid == null || maid.isSleeping()) { return false; } // R2056：睡眠中不执行被动技能
         // R1636：天使不做支援——她是 Boss，不是女仆；旧版会把药水/食物随手塞给别的单位。
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
             return false;
@@ -191,6 +192,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
      */
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.isSleeping()) { return false; } // R2056：睡眠中不执行被动技能
         // R1636：天使整条支援链关闭
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel) {
             return false;
@@ -202,6 +204,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
 
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        if (maid == null || maid.isSleeping()) { return; } // R2056：睡眠中不执行被动技能
         if (!this.ownerChain) {
             // 【R1252】只做姐妹/友军支援：自己喝药（250）先于这一档
             this.aidMaidSisters(level, maid, gameTime);
@@ -1577,6 +1580,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
             LOGGER.info("aid-owner cast: label={} potion={} ownerDist={} lingering={}",
                     label, potionKey(potionStack),
                     String.format("%.1f", maid.position().distanceTo(owner.position())), lingering);
+            com.maidsmart.action.EmotionalActionExecutor.notifyOwnerFed(maid, owner);
             return Math.max(60, Math.min(maxDur > 0 ? maxDur : 60, 12000));
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidAidOwnerBehavior", ignored);
         }
@@ -1696,6 +1700,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 }
                 LOGGER.info("aid-owner drink: label={} potion={}",
                         label, potionKey(drinkShow));
+                com.maidsmart.action.EmotionalActionExecutor.notifyOwnerFed(maid, owner);
                 return Math.max(60, Math.min(maxDur2 > 0 ? maxDur2 : 60, 12000));
             }
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidAidOwnerBehavior", ignored);
@@ -2050,6 +2055,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                         "\u00a7a[maid_smart] 女仆给你吃了" + (enchanted ? "附魔金苹果" : "金苹果")
                                 + "（吸收/再生等效果已加成）"));
             }
+            com.maidsmart.action.EmotionalActionExecutor.notifyOwnerFed(maid, owner);
             return true;
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidAidOwnerBehavior", ignored);
             return false;
@@ -2371,6 +2377,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                     "\u00a7a[maid_smart] 女仆给你喝了牛奶，负面状态全解！"));
         }
         maid.getChatBubbleManager().addTextChatBubble("主人，牛奶喝下，负面状态全解！");
+        com.maidsmart.action.EmotionalActionExecutor.notifyOwnerFed(maid, owner);
     }
 
     /** 早期内部：主人身上是否有增益效果（牛奶全解的前提检查——有增益不喂牛奶） */
@@ -2479,6 +2486,7 @@ public class MaidAidOwnerBehavior extends Behavior<EntityMaid> {
                 owner.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                         "\u00a7a[maid_smart] 女仆喂你喝了 " + drinkName));
             }
+            com.maidsmart.action.EmotionalActionExecutor.notifyOwnerFed(maid, owner);
             return true;
         } catch (Exception ignored) { com.maidsmart.diag.Diag.swallow("MaidAidOwnerBehavior", ignored);
         }

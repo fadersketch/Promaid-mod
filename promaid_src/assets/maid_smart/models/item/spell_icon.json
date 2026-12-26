@@ -51,30 +51,6 @@
         "custom_model_data": 8
       },
       "model": "maid_smart:item/spell_icon_8"
-    },
-    {
-      "predicate": {
-        "custom_model_data": 9
-      },
-      "model": "maid_smart:item/spell_icon_9"
-    },
-    {
-      "predicate": {
-        "custom_model_data": 10
-      },
-      "model": "maid_smart:item/spell_icon_10"
-    },
-    {
-      "predicate": {
-        "custom_model_data": 11
-      },
-      "model": "maid_smart:item/spell_icon_11"
-    },
-    {
-      "predicate": {
-        "custom_model_data": 12
-      },
-      "model": "maid_smart:item/spell_icon_12"
     }
   ]
 }

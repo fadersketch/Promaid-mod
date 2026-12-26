@@ -158,6 +158,9 @@ public final class MaidFlightKit {
         if (maid == null) {
             return false;
         }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         if (hasInHandsOrBorrowed(maid, s -> isWeaponForTask(maid, s))) {
             return true;
         }
@@ -249,6 +252,9 @@ public final class MaidFlightKit {
      * "远程空袭也认这把武器能起飞"这件事单独由 {@link #hasWeaponForFlightTask} 承担。
      */
     public static boolean isWeaponForTask(EntityMaid maid, ItemStack stack) {
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         return isRangedTask(maid) ? isRangedWeapon(stack) : isMeleeWeapon(stack);
     }
 
@@ -261,6 +267,9 @@ public final class MaidFlightKit {
      * 【现在的口径】远程任务下**优先远程武器**（背包里真有弓/弩/枪械时一切照旧：自动装备换的 还是那把远程武器，主手不会莫名变成三叉戟）；她**没有任何远程武器**时，那把激流三叉戟顶替 武器位——放行的只是"能起飞"（它不能开火：远程空袭的开火那一支 {@code hasUsableRangedWeapon} 判据一字未动，她拿不出远程武器时就只是不开火，不做玩家做不到的事）。
      */
     public static boolean hasWeaponForFlightTask(EntityMaid maid) {
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         // R1361：枪弹天使第 7~9 段主手是 枪械外模 枪（不是近战武器），按枪械放行武器位，
         // 否则飞行任务这一段永远判「缺武器」→ 站桩不飞。
         if (maid instanceof com.maidsmart.angel.EntityBulletAngel
@@ -290,6 +299,9 @@ public final class MaidFlightKit {
         if (maid == null) {
             return false;
         }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         // 早期内部七百一十二：主手那把打不响（弹药/能量耗尽）时，**背包里还有能接着打的**也算齐备
         // ——门禁口径与 {@link #ensureUsableRangedWeapon} 的换装口径同源（见那个方法的注释）。
         return hasAmmoForWeapon(maid, resolveRangedWeapon(maid)) || hasUsableRangedWeaponAny(maid);
@@ -304,9 +316,16 @@ public final class MaidFlightKit {
         if (maid == null) {
             return false;
         }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         try {
             if (weapon == null || weapon.m_41619_()) {
                 return false;
+            }
+            // R2054：专武弓不再需要箭，远程空袭/扫帚模式的弹药门禁直接放行。
+            if (com.maidsmart.angel.AngelAddonSupport.isCustomAngelBow(weapon)) {
+                return true;
             }
             // 枪械：走 GunCompat（口径由枪械 mod 自己回答，见 GunCompat.canFeed 的类注释）
             // 于是"手里是喂不上弹的重武器/蓄力枪、背包里另有一把能用的手枪"时模式照样激活，
@@ -440,6 +459,9 @@ public final class MaidFlightKit {
         if (maid == null) {
             return false;
         }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         try {
             if (filter.test(maid.m_21205_()) && hasAmmoForWeapon(maid, maid.m_21205_())) {
                 return true;
@@ -473,6 +495,9 @@ public final class MaidFlightKit {
     public static boolean ensureUsableRangedWeapon(EntityMaid maid) {
         if (maid == null) {
             return false;
+        }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
         }
         try {
             IItemHandlerModifiable hands = (IItemHandlerModifiable) maid.getHandsInvWrapper();
@@ -829,6 +854,9 @@ public final class MaidFlightKit {
         if (maid == null) {
             return false;
         }
+        if (com.maidsmart.angel.AngelFrostwing.isActive(maid)) {
+            return true;
+        }
         if (hasInHandsOrBorrowed(maid, MaidFlightKit::isRangedWeapon)) {
             return true;
         }
@@ -1062,7 +1090,7 @@ public final class MaidFlightKit {
         // `MaidFlightCombatBehavior.launchFirework`，它自己 `new ItemStack(Items.FIREWORK_ROCKET)`
         // 造一枚全新火箭弹体并直接入世界，从不读女仆手里的物品。所以"常驻副手"纯属多余占用。
         // 现在改为：**副手完全让出**（供盾牌/食物使用），烟花只从背包按需取用 （`hasFirework` / `takeFirework` 都已是"主手→副手→背包"三处覆盖，不依赖副手）。 穿着自推鞘翅的女仆**不需要烟花**——否则 equip() 会一直报"没就位"，而她的链路其实 已经能飞（本模组吃过"气泡说没齐、她却在飞"的亏，这类口径必须同源）。
-        return ok && isElytraLike(maid.m_6844_(EquipmentSlot.CHEST), maid)
+        return ok && (isElytraLike(maid.m_6844_(EquipmentSlot.CHEST), maid) || curiosElytraReady)
                 && isWeaponForTask(maid, maid.m_21205_())
                 && (hasFirework(maid) || MaidSelfPropelledWings.hasWings(maid));
     }
