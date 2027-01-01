@@ -27,6 +27,52 @@ public final class ChunkFreeze {
      *  女仆逐块放置的树不算自然树，树叶 distance 超限会在 randomTick 时掉落消失） */
     private static final Map<ResourceKey<Level>, Map<String, Set<Long>>> PROTECTED_LEAVES = new HashMap<>();
 
+    /** 扁平查询缓存：避免每次 randomTick 遍历所有 planId 桶 */
+    private static volatile Map<ResourceKey<Level>, Set<Long>> FLAT_FROZEN = Map.of();
+    private static volatile Map<ResourceKey<Level>, Set<Long>> FLAT_PROTECTED_LEAVES = Map.of();
+    private static volatile boolean HAS_FROZEN = false;
+    private static volatile boolean HAS_PROTECTED_LEAVES = false;
+
+    private static void rebuildFlatFrozen() {
+        if (FROZEN.isEmpty()) {
+            FLAT_FROZEN = Map.of();
+            HAS_FROZEN = false;
+            return;
+        }
+        Map<ResourceKey<Level>, Set<Long>> next = new java.util.IdentityHashMap<>();
+        for (Map.Entry<ResourceKey<Level>, Map<String, Set<Long>>> entry : FROZEN.entrySet()) {
+            Set<Long> merged = new HashSet<>();
+            for (Set<Long> s : entry.getValue().values()) {
+                merged.addAll(s);
+            }
+            if (!merged.isEmpty()) {
+                next.put(entry.getKey(), merged);
+            }
+        }
+        FLAT_FROZEN = next;
+        HAS_FROZEN = !next.isEmpty();
+    }
+
+    private static void rebuildFlatLeaves() {
+        if (PROTECTED_LEAVES.isEmpty()) {
+            FLAT_PROTECTED_LEAVES = Map.of();
+            HAS_PROTECTED_LEAVES = false;
+            return;
+        }
+        Map<ResourceKey<Level>, Set<Long>> next = new java.util.IdentityHashMap<>();
+        for (Map.Entry<ResourceKey<Level>, Map<String, Set<Long>>> entry : PROTECTED_LEAVES.entrySet()) {
+            Set<Long> merged = new HashSet<>();
+            for (Set<Long> s : entry.getValue().values()) {
+                merged.addAll(s);
+            }
+            if (!merged.isEmpty()) {
+                next.put(entry.getKey(), merged);
+            }
+        }
+        FLAT_PROTECTED_LEAVES = next;
+        HAS_PROTECTED_LEAVES = !next.isEmpty();
+    }
+
     private ChunkFreeze() {
     }
 
@@ -49,22 +95,17 @@ public final class ChunkFreeze {
         }
         if (!set.isEmpty()) {
             PROTECTED_LEAVES.computeIfAbsent(level.dimension(), k -> new HashMap<>()).put(planId, set);
+            rebuildFlatLeaves();
         }
     }
 
     /** 该位置是否任一区块蓝图保护的树叶（永不衰减） */
     public static boolean isProtectedLeaf(ResourceKey<Level> dim, BlockPos pos) {
-        Map<String, Set<Long>> m = PROTECTED_LEAVES.get(dim);
-        if (m == null) {
+        if (!HAS_PROTECTED_LEAVES) {
             return false;
         }
-        long k = leafKey(pos.getX(), pos.getY(), pos.getZ());
-        for (Set<Long> s : m.values()) {
-            if (s.contains(k)) {
-                return true;
-            }
-        }
-        return false;
+        Set<Long> s = FLAT_PROTECTED_LEAVES.get(dim);
+        return s != null && s.contains(leafKey(pos.getX(), pos.getY(), pos.getZ()));
     }
 
     private static long leafKey(int x, int y, int z) {
@@ -80,6 +121,7 @@ public final class ChunkFreeze {
             }
         }
         FROZEN.computeIfAbsent(level.dimension(), k -> new HashMap<>()).put(planId, set);
+        rebuildFlatFrozen();
     }
 
     /** 解冻单个区块计划（只解自己；其他区块冻结不受影响） */
@@ -90,6 +132,7 @@ public final class ChunkFreeze {
             if (m.isEmpty()) {
                 FROZEN.remove(level.dimension());
             }
+            rebuildFlatFrozen();
         }
     }
 
@@ -101,6 +144,7 @@ public final class ChunkFreeze {
             if (m.isEmpty()) {
                 PROTECTED_LEAVES.remove(level.dimension());
             }
+            rebuildFlatLeaves();
         }
     }
 
@@ -108,6 +152,8 @@ public final class ChunkFreeze {
     public static void clearAll() {
         FROZEN.clear();
         PROTECTED_LEAVES.clear();
+        rebuildFlatFrozen();
+        rebuildFlatLeaves();
     }
 
     /** 该位置是否处于任一建造冻结区块内 */
@@ -116,17 +162,11 @@ public final class ChunkFreeze {
     }
 
     public static boolean isFrozen(ResourceKey<Level> dim, int cx, int cz) {
-        Map<String, Set<Long>> m = FROZEN.get(dim);
-        if (m == null) {
+        if (!HAS_FROZEN) {
             return false;
         }
-        long k = key(cx, cz);
-        for (Set<Long> s : m.values()) {
-            if (s.contains(k)) {
-                return true;
-            }
-        }
-        return false;
+        Set<Long> s = FLAT_FROZEN.get(dim);
+        return s != null && s.contains(key(cx, cz));
     }
 
     private static long key(int cx, int cz) {

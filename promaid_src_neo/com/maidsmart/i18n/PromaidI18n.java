@@ -239,6 +239,9 @@ public final class PromaidI18n {
     }
 
     /** 当前语言是不是中文（zh_cn / zh_tw / zh_hk 等任何 zh*）。读不到 → 按中文处理。 */
+    private static volatile String lastSelectedLang;
+    private static volatile boolean lastIsChinese = true;
+
     public static boolean isChinese() {
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -250,8 +253,16 @@ public final class PromaidI18n {
                 return true;
             }
             String sel = lm.getSelected();
-            return sel == null || sel.isEmpty()
-                    || sel.toLowerCase(java.util.Locale.ROOT).startsWith("zh");
+            if (sel == null || sel.isEmpty()) {
+                return true;
+            }
+            if (sel == lastSelectedLang) {
+                return lastIsChinese;
+            }
+            boolean zh = sel.toLowerCase(java.util.Locale.ROOT).startsWith("zh");
+            lastIsChinese = zh;
+            lastSelectedLang = sel;
+            return zh;
         } catch (Throwable ignored) { com.maidsmart.diag.Diag.swallow("PromaidI18n", ignored);
             return true;
         }

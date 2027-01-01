@@ -91,6 +91,9 @@ public final class CustomDialogue {
             return null;
         }
         load();
+        if (OVERRIDES.isEmpty()) {
+            return null;
+        }
         String v = OVERRIDES.get(original);
         if (v != null && !v.isEmpty()) {
             return v;
